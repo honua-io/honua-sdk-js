@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { EditResult } from "@honua/sdk";
+import { type EditResult, HonuaError, HonuaNetworkError, HonuaValidationError } from "@honua/sdk";
 import { createOfflineEditQueue } from "@honua/sdk/offline";
 import type { Feature, LineString, Point, Polygon } from "geojson";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -339,5 +339,38 @@ it("<honua-editor> falls back to OfflineEditQueue when applyEdits throws a netwo
   expect(queue.size("assets")).toBe(1);
   expect(queue.list("assets")[0].edits.updates?.[0].properties?.status).toBe("maintenance");
   expect(saved[0].detail.queued).toBe(true);
+  ctx.dispose();
+});
+
+it("<honua-editor> rejects permanent server errors without queueing into OfflineEditQueue", async () => {
+  const ctx = createExplorationContext({ features: [SAMPLE_FEATURE], sourceId: "assets" });
+  ctx.selectFeature(SAMPLE_FEATURE);
+  const queue = createOfflineEditQueue();
+  const applyEdits = vi
+    .fn<EditorSourceLike["applyEdits"]>()
+    .mockRejectedValueOnce(new HonuaValidationError("Invalid network_id constraint"))
+    .mockRejectedValueOnce(new HonuaError("Edit conflict", { kind: "conflict", retryable: false }))
+    .mockRejectedValueOnce(new HonuaNetworkError("Connection dropped"));
+  const editor = await mountEditor(ctx, { source: { id: "assets", applyEdits } });
+  editor.offlineQueue = queue;
+
+  const errorEvents: CustomEvent[] = [];
+  editor.addEventListener("honua-edit-error", (ev) => errorEvents.push(ev as CustomEvent));
+
+  editor.setFieldValue("status", "maintenance");
+  const validationFailure = await editor.save();
+  expect(validationFailure).toMatchObject({ ok: false, queued: false, error: "Invalid network_id constraint" });
+  expect(queue.size("assets")).toBe(0);
+  expect(errorEvents).toHaveLength(1);
+  expect(errorEvents[0].detail).toMatchObject({ reason: "save", error: "Invalid network_id constraint" });
+
+  const conflictFailure = await editor.save();
+  expect(conflictFailure).toMatchObject({ ok: false, queued: false, error: "Edit conflict" });
+  expect(queue.size("assets")).toBe(0);
+  expect(errorEvents).toHaveLength(2);
+
+  const networkQueued = await editor.save();
+  expect(networkQueued).toMatchObject({ ok: true, queued: true });
+  expect(queue.size("assets")).toBe(1);
   ctx.dispose();
 });

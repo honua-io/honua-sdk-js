@@ -237,25 +237,40 @@ function extractRowGroupBBox(rg: ParquetRowGroupMeta, geomCol: string, covering?
   return toBBox(vals);
 }
 
-function createRangeAsyncBuffer(
+type ParquetFileSource =
+  | { readonly kind: "buffer"; readonly buffer: ArrayBuffer }
+  | {
+      readonly kind: "range";
+      readonly byteLength: number;
+      readonly fetchRange: (start: number, end: number | undefined, signal?: AbortSignal) => Promise<ArrayBuffer>;
+    };
+
+function bindRangeSignal(source: ParquetFileSource, signal?: AbortSignal): ArrayBuffer | ParquetAsyncBuffer {
+  if (source.kind === "buffer") return source.buffer;
+  return {
+    byteLength: source.byteLength,
+    slice(start: number, end?: number): Promise<ArrayBuffer> {
+      return source.fetchRange(start, end, signal);
+    },
+  };
+}
+
+function createRangeFetcher(
   url: string,
   transport: HttpTransport,
-  opts: {
-    readonly byteLength: number;
-    readonly headers?: Readonly<Record<string, string>>;
-    readonly getSignal: () => AbortSignal | undefined;
-  },
-): ParquetAsyncBuffer {
-  const { byteLength, headers, getSignal } = opts;
+  opts: { readonly byteLength: number; readonly headers?: Readonly<Record<string, string>> },
+): ParquetFileSource {
+  const { byteLength, headers } = opts;
   return {
+    kind: "range",
     byteLength,
-    async slice(start: number, end?: number): Promise<ArrayBuffer> {
+    async fetchRange(start: number, end: number | undefined, signal?: AbortSignal): Promise<ArrayBuffer> {
       const s = Math.max(0, Math.floor(start));
       const e = Math.min(byteLength, Math.floor(end ?? byteLength));
       if (e <= s) return new ArrayBuffer(0);
       const res = await transport.request(url, {
         headers: { ...headers, Range: `bytes=${s}-${e - 1}` },
-        signal: getSignal(),
+        signal,
       });
       const buf = await res.arrayBuffer();
       return res.status === 206 ? buf : buf.slice(s, e);
@@ -268,18 +283,18 @@ async function openParquetFile(
   transport: HttpTransport,
   opts: {
     readonly headers?: Readonly<Record<string, string>>;
-    readonly getSignal: () => AbortSignal | undefined;
+    readonly signal?: AbortSignal;
   },
-): Promise<{ readonly file: ArrayBuffer | ParquetAsyncBuffer; readonly ranged: boolean }> {
-  const { headers, getSignal } = opts;
-  const signal = getSignal();
+): Promise<{ readonly source: ParquetFileSource; readonly ranged: boolean }> {
+  const { headers, signal } = opts;
   try {
     const head = await transport.request(url, { method: "HEAD", headers, signal, retries: 0 });
     const len = Number(head.headers.get("content-length"));
     if (len > 0 && Number.isFinite(len) && /\bbytes\b/i.test(head.headers.get("accept-ranges") ?? "")) {
-      return { file: createRangeAsyncBuffer(url, transport, { byteLength: len, headers, getSignal }), ranged: true };
+      return { source: createRangeFetcher(url, transport, { byteLength: len, headers }), ranged: true };
     }
-  } catch {
+  } catch (err) {
+    if (signal?.aborted) throw err;
     // HEAD unsupported; try Range probe.
   }
   try {
@@ -287,15 +302,17 @@ async function openParquetFile(
     if (probe.status === 206) {
       const len = Number(CONTENT_RANGE_TOTAL_RE.exec((probe.headers.get("content-range") ?? "").trim())?.[1]);
       if (len > 0 && Number.isFinite(len)) {
-        return { file: createRangeAsyncBuffer(url, transport, { byteLength: len, headers, getSignal }), ranged: true };
+        return { source: createRangeFetcher(url, transport, { byteLength: len, headers }), ranged: true };
       }
     } else if (probe.status === 200) {
-      return { file: await probe.arrayBuffer(), ranged: false };
+      return { source: { kind: "buffer", buffer: await probe.arrayBuffer() }, ranged: false };
     }
-  } catch {
+  } catch (err) {
+    if (signal?.aborted) throw err;
     // Range rejected; fall back to full GET.
   }
-  return { file: await (await transport.request(url, { headers, signal })).arrayBuffer(), ranged: false };
+  const buffer = await (await transport.request(url, { headers, signal })).arrayBuffer();
+  return { source: { kind: "buffer", buffer }, ranged: false };
 }
 
 function collectFilterFields(expr: FilterExpr | undefined): string[] {
@@ -331,7 +348,7 @@ function readParquetRows(hyparquet: HyparquetDriver, req: ParquetReadRequest): P
 
 interface LoadedHeader {
   readonly hyparquet: HyparquetDriver;
-  readonly file: ArrayBuffer | ParquetAsyncBuffer;
+  readonly source: ParquetFileSource;
   readonly ranged: boolean;
   readonly fileMeta: ParquetFileMeta;
   readonly geomCol: string;
@@ -446,7 +463,7 @@ async function loadGeoParquetHeader(ctx: {
   readonly url: string;
   readonly transport: HttpTransport;
   readonly options: OpenOptions;
-  readonly getSignal: () => AbortSignal | undefined;
+  readonly signal?: AbortSignal;
 }): Promise<LoadedHeader> {
   const hyparquetPkg = "hyparquet";
   const hyparquet = (ctx.options.driver ??
@@ -458,17 +475,18 @@ async function loadGeoParquetHeader(ctx: {
       ctx.id,
     );
   }
-  const { file, ranged } = await openParquetFile(ctx.url, ctx.transport, {
+  const { source, ranged } = await openParquetFile(ctx.url, ctx.transport, {
     headers: ctx.options.headers,
-    getSignal: ctx.getSignal,
+    signal: ctx.signal,
   });
+  const file = bindRangeSignal(source, ctx.signal);
   const fileMeta =
     file instanceof ArrayBuffer
       ? hyparquet.parquetMetadata(file)
       : hyparquet.parquetMetadataAsync
         ? await hyparquet.parquetMetadataAsync(file)
         : hyparquet.parquetMetadata(await file.slice(Math.max(0, file.byteLength - 524_288), file.byteLength));
-  return { hyparquet, file, ranged, fileMeta, ...buildGeoParquetHeaderMeta(ctx.id, ctx.url, fileMeta) };
+  return { hyparquet, source, ranged, fileMeta, ...buildGeoParquetHeaderMeta(ctx.id, ctx.url, fileMeta) };
 }
 
 function computeProjectedColumns(header: LoadedHeader, query: HonuaQuery): string[] | undefined {
@@ -523,7 +541,12 @@ function coalesceRowRanges(ranges: readonly RowRange[]): RowRange[] {
 async function readEarlyStopRows<P extends Record<string, unknown>>(
   header: LoadedHeader,
   candidates: readonly RowRange[],
-  opts: { readonly query: HonuaQuery; readonly target: number; readonly projectedCols?: string[] },
+  opts: {
+    readonly file: ArrayBuffer | ParquetAsyncBuffer;
+    readonly query: HonuaQuery;
+    readonly target: number;
+    readonly projectedCols?: string[];
+  },
 ): Promise<{ readonly features: Feature<Geometry, P>[]; readonly stoppedEarlyWithMore: boolean }> {
   const features: Feature<Geometry, P>[] = [];
   if (opts.target <= 0) return { features, stoppedEarlyWithMore: candidates.length > 0 };
@@ -531,7 +554,7 @@ async function readEarlyStopRows<P extends Record<string, unknown>>(
   for (let i = 0; i < candidates.length; i += 1) {
     const r = candidates[i];
     const rows = await readParquetRows(header.hyparquet, {
-      file: header.file,
+      file: opts.file,
       metadata: header.fileMeta,
       rowStart: r.rowStart,
       rowEnd: r.rowEnd,
@@ -555,16 +578,16 @@ async function readEarlyStopRows<P extends Record<string, unknown>>(
 async function readCoalescedRows<P extends Record<string, unknown>>(
   header: LoadedHeader,
   candidates: readonly RowRange[],
-  projectedCols?: string[],
+  opts: { readonly file: ArrayBuffer | ParquetAsyncBuffer; readonly projectedCols?: string[] },
 ): Promise<Feature<Geometry, P>[]> {
   const out: Feature<Geometry, P>[] = [];
   for (const r of coalesceRowRanges(candidates)) {
     const rows = await readParquetRows(header.hyparquet, {
-      file: header.file,
+      file: opts.file,
       metadata: header.fileMeta,
       rowStart: r.rowStart,
       rowEnd: r.rowEnd,
-      columns: projectedCols,
+      columns: opts.projectedCols,
     });
     out.push(...decodeRows<P>(rows, header.geomCol, r.rowStart));
   }
@@ -574,7 +597,11 @@ async function readCoalescedRows<P extends Record<string, unknown>>(
 async function loadRowGroupFeatures<P extends Record<string, unknown>>(
   header: LoadedHeader,
   query: HonuaQuery,
-  opts: { readonly projectedCols?: string[]; readonly pushdown: string[] },
+  opts: {
+    readonly file: ArrayBuffer | ParquetAsyncBuffer;
+    readonly projectedCols?: string[];
+    readonly pushdown: string[];
+  },
 ): Promise<{
   readonly features?: Feature<Geometry, P>[];
   readonly stoppedEarlyWithMore: boolean;
@@ -591,6 +618,7 @@ async function loadRowGroupFeatures<P extends Record<string, unknown>>(
   }
   if (canEarlyStop) {
     return readEarlyStopRows<P>(header, candidates, {
+      file: opts.file,
       query,
       target: (query.offset ?? 0) + query.limit!,
       projectedCols: opts.projectedCols,
@@ -598,11 +626,39 @@ async function loadRowGroupFeatures<P extends Record<string, unknown>>(
   }
   if (pruned > 0) {
     return {
-      features: await readCoalescedRows<P>(header, candidates, opts.projectedCols),
+      features: await readCoalescedRows<P>(header, candidates, {
+        file: opts.file,
+        projectedCols: opts.projectedCols,
+      }),
       stoppedEarlyWithMore: false,
     };
   }
   return { stoppedEarlyWithMore: false };
+}
+
+function finalizeGeoParquetQuery<P extends Record<string, unknown>>(
+  sourceFeatures: readonly Feature<Geometry, P>[],
+  query: HonuaQuery,
+  ctx: {
+    readonly sourceId: string;
+    readonly start: number;
+    readonly pushdown: string[];
+    readonly stoppedEarly: boolean;
+  },
+): QueryResult<P> {
+  const applied = applyQueryInMemory(sourceFeatures, query);
+  const truncated =
+    applied.truncated || (ctx.stoppedEarly && query.limit !== undefined && applied.features.length >= query.limit);
+  const nextOffset =
+    applied.nextOffset ?? (truncated && query.limit !== undefined ? (query.offset ?? 0) + query.limit : undefined);
+  return buildGeoParquetResult({
+    sourceId: ctx.sourceId,
+    features: applied.features,
+    start: ctx.start,
+    pushdown: ctx.pushdown,
+    truncated,
+    nextOffset,
+  });
 }
 
 export function createGeoParquetSource<P extends Record<string, unknown> = Record<string, unknown>>(
@@ -620,39 +676,36 @@ export function createGeoParquetSource<P extends Record<string, unknown> = Recor
 
   let cachedHeader: LoadedHeader | undefined;
   let cachedFeatures: Feature<Geometry, P>[] | undefined;
-  let activeSignal: AbortSignal | undefined = options.signal;
 
   async function refreshHeader(signal?: AbortSignal): Promise<LoadedHeader> {
-    activeSignal = signal ?? options.signal;
-    cachedHeader = await loadGeoParquetHeader({ id, url, transport, options, getSignal: () => activeSignal });
+    const loaded = await loadGeoParquetHeader({ id, url, transport, options, signal: signal ?? options.signal });
+    cachedHeader = loaded;
     cachedFeatures = undefined;
-    return cachedHeader;
+    return loaded;
   }
 
   async function getHeader(signal?: AbortSignal): Promise<LoadedHeader> {
-    activeSignal = signal ?? options.signal;
-    return (
-      cachedHeader ??
-      loadGeoParquetHeader({ id, url, transport, options, getSignal: () => activeSignal }).then((h) => {
-        cachedHeader = h;
-        return h;
-      })
-    );
+    if (cachedHeader) return cachedHeader;
+    const loaded = await loadGeoParquetHeader({ id, url, transport, options, signal: signal ?? options.signal });
+    cachedHeader = loaded;
+    return loaded;
   }
 
-  async function readAllFeatures(projectedCols?: string[]): Promise<Feature<Geometry, P>[]> {
-    const current = cachedHeader!;
-    const rows = await readParquetRows(current.hyparquet, {
-      file: current.file,
-      metadata: current.fileMeta,
-      columns: projectedCols,
+  async function readAllFeatures(
+    header: LoadedHeader,
+    opts: { readonly file: ArrayBuffer | ParquetAsyncBuffer; readonly projectedCols?: string[] },
+  ): Promise<Feature<Geometry, P>[]> {
+    const rows = await readParquetRows(header.hyparquet, {
+      file: opts.file,
+      metadata: header.fileMeta,
+      columns: opts.projectedCols,
     });
-    const decoded = decodeRows<P>(rows, current.geomCol, 0);
-    if (!projectedCols) {
+    const decoded = decodeRows<P>(rows, header.geomCol, 0);
+    if (!opts.projectedCols) {
       cachedFeatures = decoded;
-      if (!current.metadata.bbox) {
-        current.metadata = {
-          ...current.metadata,
+      if (!header.metadata.bbox) {
+        header.metadata = {
+          ...header.metadata,
           bbox: computeFeaturesBBox(decoded) ?? undefined,
           featureCount: decoded.length,
         };
@@ -673,7 +726,8 @@ export function createGeoParquetSource<P extends Record<string, unknown> = Recor
 
     async query(query: HonuaQuery = {}, opts?: { readonly signal?: AbortSignal }): Promise<QueryResult<P>> {
       const start = performance.now();
-      const header = await getHeader(opts?.signal);
+      const opSignal = opts?.signal ?? options.signal;
+      const header = await getHeader(opSignal);
       const pushdown = [...(header.ranged ? ["http-range"] : [])];
       if (query.bbox && header.metadata.bbox && !bboxesIntersect(query.bbox, header.metadata.bbox)) {
         return buildGeoParquetResult({
@@ -687,27 +741,20 @@ export function createGeoParquetSource<P extends Record<string, unknown> = Recor
       let sourceFeatures = cachedFeatures;
       let stoppedEarlyWithMore = false;
       if (!sourceFeatures) {
-        const rgRes = await loadRowGroupFeatures<P>(header, query, { projectedCols, pushdown });
+        const file = bindRangeSignal(header.source, opSignal);
+        const rgRes = await loadRowGroupFeatures<P>(header, query, { file, projectedCols, pushdown });
         if (rgRes.prunedAll) return buildGeoParquetResult({ sourceId: id, features: [], start, pushdown });
-        sourceFeatures = rgRes.features ?? (await readAllFeatures(projectedCols));
+        sourceFeatures = rgRes.features ?? (await readAllFeatures(header, { file, projectedCols }));
         stoppedEarlyWithMore = rgRes.stoppedEarlyWithMore;
       }
       if (header.metadata.geoparquet?.coveringColumn && !pushdown.includes("bbox-covering")) {
         pushdown.push("bbox-covering");
       }
-      const applied = applyQueryInMemory(sourceFeatures, query);
-      const truncated =
-        applied.truncated ||
-        (stoppedEarlyWithMore && query.limit !== undefined && applied.features.length >= query.limit);
-      const nextOffset =
-        applied.nextOffset ?? (truncated && query.limit !== undefined ? (query.offset ?? 0) + query.limit : undefined);
-      return buildGeoParquetResult({
+      return finalizeGeoParquetQuery(sourceFeatures, query, {
         sourceId: id,
-        features: applied.features,
         start,
         pushdown,
-        truncated,
-        nextOffset,
+        stoppedEarly: stoppedEarlyWithMore,
       });
     },
 

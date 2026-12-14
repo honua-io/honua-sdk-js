@@ -22,9 +22,11 @@ import type { Feature, FeatureCollection } from "geojson";
 import type { ExplorationSnapshot, LayerEntry } from "../types.js";
 import type { MapEventPayload, MapGlHost, MapLibreLike } from "./map.js";
 
-const DEM_SRC = "honua-terrain-dem";
-const HS_LYR = "honua-terrain-hillshade";
-const DRAW_SPECS = [
+const DEM_SOURCE_ID = "honua-terrain-dem";
+const HILLSHADE_LAYER_ID = "honua-terrain-hillshade";
+const DRAW_SOURCE_ID = "honua-draw-src";
+const PRIMARY_SOURCE_ID = "honua-primary";
+const DRAW_LAYER_SPECS = [
   ["fill", "fill", ["==", ["geometry-type"], "Polygon"], { "fill-color": "#0b6e8c", "fill-opacity": 0.2 }],
   [
     "line",
@@ -40,348 +42,358 @@ const DRAW_SPECS = [
   ],
 ] as const;
 
-const isTruthy = (el: HTMLElement, name: string): boolean =>
-  el.hasAttribute(name) && el.getAttribute(name) !== "false" && el.getAttribute(name) !== "0";
+const isTruthyAttr = (element: HTMLElement, name: string): boolean =>
+  element.hasAttribute(name) && element.getAttribute(name) !== "false" && element.getAttribute(name) !== "0";
 
-function splitLngFor(map: MapLibreLike, cv: HTMLDivElement | null, position: number): number | null {
-  if (typeof map.unproject === "function") {
-    try {
-      const pt = map.unproject([((cv?.clientWidth ?? 800) * position) / 100, (cv?.clientHeight ?? 520) / 2]);
-      if (pt && Number.isFinite(pt.lng)) return pt.lng;
-    } catch {}
-  }
-  const b = map.getBounds?.();
-  const [sw, ne] = [b?.getSouthWest?.(), b?.getNorthEast?.()];
-  return sw && ne ? sw.lng + ((ne.lng - sw.lng) * position) / 100 : null;
+function swipeClipSide(layerId: string | undefined, swipe: ExplorationSnapshot["swipe"]): "left" | "right" | null {
+  if (!layerId || !swipe?.active) return null;
+  return layerId === swipe.beforeLayerId ? "left" : layerId === swipe.afterLayerId ? "right" : null;
 }
 
-interface OverlaySyncCtx {
-  readonly pal: ReturnType<typeof resolveMutedBasemapPalette>;
+function splitLngFor(map: MapLibreLike, canvas: HTMLDivElement | null, position: number): number | null {
+  if (typeof map.unproject === "function") {
+    try {
+      const point = map.unproject([((canvas?.clientWidth ?? 800) * position) / 100, (canvas?.clientHeight ?? 520) / 2]);
+      if (point && Number.isFinite(point.lng)) return point.lng;
+    } catch {}
+  }
+  const bounds = map.getBounds?.();
+  const [southWest, northEast] = [bounds?.getSouthWest?.(), bounds?.getNorthEast?.()];
+  return southWest && northEast ? southWest.lng + ((northEast.lng - southWest.lng) * position) / 100 : null;
+}
+
+interface OverlaySyncContext {
+  readonly palette: ReturnType<typeof resolveMutedBasemapPalette>;
   readonly theme: "dark" | "light";
   readonly swipe: ExplorationSnapshot["swipe"];
   readonly splitLng: number | null;
 }
 
-interface PrimaryWrapCtx {
+interface PrimaryWrapContext {
   readonly snapshot: ExplorationSnapshot;
-  readonly fillOpts: Parameters<typeof resolveFeatureFillColor>[2];
-  readonly ghostCol: string;
+  readonly fillOptions: Parameters<typeof resolveFeatureFillColor>[2];
+  readonly ghostColor: string;
 }
 
 export class MapGlLayerManager {
-  readonly #h: MapGlHost;
-  #pIds: string[] = [];
-  #bLy = new Set<string>();
-  #lVk = "";
-  #lOrd = "";
-  #cl = false;
-  #t = false;
-  #s = false;
-  #u = "";
+  readonly #host: MapGlHost;
+  #primaryLayerIds: string[] = [];
+  #boundLayerIds = new Set<string>();
+  #lastVizKey = "";
+  #lastOrderKey = "";
+  #clusterEnabled = false;
+  #terrainEnabled = false;
+  #skyEnabled = false;
+  #terrainDemUrl = "";
 
   constructor(host: MapGlHost) {
-    this.#h = host;
+    this.#host = host;
   }
 
   reset(): void {
-    this.#pIds = [];
-    this.#bLy.clear();
-    this.#lVk = this.#lOrd = this.#u = "";
-    this.#cl = false;
+    this.#primaryLayerIds = [];
+    this.#boundLayerIds.clear();
+    this.#lastVizKey = this.#lastOrderKey = this.#terrainDemUrl = "";
+    this.#clusterEnabled = false;
   }
 
   applyTerrainSky(): void {
-    const h = this.#h;
-    if (!h.ml || !h.ready) return;
-    const bm = h.lBm ?? h.glBridge.bmK(h.ls);
-    this.#ensureTerrainDem(bm);
-    this.#syncTerrainAndSky(bm);
+    const host = this.#host;
+    if (!host.ml || !host.ready) return;
+    const basemap = host.lBm ?? host.glBridge.bmK(host.ls);
+    this.#ensureTerrainDem(basemap);
+    this.#syncTerrainAndSky(basemap);
   }
 
-  #ensureTerrainDem(bm: string): void {
-    const h = this.#h;
-    const map = h.ml!;
-    const isTBm = bm.toLowerCase() === "terrain";
-    if (!isTruthy(h, "terrain") && !isTBm) return;
-    const ta = h.getAttribute("terrain");
-    const raw = ta && ta !== "true" && ta !== "1" ? ta.trim() : "";
-    const key = raw || DEFAULT_TERRAIN_DEM_URL;
+  #ensureTerrainDem(basemap: string): void {
+    const host = this.#host;
+    const map = host.ml!;
+    const isTerrainBasemap = basemap.toLowerCase() === "terrain";
+    if (!isTruthyAttr(host, "terrain") && !isTerrainBasemap) return;
+    const terrainAttr = host.getAttribute("terrain");
+    const customDemUrl = terrainAttr && terrainAttr !== "true" && terrainAttr !== "1" ? terrainAttr.trim() : "";
+    const demKey = customDemUrl || DEFAULT_TERRAIN_DEM_URL;
     try {
-      if (map.getSource?.(DEM_SRC) && this.#u && this.#u !== key) {
-        if (map.getLayer?.(HS_LYR)) map.removeLayer?.(HS_LYR);
+      if (map.getSource?.(DEM_SOURCE_ID) && this.#terrainDemUrl && this.#terrainDemUrl !== demKey) {
+        if (map.getLayer?.(HILLSHADE_LAYER_ID)) map.removeLayer?.(HILLSHADE_LAYER_ID);
         map.setTerrain?.(null);
-        map.removeSource?.(DEM_SRC);
+        map.removeSource?.(DEM_SOURCE_ID);
       }
-      if (!map.getSource?.(DEM_SRC)) {
-        map.addSource?.(DEM_SRC, buildTerrainDemSource(raw || undefined));
-        this.#u = key;
+      if (!map.getSource?.(DEM_SOURCE_ID)) {
+        map.addSource?.(DEM_SOURCE_ID, buildTerrainDemSource(customDemUrl || undefined));
+        this.#terrainDemUrl = demKey;
       }
-      if (isTBm && !map.getLayer?.(HS_LYR))
-        map.addLayer?.(buildTerrainHillshadeLayer(DEM_SRC), findFirstLabelLayerId(map));
+      if (isTerrainBasemap && !map.getLayer?.(HILLSHADE_LAYER_ID))
+        map.addLayer?.(buildTerrainHillshadeLayer(DEM_SOURCE_ID), findFirstLabelLayerId(map));
     } catch {}
   }
 
-  #syncTerrainAndSky(bm: string): void {
-    const h = this.#h;
-    const map = h.ml!;
+  #syncTerrainAndSky(basemap: string): void {
+    const host = this.#host;
+    const map = host.ml!;
     if (typeof map.setTerrain === "function") {
-      const hasT = isTruthy(h, "terrain");
-      const exag = h.gn("terrain-exaggeration");
+      const hasTerrain = isTruthyAttr(host, "terrain");
+      const exaggeration = host.gn("terrain-exaggeration");
+      const factor = exaggeration !== null && exaggeration > 0 ? exaggeration : 1.2;
       try {
-        if (hasT) map.setTerrain({ source: DEM_SRC, exaggeration: exag !== null && exag > 0 ? exag : 1.2 });
-        else if (this.#t) map.setTerrain(null);
-        this.#t = hasT;
+        if (hasTerrain) map.setTerrain({ source: DEM_SOURCE_ID, exaggeration: factor });
+        else if (this.#terrainEnabled) map.setTerrain(null);
+        this.#terrainEnabled = hasTerrain;
       } catch {}
     }
     if (typeof map.setSky === "function") {
-      const hasSky = isTruthy(h, "sky");
+      const hasSky = isTruthyAttr(host, "sky");
       try {
-        if (hasSky) map.setSky(buildSkySpec(resolveMutedBasemapPalette(bm).dark));
-        else if (this.#s) map.setSky(undefined);
-        this.#s = hasSky;
+        if (hasSky) map.setSky(buildSkySpec(resolveMutedBasemapPalette(basemap).dark));
+        else if (this.#skyEnabled) map.setSky(undefined);
+        this.#skyEnabled = hasSky;
       } catch {}
     }
   }
 
   syncDraw(): void {
-    const map = this.#h.ml;
-    if (!map || !this.#h.ready) return;
-    const pts = this.#h.glBridge.dPt();
-    const id = "honua-draw-src";
-    const g =
-      this.#h.glBridge.dGeom() ?? (pts.length >= 2 ? { type: "LineString" as const, coordinates: [...pts] } : null);
+    const map = this.#host.ml;
+    if (!map || !this.#host.ready) return;
+    const points = this.#host.glBridge.dPt();
+    const geometry =
+      this.#host.glBridge.dGeom() ??
+      (points.length >= 2 ? { type: "LineString" as const, coordinates: [...points] } : null);
     const features: Feature[] = [
-      ...(g ? [{ type: "Feature" as const, geometry: g, properties: {} }] : []),
-      ...pts.map((coordinates) => ({
+      ...(geometry ? [{ type: "Feature" as const, geometry, properties: {} }] : []),
+      ...points.map((coordinates) => ({
         type: "Feature" as const,
         geometry: { type: "Point" as const, coordinates },
         properties: {},
       })),
     ];
-    const fc: FeatureCollection = { type: "FeatureCollection", features };
-    const existing = map.getSource?.(id);
-    if (existing) {
-      existing.setData?.(fc);
-      return;
-    }
+    const collection: FeatureCollection = { type: "FeatureCollection", features };
+    const existing = map.getSource?.(DRAW_SOURCE_ID);
+    if (existing) return void existing.setData?.(collection);
     if (!features.length) return;
-    map.addSource?.(id, { type: "geojson", data: fc });
-    for (const [sfx, type, filter, paint] of DRAW_SPECS)
-      map.addLayer?.({ id: `${id}-${sfx}`, type, source: id, filter, paint });
+    map.addSource?.(DRAW_SOURCE_ID, { type: "geojson", data: collection });
+    for (const [suffix, type, filter, paint] of DRAW_LAYER_SPECS)
+      map.addLayer?.({ id: `${DRAW_SOURCE_ID}-${suffix}`, type, source: DRAW_SOURCE_ID, filter, paint });
   }
 
   syncLayers(snapshot: ExplorationSnapshot): void {
-    const map = this.#h.ml;
-    if (!map || !this.#h.ready) return;
-    const pal = resolveMutedBasemapPalette(this.#h.glBridge.bmK(snapshot));
+    const map = this.#host.ml;
+    if (!map || !this.#host.ready) return;
+    const palette = resolveMutedBasemapPalette(this.#host.glBridge.bmK(snapshot));
     const swipe = snapshot.swipe?.active ? snapshot.swipe : null;
-    const splitLng = swipe ? splitLngFor(map, this.#h.glDom.cv, swipe.position) : null;
-    const ctx: OverlaySyncCtx = { pal, theme: pal.dark ? "dark" : "light", swipe, splitLng };
-    for (const layer of snapshot.layers) if (layer.kind !== "primary" && layer.features) this.#syncOverlay(layer, ctx);
-    this.#syncPrimary(snapshot, ctx);
-    const ordKey = `${snapshot.layers.map((l) => l.id).join(",")}::${this.#pIds.join(",")}`;
-    if (ordKey !== this.#lOrd) {
-      this.#lOrd = ordKey;
-      syncOverlayAndPrimaryOrder(map, snapshot.layers, this.#pIds);
+    const splitLng = swipe ? splitLngFor(map, this.#host.glDom.cv, swipe.position) : null;
+    const syncCtx: OverlaySyncContext = { palette, theme: palette.dark ? "dark" : "light", swipe, splitLng };
+    for (const layer of snapshot.layers)
+      if (layer.kind !== "primary" && layer.features) this.#syncOverlay(layer, syncCtx);
+    this.#syncPrimary(snapshot, syncCtx);
+    const orderKey = `${snapshot.layers.map((layer) => layer.id).join(",")}::${this.#primaryLayerIds.join(",")}`;
+    if (orderKey !== this.#lastOrderKey) {
+      this.#lastOrderKey = orderKey;
+      syncOverlayAndPrimaryOrder(map, snapshot.layers, this.#primaryLayerIds);
     }
   }
 
-  #setVis(ids: readonly string[], v: string): void {
-    const map = this.#h.ml;
-    if (map) for (const id of ids) if (map.getLayer?.(id)) map.setLayoutProperty?.(id, "visibility", v);
+  #setLayerVisibility(layerIds: readonly string[], visibility: string): void {
+    const map = this.#host.ml;
+    if (map) for (const id of layerIds) if (map.getLayer?.(id)) map.setLayoutProperty?.(id, "visibility", visibility);
   }
 
-  #setCur(v: string): void {
-    const c = this.#h.ml?.getCanvas?.();
-    if (c) c.style.cursor = v;
+  #setCursor(cursor: string): void {
+    const canvas = this.#host.ml?.getCanvas?.();
+    if (canvas) canvas.style.cursor = cursor;
   }
 
-  #syncOverlay(layer: LayerEntry, ctx: OverlaySyncCtx): void {
-    const map = this.#h.ml!;
-    const srcId = `honua-ctx-${layer.id}`;
-    let feats = layer.features ?? [];
-    if (ctx.swipe && ctx.splitLng !== null) {
-      if (layer.id === ctx.swipe.beforeLayerId) feats = clipFeaturesByLng(feats, ctx.splitLng, "left");
-      else if (layer.id === ctx.swipe.afterLayerId) feats = clipFeaturesByLng(feats, ctx.splitLng, "right");
-    }
-    const tag = (f: Feature, i: number) => ({
-      ...f,
-      properties: { ...(f.properties ?? {}), __honuaLayerId: layer.id, __honuaLayerIndex: i },
+  #syncOverlay(layer: LayerEntry, syncCtx: OverlaySyncContext): void {
+    const map = this.#host.ml!;
+    const sourceId = `honua-ctx-${layer.id}`;
+    const clipSide = swipeClipSide(layer.id, syncCtx.swipe);
+    let features = layer.features ?? [];
+    if (clipSide && syncCtx.splitLng !== null) features = clipFeaturesByLng(features, syncCtx.splitLng, clipSide);
+    const tagFeature = (feature: Feature, index: number) => ({
+      ...feature,
+      properties: { ...(feature.properties ?? {}), __honuaLayerId: layer.id, __honuaLayerIndex: index },
     });
-    const fc: FeatureCollection = { type: "FeatureCollection", features: feats.map(tag) };
-    if (!map.getSource?.(srcId)) {
-      const before = findFirstLabelLayerId(map);
-      map.addSource?.(srcId, { type: "geojson", data: fc });
-      for (const { spec, underLabel } of buildOverlayLayerSpecs(srcId, layer, ctx.pal))
-        map.addLayer?.(spec, underLabel ? before : undefined);
-      this.#lOrd = "";
-    } else map.getSource?.(srcId)?.setData?.(fc);
-    const lids = [`${srcId}-point`, `${srcId}-fill`, `${srcId}-line`];
-    if (layer.interactive && !this.#bLy.has(layer.id)) this.#bindOverlayEvents(layer.id, lids);
-    const swVis = ctx.swipe && (layer.id === ctx.swipe.beforeLayerId || layer.id === ctx.swipe.afterLayerId);
-    this.#setVis(lids, layer.visible || swVis ? "visible" : "none");
-    const op = resolveOverlayPaintOpacity(layer.kind, layer.opacity ?? 1, ctx.theme);
-    for (const [sfx, prop, val] of [
-      ["fill", "fill-opacity", op.fill],
-      ["line", "line-opacity", op.line],
-      ["point", "circle-opacity", op.circle],
-      ["point", "circle-stroke-opacity", op.circle],
-    ] as const) {
-      if (map.getLayer?.(`${srcId}-${sfx}`)) map.setPaintProperty?.(`${srcId}-${sfx}`, prop, val);
-    }
+    const collection: FeatureCollection = { type: "FeatureCollection", features: features.map(tagFeature) };
+    if (!map.getSource?.(sourceId)) {
+      const beforeLayerId = findFirstLabelLayerId(map);
+      map.addSource?.(sourceId, { type: "geojson", data: collection });
+      for (const { spec, underLabel } of buildOverlayLayerSpecs(sourceId, layer, syncCtx.palette))
+        map.addLayer?.(spec, underLabel ? beforeLayerId : undefined);
+      this.#lastOrderKey = "";
+    } else map.getSource?.(sourceId)?.setData?.(collection);
+    const layerIds = [`${sourceId}-point`, `${sourceId}-fill`, `${sourceId}-line`];
+    if (layer.interactive && !this.#boundLayerIds.has(layer.id)) this.#bindOverlayEvents(layer.id, layerIds);
+    this.#setLayerVisibility(layerIds, layer.visible || clipSide !== null ? "visible" : "none");
+    const opacity = resolveOverlayPaintOpacity(layer.kind, layer.opacity ?? 1, syncCtx.theme);
+    for (const [suffix, property, value] of [
+      ["fill", "fill-opacity", opacity.fill],
+      ["line", "line-opacity", opacity.line],
+      ["point", "circle-opacity", opacity.circle],
+      ["point", "circle-stroke-opacity", opacity.circle],
+    ] as const)
+      if (map.getLayer?.(`${sourceId}-${suffix}`)) map.setPaintProperty?.(`${sourceId}-${suffix}`, property, value);
   }
 
-  #bindOverlayEvents(layerId: string, lids: readonly string[]): void {
-    const map = this.#h.ml!;
-    const br = this.#h.glBridge;
-    this.#bLy.add(layerId);
-    for (const lid of lids) {
-      if (!map.getLayer?.(lid)) continue;
-      map.on?.("click", lid, (ev: MapEventPayload) => {
-        if (br.noCk()) return;
-        const hit = ev?.features?.[0];
-        const idx = Number((hit?.properties as Record<string, unknown> | null)?.__honuaLayerIndex);
-        const orig = Number.isInteger(idx) ? br.sn()?.layers.find((l) => l.id === layerId)?.features?.[idx] : hit;
-        const lngLat = ev?.lngLat ? ([Number(ev.lngLat.lng), Number(ev.lngLat.lat)] as [number, number]) : undefined;
-        if (orig) this.#h.emit("honua:layer-click", { layerId, feature: orig, lngLat });
+  #bindOverlayEvents(layerId: string, layerIds: readonly string[]): void {
+    const map = this.#host.ml!;
+    const bridge = this.#host.glBridge;
+    this.#boundLayerIds.add(layerId);
+    for (const targetLayerId of layerIds) {
+      if (!map.getLayer?.(targetLayerId)) continue;
+      map.on?.("click", targetLayerId, (event: MapEventPayload) => {
+        if (bridge.noCk()) return;
+        const hit = event?.features?.[0];
+        const featureIndex = Number((hit?.properties as Record<string, unknown> | null)?.__honuaLayerIndex);
+        const original = Number.isInteger(featureIndex)
+          ? bridge.sn()?.layers.find((entry) => entry.id === layerId)?.features?.[featureIndex]
+          : hit;
+        const coord = event?.lngLat;
+        const lngLat = coord ? ([Number(coord.lng), Number(coord.lat)] as [number, number]) : undefined;
+        if (original) this.#host.emit("honua:layer-click", { layerId, feature: original, lngLat });
       });
-      map.on?.("mousemove", lid, () => this.#setCur("pointer"));
-      map.on?.("mouseleave", lid, () => this.#setCur(""));
+      map.on?.("mousemove", targetLayerId, () => this.#setCursor("pointer"));
+      map.on?.("mouseleave", targetLayerId, () => this.#setCursor(""));
     }
   }
 
-  #wrapGhost(f: Feature, idx: number, ctx: PrimaryWrapCtx): Feature {
-    const base = { ...(f.properties ?? {}), __honuaId: this.#h.glBridge.fid(f, idx), __honuaColor: ctx.ghostCol };
+  #wrapGhostFeature(feature: Feature, index: number, wrapCtx: PrimaryWrapContext): Feature {
+    const props = {
+      ...(feature.properties ?? {}),
+      __honuaId: this.#host.glBridge.fid(feature, index),
+      __honuaColor: wrapCtx.ghostColor,
+      __honuaRadius: 4.5,
+      __honuaSelected: 0,
+      __honuaAlert: 0,
+      __honuaGhost: 1,
+    };
     return {
-      ...f,
-      geometry: geometryForPreset(f.geometry, ctx.fillOpts.viz ?? null),
-      properties: { ...base, __honuaRadius: 4.5, __honuaSelected: 0, __honuaAlert: 0, __honuaGhost: 1 },
+      ...feature,
+      geometry: geometryForPreset(feature.geometry, wrapCtx.fillOptions.viz ?? null),
+      properties: props,
     };
   }
 
-  #wrapActive(f: Feature, idx: number, ctx: PrimaryWrapCtx): Feature {
-    const fid = this.#h.glBridge.fid(f, idx);
-    const viz = ctx.fillOpts.viz ?? null;
-    const all = ctx.snapshot.allFeatures;
+  #wrapActiveFeature(feature: Feature, index: number, wrapCtx: PrimaryWrapContext): Feature {
+    const featureId = this.#host.glBridge.fid(feature, index);
+    const viz = wrapCtx.fillOptions.viz ?? null;
+    const allFeatures = wrapCtx.snapshot.allFeatures;
     const properties = {
-      ...(f.properties ?? {}),
-      __honuaId: fid,
-      __honuaColor: resolveFeatureFillColor(f, all, ctx.fillOpts),
-      __honuaRadius: resolveFeatureSymbolRadius(f, all, viz),
-      __honuaSelected: ctx.snapshot.selectedFeatureId === fid ? 1 : 0,
-      __honuaAlert: (f.properties as Record<string, unknown> | null)?.inRestrictedZone ? 1 : 0,
+      ...(feature.properties ?? {}),
+      __honuaId: featureId,
+      __honuaColor: resolveFeatureFillColor(feature, allFeatures, wrapCtx.fillOptions),
+      __honuaRadius: resolveFeatureSymbolRadius(feature, allFeatures, viz),
+      __honuaSelected: wrapCtx.snapshot.selectedFeatureId === featureId ? 1 : 0,
+      __honuaAlert: (feature.properties as Record<string, unknown> | null)?.inRestrictedZone ? 1 : 0,
       __honuaGhost: 0,
     };
-    return { ...f, geometry: geometryForPreset(f.geometry, viz), properties };
+    return { ...feature, geometry: geometryForPreset(feature.geometry, viz), properties };
   }
 
-  #buildPrimaryFc(snap: ExplorationSnapshot, ctx: OverlaySyncCtx, viz: VisualizationPreset | null): FeatureCollection {
-    const h = this.#h;
-    const pLayer = snap.layers.find((l) => l.kind === "primary");
-    const colorField = h.ga("color-field") ?? snap.colorField;
-    let activeF = h.followsSlice("filters") ? snap.features : snap.allFeatures;
-    let ghostF = h.glBridge.ghosts(snap, viz);
-    if (ctx.swipe && ctx.splitLng !== null) {
-      const side =
-        pLayer?.id === ctx.swipe.beforeLayerId ? "left" : pLayer?.id === ctx.swipe.afterLayerId ? "right" : null;
-      if (side)
-        [activeF, ghostF] = [
-          clipFeaturesByLng(activeF, ctx.splitLng, side),
-          clipFeaturesByLng(ghostF, ctx.splitLng, side),
-        ];
+  #buildPrimaryFc(
+    snapshot: ExplorationSnapshot,
+    syncCtx: OverlaySyncContext,
+    viz: VisualizationPreset | null,
+  ): FeatureCollection {
+    const host = this.#host;
+    const primaryLayer = snapshot.layers.find((entry) => entry.kind === "primary");
+    const colorField = host.ga("color-field") ?? snapshot.colorField;
+    let activeFeatures = host.followsSlice("filters") ? snapshot.features : snapshot.allFeatures;
+    let ghostFeatures = host.glBridge.ghosts(snapshot, viz);
+    const clipSide = swipeClipSide(primaryLayer?.id, syncCtx.swipe);
+    if (clipSide && syncCtx.splitLng !== null) {
+      activeFeatures = clipFeaturesByLng(activeFeatures, syncCtx.splitLng, clipSide);
+      ghostFeatures = clipFeaturesByLng(ghostFeatures, syncCtx.splitLng, clipSide);
     }
-    const catMap = resolveFeatureCategoryMap(snap.allFeatures, snap.features, {
+    const catMap = resolveFeatureCategoryMap(snapshot.allFeatures, snapshot.features, {
       viz,
       fallbackField: colorField,
-      categoryColors: snap.categoryColors,
+      categoryColors: snapshot.categoryColors,
     });
-    const getCategoryColor = h.cx ? (k: string) => h.cx!.getCategoryColor(k) : undefined;
-    const fillOpts = { viz, theme: ctx.theme, colorField, catMap, getCategoryColor };
-    const wrapCtx: PrimaryWrapCtx = { snapshot: snap, fillOpts, ghostCol: ctx.pal.dark ? "#64748b" : "#94a3b8" };
+    const getCategoryColor = host.cx ? (category: string) => host.cx!.getCategoryColor(category) : undefined;
+    const fillOptions = { viz, theme: syncCtx.theme, colorField, catMap, getCategoryColor };
+    const wrapCtx = { snapshot, fillOptions, ghostColor: syncCtx.palette.dark ? "#64748b" : "#94a3b8" };
     return {
       type: "FeatureCollection",
       features: [
-        ...ghostF.map((f, i) => this.#wrapGhost(f, i, wrapCtx)),
-        ...activeF.map((f, i) => this.#wrapActive(f, i, wrapCtx)),
+        ...ghostFeatures.map((feature, index) => this.#wrapGhostFeature(feature, index, wrapCtx)),
+        ...activeFeatures.map((feature, index) => this.#wrapActiveFeature(feature, index, wrapCtx)),
       ],
     };
   }
 
-  #syncPrimary(snapshot: ExplorationSnapshot, ctx: OverlaySyncCtx): void {
-    const map = this.#h.ml!;
-    const pLayer = snapshot.layers.find((l) => l.kind === "primary");
-    const pSrc = "honua-primary";
-    const viz = this.#h.glBridge.gViz(snapshot);
-    const wantCl = viz?.kind === "cluster";
-    const vizKey = `${JSON.stringify(viz ?? "default")}::${ctx.theme[0]}`;
-    const pFc = this.#buildPrimaryFc(snapshot, ctx, viz);
-    if (!map.getSource?.(pSrc) || this.#cl !== wantCl || this.#lVk !== vizKey) {
-      this.#rebuildPrimary(pFc, viz, ctx.theme);
-      this.#bindPrimaryEvents(this.#h.ga("tooltip"));
+  #syncPrimary(snapshot: ExplorationSnapshot, syncCtx: OverlaySyncContext): void {
+    const map = this.#host.ml!;
+    const primaryLayer = snapshot.layers.find((entry) => entry.kind === "primary");
+    const viz = this.#host.glBridge.gViz(snapshot);
+    const wantCluster = viz?.kind === "cluster";
+    const vizKey = `${JSON.stringify(viz ?? "default")}::${syncCtx.theme[0]}`;
+    const primaryFc = this.#buildPrimaryFc(snapshot, syncCtx, viz);
+    if (!map.getSource?.(PRIMARY_SOURCE_ID) || this.#clusterEnabled !== wantCluster || this.#lastVizKey !== vizKey) {
+      this.#rebuildPrimary(primaryFc, viz, syncCtx.theme);
+      this.#bindPrimaryEvents(this.#host.ga("tooltip"));
       this.syncDraw();
-      this.#lVk = vizKey;
-    } else map.getSource?.(pSrc)?.setData?.(pFc);
-    this.#setVis(this.#pIds, !pLayer || pLayer.visible ? "visible" : "none");
-    applyPrimaryLayerOpacity(map, this.#pIds, { viz, opacity: pLayer?.opacity ?? 1 });
+      this.#lastVizKey = vizKey;
+    } else map.getSource?.(PRIMARY_SOURCE_ID)?.setData?.(primaryFc);
+    this.#setLayerVisibility(this.#primaryLayerIds, !primaryLayer || primaryLayer.visible ? "visible" : "none");
+    applyPrimaryLayerOpacity(map, this.#primaryLayerIds, { viz, opacity: primaryLayer?.opacity ?? 1 });
   }
 
-  #rebuildPrimary(pFc: FeatureCollection, viz: VisualizationPreset | null, theme: "dark" | "light"): void {
-    const map = this.#h.ml!;
-    const pSrc = "honua-primary";
-    const wantCl = viz?.kind === "cluster";
-    for (const lid of this.#pIds) if (map.getLayer?.(lid)) map.removeLayer?.(lid);
-    this.#pIds = [];
-    this.#lOrd = "";
-    if (!map.getSource?.(pSrc) || this.#cl !== wantCl) {
-      if (map.getSource?.(pSrc)) map.removeSource?.(pSrc);
-      const clOpts =
-        wantCl && viz?.kind === "cluster"
+  #rebuildPrimary(primaryFc: FeatureCollection, viz: VisualizationPreset | null, theme: "dark" | "light"): void {
+    const map = this.#host.ml!;
+    const wantCluster = viz?.kind === "cluster";
+    for (const layerId of this.#primaryLayerIds) if (map.getLayer?.(layerId)) map.removeLayer?.(layerId);
+    this.#primaryLayerIds = [];
+    this.#lastOrderKey = "";
+    if (!map.getSource?.(PRIMARY_SOURCE_ID) || this.#clusterEnabled !== wantCluster) {
+      if (map.getSource?.(PRIMARY_SOURCE_ID)) map.removeSource?.(PRIMARY_SOURCE_ID);
+      const clusterOptions =
+        wantCluster && viz?.kind === "cluster"
           ? { cluster: true, clusterRadius: viz.radius ?? 48, clusterMaxZoom: viz.maxZoom ?? 14 }
           : {};
-      map.addSource?.(pSrc, { type: "geojson", data: pFc, ...clOpts });
-      this.#cl = wantCl;
-    } else map.getSource?.(pSrc)?.setData?.(pFc);
-    const before = findFirstLabelLayerId(map);
-    for (const spec of buildPrimaryLayerSpecs(pSrc, viz, theme)) {
-      const under = spec.type === "fill" || spec.type === "line" || spec.type === "heatmap" ? before : undefined;
+      map.addSource?.(PRIMARY_SOURCE_ID, { type: "geojson", data: primaryFc, ...clusterOptions });
+      this.#clusterEnabled = wantCluster;
+    } else map.getSource?.(PRIMARY_SOURCE_ID)?.setData?.(primaryFc);
+    const beforeLayerId = findFirstLabelLayerId(map);
+    for (const spec of buildPrimaryLayerSpecs(PRIMARY_SOURCE_ID, viz, theme)) {
+      const under = spec.type === "fill" || spec.type === "line" || spec.type === "heatmap" ? beforeLayerId : undefined;
       map.addLayer?.(spec, under);
-      this.#pIds.push(String(spec.id));
+      this.#primaryLayerIds.push(String(spec.id));
     }
   }
 
-  #bindPrimaryEvents(tooltipTpl: string | null): void {
-    const h = this.#h;
-    const map = h.ml!;
-    const br = h.glBridge;
-    const pick = (ev: MapEventPayload) => {
-      const hit = ev?.features?.find((f) => (f?.properties as Record<string, unknown> | null)?.__honuaGhost !== 1);
-      const id = hit ? String((hit.properties as Record<string, unknown> | null)?.__honuaId ?? "") : "";
-      return id ? br.sn()?.features.find((f, idx) => br.fid(f, idx) === id) : undefined;
+  #bindPrimaryEvents(tooltipTemplate: string | null): void {
+    const host = this.#host;
+    const map = host.ml!;
+    const bridge = host.glBridge;
+    const propsOf = (feat?: Feature) => feat?.properties as Record<string, unknown> | null;
+    const pickFeature = (event: MapEventPayload) => {
+      const hit = event?.features?.find((feat) => propsOf(feat)?.__honuaGhost !== 1);
+      const id = hit ? String(propsOf(hit)?.__honuaId ?? "") : "";
+      return id ? bridge.sn()?.features.find((feat, idx) => bridge.fid(feat, idx) === id) : undefined;
     };
-    const ttEl = h.glDom.tt;
-    for (const lid of ["honua-primary-fill", "honua-primary-extrusion", "honua-primary-point"]) {
-      if (!map.getLayer?.(lid)) continue;
-      map.on?.("click", lid, (ev: MapEventPayload) => {
-        const orig = br.noCk() ? undefined : pick(ev);
-        if (orig) br.onSel(orig);
+    const tooltipEl = host.glDom.tt;
+    for (const layerId of ["honua-primary-fill", "honua-primary-extrusion", "honua-primary-point"]) {
+      if (!map.getLayer?.(layerId)) continue;
+      map.on?.("click", layerId, (event: MapEventPayload) => {
+        const original = bridge.noCk() ? undefined : pickFeature(event);
+        if (original) bridge.onSel(original);
       });
-      map.on?.("mousemove", lid, (ev: MapEventPayload) => {
-        if (br.isDrw()) return this.#setCur("crosshair");
-        const orig = pick(ev);
-        if (!orig) return this.#setCur("");
-        this.#setCur("pointer");
-        h.cx?.hoverFeature(orig, h.ao);
-        if (ttEl && tooltipTpl) {
-          ttEl.innerHTML = interpolateFeatureTemplate(tooltipTpl, orig);
-          ttEl.style.left = `${ev.point?.x ?? 20}px`;
-          ttEl.style.top = `${ev.point?.y ?? 20}px`;
-          ttEl.hidden = false;
+      map.on?.("mousemove", layerId, (event: MapEventPayload) => {
+        if (bridge.isDrw()) return this.#setCursor("crosshair");
+        const original = pickFeature(event);
+        if (!original) return this.#setCursor("");
+        this.#setCursor("pointer");
+        host.cx?.hoverFeature(original, host.ao);
+        if (tooltipEl && tooltipTemplate) {
+          tooltipEl.innerHTML = interpolateFeatureTemplate(tooltipTemplate, original);
+          tooltipEl.style.left = `${event.point?.x ?? 20}px`;
+          tooltipEl.style.top = `${event.point?.y ?? 20}px`;
+          tooltipEl.hidden = false;
         }
       });
-      map.on?.("mouseleave", lid, () => {
-        this.#setCur("");
-        if (ttEl) ttEl.hidden = true;
-        h.cx?.hoverFeature(null, h.ao);
+      map.on?.("mouseleave", layerId, () => {
+        this.#setCursor("");
+        if (tooltipEl) tooltipEl.hidden = true;
+        host.cx?.hoverFeature(null, host.ao);
       });
     }
   }

@@ -235,3 +235,27 @@ it("caches a consistent global [min, max] domain from the smallest overview when
   expect(encodedTiles[0][8]).toBe(encodedTiles[1][0]);
   unregister();
 });
+
+it("preserves transparent margins when a COG only covers the northwest quadrant of a requested tile", async () => {
+  const { host, invoke } = createProtocolHost();
+  const { driver, readRasters } = createWindowedDriver({ width: 512, height: 512, bbox: tileToMercatorBBox(1, 0, 0) });
+  const encodedTiles: Uint8ClampedArray[] = [];
+
+  const unregister = await registerCogProtocol(host, {
+    driver,
+    tileSize: 4,
+    encodeTile: async (rgba) => {
+      encodedTiles.push(new Uint8ClampedArray(rgba));
+      return rgba.buffer;
+    },
+  });
+
+  await invoke(`cog://${encodeURIComponent("https://cdn.example.com/nw-partial.tif")}/0/0/0`);
+
+  expect(readRasters).toHaveBeenCalledWith(expect.objectContaining({ window: [0, 0, 512, 512], width: 2, height: 2 }));
+  const rgba = encodedTiles[0];
+  const alphaAt = (x: number, y: number) => rgba[(y * 4 + x) * 4 + 3];
+  expect([alphaAt(0, 0), alphaAt(1, 0), alphaAt(0, 1), alphaAt(1, 1)]).toEqual([255, 255, 255, 255]);
+  expect([alphaAt(2, 2), alphaAt(3, 2), alphaAt(2, 3), alphaAt(3, 3)]).toEqual([0, 0, 0, 0]);
+  unregister();
+});

@@ -355,6 +355,54 @@ function extractNextPageUrl(p: Record<string, unknown>, baseUrl: string): string
   return typeof next === "string" ? new URL(next, baseUrl).toString() : undefined;
 }
 
+function buildRemoteEditPayload<P extends Record<string, unknown>>(
+  protocol: SourceProtocol,
+  edits: FeatureEdits<P>,
+  ctx: { readonly base: string; readonly id: string; readonly rollbackOnFailure: boolean },
+): { readonly endpoint: string; readonly contentType: string; readonly body: string; readonly prefer?: string } {
+  if (protocol === "geoservices") {
+    const form = new URLSearchParams({ f: "json", rollbackOnFailure: String(ctx.rollbackOnFailure) });
+    for (const k of ["adds", "updates"] as const) {
+      if (edits[k]?.length) form.set(k, JSON.stringify(edits[k].map((f) => toGsFeat(f, ctx.id))));
+    }
+    if (edits.deletes?.length) form.set("deletes", edits.deletes.join(","));
+    return {
+      endpoint: `${ctx.base}/applyEdits`,
+      contentType: "application/x-www-form-urlencoded",
+      body: form.toString(),
+    };
+  }
+  const shared = {
+    rollbackOnFailure: ctx.rollbackOnFailure,
+    adds: edits.adds ?? [],
+    updates: edits.updates ?? [],
+    deletes: edits.deletes ?? [],
+  };
+  if (protocol === "odata") {
+    return {
+      endpoint: `${ctx.base}/$batch`,
+      contentType: "application/json",
+      body: JSON.stringify({ atomic: ctx.rollbackOnFailure, ...shared }),
+      prefer: ctx.rollbackOnFailure ? undefined : "odata.continue-on-error",
+    };
+  }
+  return {
+    endpoint: protocol === "grpc" ? `${ctx.base}/honua.v1.FeatureService/ApplyEdits` : `${ctx.base}/edits`,
+    contentType: "application/json",
+    body: JSON.stringify(shared),
+  };
+}
+
+function resolveWfsTypeName(resolvedUrl: string, id: string, explicit?: string): string {
+  if (explicit) return explicit;
+  try {
+    const sp = new URL(resolvedUrl).searchParams;
+    return sp.get("typeNames") ?? sp.get("typeName") ?? id;
+  } catch {
+    return id;
+  }
+}
+
 export function createRemoteFeatureSource<P extends Record<string, unknown> = Record<string, unknown>>(
   url: string,
   protocol: Exclude<SourceProtocol, "auto" | "geoparquet" | "pmtiles" | "cog" | "memory">,
@@ -373,14 +421,7 @@ export function createRemoteFeatureSource<P extends Record<string, unknown> = Re
   };
   const getJson = (u: string, signal?: AbortSignal) =>
     transport.json<Record<string, unknown>>(u, { headers: options.headers, signal: signal ?? options.signal });
-  const wfsTypeName = (() => {
-    try {
-      const sp = new URL(resolvedUrl).searchParams;
-      return sp.get("typeNames") ?? sp.get("typeName") ?? id;
-    } catch {
-      return id;
-    }
-  })();
+  const wfsTypeName = resolveWfsTypeName(resolvedUrl, id, options.typeName);
 
   function buildQueryUrl(query: HonuaQuery): { readonly url: string; readonly pushdown: string[] } {
     if (isStatic) return { url: resolvedUrl, pushdown: [] };
@@ -644,7 +685,12 @@ export function createRemoteFeatureSource<P extends Record<string, unknown> = Re
         const res = await transport.request(base, {
           method: "POST",
           headers: { "Content-Type": "application/xml", Accept: "application/xml,application/json", ...baseHeaders },
-          body: serializeWfsTransaction(wfsTypeName, edits, { sourceId: id, rollbackOnFailure }),
+          body: serializeWfsTransaction(wfsTypeName, edits, {
+            sourceId: id,
+            rollbackOnFailure,
+            namespaceUri: options.namespaceUri,
+            geometryProperty: options.geometryProperty,
+          }),
           signal,
           retries: 0,
         });
@@ -654,40 +700,12 @@ export function createRemoteFeatureSource<P extends Record<string, unknown> = Re
           : parseWfsTransactionResponse(text, edits, { rollbackOnFailure });
       }
 
-      let endpoint = `${base}/edits`;
-      let contentType = "application/json";
-      let body: string;
-
-      if (protocol === "geoservices") {
-        endpoint = `${base}/applyEdits`;
-        contentType = "application/x-www-form-urlencoded";
-        const form = new URLSearchParams({ f: "json", rollbackOnFailure: String(rollbackOnFailure) });
-        for (const k of ["adds", "updates"] as const) {
-          if (edits[k]?.length) form.set(k, JSON.stringify(edits[k].map((f) => toGsFeat(f, id))));
-        }
-        if (edits.deletes?.length) form.set("deletes", edits.deletes.join(","));
-        body = form.toString();
-      } else {
-        const shared = {
-          rollbackOnFailure,
-          adds: edits.adds ?? [],
-          updates: edits.updates ?? [],
-          deletes: edits.deletes ?? [],
-        };
-        if (protocol === "odata") {
-          endpoint = `${base}/$batch`;
-          if (!rollbackOnFailure) baseHeaders.Prefer = "odata.continue-on-error";
-          body = JSON.stringify({ atomic: rollbackOnFailure, ...shared });
-        } else {
-          if (protocol === "grpc") endpoint = `${base}/honua.v1.FeatureService/ApplyEdits`;
-          body = JSON.stringify(shared);
-        }
-      }
-
-      const raw = await transport.json<Record<string, unknown>>(endpoint, {
+      const payload = buildRemoteEditPayload(protocol, edits, { base, id, rollbackOnFailure });
+      if (payload.prefer) baseHeaders.Prefer = payload.prefer;
+      const raw = await transport.json<Record<string, unknown>>(payload.endpoint, {
         method: "POST",
-        headers: { "Content-Type": contentType, ...baseHeaders },
-        body,
+        headers: { "Content-Type": payload.contentType, ...baseHeaders },
+        body: payload.body,
         signal,
         retries: 0,
       });

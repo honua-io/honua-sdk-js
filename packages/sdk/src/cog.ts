@@ -452,17 +452,43 @@ function resolveTileBBox(
   );
 }
 
+interface TileDstRect {
+  readonly x0: number;
+  readonly y0: number;
+  readonly width: number;
+  readonly height: number;
+}
+
 type PixelWindowResult =
-  | { readonly kind: "window"; readonly window: [number, number, number, number] }
+  | { readonly kind: "window"; readonly window: [number, number, number, number]; readonly dst: TileDstRect }
   | { readonly kind: "empty" }
   | { readonly kind: "fallback" };
 
+function computeTileDstRect(
+  clip: readonly [number, number, number, number],
+  tileBBox: readonly [number, number, number, number],
+  tileSize: number,
+): TileDstRect | undefined {
+  const tileW = tileBBox[2] - tileBBox[0];
+  const tileH = tileBBox[3] - tileBBox[1];
+  if (tileW <= 0 || tileH <= 0) return undefined;
+  const clamp = (v: number) => Math.max(0, Math.min(tileSize, v));
+  const x0 = clamp(Math.floor(((clip[0] - tileBBox[0]) / tileW) * tileSize));
+  const x1 = clamp(Math.ceil(((clip[2] - tileBBox[0]) / tileW) * tileSize));
+  const y0 = clamp(Math.floor(((tileBBox[3] - clip[3]) / tileH) * tileSize));
+  const y1 = clamp(Math.ceil(((tileBBox[3] - clip[1]) / tileH) * tileSize));
+  return x1 > x0 && y1 > y0 ? { x0, y0, width: x1 - x0, height: y1 - y0 } : undefined;
+}
+
 function computePixelWindow(
   image: GeoTiffImageLike,
-  baseBBox: readonly number[] | undefined,
-  tileBBox: readonly [number, number, number, number],
+  ctx: {
+    readonly baseBBox?: readonly number[];
+    readonly tileBBox: readonly [number, number, number, number];
+    readonly tileSize: number;
+  },
 ): PixelWindowResult {
-  const imgBBox = safeGetBoundingBox(image) ?? baseBBox;
+  const imgBBox = safeGetBoundingBox(image) ?? ctx.baseBBox;
   const imgWidth = image.getWidth?.();
   const imgHeight = image.getHeight?.();
   if (!imgBBox || !imgWidth || !imgHeight) return { kind: "fallback" };
@@ -470,13 +496,34 @@ function computePixelWindow(
   const imgW = imgMaxX - imgMinX;
   const imgH = imgMaxY - imgMinY;
   if (imgW <= 0 || imgH <= 0) return { kind: "empty" };
-  const [tileMinX, tileMinY, tileMaxX, tileMaxY] = tileBBox;
-  const x0 = Math.max(0, Math.min(imgWidth, Math.floor(((tileMinX - imgMinX) / imgW) * imgWidth)));
-  const x1 = Math.max(0, Math.min(imgWidth, Math.ceil(((tileMaxX - imgMinX) / imgW) * imgWidth)));
-  const y0 = Math.max(0, Math.min(imgHeight, Math.floor(((imgMaxY - tileMaxY) / imgH) * imgHeight)));
-  const y1 = Math.max(0, Math.min(imgHeight, Math.ceil(((imgMaxY - tileMinY) / imgH) * imgHeight)));
+  const [tileMinX, tileMinY, tileMaxX, tileMaxY] = ctx.tileBBox;
+  const clip: [number, number, number, number] = [
+    Math.max(tileMinX, imgMinX),
+    Math.max(tileMinY, imgMinY),
+    Math.min(tileMaxX, imgMaxX),
+    Math.min(tileMaxY, imgMaxY),
+  ];
+  if (clip[2] <= clip[0] || clip[3] <= clip[1]) return { kind: "empty" };
+  const dst = computeTileDstRect(clip, ctx.tileBBox, ctx.tileSize);
+  if (!dst) return { kind: "empty" };
+  const x0 = Math.max(0, Math.min(imgWidth, Math.floor(((clip[0] - imgMinX) / imgW) * imgWidth)));
+  const x1 = Math.max(0, Math.min(imgWidth, Math.ceil(((clip[2] - imgMinX) / imgW) * imgWidth)));
+  const y0 = Math.max(0, Math.min(imgHeight, Math.floor(((imgMaxY - clip[3]) / imgH) * imgHeight)));
+  const y1 = Math.max(0, Math.min(imgHeight, Math.ceil(((imgMaxY - clip[1]) / imgH) * imgHeight)));
   if (x1 <= x0 || y1 <= y0) return { kind: "empty" };
-  return { kind: "window", window: [x0, y0, x1, y1] };
+  return { kind: "window", window: [x0, y0, x1, y1], dst };
+}
+
+function blitRgbaIntoTile(src: Uint8ClampedArray, dst: TileDstRect, tileSize: number): Uint8ClampedArray {
+  if (dst.x0 === 0 && dst.y0 === 0 && dst.width === tileSize && dst.height === tileSize) return src;
+  const out = new Uint8ClampedArray(tileSize * tileSize * 4);
+  const rowBytes = dst.width * 4;
+  for (let row = 0; row < dst.height; row += 1) {
+    const srcOff = row * rowBytes;
+    const dstOff = ((dst.y0 + row) * tileSize + dst.x0) * 4;
+    out.set(src.subarray(srcOff, srcOff + rowBytes), dstOff);
+  }
+  return out;
 }
 
 async function selectCogOverview(
@@ -552,18 +599,22 @@ function readCogTileRasters(
   },
 ): Promise<RasterValueArray | readonly RasterValueArray[]> {
   const shared = {
-    width: req.tileSize,
-    height: req.tileSize,
     ...(req.pool !== undefined ? { pool: req.pool } : {}),
     ...(req.signal ? { signal: req.signal } : {}),
   };
   if (req.pixelWindow.kind === "window") {
-    return image.readRasters({ window: req.pixelWindow.window, ...shared });
+    return image.readRasters({
+      window: req.pixelWindow.window,
+      width: req.pixelWindow.dst.width,
+      height: req.pixelWindow.dst.height,
+      ...shared,
+    });
   }
+  const fullSize = { width: req.tileSize, height: req.tileSize, ...shared };
   if (typeof tiff.readRasters === "function") {
-    return tiff.readRasters({ bbox: req.bbox, ...shared });
+    return tiff.readRasters({ bbox: req.bbox, ...fullSize });
   }
-  return image.readRasters({ bbox: req.bbox, ...shared });
+  return image.readRasters({ bbox: req.bbox, ...fullSize });
 }
 
 function encodeEmptyTile(
@@ -603,20 +654,22 @@ async function handleCogTileRequest(
     baseBBox,
     targetRes: (bbox[2] - bbox[0]) / tileSize,
   });
-  const pixelWindow = computePixelWindow(image, baseBBox, bbox);
+  const pixelWindow = computePixelWindow(image, { baseBBox, tileBBox: bbox, tileSize });
   if (pixelWindow.kind === "empty") return encodeEmptyTile(size, options.encodeTile);
 
   const nodata = options.nodata !== undefined ? options.nodata : (image.getGDALNoData?.() ?? null);
   let domain = await resolveCogDomain(runtime, { tifUrl: tile.tifUrl, image, smallestOverview, nodata, signal });
   const rasters = await readCogTileRasters(tiff, image, { pixelWindow, bbox, tileSize, pool: options.pool, signal });
   if (!domain) domain = cacheSampledDomain(runtime, tile.tifUrl, { rasters, nodata });
-  const rgba = renderRasterToRgba(rasters, {
-    width: tileSize,
-    height: tileSize,
+  const dst = pixelWindow.kind === "window" ? pixelWindow.dst : { x0: 0, y0: 0, width: tileSize, height: tileSize };
+  const rendered = renderRasterToRgba(rasters, {
+    width: dst.width,
+    height: dst.height,
     colormap: tile.colormap ?? options.colormap ?? "grayscale",
     domain,
     nodata,
   });
+  const rgba = blitRgbaIntoTile(rendered, dst, tileSize);
   return { data: await encodeRgbaTile(rgba, size, options.encodeTile) };
 }
 

@@ -1,4 +1,4 @@
-import { escapeHtml } from "@honua/sdk";
+import { escapeHtml, isHonuaError } from "@honua/sdk";
 import type { EditResult, FeatureEdits, HonuaSource, HonuaSubscription } from "@honua/sdk";
 import type { OfflineEditQueue, QueuedEditBatch } from "@honua/sdk/offline";
 import type { Feature, Geometry } from "geojson";
@@ -51,7 +51,16 @@ type SubmitTuple = readonly [
 
 const EditorBaseEl: typeof HTMLElement =
   typeof HTMLElement !== "undefined" ? HTMLElement : (class {} as unknown as typeof HTMLElement);
+const OFFLINE_ERROR_RE = /offline|network|failed to fetch|econnrefused/i;
 let nextEditorSeq = 0;
+
+function isRetryableOfflineError(err: unknown): boolean {
+  if (typeof navigator !== "undefined" && navigator.onLine === false) return true;
+  if (err instanceof TypeError) return true;
+  if (isHonuaError(err)) return err.retryable || err.kind === "network" || err.kind === "timeout";
+  const message = err instanceof Error ? err.message : typeof err === "string" ? err : "";
+  return OFFLINE_ERROR_RE.test(message);
+}
 
 export class HonuaEditorElement extends EditorBaseEl {
   static readonly observedAttributes = ["label", "read-only", "source", "for", "exploration", "isolated"] as const;
@@ -146,10 +155,9 @@ export class HonuaEditorElement extends EditorBaseEl {
     this.#unsub?.();
     this.#unsub = null;
     this.#cx = ctx;
-    if (ctx && this.isConnected) {
-      this.#unsub = ctx.subscribe((snap) => this.#render(snap), { actorId: this.#actorId });
-      this.#render(ctx.getSnapshot());
-    }
+    if (!ctx || !this.isConnected) return;
+    this.#unsub = ctx.subscribe((snap) => this.#render(snap), { actorId: this.#actorId });
+    this.#render(ctx.getSnapshot());
   }
   #emit(name: string, detail: unknown): void {
     this.dispatchEvent(new CustomEvent(name, { bubbles: true, composed: true, detail }));
@@ -251,9 +259,8 @@ export class HonuaEditorElement extends EditorBaseEl {
     this.#saveError = null;
     if (this.isConnected) this.#render(snapshot);
     try {
-      if (isOffline || !src) {
+      if (isOffline || !src)
         return enqueue() ?? this.#failEdit(req, isOffline ? "Offline; no offlineQueue" : "No editable source");
-      }
       try {
         const result = await src.applyEdits(edits);
         if (!result.committed) {
@@ -262,7 +269,8 @@ export class HonuaEditorElement extends EditorBaseEl {
         }
         return this.#finishEdit(req, { queued: false, result });
       } catch (err) {
-        return enqueue() ?? this.#failEdit(req, err instanceof Error ? err.message : String(err));
+        const queued = isRetryableOfflineError(err) ? enqueue() : null;
+        return queued ?? this.#failEdit(req, err instanceof Error ? err.message : String(err));
       }
     } finally {
       this.#saving = false;
@@ -277,12 +285,7 @@ export class HonuaEditorElement extends EditorBaseEl {
         typeof draft.id === "string" || typeof draft.id === "number"
           ? draft.id
           : `offline-${Date.now()}-${++this.#offlineSeq}`;
-      const feature: Feature<Geometry, Record<string, unknown>> = {
-        type: "Feature",
-        id,
-        geometry: this.#draftGeometry,
-        properties: draft,
-      };
+      const feature = { type: "Feature" as const, id, geometry: this.#draftGeometry, properties: draft };
       return [feature, draft, String(id)] as const;
     }
     const id = feat!.id ?? getFeatureId(feat);
@@ -344,15 +347,15 @@ export class HonuaEditorElement extends EditorBaseEl {
       },
       "change",
     );
-    const actions: readonly (readonly [string, () => void])[] = [
+    for (const [action, fn] of [
       ["undo", () => this.undo()],
       ["redo", () => this.redo()],
       ["reset", () => this.reset()],
       ["cancel", () => this.cancelCreate()],
       ["delete", () => void this.deleteSelected()],
       ["save", () => void this.save()],
-    ];
-    for (const [k, fn] of actions) bind(`[data-editor-${k}]`, fn);
+    ] as const)
+      bind(`[data-editor-${action}]`, fn);
     this.querySelector<HTMLFormElement>("[data-editor-form]")?.addEventListener("submit", (ev) => {
       ev.preventDefault();
       void this.save();
@@ -373,7 +376,7 @@ export class HonuaEditorElement extends EditorBaseEl {
     const draft = this.#history[this.#cursor];
     const hasEdits = !ed.propsEqual(this.#baseProps, draft);
     const status = this.#saving ? "Saving…" : creating || hasEdits ? "Unsaved changes" : "Saved";
-    const state = [
+    const body = ed.renderEditorFormHtml(fields, draft, [
       this.#errors,
       mode,
       creating,
@@ -382,8 +385,7 @@ export class HonuaEditorElement extends EditorBaseEl {
       this.canRedo,
       this.#saving,
       this.#saveError,
-    ] as const;
-    const body = ed.renderEditorFormHtml(fields, draft, state);
+    ]);
     const head = `<div class="honua-panel-actions">${metaHtml(status)}</div>`;
     this.innerHTML = panelHtml(escapeHtml(title), body, head, "honua-chart-body");
     this.#bindEvents(fields);

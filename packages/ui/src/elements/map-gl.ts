@@ -14,7 +14,7 @@ export type { CustomLayerFn, MapGlHost, MapLibreLike };
 
 interface MapLibreModule {
   Map?: new (opts: Record<string, unknown>) => MapLibreLike;
-  ScaleControl?: new (opts: Record<string, unknown>) => { setUnit?: (u: string) => void };
+  ScaleControl?: new (opts: Record<string, unknown>) => { setUnit?: (unit: string) => void };
   AttributionControl?: new (opts: Record<string, unknown>) => unknown;
   getWorkerUrl?: () => string;
   setWorkerUrl?: (url: string) => void;
@@ -30,9 +30,9 @@ export interface InitMapGlParams {
   readonly scaleUnit: "metric" | "imperial" | "nautical";
 }
 
-const safeRun = (fn?: () => void): void => {
+const safeRun = (callback?: () => void): void => {
   try {
-    fn?.();
+    callback?.();
   } catch {}
 };
 
@@ -41,338 +41,349 @@ const reducedMotion = (): boolean =>
   typeof window.matchMedia === "function" &&
   window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-function ensureWorkerUrl(ml: MapLibreModule): void {
-  if (typeof ml.setWorkerUrl !== "function" || ml.getWorkerUrl?.()) return;
+function ensureWorkerUrl(mapLibre: MapLibreModule): void {
+  if (typeof mapLibre.setWorkerUrl !== "function" || mapLibre.getWorkerUrl?.()) return;
   try {
-    const u = new URL("maplibre-gl/dist/maplibre-gl-worker.mjs", import.meta.url).href;
-    if (/^(?:https?:|blob:|data:|\/)/.test(u)) ml.setWorkerUrl(u);
+    const workerUrl = new URL("maplibre-gl/dist/maplibre-gl-worker.mjs", import.meta.url).href;
+    if (/^(?:https?:|blob:|data:|\/)/.test(workerUrl)) mapLibre.setWorkerUrl(workerUrl);
   } catch {}
 }
 
 export class MapGlController {
-  readonly #h: MapGlHost;
+  readonly #host: MapGlHost;
   readonly layers: MapGlLayerManager;
-  #ap = false;
-  #ep = false;
-  #offF = false;
-  #ecT: ReturnType<typeof setTimeout> | null = null;
-  #eT: ReturnType<typeof setTimeout> | null = null;
+  #autoPitched = false;
+  #explicitPitch = false;
+  #offlineFallback = false;
+  #extCameraTimer: ReturnType<typeof setTimeout> | null = null;
+  #extentTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(host: MapGlHost) {
-    this.#h = host;
+    this.#host = host;
     this.layers = new MapGlLayerManager(host);
   }
 
-  invokeCustomLayer(fn: CustomLayerFn): void {
-    const h = this.#h;
-    if (!h.ml) return;
-    const prev = h.cf.get(fn);
-    if (prev) {
-      h.cf.set(fn, undefined);
-      safeRun(prev);
+  invokeCustomLayer(callback: CustomLayerFn): void {
+    const host = this.#host;
+    if (!host.ml) return;
+    const previousCleanup = host.cf.get(callback);
+    if (previousCleanup) {
+      host.cf.set(callback, undefined);
+      safeRun(previousCleanup);
     }
     safeRun(() => {
-      const next = fn(h.ml!);
-      if (typeof next === "function") h.cf.set(fn, next);
+      const nextCleanup = callback(host.ml!);
+      if (typeof nextCleanup === "function") host.cf.set(callback, nextCleanup);
     });
   }
 
   clearCustomLayers(): void {
-    for (const [fn, cl] of this.#h.cf) {
-      if (!cl) continue;
-      this.#h.cf.set(fn, undefined);
-      safeRun(cl);
+    for (const [callback, cleanup] of this.#host.cf) {
+      if (!cleanup) continue;
+      this.#host.cf.set(callback, undefined);
+      safeRun(cleanup);
     }
   }
 
   clearExtTimer(): void {
-    clearTimeout(this.#ecT ?? undefined);
-    this.#ecT = null;
+    clearTimeout(this.#extCameraTimer ?? undefined);
+    this.#extCameraTimer = null;
   }
 
   dispose(): void {
-    const h = this.#h;
+    const host = this.#host;
     this.clearExtTimer();
-    clearTimeout(this.#eT ?? undefined);
-    this.#eT = null;
-    this.#ap = this.#ep = false;
+    clearTimeout(this.#extentTimer ?? undefined);
+    this.#extentTimer = null;
+    this.#autoPitched = this.#explicitPitch = false;
     this.clearCustomLayers();
-    if (h.ml) {
-      safeRun(() => h.ml?.remove?.());
-      h.ml = null;
+    if (host.ml) {
+      safeRun(() => host.ml?.remove?.());
+      host.ml = null;
     }
     this.layers.reset();
   }
 
-  #runExtCam(opts: { readonly dur: number; readonly run: () => void; readonly pendingCam?: CameraState | null }): void {
-    const h = this.#h;
-    const instant = opts.dur === 0;
-    h.clearExtCam("keep");
-    h.pCam = instant ? null : (opts.pendingCam ?? null);
-    h.startExtCam = h.extCam = true;
+  #runExternalCamera(options: {
+    readonly durationMs: number;
+    readonly run: () => void;
+    readonly pendingCam?: CameraState | null;
+  }): void {
+    const host = this.#host;
+    const instant = options.durationMs === 0;
+    host.clearExtCam("keep");
+    host.pCam = instant ? null : (options.pendingCam ?? null);
+    host.startExtCam = host.extCam = true;
     try {
-      opts.run();
+      options.run();
     } finally {
-      h.startExtCam = false;
-      if (instant) h.extCam = false;
+      host.startExtCam = false;
+      if (instant) host.extCam = false;
     }
     if (!instant) {
-      const done = () => {
-        this.#ecT = null;
-        h.extCam = false;
-        if (h.ready) h.pCam = null;
+      const finish = () => {
+        this.#extCameraTimer = null;
+        host.extCam = false;
+        if (host.ready) host.pCam = null;
       };
-      this.#ecT = setTimeout(done, Math.max(200, opts.dur + 250));
+      this.#extCameraTimer = setTimeout(finish, Math.max(200, options.durationMs + 250));
     }
   }
 
-  easeCamera(opts: Record<string, unknown>, dur: number): void {
-    const m = this.#h.ml;
-    if (!m) return;
-    const d = reducedMotion() ? 0 : dur;
-    this.#runExtCam({
-      dur: d,
+  easeCamera(cameraOptions: Record<string, unknown>, durationMs: number): void {
+    const map = this.#host.ml;
+    if (!map) return;
+    const duration = reducedMotion() ? 0 : durationMs;
+    this.#runExternalCamera({
+      durationMs: duration,
       run: () => {
-        if (d === 0 && m.jumpTo) m.jumpTo(opts);
-        else if (m.easeTo) m.easeTo({ ...opts, duration: d });
-        else if (m.flyTo) m.flyTo({ ...opts, duration: d });
-        else m.jumpTo?.(opts);
+        if (duration === 0 && map.jumpTo) map.jumpTo(cameraOptions);
+        else if (map.easeTo) map.easeTo({ ...cameraOptions, duration });
+        else if (map.flyTo) map.flyTo({ ...cameraOptions, duration });
+        else map.jumpTo?.(cameraOptions);
       },
     });
   }
 
   applyCamera(snapshot: ExplorationSnapshot, mode: "animate" | "instant" = "animate"): boolean {
-    const h = this.#h;
-    const cam = snapshot.camera;
-    if (!cam) {
-      this.#ep = false;
+    const host = this.#host;
+    const camera = snapshot.camera;
+    if (!camera) {
+      this.#explicitPitch = false;
       return true;
     }
-    if (cam.seq === undefined || cam.seq === h.lCs) return true;
-    if (cam.pitch !== undefined) [this.#ep, this.#ap] = [true, false];
-    if (h.ml && !h.ready) {
-      h.pCam = cam;
+    if (camera.seq === undefined || camera.seq === host.lCs) return true;
+    if (camera.pitch !== undefined) [this.#explicitPitch, this.#autoPitched] = [true, false];
+    if (host.ml && !host.ready) {
+      host.pCam = camera;
       return true;
     }
-    if (!h.ml || !h.ready) return false;
-    const instant = mode === "instant" || cam.duration === 0 || reducedMotion();
-    const padding = cam.bounds ? h.glBridge.safePad(48) : 48;
-    h.lCs = cam.seq;
-    this.#runExtCam({
-      dur: instant ? 0 : (cam.duration ?? 550),
-      run: () => h.ml && applyMapCameraState(h.ml, cam, { reducedMotion: instant, padding }),
-      pendingCam: cam,
+    if (!host.ml || !host.ready) return false;
+    const instant = mode === "instant" || camera.duration === 0 || reducedMotion();
+    const padding = camera.bounds ? host.glBridge.safePad(48) : 48;
+    host.lCs = camera.seq;
+    this.#runExternalCamera({
+      durationMs: instant ? 0 : (camera.duration ?? 550),
+      run: () => host.ml && applyMapCameraState(host.ml, camera, { reducedMotion: instant, padding }),
+      pendingCam: camera,
     });
     return true;
   }
 
   fitData(snapshot: ExplorationSnapshot, mode: "animate" | "instant" = "animate"): boolean {
-    const h = this.#h;
-    const b = computeFeaturesBBox(snapshot.features.length > 0 ? snapshot.features : snapshot.allFeatures);
-    if (!h.ml || !h.ready || !b) return false;
+    const host = this.#host;
+    const bbox = computeFeaturesBBox(snapshot.features.length > 0 ? snapshot.features : snapshot.allFeatures);
+    if (!host.ml || !host.ready || !bbox) return false;
     const duration = mode === "instant" || reducedMotion() ? 0 : 220;
     const bounds: [[number, number], [number, number]] = [
-      [b[0], b[1]],
-      [b[2], b[3]],
+      [bbox[0], bbox[1]],
+      [bbox[2], bbox[3]],
     ];
-    h.ml.fitBounds?.(bounds, { padding: h.glBridge.safePad(40), maxZoom: 14, duration });
+    host.ml.fitBounds?.(bounds, { padding: host.glBridge.safePad(40), maxZoom: 14, duration });
     return true;
   }
 
   syncBasemap(snapshot: ExplorationSnapshot): void {
-    const h = this.#h;
-    if (!h.ready || !h.ml) return;
-    const bm = h.glBridge.bmK(snapshot);
-    if (h.lBm === bm) return;
-    h.lBm = bm;
-    if (!this.#offF && h.ml.setStyle) {
-      if (h.followsSlice("camera")) {
-        const curCam = h.pCam ?? (h.extCam || snapshot.camera?.seq !== h.lCs ? snapshot.camera : null);
-        if (curCam) [h.pCam, h.lCs] = [curCam, -1];
+    const host = this.#host;
+    if (!host.ready || !host.ml) return;
+    const basemap = host.glBridge.bmK(snapshot);
+    if (host.lBm === basemap) return;
+    host.lBm = basemap;
+    if (!this.#offlineFallback && host.ml.setStyle) {
+      if (host.followsSlice("camera")) {
+        const currentCamera = host.pCam ?? (host.extCam || snapshot.camera?.seq !== host.lCs ? snapshot.camera : null);
+        if (currentCamera) [host.pCam, host.lCs] = [currentCamera, -1];
       }
-      h.ready = false;
+      host.ready = false;
       this.clearCustomLayers();
       this.layers.reset();
-      h.ml.setStyle(resolveBasemapStyleSpec(bm));
+      host.ml.setStyle(resolveBasemapStyleSpec(basemap));
       return;
     }
-    const pal = resolveMutedBasemapPalette(bm);
-    h.ml.setPaintProperty?.("honua-bg", "background-color", pal.bg);
-    for (const l of snapshot.layers) {
-      if (l.kind !== "context") continue;
-      const s = `honua-ctx-${l.id}`;
-      if (h.ml.getLayer?.(`${s}-fill`)) h.ml.setPaintProperty?.(`${s}-fill`, "fill-color", pal.land);
-      if (h.ml.getLayer?.(`${s}-line`)) h.ml.setPaintProperty?.(`${s}-line`, "line-color", pal.stroke);
+    const palette = resolveMutedBasemapPalette(basemap);
+    host.ml.setPaintProperty?.("honua-bg", "background-color", palette.bg);
+    for (const layer of snapshot.layers) {
+      if (layer.kind !== "context") continue;
+      const prefix = `honua-ctx-${layer.id}`;
+      if (host.ml.getLayer?.(`${prefix}-fill`))
+        host.ml.setPaintProperty?.(`${prefix}-fill`, "fill-color", palette.land);
+      if (host.ml.getLayer?.(`${prefix}-line`))
+        host.ml.setPaintProperty?.(`${prefix}-line`, "line-color", palette.stroke);
     }
   }
 
   #syncAutoPitch(snapshot: ExplorationSnapshot): void {
-    const h = this.#h;
-    if (!h.ml || !h.ready || h.svgMode) return;
-    if (h.glBridge.gViz(snapshot)?.kind === "extrusion") {
-      if (!this.#ep && !this.#ap && (h.ml.getPitch?.() ?? 0) < 15) {
-        this.#ap = true;
+    const host = this.#host;
+    if (!host.ml || !host.ready || host.svgMode) return;
+    if (host.glBridge.gViz(snapshot)?.kind === "extrusion") {
+      if (!this.#explicitPitch && !this.#autoPitched && (host.ml.getPitch?.() ?? 0) < 15) {
+        this.#autoPitched = true;
         this.easeCamera({ pitch: 50, bearing: -16 }, 600);
       }
-    } else if (this.#ap) {
-      this.#ap = false;
+    } else if (this.#autoPitched) {
+      this.#autoPitched = false;
       this.easeCamera({ pitch: 0, bearing: 0 }, 500);
     }
   }
 
   #publishExtent(): void {
-    const h = this.#h;
-    if (!h.ml || !h.cx || !h.canPublish("extent")) return;
-    const b = h.ml.getBounds?.();
-    const [sw, ne] = [b?.getSouthWest?.(), b?.getNorthEast?.()];
-    if (sw && ne) h.cx.setExtent([sw.lng, sw.lat, ne.lng, ne.lat] as BBox, h.actorId);
+    const host = this.#host;
+    if (!host.ml || !host.cx || !host.canPublish("extent")) return;
+    const bounds = host.ml.getBounds?.();
+    const [southWest, northEast] = [bounds?.getSouthWest?.(), bounds?.getNorthEast?.()];
+    if (southWest && northEast) {
+      host.cx.setExtent([southWest.lng, southWest.lat, northEast.lng, northEast.lat] as BBox, host.actorId);
+    }
   }
 
   #scheduleExtent(): void {
-    clearTimeout(this.#eT ?? undefined);
-    this.#eT = setTimeout(() => {
-      this.#eT = null;
+    clearTimeout(this.#extentTimer ?? undefined);
+    this.#extentTimer = setTimeout(() => {
+      this.#extentTimer = null;
       this.#publishExtent();
     }, 110);
   }
 
   publishCamera(): void {
-    const h = this.#h;
-    const m = h.ml;
-    if (!m || !h.cx || !h.hasExplicitPublish("camera") || h.extCam) return;
-    const [c, z] = [m.getCenter?.(), m.getZoom?.()];
-    if (!c || z === undefined) return;
-    const center: [number, number] = [c.lng, c.lat];
-    h.cx.setCamera({ center, zoom: z, pitch: m.getPitch?.() ?? 0, bearing: m.getBearing?.() ?? 0, duration: 0 }, h.ao);
-    const seq = h.cx.getSnapshot().camera?.seq;
-    if (seq !== undefined) h.lCs = seq;
+    const host = this.#host;
+    const map = host.ml;
+    if (!map || !host.cx || !host.hasExplicitPublish("camera") || host.extCam) return;
+    const [center, zoom] = [map.getCenter?.(), map.getZoom?.()];
+    if (!center || zoom === undefined) return;
+    const coords: [number, number] = [center.lng, center.lat];
+    const cam = { center: coords, zoom, pitch: map.getPitch?.() ?? 0, bearing: map.getBearing?.() ?? 0, duration: 0 };
+    host.cx.setCamera(cam, host.ao);
+    const seq = host.cx.getSnapshot().camera?.seq;
+    if (seq !== undefined) host.lCs = seq;
   }
 
   render(snapshot: ExplorationSnapshot): void {
-    if (!this.#h.ready || !this.#h.ml) return;
+    if (!this.#host.ready || !this.#host.ml) return;
     this.syncBasemap(snapshot);
     this.layers.syncLayers(snapshot);
     this.#syncAutoPitch(snapshot);
     this.layers.syncDraw();
   }
 
-  #applyStyleSnapshot(snap: ExplorationSnapshot): void {
-    const h = this.#h;
-    this.layers.syncLayers(snap);
-    const pending = h.pCam;
-    h.pCam = null;
-    const fCam = h.followsSlice("camera");
-    const target = fCam ? (pending ?? (snap.camera && snap.camera.seq !== h.lCs ? snap.camera : null)) : null;
-    if (!h.iLd && h.gn("pitch") !== null) this.#ep = true;
+  #applyStyleSnapshot(snapshot: ExplorationSnapshot): void {
+    const host = this.#host;
+    this.layers.syncLayers(snapshot);
+    const pending = host.pCam;
+    host.pCam = null;
+    const followsCamera = host.followsSlice("camera");
+    const target = followsCamera ? (pending ?? (snapshot.camera?.seq !== host.lCs ? snapshot.camera : null)) : null;
+    if (!host.iLd && host.gn("pitch") !== null) this.#explicitPitch = true;
     if (target) {
-      h.lCs = -1;
-      this.applyCamera({ ...snap, camera: { ...target, seq: target.seq ?? snap.camera?.seq ?? 0 } }, "instant");
-    } else if (!h.iLd && !h.ga("center") && !(fCam && snap.camera)) this.fitData(snap, "instant");
-    this.#syncAutoPitch(snap);
-    if (!h.iLd) {
-      h.iLd = true;
+      host.lCs = -1;
+      this.applyCamera({ ...snapshot, camera: { ...target, seq: target.seq ?? snapshot.camera?.seq ?? 0 } }, "instant");
+    } else if (!host.iLd && !host.ga("center") && !(followsCamera && snapshot.camera))
+      this.fitData(snapshot, "instant");
+    this.#syncAutoPitch(snapshot);
+    if (!host.iLd) {
+      host.iLd = true;
       this.#publishExtent();
     }
-    h.ls = h.cx?.getSnapshot() ?? snap;
-    h.glBridge.uStat(h.ls);
+    host.ls = host.cx?.getSnapshot() ?? snapshot;
+    host.glBridge.uStat(host.ls);
   }
 
   onStyle(): void {
-    const h = this.#h;
-    if (!h.isConnected || h.svgMode) return;
-    h.ready = true;
+    const host = this.#host;
+    if (!host.isConnected || host.svgMode) return;
+    host.ready = true;
     this.layers.reset();
-    h.apProj();
-    const snap = h.ls ?? h.cx?.getSnapshot();
-    if (snap && h.glBridge.bmK(snap) !== h.lBm) {
-      this.syncBasemap(snap);
+    host.apProj();
+    const snapshot = host.ls ?? host.cx?.getSnapshot();
+    if (snapshot && host.glBridge.bmK(snapshot) !== host.lBm) {
+      this.syncBasemap(snapshot);
       return;
     }
     this.layers.applyTerrainSky();
-    if (snap) this.#applyStyleSnapshot(snap);
-    if (h.ml) for (const fn of h.cf.keys()) this.invokeCustomLayer(fn);
-    h.emit("honua-style-ready", { map: h.ml, basemap: h.lBm });
+    if (snapshot) this.#applyStyleSnapshot(snapshot);
+    if (host.ml) for (const callback of host.cf.keys()) this.invokeCustomLayer(callback);
+    host.emit("honua-style-ready", { map: host.ml, basemap: host.lBm });
   }
 
-  async init(p: InitMapGlParams): Promise<boolean> {
-    const h = this.#h;
-    const mod = (await import("maplibre-gl").catch(() => null)) as
+  async init(params: InitMapGlParams): Promise<boolean> {
+    const host = this.#host;
+    const loaded = (await import("maplibre-gl").catch(() => null)) as
       | (MapLibreModule & { default?: MapLibreModule })
       | null;
-    const ml = mod?.default ?? mod;
-    if (!ml || typeof ml.Map !== "function" || !h.isConnected) return false;
-    ensureWorkerUrl(ml);
-    const opts = {
-      container: p.container,
-      style: resolveBasemapStyleSpec(p.basemap),
-      center: p.center,
-      zoom: p.zoom,
-      ...(p.pitch !== undefined ? { pitch: p.pitch } : {}),
-      ...(p.bearing !== undefined ? { bearing: p.bearing } : {}),
+    const mapLibre = loaded?.default ?? loaded;
+    if (!mapLibre || typeof mapLibre.Map !== "function" || !host.isConnected) return false;
+    ensureWorkerUrl(mapLibre);
+    const map: MapLibreLike = new mapLibre.Map({
+      container: params.container,
+      style: resolveBasemapStyleSpec(params.basemap),
+      center: params.center,
+      zoom: params.zoom,
+      ...(params.pitch !== undefined ? { pitch: params.pitch } : {}),
+      ...(params.bearing !== undefined ? { bearing: params.bearing } : {}),
       attributionControl: false,
       canvasContextAttributes: { preserveDrawingBuffer: true },
-    };
-    const map: MapLibreLike = new ml.Map(opts);
-    h.ml = map;
-    this.#mountControls(ml, map, p.scaleUnit);
+    });
+    host.ml = map;
+    this.#mountControls(mapLibre, map, params.scaleUnit);
     this.#bindMapEvents(map);
     return true;
   }
 
-  #mountControls(ml: MapLibreModule, map: MapLibreLike, scaleUnit: string): void {
+  #mountControls(mapLibre: MapLibreModule, map: MapLibreLike, scaleUnit: string): void {
     safeRun(() => {
-      const mc = map as MapLibreLike & { addControl?: (ctrl: unknown, pos?: string) => void };
-      if (!mc.addControl) return;
-      if (ml.ScaleControl) {
-        this.#h.scCtrl = new ml.ScaleControl({ maxWidth: 110, unit: scaleUnit });
-        mc.addControl(this.#h.scCtrl, "bottom-right");
+      const controlHost = map as MapLibreLike & { addControl?: (ctrl: unknown, pos?: string) => void };
+      if (!controlHost.addControl) return;
+      if (mapLibre.ScaleControl) {
+        this.#host.scCtrl = new mapLibre.ScaleControl({ maxWidth: 110, unit: scaleUnit });
+        controlHost.addControl(this.#host.scCtrl, "bottom-right");
       }
-      if (ml.AttributionControl) mc.addControl(new ml.AttributionControl({ compact: true }), "bottom-right");
+      if (mapLibre.AttributionControl)
+        controlHost.addControl(new mapLibre.AttributionControl({ compact: true }), "bottom-right");
     });
   }
 
   #handleMoveEnd(): void {
-    const h = this.#h;
-    if (!h.isConnected || !h.ready || h.startExtCam) return;
-    const w = h.extCam;
-    if (w) h.clearExtCam();
+    const host = this.#host;
+    if (!host.isConnected || !host.ready || host.startExtCam) return;
+    const wasExternalCamera = host.extCam;
+    if (wasExternalCamera) host.clearExtCam();
     this.#scheduleExtent();
-    if (!w) h.pubCam();
-    if (h.ls?.swipe?.active) this.layers.syncLayers(h.ls);
-    if (h.ls?.selectedFeature && h.glDom.pp && !h.glDom.pp.hidden) h.glBridge.posPop(h.ls.selectedFeature);
+    if (!wasExternalCamera) host.pubCam();
+    if (host.ls?.swipe?.active) this.layers.syncLayers(host.ls);
+    if (host.ls?.selectedFeature && host.glDom.pp && !host.glDom.pp.hidden)
+      host.glBridge.posPop(host.ls.selectedFeature);
   }
 
   #handleMapError(map: MapLibreLike): void {
-    const h = this.#h;
-    if (h.ready || !h.isConnected) return;
-    const ma = map as MapLibreLike & { setStyle?: (style: unknown) => void };
-    if (typeof ma.setStyle === "function" && !this.#offF) {
-      this.#offF = true;
+    const host = this.#host;
+    if (host.ready || !host.isConnected) return;
+    const styleTarget = map as MapLibreLike & { setStyle?: (style: unknown) => void };
+    if (typeof styleTarget.setStyle === "function" && !this.#offlineFallback) {
+      this.#offlineFallback = true;
       try {
-        ma.setStyle(buildBlankBasemapStyle(h.lBm ?? "daylight"));
+        styleTarget.setStyle(buildBlankBasemapStyle(host.lBm ?? "daylight"));
         return;
       } catch {}
     }
-    h.glBridge.toSvg(map);
+    host.glBridge.toSvg(map);
   }
 
   #bindMapEvents(map: MapLibreLike): void {
-    const h = this.#h;
-    const clr = () => h.extCam && !h.startExtCam && h.clearExtCam();
-    const on = (e: string, fn: (ev?: MapEventPayload) => void) => map.on?.(e, fn);
-    on("style.load", () => h.onStyle());
-    on("load", () => !h.ready && h.onStyle());
-    on("dragstart", clr);
-    on("wheel", clr);
-    on("move", () => h.isConnected && h.ready && h.pubCam());
+    const host = this.#host;
+    const clearExternalCamera = () => host.extCam && !host.startExtCam && host.clearExtCam();
+    const on = (eventName: string, handler: (event?: MapEventPayload) => void) => map.on?.(eventName, handler);
+    on("style.load", () => host.onStyle());
+    on("load", () => !host.ready && host.onStyle());
+    on("dragstart", clearExternalCamera);
+    on("wheel", clearExternalCamera);
+    on("move", () => host.isConnected && host.ready && host.pubCam());
     on("moveend", () => this.#handleMoveEnd());
-    on("resize", () => h.isConnected && h.ready && this.#scheduleExtent());
-    on("click", (ev) => {
-      if (!ev?.lngLat) return;
-      const pt: [number, number] | undefined = ev.point ? [Number(ev.point.x), Number(ev.point.y)] : undefined;
-      h.glBridge.onPt([Number(ev.lngLat.lng), Number(ev.lngLat.lat)], pt);
+    on("resize", () => host.isConnected && host.ready && this.#scheduleExtent());
+    on("click", (event) => {
+      if (!event?.lngLat) return;
+      const point = event.point ? ([Number(event.point.x), Number(event.point.y)] as [number, number]) : undefined;
+      host.glBridge.onPt([Number(event.lngLat.lng), Number(event.lngLat.lat)], point);
     });
-    on("dblclick", (ev) => h.glBridge.onDbl(ev));
+    on("dblclick", (event) => host.glBridge.onDbl(event));
     on("error", () => this.#handleMapError(map));
   }
 }
@@ -380,7 +391,7 @@ export class MapGlController {
 const controllers = new WeakMap<MapGlHost, MapGlController>();
 
 export function getMapGl(host: MapGlHost): MapGlController {
-  const ctrl = controllers.get(host) ?? new MapGlController(host);
-  controllers.set(host, ctrl);
-  return ctrl;
+  const controller = controllers.get(host) ?? new MapGlController(host);
+  controllers.set(host, controller);
+  return controller;
 }

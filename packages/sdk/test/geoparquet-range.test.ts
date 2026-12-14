@@ -335,3 +335,69 @@ it("preserves stored Feature.id identically when projecting fields without expli
   expect(projected.features.map((f) => f.properties)).toEqual(full.features.map((f) => ({ name: f.properties.name })));
   expect(fixture1.readCalls[0].columns).toEqual(["geometry", "name", "id"]);
 });
+
+function createDeferred() {
+  let resolve!: () => void;
+  const promise = new Promise<void>((r) => {
+    resolve = r;
+  });
+  return { promise, resolve };
+}
+
+function createOverlappingSignalFixture() {
+  const fileSize = 5_000_000;
+  const rangeSignals: Array<AbortSignal | null | undefined> = [];
+  const firstRgStarted = createDeferred();
+  const allowNextRg = createDeferred();
+  const mockFetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+    if (init?.signal?.aborted) throw new DOMException("Aborted", "AbortError");
+    if ((init?.method ?? "GET") === "HEAD") {
+      return new Response(null, {
+        status: 200,
+        headers: { "content-length": String(fileSize), "accept-ranges": "bytes" },
+      });
+    }
+    rangeSignals.push(init?.signal);
+    return new Response(new Uint8Array(1024), {
+      status: 206,
+      headers: { "content-range": `bytes 0-1023/${fileSize}` },
+    });
+  });
+  const baseDriver = createCoveringParquetDriver().driver;
+  const driver = {
+    ...baseDriver,
+    async parquetRead(opts: {
+      file: { slice(s: number, e?: number): Promise<ArrayBuffer> };
+      rowStart?: number;
+      rowEnd?: number;
+      onComplete: (rows: Record<string, unknown>[]) => void;
+    }) {
+      if ((opts.rowStart ?? 0) === 0) {
+        firstRgStarted.resolve();
+        await allowNextRg.promise;
+      }
+      await baseDriver.parquetRead(opts);
+    },
+  };
+  return { mockFetch, driver, rangeSignals, firstRgStarted, allowNextRg };
+}
+
+it("isolates per-operation AbortSignals across overlapping query() and inspect() range reads", async () => {
+  const { mockFetch, driver, rangeSignals, firstRgStarted, allowNextRg } = createOverlappingSignalFixture();
+  await using honua = createHonua({ fetch: mockFetch as typeof fetch, timeoutMs: 0 });
+  const src = await honua.geoparquet("https://cdn.example.com/overlap.parquet", { driver });
+
+  const acA = new AbortController();
+  const acB = new AbortController();
+  const queryPromise = src.query({ limit: 4 }, { signal: acA.signal });
+  await firstRgStarted.promise;
+
+  await src.inspect({ signal: acB.signal });
+  acB.abort();
+  allowNextRg.resolve();
+
+  const res = await queryPromise;
+  expect(res.features).toHaveLength(4);
+  expect(rangeSignals).toHaveLength(3);
+  for (const sig of rangeSignals) expect(sig).toBe(acA.signal);
+});

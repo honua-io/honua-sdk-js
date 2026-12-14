@@ -203,3 +203,25 @@ it("emits xmlns:<prefix> end-to-end via honua.open with prefixed WFS typeName", 
   await wfs.applyEdits({ adds: [{ type: "Feature", geometry: WFS_PREFIXED_PT, properties: {} }] });
   expect(postedBody).toContain('xmlns:topp="http://honua.io/wfs"');
 });
+
+it("wires typeName, namespaceUri, and geometryProperty from honua.open into WFS-T Transaction XML", async () => {
+  let postedBody = "";
+  const mockFetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+    postedBody = String(init?.body ?? "");
+    return xmlResponse(
+      "<wfs:TransactionResponse><wfs:TransactionSummary><wfs:totalInserted>1</wfs:totalInserted></wfs:TransactionSummary></wfs:TransactionResponse>",
+    );
+  });
+  await using honua = createHonua({ fetch: mockFetch as typeof fetch });
+  const wfs = await honua.open({
+    url: "https://geo.example.org/wfs",
+    protocol: "wfs",
+    typeName: "topp:parcels",
+    namespaceUri: "http://example.org/topp",
+    geometryProperty: "the_geom",
+  });
+  await wfs.applyEdits({ adds: [{ type: "Feature", geometry: WFS_PREFIXED_PT, properties: { name: "Lot 1" } }] });
+  expect(postedBody).toContain('xmlns:topp="http://example.org/topp"');
+  expect(postedBody).toContain("<topp:parcels>");
+  expect(postedBody).toContain("<the_geom><gml:Point");
+});

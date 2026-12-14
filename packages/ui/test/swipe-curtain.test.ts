@@ -73,6 +73,35 @@ describe("<honua-swipe> map curtain clipping and camera sync", () => {
   });
 });
 
+describe("<honua-swipe> reconnect map sync lifecycle", () => {
+  it("restores two-way map camera sync cleanly across DOM disconnect and reconnect without duplicates", async () => {
+    document.body.innerHTML = `<honua-swipe id="sw" left-layer="cog-2015" right-layer="cog-2025" position="45"></honua-swipe>`;
+    await flush();
+    const swipe = document.querySelector<HonuaSwipeElement>("#sw")!;
+    const left = createCurtainMap(["cog-2015", "cog-2025"]);
+    const right = createCurtainMap(["cog-2015", "cog-2025"]);
+
+    swipe.attachMaps(left.map, right.map);
+    left.emitMove();
+    expect(right.jumpTo).toHaveBeenCalledTimes(1);
+
+    swipe.remove();
+    right.jumpTo.mockClear();
+    left.emitMove();
+    expect(right.jumpTo).not.toHaveBeenCalled();
+
+    document.body.appendChild(swipe);
+    await flush();
+    expect(left.container.style.clipPath).toBe("inset(0 55% 0 0)");
+    expect(right.container.style.clipPath).toBe("inset(0 0 0 45%)");
+
+    left.emitMove();
+    expect(right.jumpTo).toHaveBeenCalledTimes(1);
+    right.emitMove();
+    expect(left.jumpTo).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("<honua-swipe> direct CSS split containers", () => {
   it("supports direct CSS split containers via attachMaps(leftDiv, rightDiv)", async () => {
     document.body.innerHTML = `<honua-swipe id="sw" position="60"></honua-swipe>`;

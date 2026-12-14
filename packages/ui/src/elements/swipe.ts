@@ -12,7 +12,11 @@ const clampPct = (n: number) => Math.max(0, Math.min(100, n));
 
 type CurtainPair = readonly [SwipeCurtainTarget | null, SwipeCurtainTarget | null];
 
-function setCurtainClip(targets: CurtainPair, ids: readonly [string, string], clips: readonly [string, string]): void {
+function setCurtainClip(
+  targets: CurtainPair,
+  ids: readonly [string, string],
+  clips: readonly [string, string] = ["", ""],
+): void {
   const [lid, rid] = ids;
   const othVis = clips[0] ? "none" : "visible";
   const vis = (t: SwipeCurtainTarget | null, id: string, v: "visible" | "none") => {
@@ -29,14 +33,6 @@ function setCurtainClip(targets: CurtainPair, ids: readonly [string, string], cl
       vis(t, oth, othVis);
     }
   }
-}
-
-function activateCurtain(targets: CurtainPair, ids: readonly [string, string], pos: number): void {
-  setCurtainClip(targets, ids, [`inset(0 ${100 - pos}% 0 0)`, `inset(0 0 0 ${pos}%)`]);
-}
-
-function clearCurtain(targets: CurtainPair, ids: readonly [string, string]): void {
-  setCurtainClip(targets, ids, ["", ""]);
 }
 
 function bindMapSync(l: SwipeCurtainTarget | null, r: SwipeCurtainTarget | null): (() => void)[] {
@@ -100,6 +96,7 @@ export class HonuaSwipeElement extends HonuaBaseElement {
     if (this.ga("active") === "false") this.#a = false;
     const s = this.cx?.getSnapshot();
     if (s && s.swipe === null && !s.story) this.#sy();
+    if (!this.#o.length) this.#o = bindMapSync(this.#l, this.#r);
     this.#ap();
   }
 
@@ -183,14 +180,16 @@ export class HonuaSwipeElement extends HonuaBaseElement {
   }
 
   #ap(): void {
-    const pair: CurtainPair = [this.#l, this.#r];
-    if (this.#a) activateCurtain(pair, this.#id(), this.#p);
-    else clearCurtain(pair, this.#id());
+    setCurtainClip(
+      [this.#l, this.#r],
+      this.#id(),
+      this.#a ? [`inset(0 ${100 - this.#p}% 0 0)`, `inset(0 0 0 ${this.#p}%)`] : undefined,
+    );
   }
 
   #clr(): void {
     for (const off of this.#o.splice(0)) off();
-    clearCurtain([this.#l, this.#r], this.#id());
+    setCurtainClip([this.#l, this.#r], this.#id());
   }
 
   #sy(): void {
