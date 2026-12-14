@@ -151,19 +151,19 @@ describe("GeoParquet 2.0 real metadata & geometry support", () => {
     const decoded = decodeWkb(new Uint8Array(pt));
     expect(decoded).toEqual({ type: "Point", coordinates: [-156.33, 20.8] });
   });
+});
 
-  it("handles 150k-row groups in both early-stop and coalesced reads without argument-spread stack overflow", async () => {
-    const rowCount = 150_000;
-    const { mockFetch, driver } = createLargeRowGroupFixture(rowCount);
-    await using honua = createHonua({ fetch: mockFetch as typeof fetch });
-    const src = await honua.geoparquet("https://cdn.example.com/huge.parquet", { driver });
+it("handles 150k-row groups in both early-stop and coalesced reads without argument-spread stack overflow", async () => {
+  const rowCount = 150_000;
+  const { mockFetch, driver } = createLargeRowGroupFixture(rowCount);
+  await using honua = createHonua({ fetch: mockFetch as typeof fetch });
+  const src = await honua.geoparquet("https://cdn.example.com/huge.parquet", { driver });
 
-    const early = await src.query({ limit: 5 });
-    expect(early.features).toHaveLength(5);
-    expect(early.truncated).toBe(true);
+  const early = await src.query({ limit: 5 });
+  expect(early.features).toHaveLength(5);
+  expect(early.truncated).toBe(true);
 
-    const coalesced = await src.query({ bbox: [-157, 20, -156, 21] });
-    expect(coalesced.features).toHaveLength(rowCount);
-    expect(coalesced.receipt.pushdown).toContain("bbox-row-group-prune");
-  });
+  const coalesced = await src.query({ bbox: [-157, 20, -156, 21] });
+  expect(coalesced.features).toHaveLength(rowCount);
+  expect(coalesced.receipt.pushdown).toContain("bbox-row-group-prune");
 });

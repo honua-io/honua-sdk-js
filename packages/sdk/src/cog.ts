@@ -1,4 +1,4 @@
-import { type TileEncoder, encodeRgbaTile } from "./cog-png.js";
+import { type TileDstRect, type TileEncoder, blitCogTileRgba, encodeRgbaTile } from "./cog-png.js";
 import { HonuaCapabilityNotSupportedError, HonuaValidationError } from "./errors.js";
 
 export { createCogSource, validateTiffHeader } from "./cog-source.js";
@@ -467,13 +467,6 @@ function resolveTileBBox(
   );
 }
 
-interface TileDstRect {
-  readonly x0: number;
-  readonly y0: number;
-  readonly width: number;
-  readonly height: number;
-}
-
 interface PixelWindowContext {
   readonly baseBBox?: readonly number[];
   readonly tileBBox: readonly [number, number, number, number];
@@ -538,64 +531,6 @@ function computePixelWindow(image: GeoTiffImageLike, ctx: PixelWindowContext): P
   const latRange: readonly [number, number] | undefined =
     ctx.epsg === 4326 ? [imgMaxY - (y1 / imgHeight) * imgH, imgMaxY - (y0 / imgHeight) * imgH] : undefined;
   return { kind: "window", window: [x0, y0, x1, y1], dst, latRange };
-}
-
-function blitRgbaIntoTile(src: Uint8ClampedArray, dst: TileDstRect, tileSize: number): Uint8ClampedArray {
-  if (dst.x0 === 0 && dst.y0 === 0 && dst.width === tileSize && dst.height === tileSize) return src;
-  const out = new Uint8ClampedArray(tileSize * tileSize * 4);
-  const rowBytes = dst.width * 4;
-  for (let row = 0; row < dst.height; row += 1) {
-    const srcOff = row * rowBytes;
-    const dstOff = ((dst.y0 + row) * tileSize + dst.x0) * 4;
-    out.set(src.subarray(srcOff, srcOff + rowBytes), dstOff);
-  }
-  return out;
-}
-
-interface Wgs84ResampleSpec {
-  readonly dst: TileDstRect;
-  readonly tileSize: number;
-  readonly mercBBox: readonly [number, number, number, number];
-  readonly latRange: readonly [number, number];
-}
-
-function resampleWgs84RgbaToTile(src: Uint8ClampedArray, spec: Wgs84ResampleSpec): Uint8ClampedArray {
-  const { dst, tileSize, mercBBox, latRange } = spec;
-  const [minLat, maxLat] = latRange;
-  const latSpan = maxLat - minLat;
-  if (latSpan <= 0) return blitRgbaIntoTile(src, dst, tileSize);
-  const out = new Uint8ClampedArray(tileSize * tileSize * 4);
-  const rowBytes = dst.width * 4;
-  const tileH = mercBBox[3] - mercBBox[1];
-  for (let py = 0; py < dst.height; py += 1) {
-    const mercY = mercBBox[3] - ((dst.y0 + py + 0.5) / tileSize) * tileH;
-    const lat = (Math.atan(Math.sinh((mercY / MERCATOR_MAX) * Math.PI)) * 180) / Math.PI;
-    const rawRow = Math.floor(((maxLat - lat) / latSpan) * dst.height);
-    const srcY = Math.max(0, Math.min(dst.height - 1, rawRow));
-    const srcOff = srcY * rowBytes;
-    const dstOff = ((dst.y0 + py) * tileSize + dst.x0) * 4;
-    out.set(src.subarray(srcOff, srcOff + rowBytes), dstOff);
-  }
-  return out;
-}
-
-function blitCogTileRgba(
-  rendered: Uint8ClampedArray,
-  dst: TileDstRect,
-  opts: {
-    readonly tileSize: number;
-    readonly epsg?: number;
-    readonly mercBBox: readonly [number, number, number, number];
-    readonly latRange: readonly [number, number];
-  },
-): Uint8ClampedArray {
-  if (opts.epsg !== 4326) return blitRgbaIntoTile(rendered, dst, opts.tileSize);
-  return resampleWgs84RgbaToTile(rendered, {
-    dst,
-    tileSize: opts.tileSize,
-    mercBBox: opts.mercBBox,
-    latRange: opts.latRange,
-  });
 }
 
 async function selectCogOverview(
