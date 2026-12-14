@@ -13,6 +13,7 @@ export class HonuaIndicatorElement extends HonuaBaseElement {
   static readonly observedAttributes = [
     "stat",
     "field",
+    "source-mode",
     "where",
     "label",
     "format",
@@ -30,49 +31,52 @@ export class HonuaIndicatorElement extends HonuaBaseElement {
   }
 
   protected override render(snapshot: ExplorationSnapshot): void {
-    const stat = (this.ga("stat") ?? "count") as MetricStat;
-    const field = this.ga("field") ?? undefined;
-    const label = this.ga("label") ?? (field ? formatLabel(field) : "Total Features");
-    const fmt = this.ga("format");
-    const decimals = this.gn("decimals");
-    const prefix = this.ga("prefix");
-    const unit = this.ga("unit");
-    const suffix = this.ga("suffix") ?? (unit ? (unit === "%" ? "%" : ` ${unit}`) : null);
-    const followExtent = this.followsSlice("extent");
-    const ignoreFilters = !this.followsSlice("filters");
-
-    if (snapshot.loading) {
-      this.innerHTML = `<div class="honua-kpi" aria-busy="true"><div class="honua-kpi-label">${escapeHtml(label)}</div><div class="honua-skeleton" style="height:26px;width:65%"></div><div class="honua-skeleton" style="height:14px;width:45%"></div></div>`;
-      return;
-    }
-    if (snapshot.error) {
-      this.innerHTML = `<div class="honua-kpi"><div class="honua-kpi-label">${escapeHtml(label)}</div><div class="honua-error">${escapeHtml(snapshot.error)}</div></div>`;
-      return;
-    }
-
-    const where = parseDeclarativeFilter(this.ga("where"));
-    const metric = this.cx?.computeMetric(stat, field, { followExtent, ignoreFilters, where }) ?? {
-      value: 0,
-      baseline: 0,
-      delta: 0,
-      deltaPct: null,
-      count: 0,
-      totalCount: 0,
+    const a = (k: string) => this.ga(k);
+    const isRaster = a("source-mode") === "raster";
+    const rawStat = a("stat") ?? (isRaster ? "mean" : "count");
+    const field = a("field") ?? undefined;
+    const label = a("label") ?? (isRaster ? formatLabel(rawStat) : field ? formatLabel(field) : "Total Features");
+    const unit = a("unit");
+    const fmtOpts = {
+      format: a("format"),
+      prefix: a("prefix"),
+      suffix: a("suffix") ?? (unit ? (unit === "%" ? "%" : ` ${unit}`) : null),
+      decimals: this.gn("decimals"),
     };
-    const formatted = formatMetricValue(metric.value, { format: fmt, prefix, suffix, decimals });
-    const isSubset = metric.count !== metric.totalCount;
-    const deltaLabel = this.ga("delta-label");
-    const extentActive = followExtent && snapshot.extent !== null;
-    const scopeText = extentActive ? "in view" : "active";
-    const scopePillHtml = renderScopePill(extentActive, metric.count, metric.totalCount);
-    const showDelta = metric.deltaPct !== null && (where ? Math.abs(metric.deltaPct) >= 0.5 : isSubset);
-    const subHtml = showDelta
-      ? `<span class="honua-kpi-badge">${metric.deltaPct! > 0 ? "+" : ""}${metric.deltaPct!.toFixed(0)}%</span><span>${metric.count} of ${metric.totalCount} ${scopeText}</span>`
-      : isSubset
-        ? `<span>${metric.count} of ${metric.totalCount} ${scopeText}</span>`
-        : deltaLabel
-          ? `<span>${escapeHtml(deltaLabel)}</span>`
-          : `<span>${metric.totalCount} ${extentActive ? "in view" : "total records"}</span>`;
+
+    if (snapshot.loading || snapshot.error) {
+      this.innerHTML = `<div class="honua-kpi"${snapshot.loading ? ' aria-busy="true"' : ""}><div class="honua-kpi-label">${escapeHtml(label)}</div>${snapshot.loading ? '<div class="honua-skeleton" style="height:26px;width:65%"></div><div class="honua-skeleton" style="height:14px;width:45%"></div>' : `<div class="honua-error">${escapeHtml(snapshot.error!)}</div>`}</div>`;
+      return;
+    }
+
+    const deltaLabel = a("delta-label");
+    let formatted: string;
+    let subHtml: string;
+    let scopePillHtml = "";
+    if (isRaster) {
+      const rs = this.cx?.rasterStats;
+      const k = rawStat.toLowerCase();
+      const val = !rs ? null : ({ min: rs.min, max: rs.max, stddev: rs.stdDev ?? 0, count: rs.count }[k] ?? rs.mean);
+      formatted = val === null ? "—" : formatMetricValue(val, fmtOpts);
+      subHtml = `<span>${!rs ? "No raster stats" : deltaLabel ? escapeHtml(deltaLabel) : `${formatMetricValue(rs.count, { format: "compact" })} pixels`}</span>`;
+    } else {
+      const followExtent = this.followsSlice("extent");
+      const where = parseDeclarativeFilter(a("where"));
+      const m = this.cx?.computeMetric(rawStat as MetricStat, field, {
+        followExtent,
+        ignoreFilters: !this.followsSlice("filters"),
+        where,
+      }) ?? { value: 0, baseline: 0, delta: 0, deltaPct: null, count: 0, totalCount: 0 };
+      formatted = formatMetricValue(m.value, fmtOpts);
+      const isSubset = m.count !== m.totalCount;
+      const extentActive = followExtent && snapshot.extent !== null;
+      const scopeText = extentActive ? "in view" : "active";
+      scopePillHtml = renderScopePill(extentActive, m.count, m.totalCount);
+      const showDelta = m.deltaPct !== null && (where ? Math.abs(m.deltaPct) >= 0.5 : isSubset);
+      subHtml = showDelta
+        ? `<span class="honua-kpi-badge">${m.deltaPct! > 0 ? "+" : ""}${m.deltaPct!.toFixed(0)}%</span><span>${m.count} of ${m.totalCount} ${scopeText}</span>`
+        : `<span>${isSubset ? `${m.count} of ${m.totalCount} ${scopeText}` : deltaLabel ? escapeHtml(deltaLabel) : `${m.totalCount} ${extentActive ? "in view" : "total records"}`}</span>`;
+    }
 
     this.innerHTML = `<div class="honua-kpi"><div class="honua-kpi-head"><div class="honua-kpi-label">${escapeHtml(label)}</div>${scopePillHtml}</div><div class="honua-kpi-value">${escapeHtml(formatted)}</div><div class="honua-kpi-sub">${subHtml}</div></div>`;
   }

@@ -1,16 +1,33 @@
-import { readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 
 const FORBIDDEN_CORE_PATTERN =
   /\b(?:esri[A-Z]\w*|outFields|outSr|outSR|objectIds|maxRecordCount|mapPackage|appPackage|WebMap)\b/g;
 const FORBIDDEN_TRADEMARK_PATTERN = /\bcarto\b|cartocdn/gi;
+const FORBIDDEN_DOC_VENDORS_PATTERN = /\b(?:esri|arcgis|carto|cartocdn|mapbox)\b/gi;
+const FORBIDDEN_SKILL_VENDORS_PATTERN = /\b(?:esri|arcgis|carto|cartocdn)\b/gi;
+const FORBIDDEN_V0_REFS_PATTERN = /@honua\/sdk-js|\bclient-compat\b|\bhonua-migrate\b|@honua\/mcp-server/g;
+const WIRE_ADAPTER_EXEMPT = new Set(["packages/sdk/src/protocols.ts"]);
 
 function walk(dir, filterFn) {
+  if (!existsSync(dir)) return [];
   const out = [];
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     if (entry.name === "node_modules" || entry.name === "dist" || entry.name === ".git") continue;
     const full = join(dir, entry.name);
     if (entry.isDirectory()) out.push(...walk(full, filterFn));
+    else if (filterFn(full)) out.push(full);
+  }
+  return out;
+}
+
+function walkIncludingDist(dir, filterFn) {
+  if (!existsSync(dir)) return [];
+  const out = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (entry.name === "node_modules" || entry.name === ".git") continue;
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) out.push(...walkIncludingDist(full, filterFn));
     else if (filterFn(full)) out.push(full);
   }
   return out;
@@ -30,13 +47,26 @@ for (const file of allTextFiles) {
   }
 }
 
-// 2. Zero Esri / retired wire terms in packages/sdk/src
+// 2. Zero retired/legacy wire terms in packages/sdk/src (internal protocols.ts wire-spec adapter exempt) and public .d.ts
 const sdkFiles = walk(resolve(process.cwd(), "packages/sdk/src"), (f) => f.endsWith(".ts"));
 for (const file of sdkFiles) {
+  const rel = relative(process.cwd(), file).replaceAll("\\", "/");
+  if (WIRE_ADAPTER_EXEMPT.has(rel)) continue;
   const text = readFileSync(file, "utf8");
   const matches = text.match(FORBIDDEN_CORE_PATTERN);
   if (matches && matches.length > 0) {
-    console.error(`[FAIL] Forbidden term(s) in ${relative(process.cwd(), file)}: ${[...new Set(matches)].join(", ")}`);
+    console.error(`[FAIL] Forbidden term(s) in ${rel}: ${[...new Set(matches)].join(", ")}`);
+    failed = true;
+  }
+}
+
+const sdkDtsFiles = walkIncludingDist(resolve(process.cwd(), "packages/sdk/dist"), (f) => f.endsWith(".d.ts"));
+for (const file of sdkDtsFiles) {
+  const rel = relative(process.cwd(), file).replaceAll("\\", "/");
+  const text = readFileSync(file, "utf8");
+  const matches = text.match(FORBIDDEN_CORE_PATTERN);
+  if (matches && matches.length > 0) {
+    console.error(`[FAIL] Forbidden term(s) in public declaration ${rel}: ${[...new Set(matches)].join(", ")}`);
     failed = true;
   }
 }
@@ -53,6 +83,48 @@ for (const file of trademarkFiles) {
     console.error(
       `[FAIL] Forbidden trademark/host reference in ${relative(process.cwd(), file)}: ${[...new Set(matches)].join(", ")}`,
     );
+    failed = true;
+  }
+}
+
+// 2c. Docs freshness & zero vendor trademark names in README.md, llms.txt, and docs/bundle-sizes.md
+for (const docRel of ["README.md", "llms.txt", "docs/bundle-sizes.md"]) {
+  const docPath = resolve(process.cwd(), docRel);
+  if (!existsSync(docPath)) {
+    console.error(`[FAIL] Missing required doc file: ${docRel}`);
+    failed = true;
+    continue;
+  }
+  const text = readFileSync(docPath, "utf8");
+  const v0Matches = text.match(FORBIDDEN_V0_REFS_PATTERN);
+  if (v0Matches && v0Matches.length > 0) {
+    console.error(`[FAIL] Stale v0 reference(s) in ${docRel}: ${[...new Set(v0Matches)].join(", ")}`);
+    failed = true;
+  }
+  const vendorMatches = text.match(FORBIDDEN_DOC_VENDORS_PATTERN);
+  if (vendorMatches && vendorMatches.length > 0) {
+    console.error(`[FAIL] Forbidden vendor trademark(s) in ${docRel}: ${[...new Set(vendorMatches)].join(", ")}`);
+    failed = true;
+  }
+}
+
+// 2d. Skills hygiene: <= 100 lines, 0 `as any`, 0 vendor trademark names
+const skillFiles = walk(resolve(process.cwd(), "skills"), (f) => f.endsWith("SKILL.md"));
+for (const file of skillFiles) {
+  const rel = relative(process.cwd(), file).replaceAll("\\", "/");
+  const text = readFileSync(file, "utf8");
+  const lineCount = text.split(/\r?\n/).length;
+  if (lineCount > 100) {
+    console.error(`[FAIL] Skill ${rel} has ${lineCount} lines (budget <= 100)`);
+    failed = true;
+  }
+  if (/\bas\s+any\b/.test(text)) {
+    console.error(`[FAIL] Skill ${rel} contains forbidden "as any" cast`);
+    failed = true;
+  }
+  const vendorMatches = text.match(FORBIDDEN_SKILL_VENDORS_PATTERN);
+  if (vendorMatches && vendorMatches.length > 0) {
+    console.error(`[FAIL] Forbidden vendor trademark(s) in ${rel}: ${[...new Set(vendorMatches)].join(", ")}`);
     failed = true;
   }
 }
@@ -89,5 +161,5 @@ if (failed) {
 }
 
 console.log(
-  `[PASS] Hygiene verified: 0 NUL bytes, 0 Esri/retired terms in @honua/sdk, ${exportedSymbols.length} root exports (<=50), ${scriptCount} npm scripts (<=25), ${workflows.length} workflows (<=8).`,
+  `[PASS] Hygiene verified: 0 NUL bytes, 0 legacy wire leaks in @honua/sdk, 0 stale v0 refs or vendor trademarks in docs/skills, ${skillFiles.length} skills (<=100L), ${exportedSymbols.length} root exports (<=50), ${scriptCount} npm scripts (<=25), ${workflows.length} workflows (<=8).`,
 );

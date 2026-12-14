@@ -158,7 +158,7 @@ function buildLayer(
   options: SharedDeckLayerOptions,
 ): DeckLayerInput {
   const Ctor = options.LayerCtor ?? options.layers?.[type];
-  if (Ctor) return new Ctor(props) as Record<string, unknown>;
+  if (Ctor) return Reflect.construct(Ctor, [props]) as object;
   return { __honuaDeckLayer: true, type, props };
 }
 

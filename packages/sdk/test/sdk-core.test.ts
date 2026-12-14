@@ -175,13 +175,20 @@ describe("@honua/sdk core", () => {
   });
 
   it("defaults rollbackOnFailure: true across OData, WFS, GeoServices, and gRPC applyEdits", async () => {
-    const requests: Array<{ url: string; headers: Record<string, string>; body: Record<string, unknown> }> = [];
+    const requests: Array<{ url: string; headers: Record<string, string>; body: string }> = [];
     const mockFetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      requests.push({
-        url: String(input),
-        headers: (init?.headers as Record<string, string>) ?? {},
-        body: JSON.parse(String(init?.body ?? "{}")),
-      });
+      const url = String(input);
+      const headers = (init?.headers as Record<string, string>) ?? {};
+      const body = String(init?.body ?? "");
+      requests.push({ url, headers, body });
+
+      if (headers["Content-Type"] === "application/xml") {
+        return new Response(
+          `<wfs:TransactionResponse version="2.0.0" xmlns:wfs="http://www.opengis.net/wfs/2.0"><wfs:TransactionSummary><wfs:totalInserted>1</wfs:totalInserted><wfs:totalUpdated>0</wfs:totalUpdated><wfs:totalDeleted>0</wfs:totalDeleted></wfs:TransactionSummary></wfs:TransactionResponse>`,
+          { status: 200, headers: { "content-type": "application/xml" } },
+        );
+      }
+
       return new Response(
         JSON.stringify({ committed: true, adds: [{ id: 1, success: true }], updates: [], deletes: [] }),
         {
@@ -201,7 +208,7 @@ describe("@honua/sdk core", () => {
 
     const odata = await honua.open("https://demo.honua.io/odata/parcels");
     const wfs = await honua.open("https://demo.honua.io/wfs/parcels");
-    const geoservices = await honua.open("https://demo.honua.io/arcgis/rest/services/Maui/FeatureServer/0");
+    const geoservices = await honua.open("https://demo.honua.io/rest/services/Maui/FeatureServer/0");
     const grpc = await honua.open({ url: "https://demo.honua.io/layers/maui/0", protocol: "grpc" });
 
     const r1 = await odata.applyEdits({ adds: [sampleAdd] });
@@ -214,15 +221,21 @@ describe("@honua/sdk core", () => {
       expect(r.committed).toBe(true);
     }
 
-    expect(requests[0].body.rollbackOnFailure).toBe(true);
-    expect(requests[0].body.atomic).toBe(true);
+    const odataBody = JSON.parse(requests[0].body) as Record<string, unknown>;
+    expect(odataBody.rollbackOnFailure).toBe(true);
+    expect(odataBody.atomic).toBe(true);
     expect(requests[0].headers.Prefer).toBeUndefined();
 
-    expect(requests[1].body.rollbackOnFailure).toBe(true);
-    expect(requests[1].body.releaseAction).toBe("ALL");
+    expect(requests[1].headers["Content-Type"]).toBe("application/xml");
+    expect(requests[1].body).toContain('<wfs:Transaction service="WFS" version="2.0.0" releaseAction="ALL"');
 
-    expect(requests[2].body.rollbackOnFailure).toBe(true);
-    expect(requests[3].body.rollbackOnFailure).toBe(true);
+    expect(requests[2].headers["Content-Type"]).toBe("application/x-www-form-urlencoded");
+    const gsForm = new URLSearchParams(requests[2].body);
+    expect(gsForm.get("f")).toBe("json");
+    expect(gsForm.get("rollbackOnFailure")).toBe("true");
+
+    const grpcBody = JSON.parse(requests[3].body) as Record<string, unknown>;
+    expect(grpcBody.rollbackOnFailure).toBe(true);
 
     // Explicit rollbackOnFailure: false opt-out
     const r5 = await odata.applyEdits({ adds: [sampleAdd] }, { rollbackOnFailure: false });

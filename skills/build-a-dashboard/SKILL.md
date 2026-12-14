@@ -19,12 +19,12 @@ Use ONE `<honua-exploration>` backed by ONE `ExplorationContext`. Controls disco
 | Element | Exact Attributes | Behavior |
 | --- | --- | --- |
 | `honua-exploration` | `layout`, `surface`, `theme`, `sync-url`, `drawer-toggle`, `visibility-toggle`, `share-toggle`, `widget-controls` | `canvas`\|`workbench`\|`split`\|`grid`; `solid`\|`glass`\|`editorial`; opt-in bar + per-widget `visibility-toggle`/`menu` headers |
-| `honua-map` | `basemap`, `scale-unit`, `preset`, `field`, `palette` | Auto-pitches 3D on `extrusion`, collision-safe popups, `scale-unit` |
-| `honua-basemap-switcher` | `compact`, `position`, `presets`, `variant` | Corner thumbnail popover when `compact` or inside `<honua-map>` |
-| `honua-indicator` | `stat`, `field`, `where`, `unit`, `decimals`, `follow-extent` | `stat="count\|sum\|avg\|min\|max"`, `where="risk=High\|Critical"` |
-| `honua-chart` | `type`, `group-by`, `stat`, `value-field`, `field`, `bins`, `x-field`, `y-field` | `bar`, `histogram`, `scatter` (click-to-select), `range` (dual-thumb brush) |
+| `honua-map` | `basemap`, `terrain`, `sky`, `scale-unit`, `preset`, `field`, `palette` | 3D terrain/sky, `registerCustomLayers()`, auto-pitch on `extrusion` |
+| `honua-search` | `fields`, `placeholder`, `geocode-url` (+ `geocoder` prop) | Local feature search + debounced remote geocoding (`honua:geocode-select`) |
+| `honua-indicator` | `stat`, `field`, `where`, `source-mode`, `unit`, `follow-extent` | `stat="count\|sum\|avg\|min\|max\|mean\|stdDev"`; `source-mode="raster"` |
+| `honua-chart` | `type`, `group-by`, `stat`, `metric`, `value-field`, `field`, `source-mode` | `bar`, `histogram`, `scatter`, `range`, `timeseries` (brush), `source-mode="raster"` |
 | `honua-feature-table` | `fields`, `sort-by`, `sort-dir`, `filterable`, `zoom-on-select` | Tabular numerals on numeric columns; inline `table-filter` |
-| `honua-layer-list` | `label`, `allow-reorder`, `show-opacity`, `searchable` | GIS TOC: collapsible `group`s, opacity sliders, drag/arrow reorder, zoom-to-layer |
+| `honua-layer-list` | `label`, `allow-reorder`, `show-opacity`, `searchable` (+ `layerActions`) | Nested `group`s (`"A / B"`), opacity sliders, reorder, custom actions |
 | `honua-export` | `formats`, `format`, `fields`, `title`, `follow-extent` | `formats="csv,geojson,png,style"` composites legend + cartouche on PNG |
 | `honua-time-slider` | `field`, `mode`, `speeds`, `interval`, `autoplay` | Default `mode="cumulative"` (`<= cursor`); `mode="window"` for exact slice |
 
@@ -35,36 +35,35 @@ Use ONE `<honua-exploration>` backed by ONE `ExplorationContext`. Controls disco
   <honua-map center="-156.34,20.80" zoom="10" basemap="dark" scale-unit="metric" preset="choropleth" field="delta_pct" palette="blue-neutral-rust" popup-fields="tmk,zone,assessed_value">
     <honua-basemap-switcher position="top-left" compact presets="paper,dark,daylight,terrain,satellite"></honua-basemap-switcher>
   </honua-map>
-  <div slot="top" class="honua-panel"><honua-search placeholder="Search TMK or zone"></honua-search><honua-export formats="csv,geojson,png" fields="tmk,zone,assessed_value" follow-extent title="Maui Parcels"></honua-export><button type="button" data-honua-toggle="left">Filters</button><button type="button" data-honua-toggle="right">Metrics</button><button type="button" data-honua-toggle="presentation">Present</button></div>
-  <div slot="left"><honua-alert-banner allow-acknowledge show-nominal nominal-label="All parcels nominal" max-items="2"></honua-alert-banner><honua-filter-builder fields="zone,assessed_value"></honua-filter-builder><honua-legend title="Anomaly" interactive follow-extent></honua-legend></div>
-  <div slot="right"><honua-indicator stat="count" follow-extent label="In View"></honua-indicator><honua-indicator stat="avg" field="assessed_value" where="assessed_value>=500000" format="currency" follow-extent label="High Value Avg"></honua-indicator><honua-chart group-by="zone" stat="avg" value-field="assessed_value" follow-extent cross-filter="true" label="Avg by Zone"></honua-chart><honua-chart type="range" field="assessed_value" bins="10" follow-extent label="Value Brush"></honua-chart><honua-chart type="scatter" x-field="acres" y-field="assessed_value" follow-extent label="Value vs Acres"></honua-chart><honua-feature-table fields="tmk,zone,assessed_value" sort-by="assessed_value" sort-dir="desc" filterable follow-extent zoom-on-select page-size="8"></honua-feature-table></div>
+  <div slot="top" class="honua-panel"><honua-search placeholder="Search TMK or address" geocode-url="https://demo.honua.io/geocode?q={query}"></honua-search><honua-export formats="csv,geojson,png" fields="tmk,zone,assessed_value" follow-extent title="Maui Parcels"></honua-export><button type="button" data-honua-toggle="left">Filters</button><button type="button" data-honua-toggle="right">Metrics</button><button type="button" data-honua-toggle="presentation">Present</button></div>
+  <div slot="left"><honua-alert-banner allow-acknowledge show-nominal nominal-label="All parcels nominal" max-items="2"></honua-alert-banner><honua-layer-list label="Layers" allow-reorder show-opacity searchable></honua-layer-list><honua-filter-builder fields="zone,assessed_value"></honua-filter-builder><honua-legend title="Anomaly" interactive follow-extent></honua-legend></div>
+  <div slot="right"><honua-indicator stat="count" follow-extent label="In View"></honua-indicator><honua-indicator stat="mean" source-mode="raster" label="COG Mean"></honua-indicator><honua-chart type="timeseries" field="recorded_at" metric="avg" value-field="assessed_value" follow-extent label="Value Trend"></honua-chart><honua-chart group-by="zone" stat="avg" value-field="assessed_value" follow-extent cross-filter="true" label="Avg by Zone"></honua-chart><honua-chart type="range" field="assessed_value" bins="10" follow-extent label="Value Brush"></honua-chart><honua-chart source-mode="raster" label="COG Histogram"></honua-chart><honua-feature-table fields="tmk,zone,assessed_value" sort-by="assessed_value" sort-dir="desc" filterable follow-extent zoom-on-select page-size="8"></honua-feature-table></div>
   <div slot="bottom"><honua-time-slider field="year" interval="850" speeds="1,4,10" label="Build Year"></honua-time-slider></div>
   <honua-feature-inspection title="Parcel {tmk}" fields="zone,assessed_value,acres"></honua-feature-inspection>
 </honua-exploration>
 ```
 
-## 4. Programmatic `ExplorationContext` & React hooks
+## 4. Programmatic `ExplorationContext`, aggregation pushdown & React hooks
 
 ```ts
-import { escapeHtml, filter } from "@honua/sdk"; // escapeHtml is exported from @honua/sdk (NOT @honua/ui)
-import { defineHonuaElements, ensureHonuaTheme, registerHonuaSource } from "@honua/ui";
-import type { FilterClause, HonuaExplorationElement } from "@honua/ui";
+import { filter } from "@honua/sdk";
+import { defineHonuaElements, ensureHonuaTheme, escapeHtml, registerHonuaSource } from "@honua/ui";
+import type { FilterClause, HonuaExplorationElement, HonuaLayerListElement, WidgetAggregationProvider } from "@honua/ui";
 import type { Feature } from "geojson";
 
-export function wireDashboard(exp: HonuaExplorationElement, features: readonly Feature[], signal: AbortSignal): void {
-  ensureHonuaTheme();
-  registerHonuaSource("maui-parcels", { features, colorField: "zone" });
-  defineHonuaElements();
+export function wireDashboard(exp: HonuaExplorationElement, layerList: HonuaLayerListElement, features: readonly Feature[], signal: AbortSignal): void {
+  ensureHonuaTheme(); registerHonuaSource("maui-parcels", { features, colorField: "zone", layers: [{ id: "res", label: "Residential", group: "Parcels / Residential", visible: true, kind: "overlay", features }] }); defineHonuaElements();
   const ctx = exp.context;
-  ctx.setBasemap("paper");
+  layerList.layerActions = (layer) => [{ id: "focus", label: "Filter", onClick: () => ctx.setSearch(layer.label) }];
+  const pushdown: WidgetAggregationProvider = { aggregate: (req) => (req.kind === "count" ? { value: 250_000, count: 250_000, totalCount: 1_000_000 } : null) };
+  ctx.setAggregationProvider(pushdown); ctx.setBasemap("paper"); // plug server/DuckDB/GeoParquet pushdown for >100k rows
+  ctx.setRasterStats({ min: 0, max: 255, mean: 112.4, count: 4096, histogram: [{ min: 0, max: 128, count: 2200 }, { min: 128, max: 255, count: 1896 }] });
   ctx.setFilter("zones", filter.in("zone", ["R-1", "AG"]), { label: "R-1 / AG" });
   ctx.setFilter("time-window", filter.between("year", 2018, 2024), { label: "2018–2024", pinned: true });
-  ctx.clearFilter("zones"); // removes one keyed owner clause; ctx.clearFilters() clears all unpinned
-  ctx.selectFeature(null); // clear active selection
-  ctx.clearAlerts(); // resets <honua-alert-banner show-nominal> back to nominal state
+  ctx.clearFilter("zones"); ctx.selectFeature(null); ctx.clearAlerts(); // clearFilter removes one owner; clearFilters clears unpinned
   ctx.setCamera({ center: [-156.34, 20.8], zoom: 11, pitch: 0, bearing: 0, duration: 400 });
   ctx.subscribe((snap) => {
-    const clauses: readonly FilterClause[] = Object.values(snap.filterClauses); // each is { ownerId, expr, label?, pinned? }
+    const clauses: readonly FilterClause[] = Object.values(snap.filterClauses);
     console.log(escapeHtml(clauses.map((c) => c.ownerId).join(",")), snap.features.length, ctx.getVisibleFeatures({ followExtent: true }).length);
   }, { signal });
 }
@@ -81,9 +80,7 @@ export function SummaryBar({ context }: { context: ExplorationContext }) {
   const inView = useMetric("sum", "assessed_value", context, { followExtent: true });
   return (
     <ExplorationProvider context={context}>
-      <button type="button" onClick={() => setFilter("bar", filter.in("zone", ["R-1", "R-2"]))}>
-        Residential ({inView.count} in view · {featureId ?? "none"})
-      </button>
+      <button type="button" onClick={() => setFilter("bar", filter.in("zone", ["R-1", "R-2"]))}>Residential ({inView.count} in view · {featureId ?? "none"})</button>
       <button type="button" onClick={() => clearFilter("bar")}>Clear</button>
       <button type="button" onClick={() => openDrawer()}>Inspect</button>
     </ExplorationProvider>
@@ -94,5 +91,5 @@ export function SummaryBar({ context }: { context: ExplorationContext }) {
 ## 5. Safety, disposal, and error checklist
 
 - **Automatic cleanup:** `<honua-exploration>` and `<honua-time-slider>` auto-dispose contexts/timers on `disconnectedCallback()`; pass `{ signal }` to `ctx.subscribe()` or call `ctx.dispose()`.
-- **XSS-safe rendering:** Built-in controls auto-escape; for custom HTML import `escapeHtml` from **`@honua/sdk`** (NOT `@honua/ui`).
+- **XSS-safe rendering:** Built-in controls auto-escape; `escapeHtml` is exported from both `@honua/sdk` and `@honua/ui`.
 - **Capability adaptation & errors:** Controls disable when `capabilities.filter`/`query` is false; inspect `HonuaError.receipt`.

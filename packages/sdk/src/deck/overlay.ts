@@ -3,13 +3,16 @@ import type {
   BindDeckOptions,
   CreateDeckOverlayOptions,
   DeckContextLike,
+  DeckLayerCtor,
   DeckLayerDescriptor,
   DeckLayerInput,
   DeckLayerKit,
+  DeckLayerType,
   DeckMapLike,
   DeckMapTarget,
   DeckOverlayCtor,
   DeckOverlayHandle,
+  DeckOverlayLike,
   DeckPickingInfo,
   TripsAnimator,
   TripsAnimatorOptions,
@@ -132,11 +135,61 @@ function resolveDeckMap(target: DeckMapTarget): DeckMapLike {
   return map;
 }
 
+const DECK_LAYER_PACKAGES: Record<DeckLayerType, { readonly pkg: string; readonly exportName: string }> = {
+  ArcLayer: { pkg: "@deck.gl/layers", exportName: "ArcLayer" },
+  TripsLayer: { pkg: "@deck.gl/geo-layers", exportName: "TripsLayer" },
+  H3HexagonLayer: { pkg: "@deck.gl/geo-layers", exportName: "H3HexagonLayer" },
+  QuadbinLayer: { pkg: "@deck.gl/layers", exportName: "PolygonLayer" },
+  HexagonLayer: { pkg: "@deck.gl/aggregation-layers", exportName: "HexagonLayer" },
+};
+
+function lookupLayerCtor(type: DeckLayerType, kit?: DeckLayerKit): DeckLayerCtor | undefined {
+  return kit?.[type] ?? (type === "QuadbinLayer" ? kit?.PolygonLayer : undefined);
+}
+
+const ALL_DECK_LAYER_TYPES = Object.keys(DECK_LAYER_PACKAGES) as DeckLayerType[];
+
+async function resolveLayerKit(explicit?: DeckLayerKit): Promise<DeckLayerKit> {
+  const merged: Record<string, DeckLayerCtor | undefined> = { ...explicit };
+  const pendingByPkg = new Map<string, string[]>();
+  for (const type of ALL_DECK_LAYER_TYPES) {
+    if (lookupLayerCtor(type, merged)) continue;
+    const { pkg, exportName } = DECK_LAYER_PACKAGES[type];
+    const list = pendingByPkg.get(pkg) ?? [];
+    list.push(exportName);
+    pendingByPkg.set(pkg, list);
+  }
+  if (pendingByPkg.size === 0) return merged;
+
+  await Promise.all(
+    [...pendingByPkg.entries()].map(async ([pkg, exportNames]) => {
+      const mod = (await import(/* @vite-ignore */ pkg).catch(() => null)) as Record<string, unknown> | null;
+      if (!mod) return;
+      for (const exportName of exportNames) {
+        const candidate = Object.hasOwn(mod, exportName) ? mod[exportName] : undefined;
+        if (typeof candidate === "function") {
+          merged[exportName] = candidate as DeckLayerCtor;
+        }
+      }
+    }),
+  );
+  return merged;
+}
+
 function instantiateLayers(layers: readonly DeckLayerInput[], kit?: DeckLayerKit): unknown[] {
   return layers.map((entry) => {
     if (!isLayerDescriptor(entry)) return entry;
-    const Ctor = kit?.[entry.type] ?? (entry.type === "QuadbinLayer" ? kit?.PolygonLayer : undefined);
-    return Ctor ? new Ctor({ ...entry.props }) : entry;
+    const Ctor = lookupLayerCtor(entry.type, kit);
+    if (!Ctor) {
+      const { pkg } = DECK_LAYER_PACKAGES[entry.type];
+      const expected = entry.type === "QuadbinLayer" ? "QuadbinLayer or PolygonLayer" : entry.type;
+      throw new HonuaCapabilityNotSupportedError(
+        `deck.gl layer "${entry.type}" (pass \`layers: { ${expected} }\` from "${pkg}" to createDeckOverlay/bindDeckToContext, or pass LayerCtor to the layer builder)`,
+        "deck",
+        entry.type,
+      );
+    }
+    return Reflect.construct(Ctor, [{ ...entry.props }]);
   });
 }
 
@@ -161,13 +214,16 @@ export async function createDeckOverlay(
 ): Promise<DeckOverlayHandle> {
   const map = resolveDeckMap(mapOrEl);
   const OverlayCtor = await resolveOverlayCtor(options.Overlay);
+  const initialLayers = options.initialLayers ?? [];
+  const resolvedKit = await resolveLayerKit(options.layers);
   let disposed = false;
-  const overlay = new OverlayCtor({
+  const overlayProps = {
     interleaved: options.interleaved ?? true,
-    layers: instantiateLayers(options.initialLayers ?? [], options.layers),
+    layers: instantiateLayers(initialLayers, resolvedKit),
     ...(options.onClick ? { onClick: options.onClick } : {}),
     ...(options.onHover ? { onHover: options.onHover } : {}),
-  });
+  };
+  const overlay: DeckOverlayLike = Reflect.construct(OverlayCtor, [overlayProps]);
   map.addControl?.(overlay);
   const dispose = (): void => {
     if (disposed) return;
@@ -178,7 +234,7 @@ export async function createDeckOverlay(
   return {
     overlay,
     setLayers: (next) => {
-      if (!disposed) overlay.setProps({ layers: instantiateLayers(next, options.layers) });
+      if (!disposed) overlay.setProps({ layers: instantiateLayers(next, resolvedKit) });
     },
     pickObject: (params) => (disposed || !overlay.pickObject ? null : (overlay.pickObject(params) ?? null)),
     dispose,

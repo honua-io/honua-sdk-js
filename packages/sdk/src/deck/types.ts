@@ -3,7 +3,7 @@ import type { HonuaPaletteName } from "../style.js";
 export type RgbaColor = readonly [number, number, number, number];
 export type DeckPaletteInput = readonly string[] | HonuaPaletteName | string;
 export type DeckLayerType = "ArcLayer" | "TripsLayer" | "H3HexagonLayer" | "QuadbinLayer" | "HexagonLayer";
-export type DeckLayerCtor<T = unknown> = new (props: Record<string, unknown>) => T;
+export type DeckLayerCtor<T = unknown> = new (...args: never[]) => T;
 
 export interface DeckLayerDescriptor {
   readonly __honuaDeckLayer: true;
@@ -11,7 +11,7 @@ export interface DeckLayerDescriptor {
   readonly props: Readonly<Record<string, unknown>>;
 }
 
-export type DeckLayerInput = DeckLayerDescriptor | Record<string, unknown>;
+export type DeckLayerInput = DeckLayerDescriptor | object;
 
 export interface DeckLayerKit {
   readonly ArcLayer?: DeckLayerCtor;
@@ -20,25 +20,28 @@ export interface DeckLayerKit {
   readonly QuadbinLayer?: DeckLayerCtor;
   readonly PolygonLayer?: DeckLayerCtor;
   readonly HexagonLayer?: DeckLayerCtor;
-  readonly [name: string]: DeckLayerCtor | undefined;
 }
 
 export interface DeckPickingInfo {
   readonly object?: unknown;
   readonly index?: number;
-  readonly layer?: { readonly id?: string };
+  readonly layer?: { readonly id?: string } | null;
   readonly coordinate?: readonly number[];
   readonly x?: number;
   readonly y?: number;
 }
 
 export interface DeckOverlayLike {
-  setProps(props: Record<string, unknown>): void;
-  pickObject?(params: { readonly x: number; readonly y: number; readonly radius?: number }): DeckPickingInfo | null;
+  setProps(props: object): void;
+  pickObject?(params: {
+    readonly x: number;
+    readonly y: number;
+    readonly radius?: number;
+  }): DeckPickingInfo | null | undefined;
   finalize?(): void;
 }
 
-export type DeckOverlayCtor = new (props: Record<string, unknown>) => DeckOverlayLike;
+export type DeckOverlayCtor<T extends DeckOverlayLike = DeckOverlayLike> = new (...args: never[]) => T;
 
 export interface DeckMapLike {
   addControl?(control: unknown, position?: string): unknown;

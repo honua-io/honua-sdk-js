@@ -3,6 +3,7 @@ import type { Feature } from "geojson";
 import { createContext, createElement, useCallback, useContext, useMemo, useSyncExternalStore } from "react";
 import type { DetailedHTMLProps, HTMLAttributes, ReactNode } from "react";
 import type { ExplorationContext } from "../context.js";
+import type { HonuaEditorElement } from "../editor.js";
 import type { HonuaBasemapSwitcherElement } from "../elements/basemap-switcher.js";
 import type { HonuaChartElement } from "../elements/chart.js";
 import type {
@@ -250,6 +251,9 @@ export interface HonuaIntrinsicElements {
       bearing?: NumAttr;
       basemap?: string;
       projection?: "mercator" | "globe" | string;
+      terrain?: BoolAttr;
+      "terrain-exaggeration"?: NumAttr;
+      sky?: BoolAttr;
       "basemap-switcher"?: BoolAttr;
       preset?: string;
       field?: string;
@@ -283,22 +287,25 @@ export interface HonuaIntrinsicElements {
       suffix?: string;
       "delta-label"?: string;
       "follow-extent"?: BoolAttr;
+      "source-mode"?: "vector" | "raster" | string;
     }
   >;
   "honua-chart": HonuaElementBaseProps<
     HonuaChartElement,
     HonuaCouplingProps & {
-      type?: "bar" | "histogram" | "scatter" | "range" | string;
+      type?: "bar" | "histogram" | "scatter" | "range" | "timeseries" | string;
       bins?: NumAttr;
       "x-field"?: string;
       "y-field"?: string;
       "group-by"?: string;
       stat?: MetricStat | string;
+      metric?: MetricStat | string;
       "value-field"?: string;
       field?: string;
       label?: string;
       "cross-filter"?: BoolAttr;
       "follow-extent"?: BoolAttr;
+      "source-mode"?: "vector" | "raster" | string;
       format?: string;
       "on-select"?: string;
     }
@@ -356,6 +363,7 @@ export interface HonuaIntrinsicElements {
     HonuaCouplingProps & {
       fields?: string;
       placeholder?: string;
+      "geocode-url"?: string;
     }
   >;
   "honua-export": HonuaElementBaseProps<
@@ -398,6 +406,8 @@ export interface HonuaIntrinsicElements {
     HonuaCouplingProps & {
       before?: string;
       after?: string;
+      "left-layer"?: string;
+      "right-layer"?: string;
       "before-label"?: string;
       "after-label"?: string;
       position?: NumAttr;
@@ -453,6 +463,13 @@ export interface HonuaIntrinsicElements {
       unit?: "metric" | "imperial" | "nautical" | string;
       position?: string;
       "max-width"?: NumAttr;
+    }
+  >;
+  "honua-editor": HonuaElementBaseProps<
+    HonuaEditorElement,
+    HonuaCouplingProps & {
+      label?: string;
+      "read-only"?: BoolAttr;
     }
   >;
 }

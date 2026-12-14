@@ -1,5 +1,5 @@
 import type { BBox, Feature, FeatureCollection, Geometry } from "geojson";
-import { HonuaValidationError } from "./errors.js";
+import { HonuaCapabilityNotSupportedError, HonuaValidationError } from "./errors.js";
 import { createEventBus } from "./events.js";
 import { computeFeaturesBBox } from "./filter.js";
 import { escapeHtml } from "./redaction.js";
@@ -21,6 +21,8 @@ import type {
   SourceLocator,
   VisualizationPreset,
 } from "./types.js";
+
+const registeredCogHosts = new WeakSet<object>();
 
 function isHonuaSource(value: unknown): value is HonuaSource<any> {
   return typeof value === "object" && value !== null && typeof (value as HonuaSource<any>).query === "function";
@@ -161,33 +163,47 @@ function prefersReducedMotion(): boolean {
   );
 }
 
+function buildTopCategories(
+  counts: Map<string, number>,
+  palette: Parameters<typeof resolvePalette>[0],
+  maxCats: number,
+): Record<string, string> {
+  const pal = resolvePalette(palette, "okabe-ito");
+  const sorted = [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  const categories: Record<string, string> = {};
+  for (let i = 0; i < Math.min(sorted.length, maxCats); i += 1) {
+    categories[sorted[i][0]] = pal[i % pal.length];
+  }
+  return categories;
+}
+
 function hydratePresetFromFeatures(
   preset: VisualizationPreset | undefined,
   features: readonly Feature[] | undefined,
 ): VisualizationPreset | undefined {
-  if (!preset || !features || features.length === 0) return preset;
-  if (preset.kind === "categorical" && (!preset.categories || Object.keys(preset.categories).length === 0)) {
+  if (!preset || !features?.length) return preset;
+  if (preset.kind === "categorical" && (!preset.categories || !Object.keys(preset.categories).length)) {
     const counts = new Map<string, number>();
     for (const f of features) {
       const raw = (f.properties as Record<string, unknown> | null)?.[preset.field];
       if (raw !== null && raw !== undefined && raw !== "") counts.set(String(raw), (counts.get(String(raw)) ?? 0) + 1);
     }
     if (counts.size > 0) {
-      const pal = resolvePalette(preset.palette, "okabe-ito");
-      const maxCats = Math.max(1, preset.maxCategories ?? MAX_QUALITATIVE_CATEGORIES);
-      const sorted = [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-      const categories: Record<string, string> = {};
-      for (let i = 0; i < Math.min(sorted.length, maxCats); i += 1) {
-        categories[sorted[i][0]] = pal[i % pal.length];
-      }
-      return { ...preset, categories };
+      return {
+        ...preset,
+        categories: buildTopCategories(
+          counts,
+          preset.palette,
+          Math.max(1, preset.maxCategories ?? MAX_QUALITATIVE_CATEGORIES),
+        ),
+      };
     }
   }
   if (
     preset.kind === "extrusion" &&
     preset.colorField &&
     !preset.categories &&
-    (!preset.breaks || preset.breaks.length === 0) &&
+    !preset.breaks?.length &&
     !preset.values
   ) {
     const counts = new Map<string, number>();
@@ -199,24 +215,13 @@ function hydratePresetFromFeatures(
         hasNum = true;
         break;
       }
-      const key = String(raw);
-      counts.set(key, (counts.get(key) ?? 0) + 1);
+      counts.set(String(raw), (counts.get(String(raw)) ?? 0) + 1);
     }
     if (!hasNum && counts.size > 0) {
-      const pal = resolvePalette(preset.palette, "okabe-ito");
-      const sorted = [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-      const categories: Record<string, string> = {};
-      for (let i = 0; i < Math.min(sorted.length, MAX_QUALITATIVE_CATEGORIES); i += 1) {
-        categories[sorted[i][0]] = pal[i % pal.length];
-      }
-      return { ...preset, categories };
+      return { ...preset, categories: buildTopCategories(counts, preset.palette, MAX_QUALITATIVE_CATEGORIES) };
     }
   }
-  if (
-    (preset.kind === "choropleth" || preset.kind === "extrusion") &&
-    (!preset.breaks || preset.breaks.length === 0) &&
-    !preset.values
-  ) {
+  if ((preset.kind === "choropleth" || preset.kind === "extrusion") && !preset.breaks?.length && !preset.values) {
     const field = preset.kind === "choropleth" ? preset.field : (preset.colorField ?? preset.heightField);
     const normalizeBy = preset.kind === "choropleth" ? preset.normalizeBy : undefined;
     const vals: number[] = [];
@@ -228,8 +233,7 @@ function hydratePresetFromFeatures(
       if (!Number.isFinite(num)) continue;
       if (normalizeBy) {
         const denom = Number(props?.[normalizeBy]);
-        if (!Number.isFinite(denom) || denom <= 0) continue;
-        vals.push(num / denom);
+        if (Number.isFinite(denom) && denom > 0) vals.push(num / denom);
       } else {
         vals.push(num);
       }
@@ -237,6 +241,22 @@ function hydratePresetFromFeatures(
     if (vals.length > 0) return { ...preset, values: vals };
   }
   return preset;
+}
+
+function clusterOptsFor(preset?: VisualizationPreset): Record<string, unknown> {
+  return preset?.kind === "cluster"
+    ? { cluster: true, clusterRadius: preset.radius ?? 50, clusterMaxZoom: preset.maxZoom ?? 14 }
+    : {};
+}
+
+function drainCleanups(fns: Array<() => void>): void {
+  for (const fn of fns.splice(0)) {
+    try {
+      fn();
+    } catch {
+      // ignore cleanup failure
+    }
+  }
 }
 
 function resolvePreset(options: Pick<MountOptions, "style" | "visualization">): VisualizationPreset | undefined {
@@ -337,6 +357,18 @@ export async function mountMap(
     return localCleanups;
   }
 
+  function addVizLayers(sourceId: string, preset?: VisualizationPreset, features?: readonly Feature[]): string[] {
+    const ids: string[] = [];
+    if (typeof map.addLayer !== "function") return ids;
+    const labelBeforeId = findFirstLabelLayerId(map);
+    for (const spec of buildVisualizationLayers(sourceId, hydratePresetFromFeatures(preset, features))) {
+      const below = spec.type === "fill" || spec.type === "line" || spec.type === "heatmap";
+      map.addLayer(spec, below ? labelBeforeId : undefined);
+      ids.push(String(spec.id));
+    }
+    return ids;
+  }
+
   async function mountSingleSource(
     source: HonuaSource<any>,
     layerOpts: Omit<MountOptions, "source" | "center" | "zoom" | "basemap" | "maplibre">,
@@ -368,8 +400,24 @@ export async function mountMap(
     }
 
     if (source.protocol === "cog" && source.url) {
+      let tileUrl = source.url;
+      if (!/\{[zxy]\}/i.test(source.url)) {
+        if (typeof maplibre.addProtocol !== "function") {
+          throw new HonuaCapabilityNotSupportedError(
+            "cog-protocol (MapLibre instance missing addProtocol)",
+            "cog",
+            sourceId,
+          );
+        }
+        if (!registeredCogHosts.has(maplibre)) {
+          const { registerCogProtocol } = await import("./cog.js");
+          await registerCogProtocol(maplibre);
+          registeredCogHosts.add(maplibre);
+        }
+        tileUrl = `cog://${encodeURIComponent(source.url)}/{z}/{x}/{y}`;
+      }
       if (typeof map.addSource === "function" && !map.getSource?.(sourceId)) {
-        map.addSource(sourceId, { type: "raster", tiles: [source.url], tileSize: 256 });
+        map.addSource(sourceId, { type: "raster", tiles: [tileUrl], tileSize: 256 });
       }
       if (typeof map.addLayer === "function") {
         const lid = `${sourceId}-raster`;
@@ -393,26 +441,13 @@ export async function mountMap(
     const result = await source.query(baseQuery, { signal: layerOpts.signal });
     const fc: FeatureCollection = { type: "FeatureCollection", features: result.features };
 
-    const clusterOpts =
-      preset?.kind === "cluster"
-        ? { cluster: true, clusterRadius: preset.radius ?? 50, clusterMaxZoom: preset.maxZoom ?? 14 }
-        : {};
-
     if (typeof map.addSource === "function" && !map.getSource?.(sourceId)) {
-      map.addSource(sourceId, { type: "geojson", data: fc, ...clusterOpts });
+      map.addSource(sourceId, { type: "geojson", data: fc, ...clusterOptsFor(preset) });
     } else if (typeof map.getSource === "function") {
       map.getSource(sourceId)?.setData?.(fc);
     }
 
-    const layers = buildVisualizationLayers(sourceId, hydratePresetFromFeatures(preset, fc.features));
-    const labelBeforeId = findFirstLabelLayerId(map);
-    for (const layerSpec of layers) {
-      if (typeof map.addLayer === "function") {
-        const belowLabels = layerSpec.type === "fill" || layerSpec.type === "line" || layerSpec.type === "heatmap";
-        map.addLayer(layerSpec, belowLabels ? labelBeforeId : undefined);
-        layerIds.push(String(layerSpec.id));
-      }
-    }
+    layerIds.push(...addVizLayers(sourceId, preset, fc.features));
 
     // Auto-fit to source extent when caller omitted center & zoom on primary source
     if (isPrimary && !options.center && options.zoom === undefined && typeof map.fitBounds === "function") {
@@ -511,44 +546,18 @@ export async function mountMap(
       const entry = mountedSources.get(targetSourceId);
       if (!entry) return;
 
-      for (const cleanup of entry.layerCleanups.splice(0)) {
-        try {
-          cleanup();
-        } catch {
-          // ignore cleanup failure
-        }
-      }
+      drainCleanups(entry.layerCleanups);
       for (const lid of entry.layerIds) {
-        if (map.getLayer?.(lid)) {
-          map.removeLayer?.(lid);
-        }
+        if (map.getLayer?.(lid)) map.removeLayer?.(lid);
       }
 
       const nextPreset = preset ?? undefined;
-      const needsSourceSwap = (entry.preset?.kind === "cluster") !== (nextPreset?.kind === "cluster");
-      if (needsSourceSwap && entry.lastFc) {
-        if (map.getSource?.(targetSourceId)) {
-          map.removeSource?.(targetSourceId);
-        }
-        const clusterOpts =
-          nextPreset?.kind === "cluster"
-            ? { cluster: true, clusterRadius: nextPreset.radius ?? 50, clusterMaxZoom: nextPreset.maxZoom ?? 14 }
-            : {};
-        map.addSource?.(targetSourceId, { type: "geojson", data: entry.lastFc, ...clusterOpts });
+      if ((entry.preset?.kind === "cluster") !== (nextPreset?.kind === "cluster") && entry.lastFc) {
+        if (map.getSource?.(targetSourceId)) map.removeSource?.(targetSourceId);
+        map.addSource?.(targetSourceId, { type: "geojson", data: entry.lastFc, ...clusterOptsFor(nextPreset) });
       }
 
-      const nextLayerIds: string[] = [];
-      const labelBeforeId = findFirstLabelLayerId(map);
-      for (const layerSpec of buildVisualizationLayers(
-        targetSourceId,
-        hydratePresetFromFeatures(nextPreset, entry.lastFc?.features),
-      )) {
-        if (typeof map.addLayer === "function") {
-          const belowLabels = layerSpec.type === "fill" || layerSpec.type === "line" || layerSpec.type === "heatmap";
-          map.addLayer(layerSpec, belowLabels ? labelBeforeId : undefined);
-          nextLayerIds.push(String(layerSpec.id));
-        }
-      }
+      const nextLayerIds = addVizLayers(targetSourceId, nextPreset, entry.lastFc?.features);
       entry.preset = nextPreset;
       entry.layerIds = nextLayerIds;
       entry.layerCleanups = attachLayerInteractions(targetSourceId, nextLayerIds, entry.layerOpts);
@@ -575,22 +584,8 @@ export async function mountMap(
     async dispose() {
       if (disposed) return;
       disposed = true;
-      for (const entry of mountedSources.values()) {
-        for (const fn of entry.layerCleanups.splice(0)) {
-          try {
-            fn();
-          } catch {
-            // ignore cleanup failure
-          }
-        }
-      }
-      for (const fn of cleanups.splice(0)) {
-        try {
-          fn();
-        } catch {
-          // ignore cleanup failure
-        }
-      }
+      for (const entry of mountedSources.values()) drainCleanups(entry.layerCleanups);
+      drainCleanups(cleanups);
       bus.clear();
       mountedSources.clear();
       map.remove?.();
