@@ -366,11 +366,12 @@ export class HonuaChartElement extends HonuaBaseElement {
           ...this.#scopeOpts(c),
           excludeOwnerId: c.ow,
         });
-    if (agg?.bins?.length) {
-      this.#showBins(c, this.#buildExternalBins(c, agg.bins, c.xo ? ac : undefined));
+    const fl = formatLabel(c.nf);
+    if (Array.isArray(agg?.bins)) {
+      if (agg.bins.length) this.#showBins(c, this.#buildExternalBins(c, agg.bins, c.xo ? ac : undefined));
+      else this.#paint(c, emptyHtml(`No numeric values for ${escapeHtml(fl)}.`), metaHtml("0 bins"));
       return;
     }
-    const fl = formatLabel(c.nf);
     const bm = buildNumericBinsModel(this.vis(snap, c.ow), c.nf, {
       binCount: bc,
       activeClause: ac,

@@ -109,7 +109,7 @@ function collectTimeseriesPoints(host: TimeseriesRenderHost): TsPoint[] {
     ignoreFilters: host.ignoreFilters,
     excludeOwnerId: host.owner,
   });
-  if (agg?.points?.length) {
+  if (Array.isArray(agg?.points)) {
     return agg.points.map((p): TsPoint => [p.time, p.value, p.label]).sort((a, b) => a[0] - b[0]);
   }
   return collectLocalPoints(host);

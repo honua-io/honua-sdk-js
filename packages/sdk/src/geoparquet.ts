@@ -561,7 +561,7 @@ async function readEarlyStopRows<P extends Record<string, unknown>>(
       columns: opts.projectedCols,
     });
     const decoded = decodeRows<P>(rows, header.geomCol, r.rowStart);
-    features.push(...decoded);
+    for (const feat of decoded) features.push(feat);
     if (opts.query.bbox) {
       for (const f of decoded) {
         const fb = computeFeaturesBBox([f]);
@@ -589,7 +589,7 @@ async function readCoalescedRows<P extends Record<string, unknown>>(
       rowEnd: r.rowEnd,
       columns: opts.projectedCols,
     });
-    out.push(...decodeRows<P>(rows, header.geomCol, r.rowStart));
+    for (const feat of decodeRows<P>(rows, header.geomCol, r.rowStart)) out.push(feat);
   }
   return out;
 }

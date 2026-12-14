@@ -209,7 +209,7 @@ export class ExplorationContext implements Disposable {
     this.#colorField = field;
     this.#categoryColors = {};
     this.#buildCategoryColors();
-    this.#commit(options);
+    this.#commitKeepingAggregation(options);
   }
 
   getCategoryColor(category: string): string {
@@ -300,7 +300,7 @@ export class ExplorationContext implements Disposable {
   setCapabilities(capabilities: Partial<SourceCapabilities>, options?: MutationOptions): void {
     if (this.#disposed) return;
     this.#capabilities = { ...this.#capabilities, ...capabilities };
-    this.#commit(options);
+    this.#commitKeepingAggregation(options);
   }
 
   #setBaseFilter(expr: FilterExpr): void {
@@ -378,12 +378,12 @@ export class ExplorationContext implements Disposable {
     if (!feature) {
       this.#selectedFeature = this.#selectedFeatureId = null;
       if (options?.openDrawer === false) this.#drawerOpen = false;
-      this.#commit(options);
+      this.#commitKeepingAggregation(options);
       return;
     }
     const [featureId, normalized, mergedProps] = this.#normalizeSelection(feature);
     if (options?.openDrawer) this.#drawerOpen = true;
-    this.#commit(options);
+    this.#commitKeepingAggregation(options);
     this.dispatchInteraction({
       type: "feature.selected",
       sourceId: this.#sourceId ?? undefined,
@@ -400,20 +400,20 @@ export class ExplorationContext implements Disposable {
     if ((this.#hoveredFeature ? getFeatureId(this.#hoveredFeature) : null) === (feature ? getFeatureId(feature) : null))
       return;
     this.#hoveredFeature = feature;
-    this.#commit(options);
+    this.#commitKeepingAggregation(options);
   }
 
   openDrawer(feature?: Feature | null, options?: MutationOptions): void {
     if (this.#disposed) return;
     if (feature) this.#normalizeSelection(feature);
     this.#drawerOpen = true;
-    this.#commit(options);
+    this.#commitKeepingAggregation(options);
   }
 
   closeDrawer(options?: MutationOptions): void {
     if (this.#disposed || !this.#drawerOpen) return;
     this.#drawerOpen = false;
-    this.#commit(options);
+    this.#commitKeepingAggregation(options);
   }
 
   setViewport(viewport: ViewportState, options?: MutationOptions): void {
@@ -471,7 +471,7 @@ export class ExplorationContext implements Disposable {
   setCamera(camera: CameraState | null, options?: MutationOptions): void {
     if (this.#disposed) return;
     this.#camera = camera ? { ...camera, seq: ++this.#cameraSeq } : null;
-    this.#commit(options);
+    this.#commitKeepingAggregation(options);
   }
 
   flyToFeature(
@@ -500,26 +500,26 @@ export class ExplorationContext implements Disposable {
       this.#categoryColors = preset.categories ? { ...preset.categories } : {};
       this.#buildCategoryColors();
     }
-    this.#commit(options);
+    this.#commitKeepingAggregation(options);
   }
 
   setBasemap(basemap: string, options?: MutationOptions): void {
     const next = basemap.trim() || "daylight";
     if (this.#disposed || this.#basemap === next) return;
     this.#basemap = next;
-    this.#commit(options);
+    this.#commitKeepingAggregation(options);
   }
 
   setSwipe(swipe: SwipeState | null, options?: MutationOptions): void {
     if (this.#disposed) return;
     this.#swipe = swipe ? { ...swipe, position: Math.max(0, Math.min(100, swipe.position)) } : null;
-    this.#commit(options);
+    this.#commitKeepingAggregation(options);
   }
 
   setStoryStep(story: StoryState | null, options?: MutationOptions): void {
     if (this.#disposed) return;
     this.#story = story;
-    this.#commit(options);
+    this.#commitKeepingAggregation(options);
   }
 
   registerLayer(entry: LayerEntry, options?: MutationOptions): void {
@@ -530,7 +530,7 @@ export class ExplorationContext implements Disposable {
       index >= 0
         ? this.#layers.map((layer, idx) => (idx === index ? normalized : layer))
         : [...this.#layers, normalized];
-    this.#commit(options);
+    this.#commitKeepingAggregation(options);
   }
 
   get rasterStats(): RasterBandStats | null {
@@ -571,7 +571,7 @@ export class ExplorationContext implements Disposable {
       if (nextVisible !== layer.visible) changed = true;
       return { ...layer, visible: nextVisible };
     });
-    if (changed) this.#commit(options);
+    if (changed) this.#commitKeepingAggregation(options);
   }
 
   #updateLayers(fn: (layer: LayerEntry) => LayerEntry | null, options?: MutationOptions): void {
@@ -582,7 +582,7 @@ export class ExplorationContext implements Disposable {
       if (next) changed = true;
       return next ?? layer;
     });
-    if (changed) this.#commit(options);
+    if (changed) this.#commitKeepingAggregation(options);
   }
 
   setLayerOpacity(layerId: string, opacity: number, options?: MutationOptions): void {
@@ -614,7 +614,7 @@ export class ExplorationContext implements Disposable {
     const next = !this.#disposed ? reorderLayerList(this.#layers, layerId, toIndex) : null;
     if (next) {
       this.#layers = next;
-      this.#commit(options);
+      this.#commitKeepingAggregation(options);
     }
   }
 

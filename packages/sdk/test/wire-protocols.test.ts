@@ -349,3 +349,34 @@ it("count() sends returnCountOnly=true&f=json and falls back cleanly to FeatureC
   expect(urls[1].searchParams.get("returnCountOnly")).toBe("true");
   expect(urls[1].searchParams.get("f")).toBe("json");
 });
+
+it("inspect() converts Web Mercator GeoServices extents to WGS84 and preserves projected WKID CRS", async () => {
+  const mercExtent = {
+    xmin: -10018754.171394622,
+    ymin: 0,
+    xmax: 10018754.171394622,
+    ymax: 5621521.486192066,
+    spatialReference: { wkid: 102100, latestWkid: 3857 },
+  };
+  const { mockFetch: mercFetch } = captureUrls({ name: "Mercator Layer", extent: mercExtent, fields: [] });
+  await using honuaMerc = createHonua({ fetch: mercFetch as typeof fetch });
+  const mercMeta = await (await honuaMerc.open(GS_URL)).inspect();
+  expect(mercMeta.crs).toBe("OGC:CRS84");
+  expect(mercMeta.bbox?.[0]).toBeCloseTo(-90, 5);
+  expect(mercMeta.bbox?.[1]).toBeCloseTo(0, 5);
+  expect(mercMeta.bbox?.[2]).toBeCloseTo(90, 5);
+  expect(mercMeta.bbox?.[3]).toBeCloseTo(45, 4);
+
+  const utmExtent = {
+    xmin: 740000,
+    ymin: 2280000,
+    xmax: 810000,
+    ymax: 2330000,
+    spatialReference: { wkid: 26904 },
+  };
+  const { mockFetch: utmFetch } = captureUrls({ name: "UTM Layer", extent: utmExtent, fields: [] });
+  await using honuaUtm = createHonua({ fetch: utmFetch as typeof fetch });
+  const utmMeta = await (await honuaUtm.open(GS_URL)).inspect();
+  expect(utmMeta.crs).toBe("EPSG:26904");
+  expect(utmMeta.bbox).toEqual([740000, 2280000, 810000, 2330000]);
+});

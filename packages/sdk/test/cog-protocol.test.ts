@@ -259,3 +259,59 @@ it("preserves transparent margins when a COG only covers the northwest quadrant 
   expect([alphaAt(2, 2), alphaAt(3, 2), alphaAt(2, 3), alphaAt(3, 3)]).toEqual([0, 0, 0, 0]);
   unregister();
 });
+
+function createWgs84MarkerCogDriver() {
+  const readRasters = vi.fn(async (req: { window?: readonly number[]; width?: number; height?: number }) => {
+    const w = req.width ?? 256;
+    const h = req.height ?? 256;
+    const [, y0 = 0, , y1 = 180] = req.window ?? [];
+    const band = new Float32Array(w * h);
+    for (let row = 0; row < h; row += 1) {
+      const imgY = y0 + ((row + 0.5) / h) * (y1 - y0);
+      const lat = 90 - (imgY / 180) * 180;
+      if (Math.abs(lat - 45) <= 0.6) band.fill(100, row * w, (row + 1) * w);
+    }
+    return [band];
+  });
+  return {
+    fromUrl: vi.fn(async () => ({
+      getImage: async () => ({
+        getWidth: () => 360,
+        getHeight: () => 180,
+        getBoundingBox: () => [-180, -90, 180, 90],
+        getGeoKeys: () => ({ GeographicTypeGeoKey: 4326 }),
+        getGDALNoData: () => null,
+        readRasters,
+      }),
+    })),
+  };
+}
+
+it("resamples EPSG:4326 COG rows nonlinearly onto Mercator latitudes (45° lands near row 92, not linear row 60)", async () => {
+  const { host, invoke } = createProtocolHost();
+  let renderedTile: Uint8ClampedArray | undefined;
+  const unregister = await registerCogProtocol(host, {
+    driver: createWgs84MarkerCogDriver(),
+    tileSize: 256,
+    domain: [0, 100],
+    colormap: "grayscale",
+    encodeTile: async (rgba) => {
+      renderedTile = new Uint8ClampedArray(rgba);
+      return rgba.buffer;
+    },
+  });
+
+  await invoke(`cog://${encodeURIComponent("https://cdn.example.com/world-4326.tif")}/0/0/0`);
+
+  const rgba = renderedTile!;
+  const rowRed = (row: number) => rgba[(row * 256 + 128) * 4];
+  const brightRows: number[] = [];
+  for (let row = 0; row < 256; row += 1) {
+    if (rowRed(row) > 200) brightRows.push(row);
+  }
+  expect(rowRed(92)).toBe(255);
+  expect(rowRed(60)).toBe(0);
+  expect(brightRows.length).toBeGreaterThan(0);
+  expect(brightRows.every((r) => r >= 90 && r <= 94)).toBe(true);
+  unregister();
+});

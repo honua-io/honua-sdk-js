@@ -259,3 +259,42 @@ it("<honua-chart> cleans up SVG pointer brush on window pointercancel and outsid
   expect(ctx.getSnapshot().features.length).toBeLessThan(4);
   ctx.dispose();
 });
+
+it("<honua-chart> renders empty state for explicit empty provider points and bins even with local features", async () => {
+  const emptyProvider: WidgetAggregationProvider = {
+    aggregate(req) {
+      if (req.kind === "timeseries") return { points: [] };
+      if (req.kind === "histogram") return { bins: [] };
+      return null;
+    },
+  };
+  const ctx = createExplorationContext({
+    sourceId: "empty-agg",
+    features: TS_FEATURES,
+    aggregationProvider: emptyProvider,
+  });
+
+  const hist = document.createElement("honua-chart") as HonuaChartElement;
+  hist.setAttribute("type", "histogram");
+  hist.setAttribute("field", "sales");
+  hist.context = ctx;
+  document.body.appendChild(hist);
+  await flush();
+  expect(hist.querySelectorAll(".honua-hist-col")).toHaveLength(0);
+  expect(hist.querySelector(".honua-empty")?.textContent).toContain("No numeric values");
+  expect(hist.textContent).toContain("0 bins");
+
+  const ts = document.createElement("honua-chart") as HonuaChartElement;
+  ts.setAttribute("type", "timeseries");
+  ts.setAttribute("field", "observed_at");
+  ts.setAttribute("metric", "sum");
+  ts.setAttribute("value-field", "sales");
+  ts.context = ctx;
+  document.body.appendChild(ts);
+  await vi.waitFor(() => {
+    expect(ts.querySelector(".honua-empty")?.textContent).toContain("No time values");
+  });
+  expect(ts.querySelector("svg.honua-ts-svg")).toBeNull();
+  expect(ts.textContent).toContain("0 pts");
+  ctx.dispose();
+});

@@ -32,27 +32,24 @@ const DEFAULT_CAPS: SourceCapabilities = {
   rasterTiles: false,
 };
 
-const FIELD_TYPES = new Set(["number", "boolean", "date", "string"]);
+const CRS84 = "OGC:CRS84";
 const WGS84_SR = { wkid: 4326 } as const;
-const isId = (v: unknown): v is string | number => typeof v === "string" || typeof v === "number";
+const isStr = (v: unknown): v is string => typeof v === "string";
+const isObj = (v: unknown): v is Record<string, unknown> => Boolean(v && typeof v === "object");
+const isId = (v: unknown): v is string | number => isStr(v) || typeof v === "number";
 const isTruncated = (p: Record<string, unknown>) => Boolean(p.truncated ?? p.exceededTransferLimit);
 
 function mapFieldType(raw?: string): SourceField["type"] {
-  if (!raw) return "unknown";
-  if (FIELD_TYPES.has(raw)) return raw as SourceField["type"];
-  if (!raw.startsWith("esriFieldType")) return "unknown";
-  const suffix = raw.slice(13);
-  if (
-    suffix === "OID" ||
-    suffix === "Integer" ||
-    suffix === "SmallInteger" ||
-    suffix === "Single" ||
-    suffix === "Double"
-  ) {
-    return "number";
+  if (raw) {
+    if (/^(number|boolean|date|string)$/.test(raw)) return raw as SourceField["type"];
+    if (raw.startsWith("esriFieldType")) {
+      const s = raw.slice(13);
+      if (/^(OID|(Small)?Integer|Single|Double)$/.test(s)) return "number";
+      if (/^(String|GUID|GlobalID)$/.test(s)) return "string";
+      if (s === "Date") return "date";
+    }
   }
-  if (suffix === "String" || suffix === "GUID" || suffix === "GlobalID") return "string";
-  return suffix === "Date" ? "date" : "unknown";
+  return "unknown";
 }
 
 function requireCap(
@@ -132,10 +129,11 @@ export function createMemorySource<P extends Record<string, unknown> = Record<st
   const list = Array.isArray(input.features) ? input.features : (input.features as FeatureCollection).features;
   const store: Feature<Geometry, P>[] = (list as Feature<Geometry, P>[]).map((f) => ({ ...f }));
   const caps: SourceCapabilities = { ...DEFAULT_CAPS, ...input.capabilities };
+  const capCtx = { caps, protocol: "memory" as const, id };
 
   let nextId = 1;
   const bump = (v: unknown) => {
-    const n = v == null || v === "" ? Number.NaN : Number(v);
+    const n = v == null || v === "" ? 0 : +v;
     if (Number.isInteger(n) && n >= nextId) nextId = n + 1;
   };
   for (const f of store) bump(f.id);
@@ -148,7 +146,7 @@ export function createMemorySource<P extends Record<string, unknown> = Record<st
       return {
         id,
         protocol: "memory",
-        crs: "OGC:CRS84",
+        crs: CRS84,
         bbox: computeFeaturesBBox(store) ?? undefined,
         featureCount: store.length,
         fields: input.fields ?? inferFields(store),
@@ -157,7 +155,7 @@ export function createMemorySource<P extends Record<string, unknown> = Record<st
     },
 
     async query(query: HonuaQuery = {}): Promise<QueryResult<P>> {
-      requireCap("query", { caps, protocol: "memory", id });
+      requireCap("query", capCtx);
       return makeQueryResult(
         { sourceId: id, protocol: "memory", start: performance.now(), pushdown: [] },
         applyQueryInMemory(store, query),
@@ -173,19 +171,15 @@ export function createMemorySource<P extends Record<string, unknown> = Record<st
     },
 
     stream(streamOpts?: StreamOptions) {
-      requireCap("stream", { caps, protocol: "memory", id });
+      requireCap("stream", capCtx);
       return createFeatureStream<P>(id, transport, streamOpts);
     },
 
     async applyEdits(edits: FeatureEdits<P>, options: EditOptions = {}): Promise<EditResult> {
-      requireCap("edit", { caps, protocol: "memory", id });
+      requireCap("edit", capCtx);
       const rollbackOnFailure = options.rollbackOnFailure ?? true;
       const snapshot = rollbackOnFailure ? store.slice() : undefined;
-      const adds: EditItemResult[] = [];
-      const updates: EditItemResult[] = [];
-      const deletes: EditItemResult[] = [];
       let failed = false;
-
       const mutate = (targetId: string | number | undefined, fn: (idx: number) => void): EditItemResult => {
         const idx = store.findIndex((f) => f.id === targetId);
         if (idx < 0) {
@@ -195,31 +189,26 @@ export function createMemorySource<P extends Record<string, unknown> = Record<st
         fn(idx);
         return { id: targetId, success: true };
       };
-
-      for (const item of edits.adds ?? []) {
+      const adds = (edits.adds ?? []).map((item) => {
         let fid = item.id;
         if (fid !== undefined) bump(fid);
         else {
-          while (store.some((f) => f.id === nextId || String(f.id) === String(nextId))) nextId += 1;
+          while (store.some((f) => String(f.id) === String(nextId))) nextId += 1;
           fid = nextId++;
         }
         store.push({ ...(item as Feature<Geometry, P>), id: fid });
-        adds.push({ id: fid, success: true });
-      }
-      for (const item of edits.updates ?? []) {
-        updates.push(
-          mutate(item.id, (i) => {
-            store[i] = { ...(item as Feature<Geometry, P>) };
-          }),
-        );
-      }
-      for (const targetId of edits.deletes ?? []) {
-        deletes.push(
-          mutate(targetId, (i) => {
-            store.splice(i, 1);
-          }),
-        );
-      }
+        return { id: fid, success: true };
+      });
+      const updates = (edits.updates ?? []).map((item) =>
+        mutate(item.id, (i) => {
+          store[i] = { ...(item as Feature<Geometry, P>) };
+        }),
+      );
+      const deletes = (edits.deletes ?? []).map((targetId) =>
+        mutate(targetId, (i) => {
+          store.splice(i, 1);
+        }),
+      );
       if (failed && rollbackOnFailure && snapshot) store.splice(0, store.length, ...snapshot);
       return finalizeEdits({ rollbackOnFailure, adds, updates, deletes, hasError: failed });
     },
@@ -228,23 +217,23 @@ export function createMemorySource<P extends Record<string, unknown> = Record<st
 
 function buildWhereClause(query: HonuaQuery, dialect: "sql" | "cql2"): string | undefined {
   const parts: string[] = [];
-  if (query.where?.trim()) parts.push(`(${query.where.trim()})`);
+  const rawWhere = query.where?.trim();
+  if (rawWhere) parts.push(`(${rawWhere})`);
   if (query.filter) parts.push(compileFilter(query.filter, dialect));
   return parts.length ? parts.join(" AND ") : undefined;
 }
 
 const toEpochMs = (v: string | Date): string => {
-  const ms = v instanceof Date ? v.getTime() : /^-?\d+$/.test(v) ? Number(v) : Date.parse(v);
+  const ms = v instanceof Date ? +v : /^-?\d+$/.test(v) ? +v : Date.parse(v);
   return Number.isFinite(ms) ? String(ms) : String(v);
 };
 
 function toGsGeom(g: Geometry, id: string): [string, Record<string, unknown>] {
   const t = g.type;
-  let suffix: string;
+  let suffix: string = t;
   let body: Record<string, unknown>;
   if (t === "Point") {
     const [x, y, z] = g.coordinates;
-    suffix = "Point";
     body = z !== undefined ? { x, y, z } : { x, y };
   } else if (t === "MultiPoint") {
     suffix = "Multipoint";
@@ -262,18 +251,19 @@ function toGsGeom(g: Geometry, id: string): [string, Record<string, unknown>] {
 }
 
 function fromGsGeom(raw: unknown): Geometry | null {
-  if (!raw || typeof raw !== "object") return null;
-  const g = raw as Record<string, unknown>;
-  if (typeof g.type === "string") return g as unknown as Geometry;
-  if (typeof g.x === "number" && typeof g.y === "number") {
-    return { type: "Point", coordinates: typeof g.z === "number" ? [g.x, g.y, g.z] : [g.x, g.y] };
+  if (!isObj(raw)) return null;
+  if (isStr(raw.type)) return raw as unknown as Geometry;
+  if (typeof raw.x === "number" && typeof raw.y === "number") {
+    return { type: "Point", coordinates: typeof raw.z === "number" ? [raw.x, raw.y, raw.z] : [raw.x, raw.y] };
   }
-  if (Array.isArray(g.points)) return { type: "MultiPoint", coordinates: g.points as Position[] };
-  if (Array.isArray(g.paths)) {
-    const p = g.paths as Position[][];
-    return p.length === 1 ? { type: "LineString", coordinates: p[0] } : { type: "MultiLineString", coordinates: p };
+  const { points, paths, rings } = raw;
+  if (Array.isArray(points)) return { type: "MultiPoint", coordinates: points as Position[] };
+  if (Array.isArray(paths)) {
+    return paths.length === 1
+      ? { type: "LineString", coordinates: paths[0] as Position[] }
+      : { type: "MultiLineString", coordinates: paths as Position[][] };
   }
-  return Array.isArray(g.rings) ? { type: "Polygon", coordinates: g.rings as Position[][] } : null;
+  return Array.isArray(rings) ? { type: "Polygon", coordinates: rings as Position[][] } : null;
 }
 
 function toGsFeat(f: Feature<Geometry | null, Record<string, unknown>>, id: string): Record<string, unknown> {
@@ -287,38 +277,35 @@ function toGsFeat(f: Feature<Geometry | null, Record<string, unknown>>, id: stri
 function parseEditItems(raw: unknown): EditItemResult[] {
   if (!Array.isArray(raw)) return [];
   return raw.map((e) => {
-    const r = (e && typeof e === "object" ? e : {}) as Record<string, unknown>;
+    const r = isObj(e) ? e : {};
     const itemId = r.id ?? r.objectId ?? r.globalId;
     const err = r.error as Record<string, unknown> | string | undefined;
-    const msg =
-      typeof err === "string"
-        ? err
-        : err && typeof err === "object"
-          ? String(err.description ?? err.message ?? err.code ?? "Edit failed")
-          : undefined;
+    const msg = isStr(err)
+      ? err
+      : err
+        ? String(err.description ?? err.message ?? err.code ?? "Edit failed")
+        : undefined;
     return { ...(isId(itemId) ? { id: itemId } : {}), success: Boolean(r.success), ...(msg ? { error: msg } : {}) };
   });
 }
 
 function parseJsonEdits(raw: unknown, opts: { readonly rollbackOnFailure: boolean }): EditResult {
-  if (!raw || typeof raw !== "object") throw new HonuaValidationError("Invalid edit response");
-  const d = raw as Record<string, unknown>;
+  if (!isObj(raw)) throw new HonuaValidationError("Invalid edit response");
   return finalizeEdits({
     rollbackOnFailure: opts.rollbackOnFailure,
-    adds: parseEditItems(d.adds ?? d.addResults),
-    updates: parseEditItems(d.updates ?? d.updateResults),
-    deletes: parseEditItems(d.deletes ?? d.deleteResults),
-    explicitCommitted: d.committed,
-    hasError: Boolean(d.error),
+    adds: parseEditItems(raw.adds ?? raw.addResults),
+    updates: parseEditItems(raw.updates ?? raw.updateResults),
+    deletes: parseEditItems(raw.deletes ?? raw.deleteResults),
+    explicitCommitted: raw.committed,
+    hasError: Boolean(raw.error),
   });
 }
 
 function extractFeatures<P extends Record<string, unknown>>(payload: unknown): Feature<Geometry, P>[] {
-  if (!payload || typeof payload !== "object") return [];
-  const doc = payload as Record<string, unknown>;
-  if (Array.isArray(doc.features)) {
-    const oidField = typeof doc.objectIdFieldName === "string" ? doc.objectIdFieldName : undefined;
-    return (doc.features as Record<string, unknown>[]).map((f) => {
+  if (!isObj(payload)) return [];
+  if (Array.isArray(payload.features)) {
+    const oidField = isStr(payload.objectIdFieldName) ? payload.objectIdFieldName : undefined;
+    return (payload.features as Record<string, unknown>[]).map((f) => {
       if (f?.type === "Feature") return f as unknown as Feature<Geometry, P>;
       const attrs = (f?.attributes ?? f?.properties ?? {}) as Record<string, unknown>;
       const fid = (oidField ? attrs[oidField] : undefined) ?? attrs.OBJECTID ?? attrs.objectid ?? attrs.FID ?? attrs.id;
@@ -330,29 +317,27 @@ function extractFeatures<P extends Record<string, unknown>>(payload: unknown): F
       };
     });
   }
-  if (Array.isArray(doc.value)) {
-    return (doc.value as Record<string, unknown>[]).map((row, idx) => ({
+  if (Array.isArray(payload.value)) {
+    return (payload.value as Record<string, unknown>[]).map((row, idx) => ({
       type: "Feature",
       id: (row.id ?? row.Id ?? idx) as string | number,
       geometry: (row.geometry ?? row.Geometry ?? null) as Geometry,
-      properties: Object.fromEntries(
-        Object.entries(row).filter(([k]) => k !== "geometry" && k !== "Geometry" && !k.startsWith("@odata.")),
-      ) as P,
+      properties: Object.fromEntries(Object.entries(row).filter(([k]) => !/^([Gg]eometry|@odata\.)/.test(k))) as P,
     }));
   }
   return [];
 }
 
+function getLinkUrls(p: Record<string, unknown>, rel: string, baseUrl: string): string[] {
+  if (!Array.isArray(p.links)) return [];
+  return (p.links as Array<{ rel?: unknown; href?: unknown }>).flatMap((l) =>
+    l?.rel === rel && isStr(l.href) && l.href ? [new URL(l.href, baseUrl).toString()] : [],
+  );
+}
+
 function extractNextPageUrl(p: Record<string, unknown>, baseUrl: string): string | undefined {
-  const next =
-    typeof p["@odata.nextLink"] === "string" && p["@odata.nextLink"]
-      ? p["@odata.nextLink"]
-      : Array.isArray(p.links)
-        ? (p.links as Array<{ rel?: unknown; href?: unknown }>).find(
-            (l) => l?.rel === "next" && typeof l.href === "string" && l.href,
-          )?.href
-        : undefined;
-  return typeof next === "string" ? new URL(next, baseUrl).toString() : undefined;
+  const odataNext = p["@odata.nextLink"];
+  return isStr(odataNext) && odataNext ? new URL(odataNext, baseUrl).toString() : getLinkUrls(p, "next", baseUrl)[0];
 }
 
 function buildRemoteEditPayload<P extends Record<string, unknown>>(
@@ -360,37 +345,57 @@ function buildRemoteEditPayload<P extends Record<string, unknown>>(
   edits: FeatureEdits<P>,
   ctx: { readonly base: string; readonly id: string; readonly rollbackOnFailure: boolean },
 ): { readonly endpoint: string; readonly contentType: string; readonly body: string; readonly prefer?: string } {
+  const { base, id, rollbackOnFailure } = ctx;
   if (protocol === "geoservices") {
-    const form = new URLSearchParams({ f: "json", rollbackOnFailure: String(ctx.rollbackOnFailure) });
+    const form = new URLSearchParams({ f: "json", rollbackOnFailure: String(rollbackOnFailure) });
     for (const k of ["adds", "updates"] as const) {
-      if (edits[k]?.length) form.set(k, JSON.stringify(edits[k].map((f) => toGsFeat(f, ctx.id))));
+      if (edits[k]?.length) form.set(k, JSON.stringify(edits[k].map((f) => toGsFeat(f, id))));
     }
     if (edits.deletes?.length) form.set("deletes", edits.deletes.join(","));
     return {
-      endpoint: `${ctx.base}/applyEdits`,
+      endpoint: `${base}/applyEdits`,
       contentType: "application/x-www-form-urlencoded",
       body: form.toString(),
     };
   }
   const shared = {
-    rollbackOnFailure: ctx.rollbackOnFailure,
+    rollbackOnFailure,
     adds: edits.adds ?? [],
     updates: edits.updates ?? [],
     deletes: edits.deletes ?? [],
   };
-  if (protocol === "odata") {
+  const isOdata = protocol === "odata";
+  return {
+    endpoint: `${base}/${isOdata ? "$batch" : protocol === "grpc" ? "honua.v1.FeatureService/ApplyEdits" : "edits"}`,
+    contentType: "application/json",
+    body: JSON.stringify(isOdata ? { atomic: rollbackOnFailure, ...shared } : shared),
+    ...(isOdata && !rollbackOnFailure ? { prefer: "odata.continue-on-error" } : {}),
+  };
+}
+
+function withParams(rawUrl: string, params: Record<string, string>): string {
+  const parsed = new URL(rawUrl);
+  for (const [k, v] of Object.entries(params)) parsed.searchParams.set(k, v);
+  return parsed.toString();
+}
+
+function parseExtentMetadata(raw: unknown): { readonly bbox?: BBox; readonly crs?: string } {
+  if (!isObj(raw)) return {};
+  const coords = [raw.xmin, raw.ymin, raw.xmax, raw.ymax];
+  if (!coords.every(Number.isFinite)) return {};
+  const sr = raw.spatialReference as { latestWkid?: unknown; wkid?: unknown } | undefined;
+  const w = Number(sr?.latestWkid ?? sr?.wkid);
+  if (!Number.isInteger(w) || w <= 0 || w === 4326 || w === 4269) return { bbox: coords as BBox };
+  if (w === 3857 || w === 102100 || w === 102113) {
+    const deg = 180 / Math.PI;
     return {
-      endpoint: `${ctx.base}/$batch`,
-      contentType: "application/json",
-      body: JSON.stringify({ atomic: ctx.rollbackOnFailure, ...shared }),
-      prefer: ctx.rollbackOnFailure ? undefined : "odata.continue-on-error",
+      bbox: (coords as number[]).map((v, i) => {
+        const r = v / 6378137;
+        return (i % 2 ? Math.atan(Math.sinh(r)) : r) * deg;
+      }) as BBox,
     };
   }
-  return {
-    endpoint: protocol === "grpc" ? `${ctx.base}/honua.v1.FeatureService/ApplyEdits` : `${ctx.base}/edits`,
-    contentType: "application/json",
-    body: JSON.stringify(shared),
-  };
+  return { bbox: coords as BBox, crs: `EPSG:${w}` };
 }
 
 function resolveWfsTypeName(resolvedUrl: string, id: string, explicit?: string): string {
@@ -410,6 +415,7 @@ export function createRemoteFeatureSource<P extends Record<string, unknown> = Re
   options: OpenOptions = {},
 ): HonuaSource<P> {
   const resolvedUrl = transport.resolveUrl(url);
+  const base = trimTrailingSlashes(resolvedUrl);
   const id = options.id ?? (resolvedUrl.split(/[?#]/)[0].split("/").filter(Boolean).pop() || protocol);
   let cachedMetadata: SourceMetadata | undefined;
 
@@ -419,6 +425,9 @@ export function createRemoteFeatureSource<P extends Record<string, unknown> = Re
     edit: protocol !== "geojson" && protocol !== "stac",
     stream: protocol === "honua" || protocol === "grpc" || protocol === "ogc",
   };
+  const capCtx = { caps, protocol, id };
+  const isGs = protocol === "geoservices";
+  const isWfs = protocol === "wfs";
   const getJson = (u: string, signal?: AbortSignal) =>
     transport.json<Record<string, unknown>>(u, { headers: options.headers, signal: signal ?? options.signal });
   const wfsTypeName = resolveWfsTypeName(resolvedUrl, id, options.typeName);
@@ -427,11 +436,10 @@ export function createRemoteFeatureSource<P extends Record<string, unknown> = Re
     if (isStatic) return { url: resolvedUrl, pushdown: [] };
 
     const pushdown: string[] = [];
-    const base = trimTrailingSlashes(resolvedUrl);
     const suffix =
       protocol === "ogc" || protocol === "stac"
         ? "items"
-        : protocol === "honua" || protocol === "geoservices" || protocol === "grpc"
+        : protocol === "honua" || isGs || protocol === "grpc"
           ? "query"
           : "";
     const parsed = new URL(suffix && !base.toLowerCase().endsWith(`/${suffix}`) ? `${base}/${suffix}` : base);
@@ -440,99 +448,83 @@ export function createRemoteFeatureSource<P extends Record<string, unknown> = Re
       sp.set(k, v);
       if (tag) pushdown.push(tag);
     };
-    const isCql = protocol === "wfs" || protocol === "ogc" || protocol === "stac";
+    const done = () => ({ url: parsed.toString(), pushdown });
+    const hasCrs = query.crs !== undefined;
+    const isCql = isWfs || protocol === "ogc" || protocol === "stac";
     const where = buildWhereClause(query, isCql ? "cql2" : "sql");
     const fields = query.fields?.length ? query.fields.join(",") : "";
     const [wKey, fKey, lKey, oKey] =
       protocol === "odata"
         ? ["$filter", "$select", "$top", "$skip"]
-        : protocol === "wfs"
+        : isWfs
           ? ["cql_filter", "propertyName", "count", "startIndex"]
-          : protocol === "geoservices"
+          : isGs
             ? ["where", "outFields", "resultRecordCount", "resultOffset"]
             : [isCql ? "filter" : "where", "fields", "limit", "offset"];
 
     if (where) set(wKey, where, "filter");
-    else if (protocol === "geoservices") sp.set(wKey, "1=1");
+    else if (isGs) sp.set(wKey, "1=1");
     if (fields) set(fKey, fields, "fields");
-    else if (protocol === "geoservices") sp.set(fKey, "*");
+    else if (isGs) sp.set(fKey, "*");
     if (query.limit !== undefined) set(lKey, String(query.limit), "limit");
     if (query.offset !== undefined) set(oKey, String(query.offset), "offset");
-    if (protocol === "odata") return { url: parsed.toString(), pushdown };
+    if (protocol === "odata") return done();
 
-    if (protocol !== "geoservices" && query.bbox) set("bbox", query.bbox.join(","), "bbox");
-    if (query.orderBy?.length && (protocol === "wfs" || protocol === "geoservices")) {
-      const isWfs = protocol === "wfs";
+    if (!isGs && query.bbox) set("bbox", query.bbox.join(","), "bbox");
+    if (query.orderBy?.length && (isWfs || isGs)) {
       set(
         isWfs ? "sortBy" : "orderByFields",
-        query.orderBy
-          .map((o) => `${o.field} ${o.dir === "desc" ? (isWfs ? "D" : "DESC") : isWfs ? "A" : "ASC"}`)
-          .join(","),
+        query.orderBy.map((o) => `${o.field} ${(o.dir === "desc" ? "DESC" : "ASC").slice(0, isWfs ? 1 : 4)}`).join(","),
         "orderBy",
       );
     }
 
-    if (protocol === "wfs") {
+    if (isWfs) {
       sp.delete("typeName");
-      for (const [k, v] of [
-        ["service", "WFS"],
-        ["version", "2.0.0"],
-        ["request", "GetFeature"],
-        ["typeNames", wfsTypeName],
-        ["outputFormat", "application/json"],
-      ]) {
+      for (const [k, v] of Object.entries({
+        service: "WFS",
+        version: "2.0.0",
+        request: "GetFeature",
+        typeNames: wfsTypeName,
+        outputFormat: "application/json",
+      })) {
         sp.set(k, v);
       }
       set(
         "srsName",
-        query.crs !== undefined
-          ? typeof query.crs === "number"
-            ? `EPSG:${query.crs}`
-            : String(query.crs)
-          : "EPSG:4326",
-        query.crs !== undefined ? "crs" : undefined,
+        hasCrs ? (typeof query.crs === "number" ? `EPSG:${query.crs}` : String(query.crs)) : "EPSG:4326",
+        hasCrs ? "crs" : undefined,
       );
-      return { url: parsed.toString(), pushdown };
+      return done();
     }
 
     sp.set("f", "geojson");
-    const isGs = protocol === "geoservices";
     if (query.includeGeometry === false) sp.set(isGs ? "returnGeometry" : "includeGeometry", "false");
     if (query.time) {
-      const [a, b] = query.time;
       set(
         isGs ? "time" : "datetime",
-        isGs
-          ? `${toEpochMs(a)},${toEpochMs(b)}`
-          : `${a instanceof Date ? a.toISOString() : a}/${b instanceof Date ? b.toISOString() : b}`,
+        query.time.map((v) => (isGs ? toEpochMs(v) : v instanceof Date ? v.toISOString() : v)).join(isGs ? "," : "/"),
         "time",
       );
     }
     if (isGs) {
       if (query.intersects || query.bbox) {
+        const [xmin, ymin, xmax, ymax] = query.bbox ?? [];
         const [gt, geom, tag] = query.intersects
           ? ([...toGsGeom(query.intersects, id), "intersects"] as const)
-          : ([
-              "esriGeometryEnvelope",
-              { xmin: query.bbox![0], ymin: query.bbox![1], xmax: query.bbox![2], ymax: query.bbox![3] },
-              "bbox",
-            ] as const);
+          : (["esriGeometryEnvelope", { xmin, ymin, xmax, ymax }, "bbox"] as const);
         set("geometry", JSON.stringify(geom), tag);
         sp.set("geometryType", gt);
         sp.set("inSR", "4326");
         sp.set("spatialRel", "esriSpatialRelIntersects");
       }
-      set(
-        "outSR",
-        query.crs !== undefined ? String(query.crs).replace(/^EPSG:/i, "") : "4326",
-        query.crs !== undefined ? "crs" : undefined,
-      );
-      return { url: parsed.toString(), pushdown };
+      set("outSR", hasCrs ? String(query.crs).replace(/^EPSG:/i, "") : "4326", hasCrs ? "crs" : undefined);
+      return done();
     }
 
-    if (query.crs !== undefined) set("crs", String(query.crs), "crs");
+    if (hasCrs) set("crs", String(query.crs), "crs");
     if (query.intersects) set("intersects", JSON.stringify(query.intersects), "intersects");
-    return { url: parsed.toString(), pushdown };
+    return done();
   }
 
   return {
@@ -542,7 +534,7 @@ export function createRemoteFeatureSource<P extends Record<string, unknown> = Re
 
     async inspect(opts) {
       if (!opts?.refresh && cachedMetadata) return cachedMetadata;
-      const baseMeta = { id, protocol, url: resolvedUrl, crs: "OGC:CRS84", capabilities: caps };
+      const baseMeta = { id, protocol, url: resolvedUrl, crs: CRS84, capabilities: caps };
       if (protocol === "geojson") {
         const { features } = await this.query({}, { signal: opts?.signal });
         cachedMetadata = {
@@ -551,41 +543,25 @@ export function createRemoteFeatureSource<P extends Record<string, unknown> = Re
           featureCount: features.length,
           fields: inferFields(features),
         };
-        return cachedMetadata;
+      } else {
+        const p = await getJson(isGs ? withParams(resolvedUrl, { f: "json" }) : resolvedUrl, opts?.signal);
+        const extMeta = parseExtentMetadata(p.extent);
+        const hasBBox = Array.isArray(p.bbox) && p.bbox.length === 4;
+        const fields: SourceField[] = Array.isArray(p.fields)
+          ? (p.fields as Array<{ name?: string; type?: string; alias?: string; nullable?: boolean }>).flatMap((f) =>
+              isStr(f?.name)
+                ? [{ name: f.name, type: mapFieldType(f.type), alias: f.alias, nullable: f.nullable }]
+                : [],
+            )
+          : [];
+        cachedMetadata = {
+          ...baseMeta,
+          name: isStr(p.name) ? p.name : isStr(p.title) ? p.title : id,
+          crs: isStr(p.crs) ? p.crs : (!hasBBox && extMeta.crs) || CRS84,
+          bbox: hasBBox ? (p.bbox as unknown as BBox) : extMeta.bbox,
+          fields,
+        };
       }
-      let inspectUrl = resolvedUrl;
-      if (protocol === "geoservices") {
-        const parsed = new URL(resolvedUrl);
-        parsed.searchParams.set("f", "json");
-        inspectUrl = parsed.toString();
-      }
-      const p = await getJson(inspectUrl, opts?.signal);
-      const fields: SourceField[] = Array.isArray(p.fields)
-        ? (p.fields as Array<{ name?: string; type?: string; alias?: string; nullable?: boolean }>).flatMap((f) =>
-            typeof f?.name === "string"
-              ? [
-                  {
-                    name: f.name,
-                    type: mapFieldType(f.type),
-                    alias: f.alias,
-                    nullable: f.nullable,
-                  },
-                ]
-              : [],
-          )
-        : [];
-      const ext = p.extent && typeof p.extent === "object" ? (p.extent as Record<string, unknown>) : undefined;
-      const extBBox: BBox | undefined =
-        ext && [ext.xmin, ext.ymin, ext.xmax, ext.ymax].every((n) => typeof n === "number" && Number.isFinite(n))
-          ? [ext.xmin as number, ext.ymin as number, ext.xmax as number, ext.ymax as number]
-          : undefined;
-      cachedMetadata = {
-        ...baseMeta,
-        name: typeof p.name === "string" ? p.name : typeof p.title === "string" ? p.title : id,
-        crs: typeof p.crs === "string" ? p.crs : "OGC:CRS84",
-        bbox: Array.isArray(p.bbox) && p.bbox.length === 4 ? (p.bbox as unknown as BBox) : extBBox,
-        fields,
-      };
       return cachedMetadata;
     },
 
@@ -594,10 +570,8 @@ export function createRemoteFeatureSource<P extends Record<string, unknown> = Re
       const { url: targetUrl, pushdown } = buildQueryUrl(query);
       const p = await getJson(targetUrl, opts?.signal);
       let raw = extractFeatures<P>(p);
-      if (protocol === "stac" && !raw.length && Array.isArray(p.links)) {
-        const hrefs = (p.links as Array<{ rel?: unknown; href?: unknown }>)
-          .filter((l): l is { rel: "item"; href: string } => l?.rel === "item" && typeof l.href === "string")
-          .map((l) => new URL(l.href, targetUrl).toString());
+      if (protocol === "stac" && !raw.length) {
+        const hrefs = getLinkUrls(p, "item", targetUrl);
         if (hrefs.length) {
           const items = await Promise.all(hrefs.map((href) => getJson(href, opts?.signal)));
           raw = items.flatMap((it) =>
@@ -629,17 +603,12 @@ export function createRemoteFeatureSource<P extends Record<string, unknown> = Re
       let nextUrl: string | undefined;
       while (true) {
         let u = nextUrl ?? buildQueryUrl(offset ? { ...q, offset } : q).url;
-        if (protocol === "geoservices" && !nextUrl && !offset) {
-          const parsed = new URL(u);
-          parsed.searchParams.set("returnCountOnly", "true");
-          parsed.searchParams.set("f", "json");
-          u = parsed.toString();
-        }
+        if (isGs && !nextUrl && !offset) u = withParams(u, { returnCountOnly: "true", f: "json" });
         const p = await getJson(u, opts?.signal);
         if (!total) {
           for (const k of ["numberMatched", "totalFeatures", "@odata.count", "count"] as const) {
             const v = p[k];
-            if (typeof v === "number" && Number.isFinite(v) && v >= 0) return v;
+            if (Number.isFinite(v) && (v as number) >= 0) return v as number;
           }
         }
         const n = extractFeatures<P>(p).length;
@@ -662,28 +631,27 @@ export function createRemoteFeatureSource<P extends Record<string, unknown> = Re
     },
 
     stream(streamOpts?: StreamOptions) {
-      requireCap("stream", { caps, protocol, id });
-      const clean = trimTrailingSlashes(resolvedUrl);
+      requireCap("stream", capCtx);
       return createFeatureStream<P>(id, transport, {
         ...streamOpts,
-        url: streamOpts?.url ?? (protocol === "honua" || protocol === "grpc" ? `${clean}/stream` : clean),
+        url: streamOpts?.url ?? (protocol === "honua" || protocol === "grpc" ? `${base}/stream` : base),
       });
     },
 
     async applyEdits(edits: FeatureEdits<P>, editOpts: EditOptions = {}): Promise<EditResult> {
-      requireCap("edit", { caps, protocol, id });
+      requireCap("edit", capCtx);
       const rollbackOnFailure = editOpts.rollbackOnFailure ?? true;
-      const base = trimTrailingSlashes(resolvedUrl);
       const signal = editOpts.signal ?? options.signal;
       const baseHeaders: Record<string, string> = {
         ...options.headers,
         ...(editOpts.idempotencyKey ? { "Idempotency-Key": editOpts.idempotencyKey } : {}),
       };
 
-      if (protocol === "wfs") {
+      const postInit = { method: "POST" as const, signal, retries: 0 };
+      if (isWfs) {
         const { serializeWfsTransaction, parseWfsTransactionResponse } = await import("./protocols-wfs-t.js");
         const res = await transport.request(base, {
-          method: "POST",
+          ...postInit,
           headers: { "Content-Type": "application/xml", Accept: "application/xml,application/json", ...baseHeaders },
           body: serializeWfsTransaction(wfsTypeName, edits, {
             sourceId: id,
@@ -691,8 +659,6 @@ export function createRemoteFeatureSource<P extends Record<string, unknown> = Re
             namespaceUri: options.namespaceUri,
             geometryProperty: options.geometryProperty,
           }),
-          signal,
-          retries: 0,
         });
         const text = await res.text();
         return text.trimStart().startsWith("{")
@@ -701,13 +667,12 @@ export function createRemoteFeatureSource<P extends Record<string, unknown> = Re
       }
 
       const payload = buildRemoteEditPayload(protocol, edits, { base, id, rollbackOnFailure });
+      baseHeaders["Content-Type"] ??= payload.contentType;
       if (payload.prefer) baseHeaders.Prefer = payload.prefer;
       const raw = await transport.json<Record<string, unknown>>(payload.endpoint, {
-        method: "POST",
-        headers: { "Content-Type": payload.contentType, ...baseHeaders },
+        ...postInit,
+        headers: baseHeaders,
         body: payload.body,
-        signal,
-        retries: 0,
       });
       return parseJsonEdits(raw, { rollbackOnFailure });
     },

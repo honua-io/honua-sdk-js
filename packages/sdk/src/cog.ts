@@ -224,6 +224,15 @@ function mercatorBBoxToWgs84(bbox: readonly [number, number, number, number]): [
   return [toLon(bbox[0]), toLat(bbox[1]), toLon(bbox[2]), toLat(bbox[3])];
 }
 
+function wgs84BBoxToMercator(bbox: readonly [number, number, number, number]): [number, number, number, number] {
+  const toX = (lon: number) => (lon / 180) * MERCATOR_MAX;
+  const toY = (lat: number) => {
+    const clamped = Math.max(-85.0511287798066, Math.min(85.0511287798066, lat));
+    return (Math.log(Math.tan(Math.PI / 4 + (clamped * Math.PI) / 360)) / Math.PI) * MERCATOR_MAX;
+  };
+  return [toX(bbox[0]), toY(bbox[1]), toX(bbox[2]), toY(bbox[3])];
+}
+
 function clampByte(n: number): number {
   return n <= 0 ? 0 : n >= 255 ? 255 : Math.round(n);
 }
@@ -435,16 +444,22 @@ function safeGetBoundingBox(image: GeoTiffImageLike): readonly number[] | undefi
   }
 }
 
+interface ResolvedTileBounds {
+  readonly bbox: [number, number, number, number];
+  readonly mercBBox: [number, number, number, number];
+  readonly epsg?: number;
+}
+
 function resolveTileBBox(
   image: GeoTiffImageLike,
   tile: { readonly z: number; readonly x: number; readonly y: number; readonly tifUrl: string },
   transformBBox?: CogProtocolOptions["transformBBox"],
-): [number, number, number, number] {
+): ResolvedTileBounds {
   const mercBBox = tileToMercatorBBox(tile.z, tile.x, tile.y);
   const epsg = resolveCogEpsg(image);
-  if (epsg === undefined || epsg === 3857 || epsg === 900913) return mercBBox;
-  if (epsg === 4326) return mercatorBBoxToWgs84(mercBBox);
-  if (transformBBox) return transformBBox(mercBBox, epsg);
+  if (epsg === undefined || epsg === 3857 || epsg === 900913) return { bbox: mercBBox, mercBBox, epsg };
+  if (epsg === 4326) return { bbox: mercatorBBoxToWgs84(mercBBox), mercBBox, epsg };
+  if (transformBBox) return { bbox: transformBBox(mercBBox, epsg), mercBBox, epsg };
   throw new HonuaCapabilityNotSupportedError(
     `cog-crs EPSG:${epsg} (pass options.transformBBox to reproject EPSG:3857 tile bounds to EPSG:${epsg})`,
     "cog",
@@ -459,8 +474,21 @@ interface TileDstRect {
   readonly height: number;
 }
 
+interface PixelWindowContext {
+  readonly baseBBox?: readonly number[];
+  readonly tileBBox: readonly [number, number, number, number];
+  readonly mercBBox: readonly [number, number, number, number];
+  readonly tileSize: number;
+  readonly epsg?: number;
+}
+
 type PixelWindowResult =
-  | { readonly kind: "window"; readonly window: [number, number, number, number]; readonly dst: TileDstRect }
+  | {
+      readonly kind: "window";
+      readonly window: [number, number, number, number];
+      readonly dst: TileDstRect;
+      readonly latRange?: readonly [number, number];
+    }
   | { readonly kind: "empty" }
   | { readonly kind: "fallback" };
 
@@ -480,14 +508,7 @@ function computeTileDstRect(
   return x1 > x0 && y1 > y0 ? { x0, y0, width: x1 - x0, height: y1 - y0 } : undefined;
 }
 
-function computePixelWindow(
-  image: GeoTiffImageLike,
-  ctx: {
-    readonly baseBBox?: readonly number[];
-    readonly tileBBox: readonly [number, number, number, number];
-    readonly tileSize: number;
-  },
-): PixelWindowResult {
+function computePixelWindow(image: GeoTiffImageLike, ctx: PixelWindowContext): PixelWindowResult {
   const imgBBox = safeGetBoundingBox(image) ?? ctx.baseBBox;
   const imgWidth = image.getWidth?.();
   const imgHeight = image.getHeight?.();
@@ -504,14 +525,19 @@ function computePixelWindow(
     Math.min(tileMaxY, imgMaxY),
   ];
   if (clip[2] <= clip[0] || clip[3] <= clip[1]) return { kind: "empty" };
-  const dst = computeTileDstRect(clip, ctx.tileBBox, ctx.tileSize);
+  const dst =
+    ctx.epsg === 4326
+      ? computeTileDstRect(wgs84BBoxToMercator(clip), ctx.mercBBox, ctx.tileSize)
+      : computeTileDstRect(clip, ctx.tileBBox, ctx.tileSize);
   if (!dst) return { kind: "empty" };
   const x0 = Math.max(0, Math.min(imgWidth, Math.floor(((clip[0] - imgMinX) / imgW) * imgWidth)));
   const x1 = Math.max(0, Math.min(imgWidth, Math.ceil(((clip[2] - imgMinX) / imgW) * imgWidth)));
   const y0 = Math.max(0, Math.min(imgHeight, Math.floor(((imgMaxY - clip[3]) / imgH) * imgHeight)));
   const y1 = Math.max(0, Math.min(imgHeight, Math.ceil(((imgMaxY - clip[1]) / imgH) * imgHeight)));
   if (x1 <= x0 || y1 <= y0) return { kind: "empty" };
-  return { kind: "window", window: [x0, y0, x1, y1], dst };
+  const latRange: readonly [number, number] | undefined =
+    ctx.epsg === 4326 ? [imgMaxY - (y1 / imgHeight) * imgH, imgMaxY - (y0 / imgHeight) * imgH] : undefined;
+  return { kind: "window", window: [x0, y0, x1, y1], dst, latRange };
 }
 
 function blitRgbaIntoTile(src: Uint8ClampedArray, dst: TileDstRect, tileSize: number): Uint8ClampedArray {
@@ -524,6 +550,52 @@ function blitRgbaIntoTile(src: Uint8ClampedArray, dst: TileDstRect, tileSize: nu
     out.set(src.subarray(srcOff, srcOff + rowBytes), dstOff);
   }
   return out;
+}
+
+interface Wgs84ResampleSpec {
+  readonly dst: TileDstRect;
+  readonly tileSize: number;
+  readonly mercBBox: readonly [number, number, number, number];
+  readonly latRange: readonly [number, number];
+}
+
+function resampleWgs84RgbaToTile(src: Uint8ClampedArray, spec: Wgs84ResampleSpec): Uint8ClampedArray {
+  const { dst, tileSize, mercBBox, latRange } = spec;
+  const [minLat, maxLat] = latRange;
+  const latSpan = maxLat - minLat;
+  if (latSpan <= 0) return blitRgbaIntoTile(src, dst, tileSize);
+  const out = new Uint8ClampedArray(tileSize * tileSize * 4);
+  const rowBytes = dst.width * 4;
+  const tileH = mercBBox[3] - mercBBox[1];
+  for (let py = 0; py < dst.height; py += 1) {
+    const mercY = mercBBox[3] - ((dst.y0 + py + 0.5) / tileSize) * tileH;
+    const lat = (Math.atan(Math.sinh((mercY / MERCATOR_MAX) * Math.PI)) * 180) / Math.PI;
+    const rawRow = Math.floor(((maxLat - lat) / latSpan) * dst.height);
+    const srcY = Math.max(0, Math.min(dst.height - 1, rawRow));
+    const srcOff = srcY * rowBytes;
+    const dstOff = ((dst.y0 + py) * tileSize + dst.x0) * 4;
+    out.set(src.subarray(srcOff, srcOff + rowBytes), dstOff);
+  }
+  return out;
+}
+
+function blitCogTileRgba(
+  rendered: Uint8ClampedArray,
+  dst: TileDstRect,
+  opts: {
+    readonly tileSize: number;
+    readonly epsg?: number;
+    readonly mercBBox: readonly [number, number, number, number];
+    readonly latRange: readonly [number, number];
+  },
+): Uint8ClampedArray {
+  if (opts.epsg !== 4326) return blitRgbaIntoTile(rendered, dst, opts.tileSize);
+  return resampleWgs84RgbaToTile(rendered, {
+    dst,
+    tileSize: opts.tileSize,
+    mercBBox: opts.mercBBox,
+    latRange: opts.latRange,
+  });
 }
 
 async function selectCogOverview(
@@ -646,7 +718,7 @@ async function handleCogTileRequest(
   const size = { width: tileSize, height: tileSize };
   const tiff = await runtime.getTiff(tile.tifUrl);
   const baseImage = await tiff.getImage(0);
-  const bbox = resolveTileBBox(baseImage, tile, options.transformBBox);
+  const { bbox, mercBBox, epsg } = resolveTileBBox(baseImage, tile, options.transformBBox);
   const baseBBox = safeGetBoundingBox(baseImage);
   if (baseBBox && !bboxesOverlap(bbox, baseBBox)) return encodeEmptyTile(size, options.encodeTile);
 
@@ -654,7 +726,7 @@ async function handleCogTileRequest(
     baseBBox,
     targetRes: (bbox[2] - bbox[0]) / tileSize,
   });
-  const pixelWindow = computePixelWindow(image, { baseBBox, tileBBox: bbox, tileSize });
+  const pixelWindow = computePixelWindow(image, { baseBBox, tileBBox: bbox, mercBBox, tileSize, epsg });
   if (pixelWindow.kind === "empty") return encodeEmptyTile(size, options.encodeTile);
 
   const nodata = options.nodata !== undefined ? options.nodata : (image.getGDALNoData?.() ?? null);
@@ -669,7 +741,9 @@ async function handleCogTileRequest(
     domain,
     nodata,
   });
-  const rgba = blitRgbaIntoTile(rendered, dst, tileSize);
+  const latRange: readonly [number, number] =
+    pixelWindow.kind === "window" && pixelWindow.latRange ? pixelWindow.latRange : [bbox[1], bbox[3]];
+  const rgba = blitCogTileRgba(rendered, dst, { tileSize, epsg, mercBBox, latRange });
   return { data: await encodeRgbaTile(rgba, size, options.encodeTile) };
 }
 

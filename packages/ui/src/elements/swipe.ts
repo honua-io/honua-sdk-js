@@ -6,54 +6,80 @@ import type { MapLibreLike } from "./map.js";
 
 export type SwipeCurtainTarget = HTMLElement | MapLibreLike;
 
-const isEl = (t: SwipeCurtainTarget | null): t is HTMLElement =>
-  Boolean(t && typeof HTMLElement !== "undefined" && t instanceof HTMLElement);
-const clampPct = (n: number) => Math.max(0, Math.min(100, n));
+const isHtmlElement = (target: SwipeCurtainTarget | null): target is HTMLElement =>
+  Boolean(target && typeof HTMLElement !== "undefined" && target instanceof HTMLElement);
+const clampPercent = (value: number) => Math.max(0, Math.min(100, value));
 
 type CurtainPair = readonly [SwipeCurtainTarget | null, SwipeCurtainTarget | null];
 
 function setCurtainClip(
   targets: CurtainPair,
-  ids: readonly [string, string],
+  layerIds: readonly [string, string],
   clips: readonly [string, string] = ["", ""],
 ): void {
-  const [lid, rid] = ids;
-  const othVis = clips[0] ? "none" : "visible";
-  const vis = (t: SwipeCurtainTarget | null, id: string, v: "visible" | "none") => {
-    if (t && !isEl(t) && id && t.getLayer?.(id)) t.setLayoutProperty?.(id, "visibility", v);
+  const [leftId, rightId] = layerIds;
+  const otherVisibility = clips[0] ? "none" : "visible";
+  const setLayerVisibility = (target: SwipeCurtainTarget | null, layerId: string, visibility: "visible" | "none") => {
+    if (target && !isHtmlElement(target) && layerId && target.getLayer?.(layerId)) {
+      target.setLayoutProperty?.(layerId, "visibility", visibility);
+    }
   };
-  for (const [t, clip, own, oth] of [
-    [targets[0], clips[0], lid, rid],
-    [targets[1], clips[1], rid, lid],
+  for (const [target, clip, ownLayerId, otherLayerId] of [
+    [targets[0], clips[0], leftId, rightId],
+    [targets[1], clips[1], rightId, leftId],
   ] as const) {
-    const el = !t ? null : isEl(t) ? t : (t.getCanvasContainer?.() ?? t.getContainer?.() ?? t.getCanvas?.() ?? null);
-    if (el) el.style.clipPath = clip;
-    if (lid && rid) {
-      vis(t, own, "visible");
-      vis(t, oth, othVis);
+    const container = !target
+      ? null
+      : isHtmlElement(target)
+        ? target
+        : (target.getCanvasContainer?.() ?? target.getContainer?.() ?? target.getCanvas?.() ?? null);
+    if (container) container.style.clipPath = clip;
+    if (leftId && rightId) {
+      setLayerVisibility(target, ownLayerId, "visible");
+      setLayerVisibility(target, otherLayerId, otherVisibility);
     }
   }
 }
 
-function bindMapSync(l: SwipeCurtainTarget | null, r: SwipeCurtainTarget | null): (() => void)[] {
-  if (!l || !r || isEl(l) || isEl(r) || !l.on || !r.on || !l.jumpTo || !r.jumpTo || !l.getCenter || !r.getCenter)
+function bindMapSync(leftMap: SwipeCurtainTarget | null, rightMap: SwipeCurtainTarget | null): (() => void)[] {
+  if (
+    !leftMap ||
+    !rightMap ||
+    isHtmlElement(leftMap) ||
+    isHtmlElement(rightMap) ||
+    !leftMap.on ||
+    !rightMap.on ||
+    !leftMap.jumpTo ||
+    !rightMap.jumpTo ||
+    !leftMap.getCenter ||
+    !rightMap.getCenter
+  ) {
     return [];
-  let busy = false;
-  const link = (a: MapLibreLike, b: MapLibreLike) => () => {
-    const c = busy ? null : a.getCenter?.();
-    const z = a.getZoom?.();
-    if (!c || z === undefined) return;
-    busy = true;
+  }
+  let syncing = false;
+  const createSyncHandler = (source: MapLibreLike, target: MapLibreLike) => () => {
+    const center = syncing ? null : source.getCenter?.();
+    const zoom = source.getZoom?.();
+    if (!center || zoom === undefined) return;
+    syncing = true;
     try {
-      b.jumpTo?.({ center: [c.lng, c.lat], zoom: z, pitch: a.getPitch?.() ?? 0, bearing: a.getBearing?.() ?? 0 });
+      target.jumpTo?.({
+        center: [center.lng, center.lat],
+        zoom,
+        pitch: source.getPitch?.() ?? 0,
+        bearing: source.getBearing?.() ?? 0,
+      });
     } finally {
-      busy = false;
+      syncing = false;
     }
   };
-  const [f1, f2] = [link(l, r), link(r, l)];
-  l.on("move", f1);
-  r.on("move", f2);
-  return [() => l.off?.("move", f1), () => r.off?.("move", f2)];
+  const [syncLeftToRight, syncRightToLeft] = [
+    createSyncHandler(leftMap, rightMap),
+    createSyncHandler(rightMap, leftMap),
+  ];
+  leftMap.on("move", syncLeftToRight);
+  rightMap.on("move", syncRightToLeft);
+  return [() => leftMap.off?.("move", syncLeftToRight), () => rightMap.off?.("move", syncRightToLeft)];
 }
 
 export class HonuaSwipeElement extends HonuaBaseElement {
@@ -70,131 +96,144 @@ export class HonuaSwipeElement extends HonuaBaseElement {
     ...HONUA_COUPLING_ATTRIBUTES,
   ] as const;
 
-  #p = 50;
-  #a = true;
-  #i = false;
-  #l: SwipeCurtainTarget | null = null;
-  #r: SwipeCurtainTarget | null = null;
-  #o: Array<() => void> = [];
+  #position = 50;
+  #active = true;
+  #initialized = false;
+  #leftMap: SwipeCurtainTarget | null = null;
+  #rightMap: SwipeCurtainTarget | null = null;
+  #syncCleanups: Array<() => void> = [];
 
   constructor() {
     super("swipe");
   }
 
   attachMaps(left: SwipeCurtainTarget | null, right: SwipeCurtainTarget | null): void {
-    this.#clr();
-    this.#l = left;
-    this.#r = right;
-    this.#o = bindMapSync(left, right);
-    this.#ap();
-    if (this.isConnected && !this.cx) this.#ui(null);
+    this.#clearMapSync();
+    this.#leftMap = left;
+    this.#rightMap = right;
+    this.#syncCleanups = bindMapSync(left, right);
+    this.#applyCurtain();
+    if (this.isConnected && !this.cx) this.#renderPanel(null);
   }
 
   protected override onConnected(): void {
-    const p = this.gn("position");
-    if (p !== null) this.#p = clampPct(p);
-    if (this.ga("active") === "false") this.#a = false;
-    const s = this.cx?.getSnapshot();
-    if (s && s.swipe === null && !s.story) this.#sy();
-    if (!this.#o.length) this.#o = bindMapSync(this.#l, this.#r);
-    this.#ap();
+    const initialPosition = this.gn("position");
+    if (initialPosition !== null) this.#position = clampPercent(initialPosition);
+    if (this.ga("active") === "false") this.#active = false;
+    const snapshot = this.cx?.getSnapshot();
+    if (snapshot && snapshot.swipe === null && !snapshot.story) this.#publishSwipe();
+    if (!this.#syncCleanups.length) this.#syncCleanups = bindMapSync(this.#leftMap, this.#rightMap);
+    this.#applyCurtain();
   }
 
   protected override onDisconnected(): void {
-    this.#i = false;
-    this.#clr();
+    this.#initialized = false;
+    this.#clearMapSync();
     if (this.cx && !this.cx.isDisposed) this.cx.setSwipe(null, this.ao);
   }
 
   override attributeChangedCallback(name: string, oldValue: string | null, newValue: string | null): void {
     if (oldValue === newValue || !this.isConnected) return;
     if (name === "position" && newValue !== null) {
-      const n = Number(newValue);
-      if (Number.isFinite(n)) this.#p = clampPct(n);
-    } else if (name === "active") this.#a = newValue !== "false";
-    this.#sy();
-    this.#ap();
-    if (!this.cx) this.#ui(null);
+      const parsed = Number(newValue);
+      if (Number.isFinite(parsed)) this.#position = clampPercent(parsed);
+    } else if (name === "active") this.#active = newValue !== "false";
+    this.#publishSwipe();
+    this.#applyCurtain();
+    if (!this.cx) this.#renderPanel(null);
     super.attributeChangedCallback(name, oldValue, newValue);
   }
 
   protected override renderDisconnected(): void {
-    this.#ui(null);
+    this.#renderPanel(null);
   }
 
   protected override render(snapshot: ExplorationSnapshot): void {
-    if (!this.#i) {
-      this.#i = true;
-      if (snapshot.swipe === null && !snapshot.story) this.#sy();
+    if (!this.#initialized) {
+      this.#initialized = true;
+      if (snapshot.swipe === null && !snapshot.story) this.#publishSwipe();
     }
-    this.#ui(snapshot);
+    this.#renderPanel(snapshot);
   }
 
-  #id(s?: ExplorationSnapshot | null): readonly [string, string] {
+  #readLayerIds(snapshot?: ExplorationSnapshot | null): readonly [string, string] {
     return [
-      this.ga("left-layer") ?? this.ga("before") ?? s?.swipe?.beforeLayerId ?? "",
-      this.ga("right-layer") ?? this.ga("after") ?? s?.swipe?.afterLayerId ?? "",
+      this.ga("left-layer") ?? this.ga("before") ?? snapshot?.swipe?.beforeLayerId ?? "",
+      this.ga("right-layer") ?? this.ga("after") ?? snapshot?.swipe?.afterLayerId ?? "",
     ];
   }
 
-  #ui(s: ExplorationSnapshot | null): void {
-    const [b, a] = this.#id(s);
-    const act = s ? Boolean(s.swipe?.active) : this.#a;
-    const pos = s?.swipe ? s.swipe.position : this.#p;
-    this.#a = act;
-    this.#p = pos;
-    this.#ap();
-    const lbl = (k: string, id: string, fb: string) =>
-      this.ga(k) ?? s?.layers.find((l) => l.id === id)?.label ?? (id ? formatLabel(id) : fb);
-    const ready = Boolean((b && a) || (this.#l && this.#r));
+  #renderPanel(snapshot: ExplorationSnapshot | null): void {
+    const [beforeId, afterId] = this.#readLayerIds(snapshot);
+    const active = snapshot ? Boolean(snapshot.swipe?.active) : this.#active;
+    const position = snapshot?.swipe ? snapshot.swipe.position : this.#position;
+    this.#active = active;
+    this.#position = position;
+    this.#applyCurtain();
+    const resolveLabel = (attrName: string, layerId: string, fallback: string) =>
+      this.ga(attrName) ??
+      snapshot?.layers.find((layer) => layer.id === layerId)?.label ??
+      (layerId ? formatLabel(layerId) : fallback);
+    const ready = Boolean((beforeId && afterId) || (this.#leftMap && this.#rightMap));
+    const beforeLabel = escapeHtml(resolveLabel("before-label", beforeId, "Before"));
+    const afterLabel = escapeHtml(resolveLabel("after-label", afterId, "After"));
+    const rounded = Math.round(position);
     this.innerHTML = panelHtml(
       escapeHtml(this.ga("label") ?? "Compare Layers"),
-      `<div class="honua-swipe-labels"><span>${escapeHtml(lbl("before-label", b, "Before"))} (${Math.round(pos)}%)</span><span>${escapeHtml(lbl("after-label", a, "After"))} (${Math.round(100 - pos)}%)</span></div><input type="range" class="honua-range" data-swipe-range min="0" max="100" step="1" value="${Math.round(pos)}" aria-label="Layer comparison split position" ${ready && act ? "" : "disabled"} />`,
+      `<div class="honua-swipe-labels"><span>${beforeLabel} (${rounded}%)</span><span>${afterLabel} (${100 - rounded}%)</span></div><input type="range" class="honua-range" data-swipe-range min="0" max="100" step="1" value="${rounded}" aria-label="Layer comparison split position" ${ready && active ? "" : "disabled"} />`,
       btnHtml(
-        `honua-btn-sm ${act ? "honua-btn-primary" : ""}`,
+        `honua-btn-sm ${active ? "honua-btn-primary" : ""}`,
         `data-swipe-toggle ${ready ? "" : "disabled"}`,
-        act ? "Split On" : "Split Off",
+        active ? "Split On" : "Split Off",
       ),
       "honua-swipe-body",
     );
-    const update = () => {
-      this.#sy();
-      this.#ap();
-      if (!this.cx) this.#ui(null);
+    this.#bindControls();
+  }
+
+  #bindControls(): void {
+    const syncAndRender = () => {
+      this.#publishSwipe();
+      this.#applyCurtain();
+      if (!this.cx) this.#renderPanel(null);
     };
     this.on("[data-swipe-toggle]", () => {
-      this.#a = !act;
-      update();
+      this.#active = !this.#active;
+      syncAndRender();
     });
     this.on<HTMLInputElement>(
       "[data-swipe-range]",
-      (el) => {
-        const n = Number(el.value);
-        if (!Number.isFinite(n)) return;
-        this.#p = clampPct(n);
-        this.#a = true;
-        update();
+      (inputEl) => {
+        const parsed = Number(inputEl.value);
+        if (!Number.isFinite(parsed)) return;
+        this.#position = clampPercent(parsed);
+        this.#active = true;
+        syncAndRender();
       },
       "input",
     );
   }
 
-  #ap(): void {
+  #applyCurtain(): void {
     setCurtainClip(
-      [this.#l, this.#r],
-      this.#id(),
-      this.#a ? [`inset(0 ${100 - this.#p}% 0 0)`, `inset(0 0 0 ${this.#p}%)`] : undefined,
+      [this.#leftMap, this.#rightMap],
+      this.#readLayerIds(),
+      this.#active ? [`inset(0 ${100 - this.#position}% 0 0)`, `inset(0 0 0 ${this.#position}%)`] : undefined,
     );
   }
 
-  #clr(): void {
-    for (const off of this.#o.splice(0)) off();
-    setCurtainClip([this.#l, this.#r], this.#id());
+  #clearMapSync(): void {
+    for (const unsubscribe of this.#syncCleanups.splice(0)) unsubscribe();
+    setCurtainClip([this.#leftMap, this.#rightMap], this.#readLayerIds());
   }
 
-  #sy(): void {
-    const [b, a] = this.#id();
-    if (this.cx && this.canPublish("swipe") && b && a)
-      this.cx.setSwipe({ active: this.#a, beforeLayerId: b, afterLayerId: a, position: this.#p }, this.ao);
+  #publishSwipe(): void {
+    const [beforeId, afterId] = this.#readLayerIds();
+    if (this.cx && this.canPublish("swipe") && beforeId && afterId) {
+      this.cx.setSwipe(
+        { active: this.#active, beforeLayerId: beforeId, afterLayerId: afterId, position: this.#position },
+        this.ao,
+      );
+    }
   }
 }

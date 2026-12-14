@@ -248,3 +248,34 @@ it("warns on async rejection and sync throw without retry loops", async () => {
   });
   ctx.dispose();
 });
+
+it("keeps aggregation cache valid across presentation mutations like hoverFeature and selectFeature", () => {
+  const aggregate = vi
+    .fn<NonNullable<WidgetAggregationProvider["aggregate"]>>()
+    .mockReturnValue({ value: 400, baseline: 400, count: 2, totalCount: 2 });
+  const ctx = createExplorationContext({
+    sourceId: "ui-cache",
+    features: FEATURES,
+    layers: [{ id: "parcels", label: "Parcels", visible: true }],
+    aggregationProvider: { aggregate },
+  });
+
+  expect(ctx.computeMetric("sum", "value").value).toBe(400);
+  expect(aggregate).toHaveBeenCalledTimes(1);
+
+  ctx.hoverFeature(FEATURES[0]);
+  ctx.selectFeature(FEATURES[1], { openDrawer: true });
+  ctx.closeDrawer();
+  ctx.setBasemap("night");
+  ctx.toggleLayer("parcels", false);
+  ctx.setSwipe({ active: true, beforeLayerId: "a", afterLayerId: "b", position: 40 });
+  ctx.setCamera({ center: [-156.5, 20.8], zoom: 12 });
+
+  expect(ctx.computeMetric("sum", "value").value).toBe(400);
+  expect(aggregate).toHaveBeenCalledTimes(1);
+
+  ctx.setFilter("zone", filter.eq("zone", "R-1"));
+  ctx.computeMetric("sum", "value");
+  expect(aggregate).toHaveBeenCalledTimes(2);
+  ctx.dispose();
+});

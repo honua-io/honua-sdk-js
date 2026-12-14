@@ -1,6 +1,44 @@
-import { HonuaValidationError, parseGeoParquetMetadata, parseParameterizedGeometryType } from "@honua/sdk";
+import { HonuaValidationError, createHonua, parseGeoParquetMetadata, parseParameterizedGeometryType } from "@honua/sdk";
 import { decodeWkb } from "@honua/sdk/geometry";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+function createLargeRowGroupFixture(rowCount: number) {
+  const ptBuf = new ArrayBuffer(21);
+  const view = new DataView(ptBuf);
+  view.setUint8(0, 1);
+  view.setUint32(1, 1, true);
+  view.setFloat64(5, -156.5, true);
+  view.setFloat64(13, 20.8, true);
+  const sharedWkb = new Uint8Array(ptBuf);
+  const largeRows = Array.from({ length: rowCount }, (_, i) => ({ id: i, geometry: sharedWkb }));
+  const mockFetch = vi.fn(async (_u: RequestInfo | URL, init?: RequestInit) =>
+    (init?.method ?? "GET") === "HEAD"
+      ? new Response(null, { status: 200, headers: { "content-length": "1000000", "accept-ranges": "bytes" } })
+      : new Response(new Uint8Array(1024), { status: 206, headers: { "content-range": "bytes 0-1023/1000000" } }),
+  );
+  const rg = (n: number, bbox: { xmin: number; ymin: number; xmax: number; ymax: number }) => ({
+    num_rows: BigInt(n),
+    columns: [{ meta_data: { path_in_schema: ["geometry"], geospatial_statistics: { bbox } } }],
+  });
+  const driver = {
+    parquetMetadata: () => {
+      throw new Error("unexpected sync");
+    },
+    parquetMetadataAsync: async () => ({
+      num_rows: BigInt(rowCount + 1),
+      schema: [
+        { name: "id", type: "INT32" },
+        { name: "geometry", type: "BYTE_ARRAY" },
+      ],
+      row_groups: [
+        rg(rowCount, { xmin: -157, ymin: 20, xmax: -156, ymax: 21 }),
+        rg(1, { xmin: 10, ymin: 10, xmax: 11, ymax: 11 }),
+      ],
+    }),
+    parquetReadObjects: async () => largeRows,
+  };
+  return { mockFetch, driver };
+}
 
 describe("GeoParquet 2.0 real metadata & geometry support", () => {
   it("accepts GeoParquet 2.0 with string CRS, optional encoding & geometry_types, and unknown 2.0 keys", () => {
@@ -112,5 +150,20 @@ describe("GeoParquet 2.0 real metadata & geometry support", () => {
 
     const decoded = decodeWkb(new Uint8Array(pt));
     expect(decoded).toEqual({ type: "Point", coordinates: [-156.33, 20.8] });
+  });
+
+  it("handles 150k-row groups in both early-stop and coalesced reads without argument-spread stack overflow", async () => {
+    const rowCount = 150_000;
+    const { mockFetch, driver } = createLargeRowGroupFixture(rowCount);
+    await using honua = createHonua({ fetch: mockFetch as typeof fetch });
+    const src = await honua.geoparquet("https://cdn.example.com/huge.parquet", { driver });
+
+    const early = await src.query({ limit: 5 });
+    expect(early.features).toHaveLength(5);
+    expect(early.truncated).toBe(true);
+
+    const coalesced = await src.query({ bbox: [-157, 20, -156, 21] });
+    expect(coalesced.features).toHaveLength(rowCount);
+    expect(coalesced.receipt.pushdown).toContain("bbox-row-group-prune");
   });
 });
