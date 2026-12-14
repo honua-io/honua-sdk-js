@@ -1,6 +1,6 @@
 import { HonuaValidationError, filter } from "@honua/sdk";
 import type { WidgetAggregationProvider } from "@honua/ui";
-import { describe, expect, it, vi } from "vitest";
+import { expect, it, vi } from "vitest";
 import {
   type DuckDbConnectionLike,
   type DuckDbResultTableLike,
@@ -33,315 +33,305 @@ function asArrowTable(rows: readonly Record<string, unknown>[]): DuckDbResultTab
   };
 }
 
-describe("DuckDB virtual table registration and disposal", () => {
-  it("registers parquet, csv, and geojson views and drops on dispose", async () => {
-    const cases = [
-      { url: "https://data.example/parcels.parquet?v=1", format: "parquet", reader: "read_parquet" },
-      { url: "https://data.example/metrics.csv#sheet", format: "csv", reader: "read_csv_auto" },
-      { url: "https://data.example/zones.geojson", format: "geojson", reader: "read_json_auto" },
-    ] as const;
+it("registers parquet, csv, and geojson views and drops on dispose", async () => {
+  const cases = [
+    { url: "https://data.example/parcels.parquet?v=1", format: "parquet", reader: "read_parquet" },
+    { url: "https://data.example/metrics.csv#sheet", format: "csv", reader: "read_csv_auto" },
+    { url: "https://data.example/zones.geojson", format: "geojson", reader: "read_json_auto" },
+  ] as const;
 
-    for (const entry of cases) {
-      const { connection, queries } = createMockConnection();
-      const vt = createDuckDbVirtualTable({ connection, tableName: "assets", url: entry.url });
-      expect(vt.format).toBe(entry.format);
-      await vt.register();
-      await vt.dispose();
-      expect(queries[0]).toBe(`CREATE OR REPLACE VIEW "assets" AS SELECT * FROM ${entry.reader}('${entry.url}')`);
-      expect(queries[1]).toBe('DROP VIEW IF EXISTS "assets"');
-    }
-  });
-
-  it("supports asyncDispose, explicit format override, and normalized querySql", async () => {
-    const { connection, queries } = createMockConnection(() => asArrowTable([{ id: 7n, label: "Maui" }]));
-    const vt = createDuckDbVirtualTable({
-      connection,
-      tableName: "custom_view",
-      url: "https://data.example/stream-endpoint",
-      format: "geoparquet",
-    });
-    const rows = await vt.querySql('SELECT id, label FROM "custom_view"');
-    await vt[Symbol.asyncDispose]();
-
-    expect(rows).toHaveLength(1);
-    expect(rows[0]["id"]).toBe(7);
-    expect(rows[0]["label"]).toBe("Maui");
-    expect(Object.getPrototypeOf(rows[0])).toBeNull();
-    expect(queries[1]).toBe('DROP VIEW IF EXISTS "custom_view"');
-  });
-
-  it("rejects unknown URL extensions without explicit format", () => {
-    expect(() => detectDuckDbFormat("https://data.example/dataset.bin")).toThrow(HonuaValidationError);
-  });
-});
-
-describe("DuckDB safe SQL compiler and injection defense", () => {
-  it("compiles every FilterExpr operator accurately", () => {
-    expect(compileFilterToSql(filter.eq("status", "open"))).toBe("\"status\" = 'open'");
-    expect(compileFilterToSql(filter.eq("status", null))).toBe('"status" IS NULL');
-    expect(compileFilterToSql(filter.neq("status", "closed"))).toBe("\"status\" <> 'closed'");
-    expect(compileFilterToSql(filter.neq("status", null))).toBe('"status" IS NOT NULL');
-    expect(compileFilterToSql(filter.gt("score", 10))).toBe('"score" > 10');
-    expect(compileFilterToSql(filter.gte("score", 10))).toBe('"score" >= 10');
-    expect(compileFilterToSql(filter.lt("score", 50))).toBe('"score" < 50');
-    expect(compileFilterToSql(filter.lte("score", 50))).toBe('"score" <= 50');
-    expect(compileFilterToSql(filter.like("name", "%Harbor%"))).toBe("\"name\" LIKE '%Harbor%'");
-    expect(compileFilterToSql(filter.between("year", 2020, 2025))).toBe('"year" BETWEEN 2020 AND 2025');
-    expect(compileFilterToSql(filter.isNull("deleted_at"))).toBe('"deleted_at" IS NULL');
-    expect(compileFilterToSql(filter.isNotNull("geom"))).toBe('"geom" IS NOT NULL');
-  });
-
-  it("compiles in, and, or, and not expressions including edge cases", () => {
-    expect(compileFilterToSql(filter.in("tier", ["A", "B"]))).toBe("\"tier\" IN ('A', 'B')");
-    expect(compileFilterToSql(filter.in("tier", ["A", null]))).toBe('("tier" IN (\'A\') OR "tier" IS NULL)');
-    expect(compileFilterToSql(filter.in("tier", []))).toBe("1 = 0");
-
-    const compound = filter.and(
-      filter.or(filter.eq("kind", "solar"), filter.eq("kind", "wind")),
-      filter.not(filter.eq("retired", true)),
-    );
-    expect(compileFilterToSql(compound)).toBe(
-      '(("kind" = \'solar\' OR "kind" = \'wind\') AND (NOT ("retired" = TRUE)))',
-    );
-  });
-
-  it("escapes SQL injection payloads in literals and identifiers and rejects control chars", () => {
-    const evilLiteral = "O'Brien'; DROP TABLE parcels; --";
-    expect(quoteSqlLiteral(evilLiteral)).toBe("'O''Brien''; DROP TABLE parcels; --'");
-    expect(quoteIdent('col"name; DROP TABLE x;--')).toBe('"col""name; DROP TABLE x;--"');
-
-    expect(() => quoteIdent("")).toThrow(HonuaValidationError);
-    expect(() => quoteIdent("   ")).toThrow(HonuaValidationError);
-    expect(() => quoteIdent(`bad${String.fromCharCode(0)}id`)).toThrow(HonuaValidationError);
-    expect(() => quoteIdent("bad\nid")).toThrow(HonuaValidationError);
-    expect(() => quoteSqlLiteral(Number.NaN)).toThrow(HonuaValidationError);
-    expect(() => quoteSqlLiteral(Number.POSITIVE_INFINITY)).toThrow(HonuaValidationError);
-  });
-
-  it("combines filters, lng/lat extent, and searchText in buildWhereClause", () => {
-    const clause = buildWhereClause(
-      {
-        filter: filter.eq("island", "Maui"),
-        where: filter.gte("acres", 5),
-        extent: [-156.7, 20.5, -155.9, 21.1],
-        searchText: "O'Brien",
-      },
-      { lngField: "lng", latField: "lat", searchFields: ["name", "owner"] },
-    );
-
-    expect(clause).toBe(
-      'WHERE "island" = \'Maui\' AND "acres" >= 5 AND ("lng" >= -156.7 AND "lng" <= -155.9 AND "lat" >= 20.5 AND "lat" <= 21.1) AND (CAST("name" AS VARCHAR) ILIKE \'%O\'\'Brien%\' OR CAST("owner" AS VARCHAR) ILIKE \'%O\'\'Brien%\')',
-    );
-  });
-
-  it("uses ST_Intersects_Extent when geometryColumn is configured and respects ignoreFilters", () => {
-    const clause = buildWhereClause(
-      {
-        filter: filter.eq("island", "Maui"),
-        where: filter.eq("active", true),
-        extent: [-157, 20, -156, 21],
-        searchText: "harbor",
-        ignoreFilters: true,
-      },
-      { geometryColumn: "geom", searchFields: ["name"] },
-    );
-
-    expect(clause).toBe('WHERE "active" = TRUE AND ST_Intersects_Extent("geom", ST_MakeEnvelope(-157, 20, -156, 21))');
-  });
-});
-
-describe("DuckDB aggregation provider pushdown", () => {
-  it("satisfies WidgetAggregationProvider (aggregate + queryPage) structurally with zero casts", async () => {
-    const { connection } = createMockConnection((sql) =>
-      sql.startsWith("SELECT COUNT(*)") ? [{ count: 1 }] : [{ id: 1, name: "Maui" }],
-    );
-    const vt = createDuckDbVirtualTable({
-      connection,
-      tableName: "parcels",
-      url: "https://data.example/parcels.parquet",
-    });
-    const uiProvider: WidgetAggregationProvider = vt.provider;
-    expect(typeof uiProvider.aggregate).toBe("function");
-    expect(typeof uiProvider.queryPage).toBe("function");
-    const page = await uiProvider.queryPage!({
-      offset: 0,
-      limit: 10,
-      sortBy: "name",
-      sortDir: "asc",
-      filters: filter.eq("name", "Maui"),
-      extent: null,
-    });
-    expect(page.offset).toBe(0);
-    expect(page.limit).toBe(10);
-    expect(page.totalCount).toBe(1);
-  });
-
-  it("executes count, sum, avg, min, and max aggregations with BigInt coercion", async () => {
-    const { connection, queries } = createMockConnection((sql) => {
-      if (sql.includes("SUM(")) return asArrowTable([{ value: 4250.5, count: 12n }]);
-      if (sql.includes("AVG(")) return asArrowTable([{ value: 354.2, count: 12n }]);
-      if (sql.includes("MIN(")) return asArrowTable([{ value: 15, count: 12n }]);
-      if (sql.includes("MAX(")) return asArrowTable([{ value: 980, count: 12n }]);
-      return asArrowTable([{ value: 12n, count: 12n }]);
-    });
-    const provider = createDuckDbAggregationProvider({ connection, tableName: "parcels" });
-
-    const countRes = await provider.aggregate({ kind: "count" });
-    const sumRes = await provider.aggregate({ kind: "sum", field: "assessed_value" });
-    const avgRes = await provider.aggregate({ kind: "avg", field: "assessed_value" });
-    const minRes = await provider.aggregate({ kind: "min", field: "assessed_value" });
-    const maxRes = await provider.aggregate({ kind: "max", field: "assessed_value" });
-
-    expect(countRes).toEqual({ value: 12, count: 12, totalCount: 12 });
-    expect(sumRes).toEqual({ value: 4250.5, count: 12, totalCount: 12 });
-    expect(avgRes).toEqual({ value: 354.2, count: 12, totalCount: 12 });
-    expect(minRes).toEqual({ value: 15, count: 12, totalCount: 12 });
-    expect(maxRes).toEqual({ value: 980, count: 12, totalCount: 12 });
-    expect(queries[0]).toBe('SELECT COUNT(*) AS value, COUNT(*) AS count FROM "parcels"');
-    expect(queries[1]).toContain('COALESCE(SUM(CAST("assessed_value" AS DOUBLE)), 0) AS value');
-  });
-
-  it("executes groupBy aggregations with stat and valueField", async () => {
-    const { connection, queries } = createMockConnection(() =>
-      asArrowTable([
-        { category: "Residential", value: 3200, count: 8n },
-        { category: "Agricultural", value: 1050, count: 4n },
-      ]),
-    );
-    const provider = createDuckDbAggregationProvider({ connection, tableName: "parcels" });
-
-    const grouped = await provider.aggregate({
-      kind: "groupBy",
-      field: "zoning",
-      stat: "sum",
-      valueField: "assessed_value",
-    });
-
-    expect(grouped).toEqual({
-      groups: [
-        { category: "Residential", value: 3200, count: 8 },
-        { category: "Agricultural", value: 1050, count: 4 },
-      ],
-    });
-    expect(queries[0]).toContain("GROUP BY 1 ORDER BY value DESC, category ASC");
-  });
-
-  it("executes histogram and timeseries aggregations", async () => {
-    const { connection, queries } = createMockConnection((sql) =>
-      sql.includes("bin_idx")
-        ? asArrowTable([
-            { bin_idx: 0, min: 0, max: 500, count: 7n },
-            { bin_idx: 1, min: 500, max: 1000, count: 5n },
-          ])
-        : asArrowTable([
-            { time: "2025-01-01T00:00:00Z", value: 100, count: 3n, label: "Jan" },
-            { time: 1738368000000n, value: 250, count: 5n },
-          ]),
-    );
-    const provider = createDuckDbAggregationProvider({ connection, tableName: "parcels" });
-
-    const hist = await provider.aggregate({ kind: "histogram", field: "acres", bins: 2 });
-    const ts = await provider.aggregate({
-      kind: "timeseries",
-      field: "recorded_at",
-      stat: "sum",
-      valueField: "assessed_value",
-      bins: 6,
-    });
-
-    expect(hist).toEqual({
-      bins: [
-        { min: 0, max: 500, count: 7 },
-        { min: 500, max: 1000, count: 5 },
-      ],
-    });
-    expect(ts).toEqual({
-      points: [
-        { time: Date.parse("2025-01-01T00:00:00Z"), label: "Jan", value: 100, count: 3 },
-        { time: 1738368000000, value: 250, count: 5 },
-      ],
-    });
-    expect(queries[0]).toContain('WITH filtered AS (SELECT CAST("acres" AS DOUBLE) AS v');
-    expect(queries[1]).toContain('epoch_ms(TRY_CAST("recorded_at" AS TIMESTAMP))');
-  });
-
-  it("aborts immediately when AbortSignal is already aborted", async () => {
+  for (const entry of cases) {
     const { connection, queries } = createMockConnection();
-    const provider = createDuckDbAggregationProvider({ connection, tableName: "parcels" });
-    const ac = new AbortController();
-    ac.abort();
-    await expect(provider.aggregate({ kind: "count", signal: ac.signal })).rejects.toThrow();
-    expect(queries).toHaveLength(0);
-  });
+    const vt = createDuckDbVirtualTable({ connection, tableName: "assets", url: entry.url });
+    expect(vt.format).toBe(entry.format);
+    await vt.register();
+    await vt.dispose();
+    expect(queries[0]).toBe(`CREATE OR REPLACE VIEW "assets" AS SELECT * FROM ${entry.reader}('${entry.url}')`);
+    expect(queries[1]).toBe('DROP VIEW IF EXISTS "assets"');
+  }
 });
 
-describe("DuckDB queryPage pagination and prototype-safe feature mapping", () => {
-  it("queries sorted pages with LIMIT/OFFSET, COUNT(*), and point geometries", async () => {
-    const { connection, queries } = createMockConnection((sql) => {
-      if (sql.startsWith("SELECT COUNT(*)")) return asArrowTable([{ count: 250n }]);
-      return asArrowTable([
-        { parcel_id: "TMK-1", name: "Lahaina", acres: 12.5, lng: -156.68, lat: 20.88 },
-        { parcel_id: "TMK-2", name: "Kihei", acres: 4.2, lng: -156.45, lat: 20.76 },
-      ]);
-    });
-    const provider = createDuckDbAggregationProvider({
-      connection,
-      tableName: "parcels",
-      idField: "parcel_id",
-      lngField: "lng",
-      latField: "lat",
-    });
+it("supports asyncDispose, explicit format override, and normalized querySql", async () => {
+  const { connection, queries } = createMockConnection(() => asArrowTable([{ id: 7n, label: "Maui" }]));
+  const vt = createDuckDbVirtualTable({
+    connection,
+    tableName: "custom_view",
+    url: "https://data.example/stream-endpoint",
+    format: "geoparquet",
+  });
+  const rows = await vt.querySql('SELECT id, label FROM "custom_view"');
+  await vt[Symbol.asyncDispose]();
 
-    const page = await provider.queryPage({
-      fields: ["name", "acres"],
-      sortBy: "acres",
-      sortDir: "desc",
-      limit: 2,
-      offset: 20,
-      filters: filter.gte("acres", 1),
-    });
+  expect(rows).toHaveLength(1);
+  expect(rows[0]["id"]).toBe(7);
+  expect(rows[0]["label"]).toBe("Maui");
+  expect(Object.getPrototypeOf(rows[0])).toBeNull();
+  expect(queries[1]).toBe('DROP VIEW IF EXISTS "custom_view"');
+});
 
-    expect(page.totalCount).toBe(250);
-    expect(page.offset).toBe(20);
-    expect(page.limit).toBe(2);
-    expect(page.features).toHaveLength(2);
-    expect(page.features[0]).toEqual({
-      type: "Feature",
-      id: "TMK-1",
-      geometry: { type: "Point", coordinates: [-156.68, 20.88] },
-      properties: expect.objectContaining({ parcel_id: "TMK-1", name: "Lahaina", acres: 12.5 }),
-    });
-    expect(queries[0]).toBe(
-      'SELECT "name", "acres", "parcel_id", "lng", "lat" FROM "parcels" WHERE "acres" >= 1 ORDER BY "acres" DESC LIMIT 2 OFFSET 20',
-    );
-    expect(queries[1]).toBe('SELECT COUNT(*) AS count FROM "parcels" WHERE "acres" >= 1');
+it("rejects unknown URL extensions without explicit format", () => {
+  expect(() => detectDuckDbFormat("https://data.example/dataset.bin")).toThrow(HonuaValidationError);
+});
+
+it("compiles every FilterExpr operator accurately", () => {
+  expect(compileFilterToSql(filter.eq("status", "open"))).toBe("\"status\" = 'open'");
+  expect(compileFilterToSql(filter.eq("status", null))).toBe('"status" IS NULL');
+  expect(compileFilterToSql(filter.neq("status", "closed"))).toBe("\"status\" <> 'closed'");
+  expect(compileFilterToSql(filter.neq("status", null))).toBe('"status" IS NOT NULL');
+  expect(compileFilterToSql(filter.gt("score", 10))).toBe('"score" > 10');
+  expect(compileFilterToSql(filter.gte("score", 10))).toBe('"score" >= 10');
+  expect(compileFilterToSql(filter.lt("score", 50))).toBe('"score" < 50');
+  expect(compileFilterToSql(filter.lte("score", 50))).toBe('"score" <= 50');
+  expect(compileFilterToSql(filter.like("name", "%Harbor%"))).toBe("\"name\" LIKE '%Harbor%'");
+  expect(compileFilterToSql(filter.between("year", 2020, 2025))).toBe('"year" BETWEEN 2020 AND 2025');
+  expect(compileFilterToSql(filter.isNull("deleted_at"))).toBe('"deleted_at" IS NULL');
+  expect(compileFilterToSql(filter.isNotNull("geom"))).toBe('"geom" IS NOT NULL');
+});
+
+it("compiles in, and, or, and not expressions including edge cases", () => {
+  expect(compileFilterToSql(filter.in("tier", ["A", "B"]))).toBe("\"tier\" IN ('A', 'B')");
+  expect(compileFilterToSql(filter.in("tier", ["A", null]))).toBe('("tier" IN (\'A\') OR "tier" IS NULL)');
+  expect(compileFilterToSql(filter.in("tier", []))).toBe("1 = 0");
+
+  const compound = filter.and(
+    filter.or(filter.eq("kind", "solar"), filter.eq("kind", "wind")),
+    filter.not(filter.eq("retired", true)),
+  );
+  expect(compileFilterToSql(compound)).toBe('(("kind" = \'solar\' OR "kind" = \'wind\') AND (NOT ("retired" = TRUE)))');
+});
+
+it("escapes SQL injection payloads in literals and identifiers and rejects control chars", () => {
+  const evilLiteral = "O'Brien'; DROP TABLE parcels; --";
+  expect(quoteSqlLiteral(evilLiteral)).toBe("'O''Brien''; DROP TABLE parcels; --'");
+  expect(quoteIdent('col"name; DROP TABLE x;--')).toBe('"col""name; DROP TABLE x;--"');
+
+  expect(() => quoteIdent("")).toThrow(HonuaValidationError);
+  expect(() => quoteIdent("   ")).toThrow(HonuaValidationError);
+  expect(() => quoteIdent(`bad${String.fromCharCode(0)}id`)).toThrow(HonuaValidationError);
+  expect(() => quoteIdent("bad\nid")).toThrow(HonuaValidationError);
+  expect(() => quoteSqlLiteral(Number.NaN)).toThrow(HonuaValidationError);
+  expect(() => quoteSqlLiteral(Number.POSITIVE_INFINITY)).toThrow(HonuaValidationError);
+});
+
+it("combines filters, lng/lat extent, and searchText in buildWhereClause", () => {
+  const clause = buildWhereClause(
+    {
+      filter: filter.eq("island", "Maui"),
+      where: filter.gte("acres", 5),
+      extent: [-156.7, 20.5, -155.9, 21.1],
+      searchText: "O'Brien",
+    },
+    { lngField: "lng", latField: "lat", searchFields: ["name", "owner"] },
+  );
+
+  expect(clause).toBe(
+    'WHERE "island" = \'Maui\' AND "acres" >= 5 AND ("lng" >= -156.7 AND "lng" <= -155.9 AND "lat" >= 20.5 AND "lat" <= 21.1) AND (CAST("name" AS VARCHAR) ILIKE \'%O\'\'Brien%\' OR CAST("owner" AS VARCHAR) ILIKE \'%O\'\'Brien%\')',
+  );
+});
+
+it("uses ST_Intersects_Extent when geometryColumn is configured and respects ignoreFilters", () => {
+  const clause = buildWhereClause(
+    {
+      filter: filter.eq("island", "Maui"),
+      where: filter.eq("active", true),
+      extent: [-157, 20, -156, 21],
+      searchText: "harbor",
+      ignoreFilters: true,
+    },
+    { geometryColumn: "geom", searchFields: ["name"] },
+  );
+
+  expect(clause).toBe('WHERE "active" = TRUE AND ST_Intersects_Extent("geom", ST_MakeEnvelope(-157, 20, -156, 21))');
+});
+
+it("satisfies WidgetAggregationProvider (aggregate + queryPage) structurally with zero casts", async () => {
+  const { connection } = createMockConnection((sql) =>
+    sql.startsWith("SELECT COUNT(*)") ? [{ count: 1 }] : [{ id: 1, name: "Maui" }],
+  );
+  const vt = createDuckDbVirtualTable({
+    connection,
+    tableName: "parcels",
+    url: "https://data.example/parcels.parquet",
+  });
+  const uiProvider: WidgetAggregationProvider = vt.provider;
+  expect(typeof uiProvider.aggregate).toBe("function");
+  expect(typeof uiProvider.queryPage).toBe("function");
+  const page = await uiProvider.queryPage!({
+    offset: 0,
+    limit: 10,
+    sortBy: "name",
+    sortDir: "asc",
+    filters: filter.eq("name", "Maui"),
+    extent: null,
+  });
+  expect(page.offset).toBe(0);
+  expect(page.limit).toBe(10);
+  expect(page.totalCount).toBe(1);
+});
+
+it("executes count, sum, avg, min, and max aggregations with BigInt coercion", async () => {
+  const { connection, queries } = createMockConnection((sql) => {
+    if (sql.includes("SUM(")) return asArrowTable([{ value: 4250.5, count: 12n }]);
+    if (sql.includes("AVG(")) return asArrowTable([{ value: 354.2, count: 12n }]);
+    if (sql.includes("MIN(")) return asArrowTable([{ value: 15, count: 12n }]);
+    if (sql.includes("MAX(")) return asArrowTable([{ value: 980, count: 12n }]);
+    return asArrowTable([{ value: 12n, count: 12n }]);
+  });
+  const provider = createDuckDbAggregationProvider({ connection, tableName: "parcels" });
+
+  const countRes = await provider.aggregate({ kind: "count" });
+  const sumRes = await provider.aggregate({ kind: "sum", field: "assessed_value" });
+  const avgRes = await provider.aggregate({ kind: "avg", field: "assessed_value" });
+  const minRes = await provider.aggregate({ kind: "min", field: "assessed_value" });
+  const maxRes = await provider.aggregate({ kind: "max", field: "assessed_value" });
+
+  expect(countRes).toEqual({ value: 12, count: 12, totalCount: 12 });
+  expect(sumRes).toEqual({ value: 4250.5, count: 12, totalCount: 12 });
+  expect(avgRes).toEqual({ value: 354.2, count: 12, totalCount: 12 });
+  expect(minRes).toEqual({ value: 15, count: 12, totalCount: 12 });
+  expect(maxRes).toEqual({ value: 980, count: 12, totalCount: 12 });
+  expect(queries[0]).toBe('SELECT COUNT(*) AS value, COUNT(*) AS count FROM "parcels"');
+  expect(queries[1]).toContain('COALESCE(SUM(CAST("assessed_value" AS DOUBLE)), 0) AS value');
+});
+
+it("executes groupBy aggregations with stat and valueField", async () => {
+  const { connection, queries } = createMockConnection(() =>
+    asArrowTable([
+      { category: "Residential", value: 3200, count: 8n },
+      { category: "Agricultural", value: 1050, count: 4n },
+    ]),
+  );
+  const provider = createDuckDbAggregationProvider({ connection, tableName: "parcels" });
+
+  const grouped = await provider.aggregate({
+    kind: "groupBy",
+    field: "zoning",
+    stat: "sum",
+    valueField: "assessed_value",
   });
 
-  it("parses geometryColumn GeoJSON and strips prototype-polluting keys", async () => {
-    const pollutedRow = JSON.parse(
-      '{"id":1,"name":"Safe","__proto__":{"polluted":true},"constructor":"bad","prototype":"bad","geom":"{\\"type\\":\\"Point\\",\\"coordinates\\":[-156.5,20.8]}"}',
-    ) as Record<string, unknown>;
-    const { connection } = createMockConnection((sql) =>
-      sql.startsWith("SELECT COUNT(*)") ? [{ count: 1 }] : [pollutedRow],
-    );
-    const provider = createDuckDbAggregationProvider({
-      connection,
-      tableName: "zones",
-      geometryColumn: "geom",
-    });
-
-    const page = await provider.queryPage({ limit: 10, offset: 0 });
-    const feat = page.features[0];
-    const props = feat.properties as Record<string, unknown>;
-
-    expect(feat.id).toBe(1);
-    expect(feat.geometry).toEqual({ type: "Point", coordinates: [-156.5, 20.8] });
-    expect(Object.getPrototypeOf(props)).toBeNull();
-    expect(props["name"]).toBe("Safe");
-    expect("geom" in props).toBe(false);
-    expect("__proto__" in props).toBe(false);
-    expect("constructor" in props).toBe(false);
-    expect("prototype" in props).toBe(false);
-    expect(({} as Record<string, unknown>)["polluted"]).toBeUndefined();
+  expect(grouped).toEqual({
+    groups: [
+      { category: "Residential", value: 3200, count: 8 },
+      { category: "Agricultural", value: 1050, count: 4 },
+    ],
   });
+  expect(queries[0]).toContain("GROUP BY 1 ORDER BY value DESC, category ASC");
+});
+
+it("executes histogram and timeseries aggregations", async () => {
+  const { connection, queries } = createMockConnection((sql) =>
+    sql.includes("bin_idx")
+      ? asArrowTable([
+          { bin_idx: 0, min: 0, max: 500, count: 7n },
+          { bin_idx: 1, min: 500, max: 1000, count: 5n },
+        ])
+      : asArrowTable([
+          { time: "2025-01-01T00:00:00Z", value: 100, count: 3n, label: "Jan" },
+          { time: 1738368000000n, value: 250, count: 5n },
+        ]),
+  );
+  const provider = createDuckDbAggregationProvider({ connection, tableName: "parcels" });
+
+  const hist = await provider.aggregate({ kind: "histogram", field: "acres", bins: 2 });
+  const ts = await provider.aggregate({
+    kind: "timeseries",
+    field: "recorded_at",
+    stat: "sum",
+    valueField: "assessed_value",
+    bins: 6,
+  });
+
+  expect(hist).toEqual({
+    bins: [
+      { min: 0, max: 500, count: 7 },
+      { min: 500, max: 1000, count: 5 },
+    ],
+  });
+  expect(ts).toEqual({
+    points: [
+      { time: Date.parse("2025-01-01T00:00:00Z"), label: "Jan", value: 100, count: 3 },
+      { time: 1738368000000, value: 250, count: 5 },
+    ],
+  });
+  expect(queries[0]).toContain('WITH filtered AS (SELECT CAST("acres" AS DOUBLE) AS v');
+  expect(queries[1]).toContain('epoch_ms(TRY_CAST("recorded_at" AS TIMESTAMP))');
+});
+
+it("aborts immediately when AbortSignal is already aborted", async () => {
+  const { connection, queries } = createMockConnection();
+  const provider = createDuckDbAggregationProvider({ connection, tableName: "parcels" });
+  const ac = new AbortController();
+  ac.abort();
+  await expect(provider.aggregate({ kind: "count", signal: ac.signal })).rejects.toThrow();
+  expect(queries).toHaveLength(0);
+});
+
+it("queries sorted pages with LIMIT/OFFSET, COUNT(*), and point geometries", async () => {
+  const { connection, queries } = createMockConnection((sql) => {
+    if (sql.startsWith("SELECT COUNT(*)")) return asArrowTable([{ count: 250n }]);
+    return asArrowTable([
+      { parcel_id: "TMK-1", name: "Lahaina", acres: 12.5, lng: -156.68, lat: 20.88 },
+      { parcel_id: "TMK-2", name: "Kihei", acres: 4.2, lng: -156.45, lat: 20.76 },
+    ]);
+  });
+  const provider = createDuckDbAggregationProvider({
+    connection,
+    tableName: "parcels",
+    idField: "parcel_id",
+    lngField: "lng",
+    latField: "lat",
+  });
+
+  const page = await provider.queryPage({
+    fields: ["name", "acres"],
+    sortBy: "acres",
+    sortDir: "desc",
+    limit: 2,
+    offset: 20,
+    filters: filter.gte("acres", 1),
+  });
+
+  expect(page.totalCount).toBe(250);
+  expect(page.offset).toBe(20);
+  expect(page.limit).toBe(2);
+  expect(page.features).toHaveLength(2);
+  expect(page.features[0]).toEqual({
+    type: "Feature",
+    id: "TMK-1",
+    geometry: { type: "Point", coordinates: [-156.68, 20.88] },
+    properties: expect.objectContaining({ parcel_id: "TMK-1", name: "Lahaina", acres: 12.5 }),
+  });
+  expect(queries[0]).toBe(
+    'SELECT "name", "acres", "parcel_id", "lng", "lat" FROM "parcels" WHERE "acres" >= 1 ORDER BY "acres" DESC LIMIT 2 OFFSET 20',
+  );
+  expect(queries[1]).toBe('SELECT COUNT(*) AS count FROM "parcels" WHERE "acres" >= 1');
+});
+
+it("parses geometryColumn GeoJSON and strips prototype-polluting keys", async () => {
+  const pollutedRow = JSON.parse(
+    '{"id":1,"name":"Safe","__proto__":{"polluted":true},"constructor":"bad","prototype":"bad","geom":"{\\"type\\":\\"Point\\",\\"coordinates\\":[-156.5,20.8]}"}',
+  ) as Record<string, unknown>;
+  const { connection } = createMockConnection((sql) =>
+    sql.startsWith("SELECT COUNT(*)") ? [{ count: 1 }] : [pollutedRow],
+  );
+  const provider = createDuckDbAggregationProvider({
+    connection,
+    tableName: "zones",
+    geometryColumn: "geom",
+  });
+
+  const page = await provider.queryPage({ limit: 10, offset: 0 });
+  const feat = page.features[0];
+  const props = feat.properties as Record<string, unknown>;
+
+  expect(feat.id).toBe(1);
+  expect(feat.geometry).toEqual({ type: "Point", coordinates: [-156.5, 20.8] });
+  expect(Object.getPrototypeOf(props)).toBeNull();
+  expect(props["name"]).toBe("Safe");
+  expect("geom" in props).toBe(false);
+  expect("__proto__" in props).toBe(false);
+  expect("constructor" in props).toBe(false);
+  expect("prototype" in props).toBe(false);
+  expect(({} as Record<string, unknown>)["polluted"]).toBeUndefined();
 });

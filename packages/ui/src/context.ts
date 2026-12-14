@@ -33,8 +33,8 @@ import {
   filterFeaturesByExtent,
   getFeatureId,
   makeMetric,
+  nextAggregationStore,
   normalizeLayerEntry,
-  resetAggregationStore,
   runTablePageQuery,
   runWidgetAggregation,
   upsertBy,
@@ -122,7 +122,7 @@ export class ExplorationContext implements Disposable {
   readonly #subscribers = new Set<SubscriberEntry>();
   readonly #propertyCache: BoundedPropertyCache;
   readonly #palette: readonly string[];
-  readonly #aggregation: AggregationStore;
+  #aggregation: AggregationStore;
 
   #sourceId: string | null;
   #fields: SourceField[];
@@ -562,7 +562,7 @@ export class ExplorationContext implements Disposable {
   setAggregationProvider(provider: WidgetAggregationProvider | null, options?: MutationOptions): void {
     if (this.#disposed) return;
     this.#aggregation[0] = provider;
-    resetAggregationStore(this.#aggregation, "clear");
+    this.#aggregation = nextAggregationStore(this.#aggregation, "clear");
     this.#commitKeepingAggregation(options);
   }
 
@@ -703,44 +703,30 @@ export class ExplorationContext implements Disposable {
   executeRule(rule: InteractionRule, payload: InteractionEventPayload): void {
     const o = { actorId: payload.from };
     const r = (v: unknown) => resolveEventExpression(v as string, payload);
-    switch (rule.action) {
-      case "setFilter": {
-        if (!rule.field) return;
-        const v = r(rule.value);
-        this.setFilter(
-          rule.ownerId ?? `${payload.from ?? "rule"}:${rule.field}`,
-          buildFilterFromRule(rule.field, rule.op, v),
-          { ...o, label: rule.label ?? `${rule.field} = ${v ?? ""}` },
-        );
-        break;
-      }
-      case "clearFilter":
-        if (rule.ownerId) this.setFilter(rule.ownerId, null, o);
-        else this.clearFilters(o);
-        break;
-      case "selectFeature":
-        if (payload.feature) this.selectFeature(payload.feature, o);
-        break;
-      case "openDrawer":
-        this.openDrawer(payload.feature, o);
-        break;
-      case "closeDrawer":
-        this.closeDrawer(o);
-        break;
-      case "notify":
-        this.notify(
-          {
-            severity: rule.severity ?? "info",
-            title: `${r(rule.title ?? "Alert")}`,
-            detail: rule.detail ? `${r(rule.detail)}` : undefined,
-          },
-          o,
-        );
-        break;
-      case "setViewport":
-        if (payload.viewport) this.setViewport(payload.viewport, o);
-        break;
-    }
+    const a = rule.action;
+    if (a === "setFilter" && rule.field) {
+      const v = r(rule.value);
+      const id = rule.ownerId ?? `${payload.from ?? "rule"}:${rule.field}`;
+      this.setFilter(id, buildFilterFromRule(rule.field, rule.op, v), {
+        ...o,
+        label: rule.label ?? `${rule.field} = ${v ?? ""}`,
+      });
+    } else if (a === "clearFilter") {
+      if (rule.ownerId) this.setFilter(rule.ownerId, null, o);
+      else this.clearFilters(o);
+    } else if (a === "selectFeature" && payload.feature) this.selectFeature(payload.feature, o);
+    else if (a === "openDrawer") this.openDrawer(payload.feature, o);
+    else if (a === "closeDrawer") this.closeDrawer(o);
+    else if (a === "notify") {
+      this.notify(
+        {
+          severity: rule.severity ?? "info",
+          title: `${r(rule.title ?? "Alert")}`,
+          detail: rule.detail ? `${r(rule.detail)}` : undefined,
+        },
+        o,
+      );
+    } else if (a === "setViewport" && payload.viewport) this.setViewport(payload.viewport, o);
   }
 
   computeMetric(
@@ -824,7 +810,7 @@ export class ExplorationContext implements Disposable {
   dispose(): void {
     if (this.#disposed) return;
     this.#disposed = true;
-    resetAggregationStore(this.#aggregation, "clear");
+    this.#aggregation = nextAggregationStore(this.#aggregation, "clear");
     for (const s of [this.#subscribers, this.#propertyCache, this.#filterClauses, this.#pendingActors]) s.clear();
   }
   [Symbol.dispose](): void {
@@ -915,7 +901,7 @@ export class ExplorationContext implements Disposable {
   }
 
   #commit(optionsOrActor?: MutationOptions | string): void {
-    resetAggregationStore(this.#aggregation);
+    this.#aggregation = nextAggregationStore(this.#aggregation);
     this.#commitKeepingAggregation(optionsOrActor);
   }
 }
