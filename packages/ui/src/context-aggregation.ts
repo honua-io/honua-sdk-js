@@ -53,8 +53,38 @@ export interface WidgetAggregationResult {
   }[];
 }
 
+export interface TablePageRequest {
+  readonly offset: number;
+  readonly limit: number;
+  readonly sortBy?: string | null;
+  readonly sortDir?: "asc" | "desc";
+  readonly fields?: readonly string[];
+  readonly filters: FilterExpr | null;
+  readonly extent: BBox | null;
+  readonly searchText?: string;
+  readonly spatialFilters?: readonly Geometry[];
+  readonly signal?: AbortSignal;
+}
+
+export interface TablePageResult {
+  readonly features: readonly Feature[];
+  readonly totalCount: number;
+  readonly offset: number;
+  readonly limit: number;
+}
+
+export type TablePageQuery = Omit<
+  TablePageRequest,
+  "filters" | "extent" | "searchText" | "spatialFilters" | "signal"
+> & {
+  readonly followExtent?: boolean;
+  readonly ignoreFilters?: boolean;
+  readonly slotId?: string;
+};
+
 export interface WidgetAggregationProvider {
   aggregate?(req: WidgetAggregationRequest): WidgetAggregationResult | Promise<WidgetAggregationResult | null> | null;
+  queryPage?(request: TablePageRequest): TablePageResult | Promise<TablePageResult>;
 }
 
 declare module "./types.js" {
@@ -65,15 +95,23 @@ declare module "./types.js" {
 
 export interface AggregationScope {
   readonly filter: FilterExpr | null;
+  readonly filters: FilterExpr | null;
   readonly spatialFilters: readonly Geometry[];
   readonly extent: BBox | null;
   readonly searchText: string;
 }
 
+export type AggregationCacheEntry = readonly [
+  ver: number,
+  result: WidgetAggregationResult | TablePageResult | null,
+  key?: string,
+  ctrl?: AbortController,
+];
+
 export type AggregationStore = [
   provider: WidgetAggregationProvider | null,
   version: number,
-  cache: Map<string, readonly [number, WidgetAggregationResult | null]>,
+  cache: Map<string, AggregationCacheEntry>,
   onResolve: () => void,
   onError: (detail: string) => void,
 ];
@@ -82,13 +120,13 @@ export function getFeatureId(feature: Feature | null | undefined, fallbackIndex?
   if (!feature) return "";
   const p = feature.properties as Record<string, unknown> | null | undefined;
   const c = feature.id ?? p?.id ?? p?.tmk ?? p?.unitId ?? p?.assetId ?? p?.code ?? p?.name;
-  return c != null && String(c) !== "" ? String(c) : fallbackIndex !== undefined ? `feature-${fallbackIndex}` : "";
+  return c != null && `${c}` ? `${c}` : fallbackIndex !== undefined ? `feature-${fallbackIndex}` : "";
 }
 
-export const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+export const errMsg = (e: unknown): string => (e instanceof Error ? e.message : `${e}`);
 
 export const combineFilterExprs = (exprs: readonly FilterExpr[]): FilterExpr | null =>
-  exprs.length === 0 ? null : exprs.length === 1 ? exprs[0] : filter.and(...exprs);
+  exprs.length > 1 ? filter.and(...exprs) : (exprs[0] ?? null);
 
 export const bboxesIntersect = (a: BBox, b: BBox): boolean =>
   !(a[2] < b[0] || a[0] > b[2] || a[3] < b[1] || a[1] > b[3]);
@@ -115,48 +153,83 @@ export function makeMetric(value: number, baseline: number, counts: readonly [nu
     value,
     baseline,
     delta,
-    deltaPct: baseline !== 0 ? (delta / Math.abs(baseline)) * 100 : null,
+    deltaPct: baseline ? (delta / Math.abs(baseline)) * 100 : null,
     count: counts[0],
     totalCount: counts[1],
   };
 }
 
-export function runWidgetAggregation(
+export function upsertBy<T>(list: readonly T[], match: (item: T) => boolean, item: T): T[] {
+  const i = list.findIndex(match);
+  return i >= 0 ? list.map((x, idx) => (idx === i ? item : x)) : [...list, item];
+}
+
+function runCachedQuery<T extends WidgetAggregationResult | TablePageResult>(
   store: AggregationStore,
-  req: WidgetAggregationQuery,
-  scope: AggregationScope,
-): WidgetAggregationResult | null {
-  const provider = store[0];
-  if (!provider?.aggregate) return null;
-  const slot = JSON.stringify(req);
-  const cached = store[2].get(slot);
+  slotKey: readonly [slot: string, key?: string],
+  invoke: (signal?: AbortSignal) => T | Promise<T | null> | null,
+): T | null {
+  const [slot, key] = slotKey;
   const ver = store[1];
-  if (cached?.[0] === ver) return cached[1];
-  const prev = cached?.[1] ?? null;
-  const put = (res: WidgetAggregationResult | null) => store[2].set(slot, [ver, res]);
+  const cached = store[2].get(slot);
+  if (cached?.[0] === ver && cached[2] === key) return cached[1] as T | null;
+  cached?.[3]?.abort();
+  const ctrl = key ? new AbortController() : undefined;
+  const prev = (cached?.[1] as T | null) ?? null;
+  const put = (res: T | null, active?: AbortController) => store[2].set(slot, [ver, res, key, active]);
   const fail = (err: unknown) => {
     put(prev);
     store[4](errMsg(err));
+    return prev;
   };
+  const live = () => store[1] === ver && (!ctrl || store[2].get(slot)?.[3] === ctrl);
   try {
-    const out = provider.aggregate({ ...req, ...scope });
+    const out = invoke(ctrl?.signal);
     if (out && "then" in out) {
-      put(prev);
+      put(prev, ctrl);
       out.then(
         (res) => {
-          if (store[1] === ver) {
-            put(res ?? null);
-            store[3]();
-          }
+          if (!live()) return;
+          put(res ?? null);
+          store[3]();
         },
-        (err) => store[1] === ver && fail(err),
+        (err) => live() && fail(err),
       );
       return prev;
     }
     put(out ?? null);
     return out ?? null;
   } catch (err) {
-    fail(err);
-    return prev;
+    return fail(err);
   }
+}
+
+export function runWidgetAggregation(
+  store: AggregationStore,
+  req: WidgetAggregationQuery,
+  getScope: () => AggregationScope,
+): WidgetAggregationResult | null {
+  const agg = store[0];
+  return agg?.aggregate
+    ? runCachedQuery(store, [JSON.stringify(req)], () => agg.aggregate!({ ...req, ...getScope() }))
+    : null;
+}
+
+export function runTablePageQuery(
+  store: AggregationStore,
+  query: TablePageQuery,
+  getScope: () => AggregationScope,
+): TablePageResult | null {
+  const agg = store[0];
+  return agg?.queryPage
+    ? runCachedQuery(store, [`p:${query.slotId ?? ""}`, JSON.stringify(query)], (signal) =>
+        agg.queryPage!({
+          ...query,
+          ...getScope(),
+          offset: Math.max(0, Math.floor(query.offset)),
+          limit: Math.max(1, Math.floor(query.limit)),
+          signal,
+        }),
+      )
+    : null;
 }

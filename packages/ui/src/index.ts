@@ -35,6 +35,9 @@ export {
 export type {
   ExplorationContextOptions,
   RasterBandStats,
+  TablePageQuery,
+  TablePageRequest,
+  TablePageResult,
   WidgetAggregationKind,
   WidgetAggregationProvider,
   WidgetAggregationRequest,

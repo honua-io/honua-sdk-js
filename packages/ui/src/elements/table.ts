@@ -1,33 +1,72 @@
 import { escapeHtml, filter } from "@honua/sdk";
 import type { FilterExpr } from "@honua/sdk";
+import type { Feature } from "geojson";
 import { isTruthyAttr, parseDeclarativeFilter } from "../cartography.js";
 import { getFeatureId } from "../context.js";
 import { btnHtml, formatCellValue, formatLabel, metaHtml, panelHtml, parseCsvList } from "../format.js";
 import type { ExplorationSnapshot } from "../types.js";
 import { HONUA_COUPLING_ATTRIBUTES, HonuaBaseElement } from "./base.js";
 
+type VirtualTableModule = typeof import("./table-virtual.js");
+let vtMod: VirtualTableModule | null = null;
+let vtLoad: Promise<VirtualTableModule> | null = null;
+
+type ShellDom = readonly [
+  meta: HTMLDivElement | null,
+  host: HTMLDivElement | null,
+  col: HTMLSelectElement | undefined,
+  input: HTMLInputElement | undefined,
+  clr: HTMLButtonElement | undefined,
+];
+
+type RenderArgs = readonly [
+  snapshot: ExplorationSnapshot,
+  active: readonly Feature[],
+  cols: readonly string[],
+  nf: ReadonlySet<string>,
+  pageSize: number,
+  flags: number,
+  scopeBadge: string,
+];
+
 function buildTableFilterExpr(
   query: string,
-  column: string,
-  columns: readonly string[],
-  numericFields: ReadonlySet<string>,
+  col: string,
+  meta: readonly [readonly string[], ReadonlySet<string>],
 ): FilterExpr | null {
-  const trimmed = query.trim();
-  if (!trimmed) return null;
-  if (column && column !== "__all__") {
-    if (/^(>=|<=|>|<|=)\s*-?\d/.test(trimmed)) return parseDeclarativeFilter(`${column}${trimmed}`);
-    if (numericFields.has(column) && /^-?\d+(?:\.\d+)?$/.test(trimmed)) return filter.eq(column, Number(trimmed));
-    return filter.like(column, `%${trimmed}%`);
+  const t = query.trim();
+  if (!t) return null;
+  const like = (c: string) => filter.like(c, `%${t}%`);
+  if (col) {
+    return /^([<>]=?|=)\s*-?\d/.test(t)
+      ? parseDeclarativeFilter(`${col}${t}`)
+      : meta[1].has(col) && /^-?\d+(?:\.\d+)?$/.test(t)
+        ? filter.eq(col, +t)
+        : like(col);
   }
-  if (columns.length === 0) return null;
-  const clauses = columns.map((col) => filter.like(col, `%${trimmed}%`));
-  return clauses.length === 1 ? clauses[0] : filter.or(...clauses);
+  const c = meta[0].map(like);
+  return c.length > 1 ? filter.or(...c) : (c[0] ?? null);
+}
+
+function sortRows(rows: readonly Feature[], field: string | null, dir: "asc" | "desc"): readonly Feature[] {
+  if (!field) return rows;
+  const m = dir === "asc" ? 1 : -1;
+  return [...rows].sort((a, b) => {
+    const av = a.properties?.[field];
+    const bv = b.properties?.[field];
+    return av === bv
+      ? 0
+      : av == null
+        ? 1
+        : bv == null
+          ? -1
+          : (typeof av === "number" && typeof bv === "number" ? av - bv : `${av}`.localeCompare(`${bv}`)) * m;
+  });
 }
 
 /**
  * `<honua-feature-table>` — Sortable, filterable, selectable tabular view synced with `ExplorationContext`.
- * Supports `follow-extent` (viewport-coupled rows), `filterable` (publishes keyed `table-filter` clause),
- * and `zoom-on-select` (flies `<honua-map>` to selected feature via context camera state).
+ * Supports `follow-extent`, `filterable`, `zoom-on-select`, virtual scroll (`virtual`, `row-height`), and provider paging.
  */
 export class HonuaFeatureTableElement extends HonuaBaseElement {
   static readonly observedAttributes = [
@@ -40,6 +79,8 @@ export class HonuaFeatureTableElement extends HonuaBaseElement {
     "zoom-on-select",
     ...HONUA_COUPLING_ATTRIBUTES,
     "page-size",
+    "virtual",
+    "row-height",
     "label",
   ] as const;
 
@@ -47,243 +88,253 @@ export class HonuaFeatureTableElement extends HonuaBaseElement {
   #sortDir: "asc" | "desc" = "asc";
   #userSorted = false;
   #page = 0;
-  #fCol = "__all__";
-  #fVal = "";
-  #shellOk = false;
-  #colEl: HTMLSelectElement | null = null;
-  #inEl: HTMLInputElement | null = null;
-  #clrEl: HTMLButtonElement | null = null;
-  #metaEl: HTMLDivElement | null = null;
-  #hostEl: HTMLDivElement | null = null;
   #colKey = "";
+  #dom: ShellDom | null = null;
+  #vtStop: (() => void) | null = null;
 
   constructor() {
     super("table");
   }
 
   protected override onDisconnected(): void {
-    this.#shellOk = false;
-    this.#colEl = this.#inEl = this.#clrEl = this.#metaEl = this.#hostEl = null;
+    this.#stopVirtual();
+    this.#dom = null;
+  }
+
+  #stopVirtual(): void {
+    this.#vtStop?.();
+    this.#vtStop = null;
+  }
+
+  #rerender(): void {
+    if (this.cx) this.render(this.cx.getSnapshot());
   }
 
   override attributeChangedCallback(name: string, oldValue: string | null, newValue: string | null): void {
     if (oldValue === newValue) return;
-    if (name === "sort-by") {
-      this.#sortField = newValue?.trim() || null;
-      this.#userSorted = false;
-    } else if (name === "sort-dir") {
-      this.#sortDir = newValue?.trim().toLowerCase() === "desc" ? "desc" : "asc";
-      this.#userSorted = false;
-    }
+    if (name === "sort-by" || name === "sort-dir") this.#userSorted = false;
     super.attributeChangedCallback(name, oldValue, newValue);
   }
 
   protected override render(snapshot: ExplorationSnapshot): void {
     if (!this.#userSorted) {
-      const sb = this.ga("sort-by")?.trim() || null;
-      if (sb && this.#sortField === null) this.#sortField = sb;
-      const sd = this.ga("sort-dir")?.trim().toLowerCase();
-      if (sd === "desc" || sd === "asc") this.#sortDir = sd;
+      this.#sortField = this.ga("sort-by")?.trim() || null;
+      this.#sortDir = this.ga("sort-dir")?.trim().toLowerCase() === "desc" ? "desc" : "asc";
     }
     const label = this.ga("label") ?? "Features";
-    const sortable = this.ga("sortable") !== "false";
-    const filterable = isTruthyAttr(this, "filterable") && this.canPublish("filters");
-    const followExtent = this.followsSlice("extent");
-    const followSelection = this.followsSlice("selection");
-    const zoomOnSelect = isTruthyAttr(this, "zoom-on-select") && this.canPublish("camera");
-    const ps = this.gn("page-size");
-    const pageSize = ps && ps > 0 ? Math.floor(ps) : 25;
-
     if (snapshot.loading) {
-      this.#shellOk = false;
-      this.innerHTML = panelHtml(
-        escapeHtml(label),
-        `<div style="padding:12px 14px;display:flex;flex-direction:column;gap:8px">${`<div class="honua-skeleton" style="height:24px"></div>`.repeat(3)}</div>`,
-      );
+      this.#stopVirtual();
+      this.#dom = null;
+      const skel = `<div class="honua-skeleton" style="height:26px"></div>`.repeat(3);
+      this.innerHTML = panelHtml(escapeHtml(label), skel, "", "honua-chart-body");
       return;
     }
-
-    const activeFeatures = this.vis(snapshot);
-    const columns = this.#getCols(snapshot);
-    const numericFields = new Set(snapshot.fields.filter((f) => f.type === "number").map((f) => f.name));
-
-    if (filterable && !snapshot.filterClauses["table-filter"] && this.#fVal) {
-      this.#fVal = "";
-      if (this.#inEl) this.#inEl.value = "";
+    const filterable = isTruthyAttr(this, "filterable") && this.canPublish("filters");
+    const active = this.vis(snapshot);
+    const [cols, nf] = [this.#getCols(snapshot), this.#numFields(snapshot)];
+    if (this.#dom?.[3]?.value && !snapshot.filterClauses["table-filter"]) this.#dom[3].value = "";
+    this.#ensureShell([label, cols, filterable, snapshot.capabilities.filter]);
+    if (this.#dom?.[4]) this.#dom[4].hidden = !this.#dom[3]?.value;
+    const ps = this.gn("page-size");
+    const fl =
+      +this.followsSlice("extent") | (+this.followsSlice("selection") << 1) | (+this.followsSlice("filters") << 2);
+    const args: RenderArgs = [
+      snapshot,
+      active,
+      cols,
+      nf,
+      Math.floor(ps && ps > 0 ? ps : 25),
+      fl,
+      this.scope(snapshot, active.length),
+    ];
+    if (isTruthyAttr(this, "virtual") || this.cx?.aggregationProvider?.queryPage || active.length > 200) {
+      this.#renderVirtual(args);
+    } else {
+      this.#stopVirtual();
+      this.#renderLocal(args);
     }
+  }
 
-    this.#ensureShell(label, filterable, columns, snapshot.capabilities.filter);
-    if (this.#clrEl) this.#clrEl.hidden = !this.#fVal.length;
-
-    const rows = [...activeFeatures];
-    if (this.#sortField) {
-      const f = this.#sortField;
-      const m = this.#sortDir === "asc" ? 1 : -1;
-      rows.sort((a, b) => {
-        const [av, bv] = [
-          (a.properties as Record<string, unknown> | null)?.[f],
-          (b.properties as Record<string, unknown> | null)?.[f],
-        ];
-        if (av === bv) return 0;
-        if (av == null) return 1;
-        if (bv == null) return -1;
-        return (typeof av === "number" && typeof bv === "number" ? av - bv : String(av).localeCompare(String(bv))) * m;
-      });
+  #renderVirtual(args: RenderArgs): void {
+    if (vtMod) {
+      this.#vtStop = vtMod.render([
+        this,
+        args,
+        this.#sortField,
+        this.#sortDir,
+        this.actorId,
+        (f: string) => this.#toggleSort(f),
+        (f: Feature) => this.#selectRow(f),
+        getFeatureId,
+      ]);
+      return;
     }
+    vtLoad ??= import("./table-virtual.js");
+    void vtLoad.then((mod) => {
+      vtMod = mod;
+      if (this.isConnected) this.#rerender();
+    });
+  }
 
-    const pageCount = Math.max(1, Math.ceil(rows.length / pageSize));
-    if (this.#page >= pageCount) this.#page = pageCount - 1;
+  #renderLocal(args: RenderArgs): void {
+    const [snapshot, active, cols, nf, pageSize, flags, scopeBadge] = args;
+    const sortable = this.ga("sortable") !== "false";
+    const rows = sortRows(active, this.#sortField, this.#sortDir);
+    const pc = Math.max(1, Math.ceil(rows.length / pageSize));
+    if (this.#page >= pc) this.#page = pc - 1;
     const start = this.#page * pageSize;
-    const visibleRows = rows.slice(start, start + pageSize);
-
-    const headerCells = columns
-      .map((col) => {
-        const isNum = numericFields.has(col);
-        const arrow = this.#sortField === col ? (this.#sortDir === "asc" ? " ↑" : " ↓") : "";
-        const content = sortable
-          ? `<button type="button" data-sort="${escapeHtml(col)}">${escapeHtml(formatLabel(col))}${arrow}</button>`
-          : escapeHtml(formatLabel(col));
-        return `<th class="${isNum ? "is-num" : ""}">${content}</th>`;
-      })
-      .join("");
-
-    const bodyHtml =
-      visibleRows.length === 0
-        ? `<tr><td colspan="${Math.max(1, columns.length)}" class="honua-empty">No matching features${followExtent && snapshot.extent ? " in view" : ""}.</td></tr>`
-        : visibleRows
-            .map((feature, idx) => {
-              const fid = getFeatureId(feature, start + idx);
-              const selected = followSelection && snapshot.selectedFeatureId === fid;
-              const props = (feature.properties ?? {}) as Record<string, unknown>;
-              const cells = columns
-                .map((col) => {
-                  const val = props[col];
-                  const isNum = numericFields.has(col) || typeof val === "number";
-                  if (col === "status" && (val === "Alert" || val === "Active")) {
-                    const cls = val === "Alert" ? "honua-status-alert" : "honua-status-active";
-                    return `<td><span class="honua-status-pill ${cls}">${escapeHtml(val)}</span></td>`;
-                  }
-                  return `<td class="${isNum ? "is-num" : ""}">${escapeHtml(formatCellValue(val, col))}</td>`;
-                })
-                .join("");
-              return `<tr data-row-id="${escapeHtml(fid)}" class="${selected ? "is-selected" : ""}" tabindex="0">${cells}</tr>`;
-            })
-            .join("");
-
-    if (this.#metaEl) {
-      const scopeBadge = this.scope(snapshot, rows.length);
-      const scopeHint = followExtent && snapshot.extent !== null ? " in view" : "";
-      this.#metaEl.innerHTML =
-        pageCount > 1
-          ? `<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">${scopeBadge}${btnHtml("honua-btn-sm", `data-page="-1" ${this.#page === 0 ? "disabled" : ""}`, "Prev")}${metaHtml(`${this.#page + 1} / ${pageCount} · ${rows.length}${scopeHint}`)}${btnHtml("honua-btn-sm", `data-page="1" ${this.#page >= pageCount - 1 ? "disabled" : ""}`, "Next")}</div>`
-          : `<div style="display:flex;align-items:center;gap:6px">${scopeBadge}${metaHtml(`${rows.length} rows${scopeHint}`)}</div>`;
-
+    const vis = rows.slice(start, start + pageSize);
+    const hint = flags & 1 && snapshot.extent ? " in view" : "";
+    const [metaEl, hostEl] = this.#dom ?? [];
+    if (metaEl) {
+      const p = this.#page;
+      const pb = (d: number, t: string) =>
+        btnHtml("honua-btn-sm", `data-page="${d}"${(d < 0 ? !p : p >= pc - 1) ? " disabled" : ""}`, t);
+      const info = metaHtml(`${pc > 1 ? `${p + 1} / ${pc} · ${rows.length}` : `${rows.length} rows`}${hint}`);
+      metaEl.innerHTML = `${scopeBadge}${pc > 1 ? `${pb(-1, "Prev")}${info}${pb(1, "Next")}` : info}`;
       this.on<HTMLButtonElement>("[data-page]", (btn) => {
         const next = this.#page + Number(btn.dataset.page);
-        if (next >= 0 && next < pageCount) {
+        if (next >= 0 && next < pc) {
           this.#page = next;
-          if (this.cx) this.render(this.cx.getSnapshot());
+          this.#rerender();
         }
       });
     }
-
-    if (this.#hostEl) {
-      this.#hostEl.innerHTML = `<table class="honua-table"><thead><tr>${headerCells}</tr></thead><tbody>${bodyHtml}</tbody></table>`;
-      if (sortable) {
-        this.on<HTMLButtonElement>("th button[data-sort]", (btn) => {
-          const field = btn.dataset.sort ?? null;
-          if (!field) return;
-          this.#sortDir = this.#sortField === field && this.#sortDir === "asc" ? "desc" : "asc";
-          this.#sortField = field;
-          this.#userSorted = true;
-          if (this.cx) this.render(this.cx.getSnapshot());
-        });
-      }
-      this.on<HTMLTableRowElement>("tbody tr[data-row-id]", (tr) => {
-        const fid = tr.dataset.rowId;
-        const feature = fid && this.cx ? visibleRows.find((f, idx) => getFeatureId(f, start + idx) === fid) : undefined;
-        if (!feature || !this.cx) return;
-        if (this.canPublish("selection")) this.cx.selectFeature(feature, { ...this.ao, openDrawer: true });
-        if (zoomOnSelect) this.cx.flyToFeature(feature, this.ao);
-      });
-      this.on<HTMLTableRowElement>(
-        "tbody tr[data-row-id]",
-        (tr, ev) => {
-          if ((ev as KeyboardEvent).key === "Enter" || (ev as KeyboardEvent).key === " ") {
-            ev.preventDefault();
-            tr.click();
-          }
-        },
-        "keydown",
-      );
-    }
+    if (!hostEl) return;
+    const head = cols
+      .map((c) => {
+        const a = this.#sortField === c ? (this.#sortDir === "asc" ? " ↑" : " ↓") : "";
+        const lbl = escapeHtml(formatLabel(c));
+        return `<th class="${nf.has(c) ? "is-num" : ""}">${sortable ? `<button type="button" data-sort="${escapeHtml(c)}">${lbl}${a}</button>` : lbl}</th>`;
+      })
+      .join("");
+    const selId = flags & 2 ? snapshot.selectedFeatureId : null;
+    const body = vis.length
+      ? vis.map((feat, idx) => this.#rowHtml(feat, start + idx, [selId, cols, nf])).join("")
+      : `<tr><td colspan="${cols.length || 1}" class="honua-empty">No matching features${hint}.</td></tr>`;
+    hostEl.innerHTML = `<table class="honua-table"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
+    this.#bindLocalEvents(vis);
   }
 
-  #getCols(snapshot: ExplorationSnapshot): string[] {
-    const attrFields = parseCsvList(this.ga("fields"));
-    if (attrFields.length > 0) return attrFields;
-    if (snapshot.fields.length > 0) return snapshot.fields.slice(0, 6).map((f) => f.name);
-    return snapshot.allFeatures[0]?.properties ? Object.keys(snapshot.allFeatures[0].properties).slice(0, 6) : [];
+  #bindLocalEvents(vis: readonly Feature[]): void {
+    this.on<HTMLButtonElement>("[data-sort]", (b) => b.dataset.sort && this.#toggleSort(b.dataset.sort));
+    this.on<HTMLTableRowElement>("[data-row-id]", (tr) => {
+      const f = vis[tr.sectionRowIndex];
+      if (f) this.#selectRow(f);
+    });
+    this.on<HTMLTableRowElement>(
+      "[data-row-id]",
+      (tr, ev) => {
+        const k = (ev as KeyboardEvent).key;
+        if (k === "Enter" || k === " ") {
+          ev.preventDefault();
+          tr.click();
+        }
+      },
+      "keydown",
+    );
   }
 
-  #ensureShell(label: string, filterable: boolean, columns: readonly string[], canFilter: boolean): void {
-    const hasFilterBar = Boolean(this.#inEl);
-    if (!this.#shellOk || hasFilterBar !== filterable) {
+  #rowHtml(feat: Feature, idx: number, meta: readonly [string | null, readonly string[], ReadonlySet<string>]): string {
+    const [selId, cols, nf] = meta;
+    const fid = getFeatureId(feat, idx);
+    const cells = cols
+      .map((col) => {
+        const val = feat.properties?.[col];
+        if (col === "status" && (val === "Alert" || val === "Active")) {
+          return `<td><span class="honua-status-pill honua-status-${val.toLowerCase()}">${val}</span></td>`;
+        }
+        return `<td class="${nf.has(col) || typeof val === "number" ? "is-num" : ""}">${escapeHtml(formatCellValue(val, col))}</td>`;
+      })
+      .join("");
+    return `<tr data-row-id="${escapeHtml(fid)}" class="${selId === fid ? "is-selected" : ""}" tabindex="0">${cells}</tr>`;
+  }
+
+  #toggleSort(field: string): void {
+    this.#sortDir = this.#sortField === field && this.#sortDir === "asc" ? "desc" : "asc";
+    this.#sortField = field;
+    this.#userSorted = true;
+    this.#page = 0;
+    this.#rerender();
+  }
+
+  #selectRow(feature: Feature): void {
+    if (!this.cx) return;
+    if (this.canPublish("selection")) this.cx.selectFeature(feature, { ...this.ao, openDrawer: true });
+    if (isTruthyAttr(this, "zoom-on-select") && this.canPublish("camera")) this.cx.flyToFeature(feature, this.ao);
+  }
+
+  #numFields(snapshot: ExplorationSnapshot): Set<string> {
+    return new Set(snapshot.fields.filter((f) => f.type === "number").map((f) => f.name));
+  }
+
+  #getCols(snap: ExplorationSnapshot): string[] {
+    const a = parseCsvList(this.ga("fields"));
+    return a.length
+      ? a
+      : snap.fields.length
+        ? snap.fields.slice(0, 6).map((f) => f.name)
+        : Object.keys(snap.allFeatures[0]?.properties ?? {}).slice(0, 6);
+  }
+
+  #ensureShell(cfg: readonly [label: string, cols: readonly string[], filterable: boolean, canFilter: boolean]): void {
+    const [label, cols, filterable, canFilter] = cfg;
+    const q = <T extends Element>(s: string) => this.querySelector<T>(s);
+    if (!this.#dom || Boolean(this.#dom[3]) !== filterable) {
       this.innerHTML = panelHtml(
         escapeHtml(label),
-        `${filterable ? `<div class="honua-table-filterbar"><select class="honua-select" data-table-filter-col aria-label="Filter column"></select><input type="search" class="honua-input" data-table-filter-input placeholder="Filter rows…" aria-label="Filter table rows" />${btnHtml("honua-btn-ghost honua-btn-sm", "data-table-filter-clear hidden", "Clear")}</div>` : ""}<div class="honua-table-wrap" data-table-host></div>`,
-        "<div data-table-meta></div>",
+        `${filterable ? `<div class="honua-table-filterbar"><select class="honua-select" aria-label="Filter column"></select><input type="search" class="honua-input" data-table-filter-input placeholder="Filter rows…" aria-label="Filter rows" />${btnHtml("honua-btn-ghost honua-btn-sm", "hidden", "Clear")}</div>` : ""}<div class="honua-table-wrap"></div>`,
+        `<div class="honua-panel-actions"></div>`,
       );
-      this.#metaEl = this.querySelector("[data-table-meta]");
-      this.#hostEl = this.querySelector("[data-table-host]");
-      this.#colEl = this.querySelector("[data-table-filter-col]");
-      this.#inEl = this.querySelector("[data-table-filter-input]");
-      this.#clrEl = this.querySelector("[data-table-filter-clear]");
+      const fb = q(".honua-table-filterbar")?.children;
+      this.#dom = [
+        q(".honua-panel-actions"),
+        q(".honua-table-wrap"),
+        fb?.[0] as HTMLSelectElement | undefined,
+        fb?.[1] as HTMLInputElement | undefined,
+        fb?.[2] as HTMLButtonElement | undefined,
+      ];
       this.#colKey = "";
-      this.#shellOk = true;
-
-      if (filterable && this.#colEl && this.#inEl) {
-        const applyFilter = () => {
-          if (!this.cx) return;
-          const snap = this.cx.getSnapshot();
-          const activeCols = this.#getCols(snap);
-          const nums = new Set(snap.fields.filter((f) => f.type === "number").map((f) => f.name));
-          this.#fCol = this.#colEl?.value ?? "__all__";
-          this.#fVal = this.#inEl?.value ?? "";
-          this.#page = 0;
-          const expr = buildTableFilterExpr(this.#fVal, this.#fCol, activeCols, nums);
-          const colLabel = this.#fCol === "__all__" ? "Table" : formatLabel(this.#fCol);
-          this.cx.setFilter("table-filter", expr, {
-            ...this.ao,
-            label: expr ? `${colLabel}: ${this.#fVal.trim()}` : undefined,
-          });
-        };
-        this.#inEl.addEventListener("input", applyFilter);
-        this.#colEl.addEventListener("change", applyFilter);
-        this.#clrEl?.addEventListener("click", () => {
-          if (this.#inEl) this.#inEl.value = "";
-          this.#fVal = "";
-          this.cx?.setFilter("table-filter", null, this.ao);
-        });
-      }
+      if (filterable) this.#bindFilterBar();
     }
-
-    const titleEl = this.querySelector(".honua-panel-title");
-    if (titleEl && titleEl.textContent !== label) titleEl.textContent = label;
-    if (filterable && this.#colEl && this.#inEl) {
-      const colsKey = columns.join(",");
+    const titleEl = q(".honua-panel-title");
+    if (titleEl) titleEl.textContent = label;
+    const [, , colEl, inEl] = this.#dom;
+    if (colEl && inEl) {
+      const colsKey = cols.join(",");
       if (colsKey !== this.#colKey) {
         this.#colKey = colsKey;
-        const prev = this.#fCol;
-        this.#colEl.innerHTML = [
-          `<option value="__all__">All columns</option>`,
-          ...columns.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(formatLabel(c))}</option>`),
-        ].join("");
-        this.#colEl.value = columns.includes(prev) ? prev : "__all__";
-        this.#fCol = this.#colEl.value;
+        const prev = colEl.value;
+        colEl.innerHTML = ["", ...cols]
+          .map((c) => `<option value="${escapeHtml(c)}">${c ? escapeHtml(formatLabel(c)) : "All columns"}</option>`)
+          .join("");
+        colEl.value = cols.includes(prev) ? prev : "";
       }
-      this.#colEl.disabled = !canFilter;
-      this.#inEl.disabled = !canFilter;
+      colEl.disabled = inEl.disabled = !canFilter;
+    }
+  }
+
+  #bindFilterBar(): void {
+    const [, , colEl, inEl, clrEl] = this.#dom ?? [];
+    if (!colEl || !inEl) return;
+    const apply = () => {
+      if (!this.cx) return;
+      const snap = this.cx.getSnapshot();
+      const col = colEl.value;
+      const val = inEl.value;
+      this.#page = 0;
+      const expr = buildTableFilterExpr(val, col, [this.#getCols(snap), this.#numFields(snap)]);
+      this.cx.setFilter("table-filter", expr, {
+        ...this.ao,
+        label: expr ? `${col ? formatLabel(col) : "Table"}: ${val.trim()}` : undefined,
+      });
+    };
+    inEl.oninput = colEl.onchange = apply;
+    if (clrEl) {
+      clrEl.onclick = () => {
+        inEl.value = "";
+        apply();
+      };
     }
   }
 }

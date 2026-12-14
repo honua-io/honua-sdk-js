@@ -269,3 +269,15 @@ export async function aggregateCollection<P extends Record<string, unknown> = Re
 
   return postAnalytics<P>(client, `/ogc/features/collections/${id}/density`, { payload, options });
 }
+
+export {
+  createSourceAggregationProvider,
+  type SourceAggregationKind,
+  type SourceAggregationProvider,
+  type SourceAggregationProviderOptions,
+  type SourceAggregationRequest,
+  type SourceAggregationResult,
+  type SourceAggregationStat,
+  type SourcePageRequest,
+  type SourcePageResult,
+} from "./provider.js";

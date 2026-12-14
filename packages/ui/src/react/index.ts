@@ -321,6 +321,8 @@ export interface HonuaIntrinsicElements {
       "follow-extent"?: BoolAttr;
       "zoom-on-select"?: BoolAttr;
       "page-size"?: NumAttr;
+      virtual?: BoolAttr;
+      "row-height"?: NumAttr;
       label?: string;
     }
   >;
