@@ -1,5 +1,6 @@
-import { HonuaValidationError, filter } from "@honua/sdk";
+import { HonuaCapabilityNotSupportedError, HonuaValidationError, filter } from "@honua/sdk";
 import type { WidgetAggregationProvider } from "@honua/ui";
+import type { Polygon } from "geojson";
 import { expect, it, vi } from "vitest";
 import {
   type DuckDbConnectionLike,
@@ -33,11 +34,23 @@ function asArrowTable(rows: readonly Record<string, unknown>[]): DuckDbResultTab
   };
 }
 
-it("registers parquet, csv, and geojson views and drops on dispose", async () => {
+it("registers parquet, csv, and expanded geojson views and drops on dispose", async () => {
   const cases = [
-    { url: "https://data.example/parcels.parquet?v=1", format: "parquet", reader: "read_parquet" },
-    { url: "https://data.example/metrics.csv#sheet", format: "csv", reader: "read_csv_auto" },
-    { url: "https://data.example/zones.geojson", format: "geojson", reader: "read_json_auto" },
+    {
+      url: "https://data.example/parcels.parquet?v=1",
+      format: "parquet",
+      sql: "CREATE OR REPLACE VIEW \"assets\" AS SELECT * FROM read_parquet('https://data.example/parcels.parquet?v=1')",
+    },
+    {
+      url: "https://data.example/metrics.csv#sheet",
+      format: "csv",
+      sql: "CREATE OR REPLACE VIEW \"assets\" AS SELECT * FROM read_csv_auto('https://data.example/metrics.csv#sheet')",
+    },
+    {
+      url: "https://data.example/zones.geojson",
+      format: "geojson",
+      sql: "CREATE OR REPLACE VIEW \"assets\" AS SELECT f.id AS id, f.properties.*, f.geometry AS geom FROM (SELECT UNNEST(features) AS f FROM read_json_auto('https://data.example/zones.geojson'))",
+    },
   ] as const;
 
   for (const entry of cases) {
@@ -46,7 +59,7 @@ it("registers parquet, csv, and geojson views and drops on dispose", async () =>
     expect(vt.format).toBe(entry.format);
     await vt.register();
     await vt.dispose();
-    expect(queries[0]).toBe(`CREATE OR REPLACE VIEW "assets" AS SELECT * FROM ${entry.reader}('${entry.url}')`);
+    expect(queries[0]).toBe(entry.sql);
     expect(queries[1]).toBe('DROP VIEW IF EXISTS "assets"');
   }
 });
@@ -334,4 +347,41 @@ it("parses geometryColumn GeoJSON and strips prototype-polluting keys", async ()
   expect("constructor" in props).toBe(false);
   expect("prototype" in props).toBe(false);
   expect(({} as Record<string, unknown>)["polluted"]).toBeUndefined();
+});
+
+it("compiles spatialFilters with ST_Intersects and throws when geometryColumn is omitted", async () => {
+  const area: Polygon = {
+    type: "Polygon",
+    coordinates: [
+      [
+        [-157, 20],
+        [-156, 20],
+        [-156, 21],
+        [-157, 21],
+        [-157, 20],
+      ],
+    ],
+  };
+  const expected = `ST_Intersects("geom", ST_GeomFromGeoJSON('${JSON.stringify(area)}'))`;
+  expect(buildWhereClause({ spatialFilters: [area] }, { geometryColumn: "geom" })).toBe(`WHERE ${expected}`);
+  expect(buildWhereClause({ spatialFilters: [area], ignoreFilters: true })).toBe("");
+  expect(() => buildWhereClause({ spatialFilters: [area] })).toThrow(HonuaCapabilityNotSupportedError);
+
+  const { connection, queries } = createMockConnection((sql) =>
+    sql.startsWith("SELECT COUNT(*)") ? [{ count: 1 }] : [{ id: 1, value: 10, count: 1 }],
+  );
+  const withGeom = createDuckDbAggregationProvider({ connection, tableName: "zones", geometryColumn: "geom" });
+  await withGeom.aggregate({ kind: "count", spatialFilters: [area] });
+  await withGeom.queryPage({ limit: 5, offset: 0, spatialFilters: [area] });
+  expect(queries[0]).toContain(`WHERE ${expected}`);
+  expect(queries[1]).toContain(`WHERE ${expected}`);
+  expect(queries[2]).toContain(`WHERE ${expected}`);
+
+  const withoutGeom = createDuckDbAggregationProvider({ connection, tableName: "zones" });
+  await expect(withoutGeom.aggregate({ kind: "count", spatialFilters: [area] })).rejects.toThrow(
+    HonuaCapabilityNotSupportedError,
+  );
+  await expect(withoutGeom.queryPage({ limit: 5, offset: 0, spatialFilters: [area] })).rejects.toThrow(
+    HonuaCapabilityNotSupportedError,
+  );
 });

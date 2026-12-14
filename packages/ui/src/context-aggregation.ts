@@ -164,11 +164,6 @@ export function upsertBy<T>(list: readonly T[], match: (item: T) => boolean, ite
   return i >= 0 ? list.map((x, idx) => (idx === i ? item : x)) : [...list, item];
 }
 
-export function nextAggregationStore(store: AggregationStore, mode?: "clear"): AggregationStore {
-  for (const entry of store[2].values()) entry[3]?.abort();
-  return [store[0], store[1] + 1, mode === "clear" ? new Map() : store[2], store[3], store[4]];
-}
-
 function runCachedQuery<T extends WidgetAggregationResult | TablePageResult>(
   store: AggregationStore,
   slotKey: readonly [slot: string, key?: string],

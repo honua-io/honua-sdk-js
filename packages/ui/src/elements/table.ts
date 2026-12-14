@@ -165,6 +165,7 @@ export class HonuaFeatureTableElement extends HonuaBaseElement {
         this.actorId,
         (f: string) => this.#toggleSort(f),
         (f: Feature) => this.#selectRow(f),
+        getFeatureId,
       ]);
       return;
     }

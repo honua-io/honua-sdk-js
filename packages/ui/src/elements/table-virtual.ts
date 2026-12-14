@@ -24,6 +24,7 @@ export type VirtualTableRuntime = readonly [
   string,
   (f: string) => void,
   (f: Feature) => void,
+  (feature: Feature, fallbackIndex?: number) => string,
 ];
 type VWin = readonly [number, number, number, number, number, number];
 type WPaint = readonly [readonly string[], readonly Feature[], number, number, number, number];
@@ -36,12 +37,6 @@ function resolveEnv(rt: VirtualTableRuntime): HostEnv | null {
   const rh = Number(el.getAttribute("row-height"));
   const rowH = Number.isFinite(rh) && rh >= 16 ? Math.floor(rh) : DEFAULT_RH;
   return [hostEl, el.querySelector(".honua-panel-actions"), rowH, el.getAttribute("sortable") !== "false", rt];
-}
-
-function getRowId(feature: Feature, fallback: number): string {
-  const p = feature.properties as Record<string, unknown> | null | undefined;
-  const c = feature.id ?? p?.id ?? p?.tmk ?? p?.unitId ?? p?.assetId ?? p?.code ?? p?.name;
-  return c != null && `${c}` ? `${c}` : `feature-${fallback}`;
 }
 
 function sortLocal(features: readonly Feature[], field: string | null, dir: "asc" | "desc"): readonly Feature[] {
@@ -67,7 +62,7 @@ function computeWindow(total: number, scrollTop: number, metrics: readonly [numb
 function renderRowHtml(row: readonly [Feature, number, readonly string[]], env: HostEnv): string {
   const [feature, gi, cols] = row;
   const [snap, , , nf, , flags] = env[4][1];
-  const fid = getRowId(feature, gi);
+  const fid = env[4][7](feature, gi);
   const sel = (flags & 2) !== 0 && snap.selectedFeatureId === fid;
   const cells = cols
     .map((col) => {
@@ -258,11 +253,16 @@ class VirtualTableController {
     this.#paintMeta(env, [vs, Math.min(rows.length, vs + vc), rows.length]);
   }
 
-  #resolveOffset(ps: number, win: VWin): number {
-    if (this.#explicitOffset !== null) return this.#explicitOffset;
-    const p = this.#page;
-    if (p && p.offset <= win[0] && p.offset + p.features.length >= Math.min(p.totalCount, win[1])) return p.offset;
-    return Math.min(win[0], p && p.totalCount > 0 ? Math.max(0, p.totalCount - ps) : Number.MAX_SAFE_INTEGER);
+  #resolvePageWindow(pageSize: number, win: VWin): readonly [offset: number, limit: number] {
+    const windowCount = Math.max(1, win[1] - win[0]);
+    const limit = Math.max(pageSize, windowCount);
+    if (this.#explicitOffset !== null) return [this.#explicitOffset, limit];
+    const page = this.#page;
+    if (page && page.offset <= win[0] && page.offset + page.features.length >= Math.min(page.totalCount, win[1])) {
+      return [page.offset, Math.max(limit, page.limit)];
+    }
+    const maxOffset = page && page.totalCount > 0 ? Math.max(0, page.totalCount - limit) : Number.MAX_SAFE_INTEGER;
+    return [Math.min(win[0], maxOffset), limit];
   }
 
   #renderProvider(env: HostEnv): void {
@@ -279,9 +279,10 @@ class VirtualTableController {
     const vh = hostEl.clientHeight || DEFAULT_VP;
     const est = this.#page?.totalCount ?? Number.MAX_SAFE_INTEGER;
     const win = computeWindow(est, Math.max(0, hostEl.scrollTop), [vh, rh]);
+    const [offset, limit] = this.#resolvePageWindow(ps, win);
     const page = cx?.queryTablePage({
-      offset: this.#resolveOffset(ps, win),
-      limit: ps,
+      offset,
+      limit,
       sortBy: rt[2],
       sortDir: rt[3],
       fields: cols.length ? cols : undefined,
@@ -325,7 +326,8 @@ class VirtualTableController {
       tbody.innerHTML = `<tr><td colspan="${colSpan}" class="honua-empty">No matching features${hint}.</td></tr>`;
       return;
     }
-    this.#rows = rows.map((feat, idx) => [getRowId(feat, base + idx), feat] as const);
+    const idOf = env[4][7];
+    this.#rows = rows.map((feat, idx) => [idOf(feat, base + idx), feat] as const);
     const html = rows.map((feat, idx) => renderRowHtml([feat, base + idx, cols], env)).join("");
     tbody.innerHTML = `${spacerRow("top", topH, colSpan)}${html}${spacerRow("bottom", botH, colSpan)}`;
   }

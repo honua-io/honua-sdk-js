@@ -33,7 +33,6 @@ import {
   filterFeaturesByExtent,
   getFeatureId,
   makeMetric,
-  nextAggregationStore,
   normalizeLayerEntry,
   runTablePageQuery,
   runWidgetAggregation,
@@ -122,7 +121,7 @@ export class ExplorationContext implements Disposable {
   readonly #subscribers = new Set<SubscriberEntry>();
   readonly #propertyCache: BoundedPropertyCache;
   readonly #palette: readonly string[];
-  #aggregation: AggregationStore;
+  readonly #aggregation: AggregationStore;
 
   #sourceId: string | null;
   #fields: SourceField[];
@@ -562,8 +561,14 @@ export class ExplorationContext implements Disposable {
   setAggregationProvider(provider: WidgetAggregationProvider | null, options?: MutationOptions): void {
     if (this.#disposed) return;
     this.#aggregation[0] = provider;
-    this.#aggregation = nextAggregationStore(this.#aggregation, "clear");
+    this.#resetAggregation("clear");
     this.#commitKeepingAggregation(options);
+  }
+
+  #resetAggregation(mode?: "clear"): void {
+    this.#aggregation[1] += 1;
+    for (const entry of this.#aggregation[2].values()) entry[3]?.abort();
+    if (mode === "clear") this.#aggregation[2].clear();
   }
 
   #notifyAggregationError(detail: string): void {
@@ -810,7 +815,7 @@ export class ExplorationContext implements Disposable {
   dispose(): void {
     if (this.#disposed) return;
     this.#disposed = true;
-    this.#aggregation = nextAggregationStore(this.#aggregation, "clear");
+    this.#resetAggregation("clear");
     for (const s of [this.#subscribers, this.#propertyCache, this.#filterClauses, this.#pendingActors]) s.clear();
   }
   [Symbol.dispose](): void {
@@ -901,7 +906,7 @@ export class ExplorationContext implements Disposable {
   }
 
   #commit(optionsOrActor?: MutationOptions | string): void {
-    this.#aggregation = nextAggregationStore(this.#aggregation);
+    this.#resetAggregation();
     this.#commitKeepingAggregation(optionsOrActor);
   }
 }

@@ -1,5 +1,5 @@
 import type { BBox, Geometry } from "geojson";
-import { HonuaValidationError } from "../errors.js";
+import { HonuaCapabilityNotSupportedError, HonuaValidationError } from "../errors.js";
 import type { FilterExpr, FilterValue } from "../types.js";
 
 export type DuckDbSourceFormat = "parquet" | "geoparquet" | "csv" | "geojson" | "json";
@@ -17,6 +17,7 @@ export interface DuckDbWhereInput {
   readonly filters?: FilterExpr | null;
   readonly where?: FilterExpr | null;
   readonly extent?: BBox | null;
+  readonly spatialFilters?: readonly Geometry[];
   readonly searchText?: string;
   readonly ignoreFilters?: boolean;
 }
@@ -26,7 +27,6 @@ export interface DuckDbAggregationRequest extends DuckDbWhereInput {
   readonly valueField?: string;
   readonly stat?: DuckDbMetricStat;
   readonly bins?: number;
-  readonly spatialFilters?: readonly Geometry[];
   readonly excludeOwnerId?: string;
   readonly signal?: AbortSignal;
 }
@@ -37,7 +37,6 @@ export interface DuckDbPageRequest extends DuckDbWhereInput {
   readonly sortField?: string | null;
   readonly sortDir?: "asc" | "desc";
   readonly fields?: readonly string[];
-  readonly spatialFilters?: readonly Geometry[];
   readonly signal?: AbortSignal;
 }
 export interface DuckDbPageSql {
@@ -181,8 +180,25 @@ function compileExtentPredicate(extent: BBox, geomConfig?: DuckDbGeometryConfig)
   return null;
 }
 
-/** Combine filters, spatial extent, and full-text search into a SQL `WHERE` clause (or empty string). */
-export function buildWhereClause(req: DuckDbWhereInput, geomConfig?: DuckDbGeometryConfig): string {
+function compileSpatialPredicates(
+  spatialFilters: readonly Geometry[],
+  geomConfig?: DuckDbGeometryConfig,
+  sourceId?: string,
+): string[] {
+  if (!geomConfig?.geometryColumn) {
+    throw new HonuaCapabilityNotSupportedError(
+      "spatialFilters (configure geometryColumn for DuckDB spatial predicates)",
+      "duckdb",
+      sourceId,
+    );
+  }
+  const col = quoteIdent(geomConfig.geometryColumn);
+  return spatialFilters.map(
+    (geom) => `ST_Intersects(${col}, ST_GeomFromGeoJSON(${quoteSqlLiteral(JSON.stringify(geom))}))`,
+  );
+}
+
+function compileWhere(req: DuckDbWhereInput, geomConfig?: DuckDbGeometryConfig, sourceId?: string): string {
   const predicates: string[] = [];
   if (!req.ignoreFilters && req.filter) predicates.push(compileFilterToSql(req.filter));
   if (!req.ignoreFilters && req.filters) predicates.push(compileFilterToSql(req.filters));
@@ -190,6 +206,9 @@ export function buildWhereClause(req: DuckDbWhereInput, geomConfig?: DuckDbGeome
   if (req.extent) {
     const extentSql = compileExtentPredicate(req.extent, geomConfig);
     if (extentSql) predicates.push(extentSql);
+  }
+  if (!req.ignoreFilters && req.spatialFilters?.length) {
+    predicates.push(...compileSpatialPredicates(req.spatialFilters, geomConfig, sourceId));
   }
   const trimmedSearch = !req.ignoreFilters ? req.searchText?.trim() : undefined;
   if (trimmedSearch && geomConfig?.searchFields?.length) {
@@ -200,11 +219,21 @@ export function buildWhereClause(req: DuckDbWhereInput, geomConfig?: DuckDbGeome
   return predicates.length > 0 ? `WHERE ${predicates.join(" AND ")}` : "";
 }
 
+/** Combine filters, spatial predicates, extent, and full-text search into a SQL `WHERE` clause (or empty string). */
+export function buildWhereClause(req: DuckDbWhereInput, geomConfig?: DuckDbGeometryConfig): string {
+  return compileWhere(req, geomConfig);
+}
+
 /** Build a `CREATE OR REPLACE VIEW` statement backed by DuckDB's file readers. */
 export function buildCreateViewSql(tableName: string, url: string, format?: DuckDbSourceFormat): string {
   assertValidUrl(url);
   const resolved = format ?? detectDuckDbFormat(url);
-  return `CREATE OR REPLACE VIEW ${quoteIdent(tableName)} AS SELECT * FROM ${READERS[resolved]}(${quoteSqlLiteral(url)})`;
+  const view = quoteIdent(tableName);
+  const src = quoteSqlLiteral(url);
+  if (resolved === "geojson") {
+    return `CREATE OR REPLACE VIEW ${view} AS SELECT f.id AS id, f.properties.*, f.geometry AS geom FROM (SELECT UNNEST(features) AS f FROM read_json_auto(${src}))`;
+  }
+  return `CREATE OR REPLACE VIEW ${view} AS SELECT * FROM ${READERS[resolved]}(${src})`;
 }
 
 /** Build a `DROP VIEW IF EXISTS` statement for cleaning up a registered virtual table. */
@@ -260,7 +289,7 @@ export function buildAggregateSql(
   geomConfig?: DuckDbGeometryConfig,
 ): string {
   const tableIdent = quoteIdent(tableName);
-  const whereClause = buildWhereClause(req, geomConfig);
+  const whereClause = compileWhere(req, geomConfig, tableName);
   const whereSuffix = whereClause ? ` ${whereClause}` : "";
   if (req.kind === "histogram") return buildHistogramSql(tableIdent, req, whereClause);
   if (req.kind === "timeseries") return buildTimeseriesSql(tableIdent, req, whereClause);
@@ -301,7 +330,7 @@ export function buildPageSql(
   geomConfig?: DuckDbGeometryConfig & { readonly idField?: string },
 ): DuckDbPageSql {
   const tableIdent = quoteIdent(tableName);
-  const whereClause = buildWhereClause(req, geomConfig);
+  const whereClause = compileWhere(req, geomConfig, tableName);
   const whereSuffix = whereClause ? ` ${whereClause}` : "";
   const sortCol = req.sortBy ?? req.sortField;
   const orderSuffix = sortCol ? ` ORDER BY ${quoteIdent(sortCol)} ${req.sortDir === "desc" ? "DESC" : "ASC"}` : "";

@@ -278,6 +278,43 @@ it("surfaces provider queryPage errors as warning alerts without retry storms", 
   ctx.dispose();
 });
 
+it("fetches enough provider rows to fill the virtual viewport when page-size is smaller than the window", async () => {
+  const requests: TablePageRequest[] = [];
+  const ctx = createExplorationContext({
+    features: [],
+    aggregationProvider: {
+      queryPage(req) {
+        requests.push(req);
+        return {
+          features: makeFeatures(req.limit, req.offset),
+          totalCount: 5_000,
+          offset: req.offset,
+          limit: req.limit,
+        };
+      },
+    },
+  });
+
+  const table = await mountTable(ctx, { fields: "name,value", "page-size": "10", "row-height": "34" });
+  const wrap = table.querySelector<HTMLDivElement>(".honua-table-wrap")!;
+  wrap.scrollTop = 34 * 100;
+  wrap.dispatchEvent(new Event("scroll"));
+
+  const req = requests.at(-1)!;
+  const visibleRows = Math.ceil(320 / 34);
+  expect(req.limit).toBeGreaterThanOrEqual(visibleRows + 10);
+  expect(req.offset).toBeLessThanOrEqual(100);
+  expect(req.offset + req.limit).toBeGreaterThanOrEqual(100 + visibleRows);
+
+  const rendered = [...table.querySelectorAll<HTMLTableRowElement>("tbody tr[data-row-id]")];
+  const firstIdx = Number(rendered[0]?.dataset.rowIndex);
+  const lastIdx = Number(rendered.at(-1)?.dataset.rowIndex);
+  expect(firstIdx).toBeLessThanOrEqual(100);
+  expect(lastIdx).toBeGreaterThanOrEqual(100 + visibleRows - 1);
+  expect(rendered.length).toBeGreaterThanOrEqual(visibleRows);
+  ctx.dispose();
+});
+
 it("registers virtual and row-height attributes and React JSX props for honua-feature-table", () => {
   expect(HonuaFeatureTableElement.observedAttributes).toContain("virtual");
   expect(HonuaFeatureTableElement.observedAttributes).toContain("row-height");

@@ -1,5 +1,6 @@
 import type { BBox, Feature, Geometry } from "geojson";
 import { aggregateMetric, filterFeaturesBySearch } from "../cartography/format.js";
+import { HonuaCapabilityNotSupportedError } from "../errors.js";
 import { compileFilter, filter } from "../filter.js";
 import { trimTrailingSlashes } from "../http.js";
 import type { FilterExpr, HonuaQuery, HonuaSource } from "../types.js";
@@ -23,7 +24,6 @@ interface FilterScopeRequest {
   readonly ignoreFilters?: boolean;
   readonly signal?: AbortSignal;
 }
-
 export interface SourceAggregationRequest extends FilterScopeRequest {
   readonly kind: SourceAggregationKind;
   readonly field?: string;
@@ -33,7 +33,6 @@ export interface SourceAggregationRequest extends FilterScopeRequest {
   readonly searchText?: string;
   readonly excludeOwnerId?: string;
 }
-
 export interface SourceAggregationResult {
   readonly value?: number;
   readonly baseline?: number;
@@ -48,7 +47,6 @@ export interface SourceAggregationResult {
     readonly count: number;
   }[];
 }
-
 export interface SourcePageRequest extends FilterScopeRequest {
   readonly offset: number;
   readonly limit: number;
@@ -57,23 +55,21 @@ export interface SourcePageRequest extends FilterScopeRequest {
   readonly fields?: readonly string[];
   readonly searchText?: string | null;
 }
-
 export interface SourcePageResult<P extends Record<string, unknown> = Record<string, unknown>> {
   readonly features: readonly Feature<Geometry, P>[];
   readonly totalCount: number;
   readonly offset: number;
   readonly limit: number;
 }
-
 export interface SourceAggregationProviderOptions {
   readonly enableServerStatistics?: boolean;
   readonly maxSampleRows?: number;
   readonly fetch?: typeof globalThis.fetch;
   readonly headers?: Readonly<Record<string, string>>;
   readonly searchFields?: readonly string[];
+  readonly objectIdField?: string;
   readonly countField?: string;
 }
-
 export interface SourceAggregationProvider<P extends Record<string, unknown> = Record<string, unknown>> {
   aggregate(request: SourceAggregationRequest): Promise<SourceAggregationResult | null>;
   queryPage(request: SourcePageRequest): Promise<SourcePageResult<P>>;
@@ -151,7 +147,8 @@ function buildStatsUrl(sourceUrl: string, request: AggReq, config: ProviderConfi
   const geometry = serializeSpatial(request);
   if (geometry === null) return null;
   const combined = buildScopeQuery(request).filter;
-  const cntField = config.countField ?? request.field ?? "*";
+  const fallbackCount = request.kind === "groupBy" || request.kind === "count" ? "*" : (request.field ?? "*");
+  const cntField = config.objectIdField ?? config.countField ?? fallbackCount;
   const countDef = { statisticType: "count", onStatisticField: cntField, outStatisticFieldName: STAT_COUNT };
   const stat = request.kind === "groupBy" ? (request.stat ?? "count") : request.kind;
   const target = request.kind === "groupBy" ? request.valueField : request.field;
@@ -284,6 +281,27 @@ function computeTimeseries(features: readonly Feature[], request: AggReq): AggRe
   return { points, count: rows.length, totalCount: features.length };
 }
 
+async function fetchSampleFeatures<P extends Props>(
+  source: HonuaSource<P>,
+  baseQuery: HonuaQuery,
+  options: { readonly maxRows: number; readonly capability: string; readonly signal?: AbortSignal },
+): Promise<Feature<Geometry, P>[]> {
+  const collected: Feature<Geometry, P>[] = [];
+  const reqOpts = options.signal ? { signal: options.signal } : undefined;
+  for (let offset = 0; ; ) {
+    const limit = options.maxRows - collected.length;
+    const res = await source.query({ ...baseQuery, limit, ...(offset > 0 && { offset }) }, reqOpts);
+    collected.push(...res.features);
+    if (!res.truncated) return collected;
+    const nextOffset = res.nextOffset ?? offset + res.features.length;
+    if (collected.length >= options.maxRows || res.features.length === 0 || nextOffset <= offset) {
+      const cap = `${options.capability} (dataset exceeds maxSampleRows=${options.maxRows}; server statistics unavailable)`;
+      throw new HonuaCapabilityNotSupportedError(cap, source.protocol, source.id);
+    }
+    offset = nextOffset;
+  }
+}
+
 async function executeAggregate<P extends Props>(
   source: HonuaSource<P>,
   request: AggReq,
@@ -307,17 +325,15 @@ async function executeAggregate<P extends Props>(
   }
   const projected = [request.field, request.valueField].filter((name): name is string => Boolean(name));
   const fieldsOpt = !clientSearch && projected.length ? { fields: [...new Set(projected)] } : {};
-  const query: HonuaQuery = { ...scope, ...fieldsOpt, limit: config.maxSampleRows, includeGeometry: false };
-  const queried = (await source.query(query, reqOpts)).features;
+  const query: HonuaQuery = { ...scope, ...fieldsOpt, includeGeometry: false };
+  const sampleOpts = { maxRows: config.maxSampleRows, capability: `aggregate:${request.kind}`, signal: request.signal };
+  const queried = await fetchSampleFeatures(source, query, sampleOpts);
   const features = clientSearch ? searchFeatures(queried, search) : queried;
   if (request.kind === "groupBy") return computeGroupBy(features, request);
   if (request.kind === "histogram") return computeHistogram(features, request);
   if (request.kind === "timeseries") return computeTimeseries(features, request);
-  return {
-    value: aggregateMetric(features, request.kind, request.field),
-    count: features.length,
-    totalCount: features.length,
-  };
+  const value = aggregateMetric(features, request.kind, request.field);
+  return { value, count: features.length, totalCount: features.length };
 }
 
 function projectRecord<P extends Props>(item: Feature<Geometry, P>, fields?: readonly string[]): Feature<Geometry, P> {
@@ -337,8 +353,9 @@ async function executeQueryPage<P extends Props>(
   const reqOpts = request.signal ? { signal: request.signal } : undefined;
   const orderBy = request.sortBy ? [{ field: request.sortBy, dir: request.sortDir ?? "asc" }] : undefined;
   if (search && !config.searchFields?.length) {
-    const query: HonuaQuery = { ...buildScopeQuery(request), ...(orderBy && { orderBy }), limit: config.maxSampleRows };
-    const matched = searchFeatures((await source.query(query, reqOpts)).features, search);
+    const query: HonuaQuery = { ...buildScopeQuery(request), ...(orderBy && { orderBy }) };
+    const sampleOpts = { maxRows: config.maxSampleRows, capability: "queryPage:search", signal: request.signal };
+    const matched = searchFeatures(await fetchSampleFeatures(source, query, sampleOpts), search);
     const features = matched.slice(offset, offset + limit).map((item) => projectRecord(item, request.fields));
     return { features, totalCount: matched.length, offset, limit };
   }
