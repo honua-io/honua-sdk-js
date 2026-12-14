@@ -5,9 +5,13 @@ export {
   DEFAULT_NULL_COLOR,
   DEFAULT_NULL_COLOR_DARK,
   DEFAULT_OTHER_COLOR,
+  DEFAULT_TERRAIN_DEM_URL,
   HONUA_PALETTES,
   MAX_QUALITATIVE_CATEGORIES,
   MUTED_BASEMAP_PALETTES,
+  buildSkySpec,
+  buildTerrainDemSource,
+  buildTerrainHillshadeLayer,
   buildVisualizationPreset,
   classifyBreaks,
   computeAreaScaledRadius,
@@ -16,7 +20,7 @@ export {
   resolvePalette,
   samplePalette,
 } from "../style.js";
-export type { HonuaPaletteName, MutedBasemapPalette } from "../style.js";
+export type { HonuaPaletteName, MutedBasemapPalette, ResolveBasemapOptions } from "../style.js";
 export {
   buildBlankBasemapStyle,
   computeAutoBreaks,

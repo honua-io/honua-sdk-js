@@ -1,6 +1,6 @@
 ---
 name: build-a-map-app
-description: Build full-bleed 2D & 3D globe browser map apps with @honua/sdk and @honua/ui using honua.mount(), basemap="paper", editorial palettes, PNG snapshots, projection="globe|mercator", layout="canvas", draw/measure, and <honua-swipe>.
+description: Build full-bleed 2D & 3D terrain/globe browser map apps with @honua/sdk and @honua/ui using honua.mount(), basemap="paper", terrain/sky, registerCustomLayers(), projection="globe|mercator", layout="canvas", draw/measure, and <honua-swipe>.
 status: verified-offline
 sdk: "@honua/sdk@1.0.0-alpha.0"
 ---
@@ -53,12 +53,12 @@ Direct children with `slot="top|left|right|bottom"` float over `<honua-map>`. `<
 
 ```html
 <honua-exploration source="maui-local" layout="canvas" surface="glass" theme="dark" color-field="zone">
-  <honua-map center="-156.34,20.80" zoom="10" basemap="dark" projection="globe" preset="choropleth" field="solar" normalize-by="households" palette="marine-phosphor" scale-unit="metric" draw-mode="both" filter-mode="dim" publish="camera,extent,selection,filters" follow="camera,filters,visualization,basemap" popup-title="Site {name}" popup-fields="zone,risk" tooltip="{name}">
+  <honua-map center="-156.34,20.80" zoom="10" basemap="dark" projection="globe" terrain terrain-exaggeration="1.2" sky preset="choropleth" field="solar" normalize-by="households" palette="marine-phosphor" scale-unit="metric" draw-mode="both" filter-mode="dim" publish="camera,extent,selection,filters" follow="camera,filters,visualization,basemap" popup-title="Site {name}" popup-fields="zone,risk" tooltip="{name}">
     <honua-basemap-switcher position="top-left" compact presets="paper,dark,daylight,terrain,satellite"></honua-basemap-switcher>
     <honua-scale-bar unit="metric"></honua-scale-bar>
   </honua-map>
   <div slot="top" class="honua-panel"><button type="button" data-honua-toggle="left">Layers</button><button type="button" data-honua-toggle="right">Legend</button><honua-export formats="csv,geojson,png" title="Maui Solar"></honua-export><button type="button" data-honua-toggle="presentation">Present (Ctrl+.)</button></div>
-  <div slot="left"><honua-layer-list label="Layers" searchable></honua-layer-list><honua-swipe before="reef-2015" after="reef-2025" before-label="2015" after-label="2025" position="50" active="true" label="Reef Change"></honua-swipe></div>
+  <div slot="left"><honua-layer-list label="Layers" searchable></honua-layer-list><honua-swipe before="reef-2015" after="reef-2025" left-layer="reef-2015" right-layer="reef-2025" before-label="2015" after-label="2025" position="50" active="true" label="Reef Change"></honua-swipe></div>
   <div slot="right"><honua-legend title="Legend" interactive follow-extent></honua-legend></div>
   <div slot="bottom"><honua-time-slider field="year" speeds="1,4,10" label="Timeline"></honua-time-slider></div>
   <honua-feature-inspection title="Site {name}" fields="zone,risk"></honua-feature-inspection>
@@ -66,13 +66,12 @@ Direct children with `slot="top|left|right|bottom"` float over `<honua-map>`. `<
 ```
 
 ```ts
-import { escapeHtml } from "@honua/sdk"; // NOTE: escapeHtml is in @honua/sdk (NOT @honua/ui)
 import type { VisualizationPreset } from "@honua/sdk";
-import { defineHonuaElements, ensureHonuaTheme, registerHonuaSource, unregisterHonuaSource } from "@honua/ui";
-import type { HonuaExplorationElement, HonuaMapElement } from "@honua/ui";
+import { defineHonuaElements, ensureHonuaTheme, escapeHtml, registerHonuaSource, unregisterHonuaSource } from "@honua/ui";
+import type { HonuaExplorationElement, HonuaMapElement, HonuaSwipeElement } from "@honua/ui";
 import type { Feature, Point } from "geojson";
 
-export function bindMapStudio(exp: HonuaExplorationElement, mapEl: HonuaMapElement, sites: readonly Feature<Point>[]): () => void {
+export function bindMapStudio(exp: HonuaExplorationElement, mapEl: HonuaMapElement, compareMapEl: HonuaMapElement, swipeEl: HonuaSwipeElement, sites: readonly Feature<Point>[]): () => void {
   ensureHonuaTheme();
   registerHonuaSource("maui-local", {
     features: sites, colorField: "zone",
@@ -82,16 +81,18 @@ export function bindMapStudio(exp: HonuaExplorationElement, mapEl: HonuaMapEleme
     ],
   });
   defineHonuaElements(); mapEl.setProjection("globe"); exp.context.setBasemap("paper"); exp.context.setLayerOpacity("reef-2015", 0.85);
+  swipeEl.attachMaps(mapEl.map, compareMapEl.map); // dual-map camera sync + curtain clipping for raster/vector tiles
+  const stopCustom = mapEl.registerCustomLayers((map) => { void map; return () => {}; }); // re-runs after every basemap switch
   const preset: VisualizationPreset = { kind: "proportional-symbol", field: "risk", minRadius: 6, maxRadius: 22, palette: "ink-vermilion", unit: "pts" };
   exp.context.setVisualization(preset); exp.context.selectFeature(null);
+  const onStyle = () => console.log("style ready");
   const onClick = (ev: Event) => console.log(escapeHtml(String((ev as CustomEvent<{ lngLat: [number, number] }>).detail.lngLat)));
-  mapEl.addEventListener("honua:map-click", onClick);
-  return () => { mapEl.removeEventListener("honua:map-click", onClick); unregisterHonuaSource("maui-local"); };
+  mapEl.addEventListener("honua-style-ready", onStyle); mapEl.addEventListener("honua:map-click", onClick);
+  return () => { stopCustom(); mapEl.removeEventListener("honua-style-ready", onStyle); mapEl.removeEventListener("honua:map-click", onClick); unregisterHonuaSource("maui-local"); };
 }
 ```
-
 ## 4. Cartographic defaults, deck.gl GPU layers & safety checklist
 
-- **Palettes & deck.gl overlays:** Any named palette (`blues`, `yl-or-rd`, `teal-gold`, `viridis`, `plasma`, `cyan-glow`, `ink-vermilion`, `parchment-ochre`, `marine-phosphor`, `alpine-slate`, `blue-neutral-rust`, `okabe-ito`) or hex array works on every preset and via `@honua/sdk/deck` (`paletteToRgba`, `arcLayer`, `tripsLayer`, `h3Layer`, `quadbinLayer`, `hexbinLayer`, `createTripsAnimator`, `bindDeckToContext` with `interleaved: true`).
-- **Honest encoding & publication exports:** `proportional-symbol` uses zoom-adaptive `Math.sqrt` area scaling; null values render in `nullColor` with a `"No data"` swatch; `<honua-map>` defaults to `filter-mode="dim"` (ghost opacity `0.16`); `<honua-export formats="png">` automatically composites the active legend card and cartouche bar (title, scale, attribution).
-- **Motion, XSS & receipts:** `prefers-reduced-motion: reduce` switches `flyTo` to `jumpTo` and pauses `createTripsAnimator`; dispose via `mounted.dispose()` / `honua.dispose()`; import `escapeHtml` from **`@honua/sdk`** (NOT `@honua/ui`); catch `HonuaError` (`isHonuaError(err)` -> `err.kind`, `err.receipt`).
+- **3D terrain, sky, swipe & deck.gl:** Add `terrain`, `terrain-exaggeration`, `sky` on `<honua-map>` (`basemap="terrain"` auto-adds hillshade); use `mapEl.registerCustomLayers(fn)` for style-switch-safe imperative layers; call `swipeEl.attachMaps(left, right)` for raster/vector-tile curtain clipping. Any named palette works on presets and `@honua/sdk/deck` (`paletteToRgba`, `arcLayer`, `tripsLayer`, `h3Layer`, `quadbinLayer`, `hexbinLayer`, `createTripsAnimator`, `bindDeckToContext`).
+- **Honest encoding & publication exports:** `proportional-symbol` uses zoom-adaptive `Math.sqrt` area scaling; null values render in `nullColor` with a `"No data"` swatch; `<honua-map>` defaults to `filter-mode="dim"` (ghost opacity `0.16`); `<honua-export formats="png">` composites the active legend card and cartouche bar.
+- **Motion, XSS & receipts:** `prefers-reduced-motion: reduce` switches `flyTo` to `jumpTo` and pauses `createTripsAnimator`; dispose via `mounted.dispose()` / `honua.dispose()`; `escapeHtml` is exported from both `@honua/sdk` and `@honua/ui`; catch `HonuaError` (`isHonuaError(err)` -> `err.kind`, `err.receipt`).

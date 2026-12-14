@@ -18,6 +18,44 @@ export function detectProtocol(url: string, override?: SourceProtocol): Exclude<
   return "honua";
 }
 
+function resolveSourceLocator(
+  locator: string | Exclude<SourceLocator, { readonly features: unknown }>,
+  transport: HttpTransport,
+  options: OpenOptions,
+): { readonly url: string; readonly protocol: Exclude<SourceProtocol, "auto">; readonly mergedOptions: OpenOptions } {
+  let url: string;
+  let explicitProtocol: SourceProtocol | undefined = options.protocol;
+  let explicitId = options.id;
+  let merged: OpenOptions = options;
+
+  if (typeof locator === "string") {
+    url = locator.trim();
+    if (!url) throw new HonuaValidationError("Source URL must not be empty");
+  } else if ("service" in locator) {
+    if (!transport.baseUrl) {
+      throw new HonuaValidationError(
+        `Cannot open layer "${locator.service}/${locator.layer}" without configuring baseUrl/url on createHonua()`,
+      );
+    }
+    url = `${transport.baseUrl}/layers/${encodeURIComponent(locator.service)}/${encodeURIComponent(String(locator.layer))}`;
+    explicitProtocol = locator.protocol ?? explicitProtocol ?? "honua";
+    explicitId = locator.id ?? explicitId ?? `${locator.service}:${locator.layer}`;
+  } else {
+    url = locator.url.trim();
+    explicitProtocol = locator.protocol ?? explicitProtocol;
+    explicitId = locator.id ?? explicitId;
+    merged = {
+      ...options,
+      typeName: locator.typeName ?? options.typeName,
+      namespaceUri: locator.namespaceUri ?? options.namespaceUri,
+      geometryProperty: locator.geometryProperty ?? options.geometryProperty,
+    };
+  }
+
+  const protocol = detectProtocol(url, explicitProtocol);
+  return { url, protocol, mergedOptions: { ...merged, id: explicitId, protocol } };
+}
+
 export async function openSource<P extends Record<string, unknown> = Record<string, unknown>>(
   locator: string | SourceLocator,
   transport: HttpTransport,
@@ -26,35 +64,7 @@ export async function openSource<P extends Record<string, unknown> = Record<stri
   if (typeof locator === "object" && "features" in locator) {
     return createMemorySource<P>(locator, transport);
   }
-
-  let url: string;
-  let explicitProtocol: SourceProtocol | undefined = options.protocol;
-  let explicitId = options.id;
-
-  if (typeof locator === "string") {
-    url = locator.trim();
-    if (!url) {
-      throw new HonuaValidationError("Source URL must not be empty");
-    }
-  } else if ("service" in locator) {
-    if (!transport.baseUrl) {
-      throw new HonuaValidationError(
-        `Cannot open layer "${locator.service}/${locator.layer}" without configuring baseUrl/url on createHonua()`,
-      );
-    }
-    const service = encodeURIComponent(locator.service);
-    const layer = encodeURIComponent(String(locator.layer));
-    url = `${transport.baseUrl}/layers/${service}/${layer}`;
-    explicitProtocol = locator.protocol ?? explicitProtocol ?? "honua";
-    explicitId = locator.id ?? explicitId ?? `${locator.service}:${locator.layer}`;
-  } else {
-    url = locator.url.trim();
-    explicitProtocol = locator.protocol ?? explicitProtocol;
-    explicitId = locator.id ?? explicitId;
-  }
-
-  const protocol = detectProtocol(url, explicitProtocol);
-  const mergedOptions: OpenOptions = { ...options, id: explicitId, protocol };
+  const { url, protocol, mergedOptions } = resolveSourceLocator(locator, transport, options);
 
   switch (protocol) {
     case "geoparquet": {

@@ -57,6 +57,25 @@ const SAMPLE_PARCELS: FeatureCollection = {
   ],
 };
 
+function createRollbackEditsFetch() {
+  const requests: Array<{ url: string; headers: Record<string, string>; body: string }> = [];
+  const mockFetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const headers = (init?.headers as Record<string, string>) ?? {};
+    requests.push({ url: String(input), headers, body: String(init?.body ?? "") });
+    if (headers["Content-Type"] === "application/xml") {
+      return new Response(
+        `<wfs:TransactionResponse version="2.0.0" xmlns:wfs="http://www.opengis.net/wfs/2.0"><wfs:TransactionSummary><wfs:totalInserted>1</wfs:totalInserted><wfs:totalUpdated>0</wfs:totalUpdated><wfs:totalDeleted>0</wfs:totalDeleted></wfs:TransactionSummary></wfs:TransactionResponse>`,
+        { status: 200, headers: { "content-type": "application/xml" } },
+      );
+    }
+    return new Response(
+      JSON.stringify({ committed: true, adds: [{ id: 1, success: true }], updates: [], deletes: [] }),
+      { status: 200, headers: { "content-type": "application/json" } },
+    );
+  });
+  return { requests, mockFetch };
+}
+
 describe("@honua/sdk core", () => {
   it("supports createHonua({ baseUrl }) and await using Symbol.asyncDispose", async () => {
     let clientRef: ReturnType<typeof createHonua> | undefined;
@@ -175,56 +194,31 @@ describe("@honua/sdk core", () => {
   });
 
   it("defaults rollbackOnFailure: true across OData, WFS, GeoServices, and gRPC applyEdits", async () => {
-    const requests: Array<{ url: string; headers: Record<string, string>; body: Record<string, unknown> }> = [];
-    const mockFetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      requests.push({
-        url: String(input),
-        headers: (init?.headers as Record<string, string>) ?? {},
-        body: JSON.parse(String(init?.body ?? "{}")),
-      });
-      return new Response(
-        JSON.stringify({ committed: true, adds: [{ id: 1, success: true }], updates: [], deletes: [] }),
-        {
-          status: 200,
-          headers: { "content-type": "application/json" },
-        },
-      );
-    });
-
+    const { requests, mockFetch } = createRollbackEditsFetch();
     await using honua = createHonua({ baseUrl: "https://demo.honua.io", fetch: mockFetch as typeof fetch });
-
     const sampleAdd: Feature = {
       type: "Feature",
       geometry: { type: "Point", coordinates: [-156.4, 20.8] },
       properties: { name: "A" },
     };
-
-    const odata = await honua.open("https://demo.honua.io/odata/parcels");
-    const wfs = await honua.open("https://demo.honua.io/wfs/parcels");
-    const geoservices = await honua.open("https://demo.honua.io/arcgis/rest/services/Maui/FeatureServer/0");
-    const grpc = await honua.open({ url: "https://demo.honua.io/layers/maui/0", protocol: "grpc" });
-
-    const r1 = await odata.applyEdits({ adds: [sampleAdd] });
-    const r2 = await wfs.applyEdits({ adds: [sampleAdd] });
-    const r3 = await geoservices.applyEdits({ adds: [sampleAdd] });
-    const r4 = await grpc.applyEdits({ adds: [sampleAdd] });
-
-    for (const r of [r1, r2, r3, r4]) {
-      expect(r.rollbackOnFailure).toBe(true);
-      expect(r.committed).toBe(true);
+    const [odata, wfs, geoservices, grpc] = await Promise.all([
+      honua.open("https://demo.honua.io/odata/parcels"),
+      honua.open("https://demo.honua.io/wfs/parcels"),
+      honua.open("https://demo.honua.io/rest/services/Maui/FeatureServer/0"),
+      honua.open({ url: "https://demo.honua.io/layers/maui/0", protocol: "grpc" }),
+    ]);
+    for (const src of [odata, wfs, geoservices, grpc]) {
+      const res = await src.applyEdits({ adds: [sampleAdd] });
+      expect(res.rollbackOnFailure).toBe(true);
+      expect(res.committed).toBe(true);
     }
-
-    expect(requests[0].body.rollbackOnFailure).toBe(true);
-    expect(requests[0].body.atomic).toBe(true);
+    expect(JSON.parse(requests[0].body)).toMatchObject({ rollbackOnFailure: true, atomic: true });
     expect(requests[0].headers.Prefer).toBeUndefined();
-
-    expect(requests[1].body.rollbackOnFailure).toBe(true);
-    expect(requests[1].body.releaseAction).toBe("ALL");
-
-    expect(requests[2].body.rollbackOnFailure).toBe(true);
-    expect(requests[3].body.rollbackOnFailure).toBe(true);
-
-    // Explicit rollbackOnFailure: false opt-out
+    expect(requests[1].headers["Content-Type"]).toBe("application/xml");
+    expect(requests[1].body).toContain('<wfs:Transaction service="WFS" version="2.0.0" releaseAction="ALL"');
+    expect(requests[2].headers["Content-Type"]).toBe("application/x-www-form-urlencoded");
+    expect(new URLSearchParams(requests[2].body).get("rollbackOnFailure")).toBe("true");
+    expect(JSON.parse(requests[3].body)).toMatchObject({ rollbackOnFailure: true });
     const r5 = await odata.applyEdits({ adds: [sampleAdd] }, { rollbackOnFailure: false });
     expect(r5.rollbackOnFailure).toBe(false);
     expect(requests[4].headers.Prefer).toBe("odata.continue-on-error");

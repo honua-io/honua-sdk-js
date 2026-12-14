@@ -48,27 +48,38 @@ export interface MutedBasemapPalette {
  * - Light (`daylight`/`light`): ~68-80% relative luminance so thematic fills & halos stay legible.
  * - Dark (`dark`): ~8-16% relative luminance so bright overlays do not bloom or clash.
  */
+const LIGHT_BM: MutedBasemapPalette = {
+  bg: "#d7e1e7",
+  land: "#e4e8e5",
+  road: "#ccd4d8",
+  stroke: "#b3bfc6",
+  label: "#334155",
+  dark: false,
+};
+
 export const MUTED_BASEMAP_PALETTES: Readonly<Record<string, MutedBasemapPalette>> = {
-  light: { bg: "#d7e1e7", land: "#e4e8e5", road: "#ccd4d8", stroke: "#b3bfc6", label: "#334155", dark: false },
-  daylight: { bg: "#d7e1e7", land: "#e4e8e5", road: "#ccd4d8", stroke: "#b3bfc6", label: "#334155", dark: false },
+  light: LIGHT_BM,
+  daylight: LIGHT_BM,
   dark: { bg: "#121a22", land: "#1b2530", road: "#253342", stroke: "#314254", label: "#cbd5e1", dark: true },
   terrain: { bg: "#cfdbe0", land: "#dfe4d8", road: "#c7cec0", stroke: "#a8b4a0", label: "#334155", dark: false },
   satellite: { bg: "#101b24", land: "#1b2b25", road: "#2a3e37", stroke: "#344e44", label: "#e2e8f0", dark: true },
   paper: { bg: "#dde4e7", land: "#f3efe6", road: "#ded8ca", stroke: "#c7bfb0", label: "#2b261f", dark: false },
 };
 
+const OFM = "https://tiles.openfreemap.org/";
+const GLYPHS = `${OFM}fonts/{fontstack}/{range}.pbf`;
 const BASEMAP_URLS: Record<string, string> = {
-  light: "https://tiles.openfreemap.org/styles/positron",
-  daylight: "https://tiles.openfreemap.org/styles/positron",
-  dark: "https://tiles.openfreemap.org/styles/dark",
-  terrain: "https://tiles.openfreemap.org/styles/liberty",
+  light: `${OFM}styles/positron`,
+  daylight: `${OFM}styles/positron`,
+  dark: `${OFM}styles/dark`,
+  terrain: `${OFM}styles/liberty`,
 };
 
 function buildSatelliteBasemapStyle(): Record<string, unknown> {
   return {
     version: 8,
     name: "honua-satellite",
-    glyphs: "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
+    glyphs: GLYPHS,
     sources: {
       "honua-satellite-imagery": {
         type: "raster",
@@ -88,76 +99,122 @@ function buildSatelliteBasemapStyle(): Record<string, unknown> {
 }
 
 function buildPaperBasemapStyle(): Record<string, unknown> {
+  const L = (
+    meta: readonly [id: string, type: string, sl: string],
+    paint: Record<string, unknown>,
+    extra?: Record<string, unknown>,
+  ) => ({
+    id: `paper-${meta[0]}`,
+    type: meta[1],
+    source: "openmaptiles",
+    "source-layer": meta[2],
+    ...extra,
+    paint,
+  });
   return {
     version: 8,
     name: "honua-paper",
-    glyphs: "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
-    sources: {
-      openmaptiles: { type: "vector", url: "https://tiles.openfreemap.org/planet" },
-    },
+    glyphs: GLYPHS,
+    sources: { openmaptiles: { type: "vector", url: `${OFM}planet` } },
     layers: [
       { id: "paper-bg", type: "background", paint: { "background-color": "#f3efe6" } },
-      {
-        id: "paper-park",
-        type: "fill",
-        source: "openmaptiles",
-        "source-layer": "park",
-        paint: { "fill-color": "#eae4d6", "fill-opacity": 0.6 },
-      },
-      {
-        id: "paper-water",
-        type: "fill",
-        source: "openmaptiles",
-        "source-layer": "water",
-        paint: { "fill-color": "#dde4e7" },
-      },
-      {
-        id: "paper-waterway",
-        type: "line",
-        source: "openmaptiles",
-        "source-layer": "waterway",
-        paint: { "line-color": "#cfd8dc", "line-width": 0.8 },
-      },
-      {
-        id: "paper-roads-minor",
-        type: "line",
-        source: "openmaptiles",
-        "source-layer": "transportation",
-        filter: ["!in", "class", "motorway", "trunk", "primary", "rail"],
-        paint: { "line-color": "#ded8ca", "line-width": ["interpolate", ["linear"], ["zoom"], 10, 0.4, 15, 1.2] },
-      },
-      {
-        id: "paper-roads-major",
-        type: "line",
-        source: "openmaptiles",
-        "source-layer": "transportation",
-        filter: ["in", "class", "motorway", "trunk", "primary"],
-        paint: {
-          "line-color": "#cfc7b6",
-          "line-width": ["interpolate", ["linear"], ["zoom"], 5, 0.5, 12, 1.4, 16, 2.4],
+      L(["park", "fill", "park"], { "fill-color": "#eae4d6", "fill-opacity": 0.6 }),
+      L(["water", "fill", "water"], { "fill-color": "#dde4e7" }),
+      L(["waterway", "line", "waterway"], { "line-color": "#cfd8dc", "line-width": 0.8 }),
+      L(
+        ["roads-minor", "line", "transportation"],
+        { "line-color": "#ded8ca", "line-width": ["interpolate", ["linear"], ["zoom"], 10, 0.4, 15, 1.2] },
+        { filter: ["!in", "class", "motorway", "trunk", "primary", "rail"] },
+      ),
+      L(
+        ["roads-major", "line", "transportation"],
+        { "line-color": "#cfc7b6", "line-width": ["interpolate", ["linear"], ["zoom"], 5, 0.5, 12, 1.4, 16, 2.4] },
+        { filter: ["in", "class", "motorway", "trunk", "primary"] },
+      ),
+      L(
+        ["boundary", "line", "boundary"],
+        { "line-color": "#bfb6a4", "line-width": 0.9, "line-dasharray": [3, 2] },
+        { filter: ["in", "admin_level", 2, 4] },
+      ),
+      L(
+        ["place-labels", "symbol", "place"],
+        { "text-color": "#2b261f", "text-halo-color": "#f3efe6", "text-halo-width": 1.4 },
+        {
+          layout: {
+            "text-field": ["coalesce", ["get", "name:en"], ["get", "name"]],
+            "text-font": ["Noto Sans Regular"],
+            "text-size": ["interpolate", ["linear"], ["zoom"], 4, 10, 12, 13],
+          },
         },
-      },
-      {
-        id: "paper-boundary",
-        type: "line",
-        source: "openmaptiles",
-        "source-layer": "boundary",
-        filter: ["in", "admin_level", 2, 4],
-        paint: { "line-color": "#bfb6a4", "line-width": 0.9, "line-dasharray": [3, 2] },
-      },
-      {
-        id: "paper-place-labels",
-        type: "symbol",
-        source: "openmaptiles",
-        "source-layer": "place",
-        layout: {
-          "text-field": ["coalesce", ["get", "name:en"], ["get", "name"]],
-          "text-font": ["Noto Sans Regular"],
-          "text-size": ["interpolate", ["linear"], ["zoom"], 4, 10, 12, 13],
-        },
-        paint: { "text-color": "#2b261f", "text-halo-color": "#f3efe6", "text-halo-width": 1.4 },
-      },
+      ),
     ],
+  };
+}
+
+export const DEFAULT_TERRAIN_DEM_URL = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png";
+
+export interface ResolveBasemapOptions {
+  readonly terrain?: boolean | string;
+  readonly exaggeration?: number;
+  readonly hillshade?: boolean;
+}
+
+export function buildTerrainDemSource(url?: string): Record<string, unknown> {
+  const trimmed = url?.trim();
+  if (trimmed && !/\{[zxy]\}/i.test(trimmed)) return { type: "raster-dem", url: trimmed };
+  return {
+    type: "raster-dem",
+    tiles: [trimmed || DEFAULT_TERRAIN_DEM_URL],
+    tileSize: 256,
+    encoding: "terrarium",
+    maxzoom: 15,
+  };
+}
+
+export function buildTerrainHillshadeLayer(sourceId = "honua-terrain-dem"): Record<string, unknown> {
+  return {
+    id: "honua-terrain-hillshade",
+    type: "hillshade",
+    source: sourceId,
+    paint: {
+      "hillshade-exaggeration": 0.35,
+      "hillshade-shadow-color": "#475569",
+      "hillshade-highlight-color": "#ffffff",
+    },
+  };
+}
+
+const SKY_BLEND = { "sky-horizon-blend": 0.5, "horizon-fog-blend": 0.4, "fog-ground-blend": 0.2 } as const;
+
+export function buildLightSkySpec(): Record<string, unknown> {
+  return { "sky-color": "#7cb4e2", "horizon-color": "#dce9f5", "fog-color": "#e8eff5", ...SKY_BLEND };
+}
+
+export function buildDarkSkySpec(): Record<string, unknown> {
+  return { "sky-color": "#0f172a", "horizon-color": "#1e293b", "fog-color": "#0f172a", ...SKY_BLEND };
+}
+
+export function buildSkySpec(theme: "light" | "dark" | boolean = "light"): Record<string, unknown> {
+  return theme === true || theme === "dark" ? buildDarkSkySpec() : buildLightSkySpec();
+}
+
+function buildTerrainBasemapStyle(options?: ResolveBasemapOptions): Record<string, unknown> {
+  const base = buildPaperBasemapStyle();
+  const demUrl = typeof options?.terrain === "string" ? options.terrain : undefined;
+  const sources = {
+    ...(base.sources as Record<string, unknown>),
+    "honua-terrain-dem": buildTerrainDemSource(demUrl),
+  };
+  const layers = [...(base.layers as Record<string, unknown>[])];
+  layers.splice(1, 0, buildTerrainHillshadeLayer());
+  return {
+    ...base,
+    name: "honua-terrain",
+    sources,
+    layers,
+    ...(options?.terrain
+      ? { terrain: { source: "honua-terrain-dem", exaggeration: options.exaggeration ?? 1.2 } }
+      : {}),
   };
 }
 
@@ -166,7 +223,10 @@ export function resolveMutedBasemapPalette(basemap?: string | null): MutedBasema
   return MUTED_BASEMAP_PALETTES[key] ?? MUTED_BASEMAP_PALETTES.daylight;
 }
 
-export function resolveBasemapStyle(basemap?: string): string | Record<string, unknown> {
+export function resolveBasemapStyle(
+  basemap?: string,
+  options?: ResolveBasemapOptions,
+): string | Record<string, unknown> {
   if (!basemap || basemap === "none") {
     return { version: 8, sources: {}, layers: [] };
   }
@@ -176,6 +236,9 @@ export function resolveBasemapStyle(basemap?: string): string | Record<string, u
   }
   if (key === "paper") {
     return buildPaperBasemapStyle();
+  }
+  if (key === "terrain" && (options?.hillshade || options?.terrain)) {
+    return buildTerrainBasemapStyle(options);
   }
   if (Object.hasOwn(BASEMAP_URLS, key)) {
     return BASEMAP_URLS[key];
@@ -411,10 +474,118 @@ function buildValueExpression(
   };
 }
 
-/**
- * Builds MapLibre GL style layers for any Honua cartographic preset:
- * `choropleth`, `categorical`, `proportional-symbol`, `heatmap`, or `cluster`.
- */
+const zScale = (a: unknown, b: unknown, c: unknown): unknown[] => [
+  "interpolate",
+  ["linear"],
+  ["zoom"],
+  3,
+  a,
+  10,
+  b,
+  16,
+  c,
+];
+
+function buildStepColorExpr(
+  field: string,
+  opts: {
+    readonly palette?: readonly string[] | string;
+    readonly breaks?: readonly number[];
+    readonly values?: readonly number[];
+    readonly classification?: ClassificationMethod;
+    readonly classes?: number;
+    readonly normalizeBy?: string;
+    readonly nullColor?: string;
+  },
+): unknown[] {
+  const palette = resolvePalette(opts.palette, "blues");
+  const breaks =
+    opts.breaks && opts.breaks.length > 0
+      ? opts.breaks
+      : opts.values && opts.values.length > 0 && opts.classification !== "manual"
+        ? classifyBreaks(opts.values, opts.classification ?? "quantile", opts.classes ?? palette.length, opts.palette)
+        : DEFAULT_CHOROPLETH_BREAKS;
+  const sampled = samplePalette(palette, breaks.length + 1);
+  const { valueExpr, validCond } = buildValueExpression(field, opts.normalizeBy);
+  const stepExpr: unknown[] = ["step", valueExpr, sampled[0]];
+  for (let i = 0; i < breaks.length; i += 1) {
+    stepExpr.push(breaks[i], sampled[Math.min(i + 1, sampled.length - 1)]);
+  }
+  return ["case", validCond, stepExpr, opts.nullColor ?? DEFAULT_NULL_COLOR];
+}
+
+function buildCategoryColorExpr(
+  field: string,
+  opts: {
+    readonly categories?: Readonly<Record<string, string>>;
+    readonly palette?: readonly string[] | string;
+    readonly maxCategories?: number;
+    readonly nullColor?: string;
+    readonly fallbackColor?: string;
+  },
+): unknown[] {
+  const palette = resolvePalette(opts.palette, "okabe-ito");
+  const maxCats = Math.max(1, opts.maxCategories ?? MAX_QUALITATIVE_CATEGORIES);
+  const fallback = opts.fallbackColor ?? DEFAULT_OTHER_COLOR;
+  const capped = (opts.categories ? Object.entries(opts.categories) : [])
+    .slice(0, maxCats)
+    .map(([k, v], idx) => [k, v || palette[idx % palette.length]]);
+  const matchExpr: unknown =
+    capped.length > 0 ? ["match", ["to-string", ["get", field]], ...capped.flat(), fallback] : fallback;
+  return [
+    "case",
+    ["any", ["!", ["has", field]], ["==", ["get", field], null], ["==", ["get", field], ""]],
+    opts.nullColor ?? DEFAULT_NULL_COLOR,
+    matchExpr,
+  ];
+}
+
+const POLY_F = ["==", ["geometry-type"], "Polygon"];
+const LINE_F = ["in", ["geometry-type"], ["literal", ["Polygon", "LineString"]]];
+const PT_F = ["==", ["geometry-type"], "Point"];
+
+const threeStops = (pal: readonly string[], fb: readonly string[]): readonly [string, string, string] => [
+  pal[0] ?? fb[0],
+  pal[Math.floor(pal.length / 2)] ?? fb[1],
+  pal[pal.length - 1] ?? fb[2],
+];
+
+function buildThemedVectorLayers(
+  sourceId: string,
+  prefix: "choropleth" | "categorical",
+  opts: { readonly colorExpr: unknown; readonly opacity?: number },
+): readonly Record<string, unknown>[] {
+  return [
+    {
+      id: `${sourceId}-${prefix}-fill`,
+      type: "fill",
+      source: sourceId,
+      filter: POLY_F,
+      paint: { "fill-color": opts.colorExpr, "fill-opacity": opts.opacity ?? 0.76 },
+    },
+    {
+      id: `${sourceId}-${prefix}-outline`,
+      type: "line",
+      source: sourceId,
+      filter: LINE_F,
+      paint: { "line-color": "#0f172a", "line-opacity": 0.34, "line-width": zScale(0.5, 1.1, 2.0) },
+    },
+    {
+      id: `${sourceId}-${prefix}-circle`,
+      type: "circle",
+      source: sourceId,
+      filter: PT_F,
+      paint: {
+        "circle-color": opts.colorExpr,
+        "circle-radius": zScale(3.5, 6.5, 10),
+        "circle-opacity": opts.opacity ?? 0.9,
+        "circle-stroke-color": "#ffffff",
+        "circle-stroke-width": zScale(0.8, 1.5, 2.2),
+      },
+    },
+  ];
+}
+
 export function buildVisualizationPreset(
   sourceId: string,
   preset?: VisualizationPreset,
@@ -425,14 +596,14 @@ export function buildVisualizationPreset(
         id: `${sourceId}-fill`,
         type: "fill",
         source: sourceId,
-        filter: ["==", ["geometry-type"], "Polygon"],
+        filter: POLY_F,
         paint: { "fill-color": "#0072b2", "fill-opacity": 0.34 },
       },
       {
         id: `${sourceId}-line`,
         type: "line",
         source: sourceId,
-        filter: ["in", ["geometry-type"], ["literal", ["Polygon", "LineString"]]],
+        filter: LINE_F,
         paint: {
           "line-color": "#005a8d",
           "line-width": ["interpolate", ["linear"], ["zoom"], 6, 0.9, 11, 1.4, 15, 2.2],
@@ -442,7 +613,7 @@ export function buildVisualizationPreset(
         id: `${sourceId}-circle`,
         type: "circle",
         source: sourceId,
-        filter: ["==", ["geometry-type"], "Point"],
+        filter: PT_F,
         paint: {
           "circle-radius": 6,
           "circle-color": "#0072b2",
@@ -454,213 +625,67 @@ export function buildVisualizationPreset(
   }
 
   if (preset.kind === "choropleth") {
-    const palette = resolvePalette(preset.palette, "blues");
-    const nullColor = preset.nullColor ?? DEFAULT_NULL_COLOR;
-    const breaks =
-      preset.breaks && preset.breaks.length > 0
-        ? preset.breaks
-        : preset.values && preset.values.length > 0 && preset.classification !== "manual"
-          ? classifyBreaks(
-              preset.values,
-              preset.classification ?? "quantile",
-              preset.classes ?? palette.length,
-              preset.palette,
-            )
-          : DEFAULT_CHOROPLETH_BREAKS;
-
-    const sampledPalette = samplePalette(palette, breaks.length + 1);
-    const { valueExpr, validCond } = buildValueExpression(preset.field, preset.normalizeBy);
-    const stepExpr: unknown[] = ["step", valueExpr, sampledPalette[0]];
-    for (let i = 0; i < breaks.length; i += 1) {
-      stepExpr.push(breaks[i], sampledPalette[Math.min(i + 1, sampledPalette.length - 1)]);
-    }
-    const colorExpr: unknown[] = ["case", validCond, stepExpr, nullColor];
-
-    const zScale = (a: unknown, b: unknown, c: unknown): unknown[] => [
-      "interpolate",
-      ["linear"],
-      ["zoom"],
-      3,
-      a,
-      10,
-      b,
-      16,
-      c,
-    ];
-    return [
-      {
-        id: `${sourceId}-choropleth-fill`,
-        type: "fill",
-        source: sourceId,
-        filter: ["==", ["geometry-type"], "Polygon"],
-        paint: { "fill-color": colorExpr, "fill-opacity": preset.opacity ?? 0.76 },
-      },
-      {
-        id: `${sourceId}-choropleth-outline`,
-        type: "line",
-        source: sourceId,
-        filter: ["in", ["geometry-type"], ["literal", ["Polygon", "LineString"]]],
-        paint: {
-          "line-color": "#0f172a",
-          "line-opacity": 0.34,
-          "line-width": zScale(0.5, 1.1, 2.0),
-        },
-      },
-      {
-        id: `${sourceId}-choropleth-circle`,
-        type: "circle",
-        source: sourceId,
-        filter: ["==", ["geometry-type"], "Point"],
-        paint: {
-          "circle-color": colorExpr,
-          "circle-radius": zScale(3.5, 6.5, 10),
-          "circle-opacity": preset.opacity ?? 0.9,
-          "circle-stroke-color": "#ffffff",
-          "circle-stroke-width": zScale(0.8, 1.5, 2.2),
-        },
-      },
-    ];
+    return buildThemedVectorLayers(sourceId, "choropleth", {
+      colorExpr: buildStepColorExpr(preset.field, preset),
+      opacity: preset.opacity,
+    });
   }
 
   if (preset.kind === "categorical") {
-    const palette = resolvePalette(preset.palette, "okabe-ito");
-    const maxCats = Math.max(1, preset.maxCategories ?? MAX_QUALITATIVE_CATEGORIES);
-    const otherColor = preset.otherColor ?? DEFAULT_OTHER_COLOR;
-    const nullColor = preset.nullColor ?? DEFAULT_NULL_COLOR;
-    const fallback = preset.fallbackColor ?? otherColor;
-    const rawEntries = preset.categories ? Object.entries(preset.categories) : [];
-    const cappedEntries = rawEntries.slice(0, maxCats).map(([k, v], idx) => [k, v || palette[idx % palette.length]]);
-    const matchExpr: unknown =
-      cappedEntries.length > 0
-        ? ["match", ["to-string", ["get", preset.field]], ...cappedEntries.flat(), fallback]
-        : fallback;
-
-    const colorExpr: unknown = [
-      "case",
-      ["any", ["!", ["has", preset.field]], ["==", ["get", preset.field], null], ["==", ["get", preset.field], ""]],
-      nullColor,
-      matchExpr,
-    ];
-
-    const zScale = (a: unknown, b: unknown, c: unknown): unknown[] => [
-      "interpolate",
-      ["linear"],
-      ["zoom"],
-      3,
-      a,
-      10,
-      b,
-      16,
-      c,
-    ];
-    return [
-      {
-        id: `${sourceId}-categorical-fill`,
-        type: "fill",
-        source: sourceId,
-        filter: ["==", ["geometry-type"], "Polygon"],
-        paint: { "fill-color": colorExpr, "fill-opacity": preset.opacity ?? 0.76 },
-      },
-      {
-        id: `${sourceId}-categorical-outline`,
-        type: "line",
-        source: sourceId,
-        filter: ["in", ["geometry-type"], ["literal", ["Polygon", "LineString"]]],
-        paint: {
-          "line-color": "#0f172a",
-          "line-opacity": 0.34,
-          "line-width": zScale(0.5, 1.1, 2.0),
-        },
-      },
-      {
-        id: `${sourceId}-categorical-circle`,
-        type: "circle",
-        source: sourceId,
-        filter: ["==", ["geometry-type"], "Point"],
-        paint: {
-          "circle-color": colorExpr,
-          "circle-radius": zScale(3.5, 6.5, 10),
-          "circle-opacity": preset.opacity ?? 0.9,
-          "circle-stroke-color": "#ffffff",
-          "circle-stroke-width": zScale(0.8, 1.5, 2.2),
-        },
-      },
-    ];
+    return buildThemedVectorLayers(sourceId, "categorical", {
+      colorExpr: buildCategoryColorExpr(preset.field, {
+        ...preset,
+        fallbackColor: preset.fallbackColor ?? preset.otherColor ?? DEFAULT_OTHER_COLOR,
+      }),
+      opacity: preset.opacity,
+    });
   }
 
   if (preset.kind === "proportional-symbol") {
     const minRadius = preset.minRadius ?? 5;
     const maxRadius = preset.maxRadius ?? 24;
     const minVal = preset.minValue ?? 0;
-    const maxVal = preset.maxValue !== undefined && preset.maxValue > minVal ? preset.maxValue : minVal + 100;
-    const span = maxVal - minVal;
+    const span = (preset.maxValue !== undefined && preset.maxValue > minVal ? preset.maxValue : minVal + 100) - minVal;
     const minArea = minRadius * minRadius;
-    const areaSpan = maxRadius * maxRadius - minArea;
-    const color = preset.color ?? "#0072b2";
-    const nullColor = preset.nullColor ?? DEFAULT_NULL_COLOR;
     const { valueExpr, validCond } = buildValueExpression(preset.field, preset.normalizeBy);
-
-    // Honest area-scaled radius via sqrt: r = sqrt(rMin^2 + t * (rMax^2 - rMin^2))
     const clampedNorm: unknown[] = [
       "/",
       ["max", 0, ["min", span, ["-", ["coalesce", valueExpr, minVal], minVal]]],
       span,
     ];
-    const sqrtRadiusExpr: unknown[] = ["sqrt", ["+", minArea, ["*", clampedNorm, areaSpan]]];
-    const zScale = (a: unknown, b: unknown, c: unknown): unknown[] => [
-      "interpolate",
-      ["linear"],
-      ["zoom"],
-      3,
-      a,
-      10,
-      b,
-      16,
-      c,
-    ];
-    const radiusExpr: unknown[] = zScale(["*", sqrtRadiusExpr, 0.65], sqrtRadiusExpr, ["*", sqrtRadiusExpr, 1.25]);
-    let activeColor: unknown = color;
+    const sqrtR: unknown[] = ["sqrt", ["+", minArea, ["*", clampedNorm, maxRadius * maxRadius - minArea]]];
+    let activeColor: unknown = preset.color ?? "#0072b2";
     if (preset.palette) {
       const pal = resolvePalette(preset.palette, "blues");
-      if (pal.length === 1) {
-        activeColor = pal[0];
-      } else if (pal.length > 1) {
-        const stops: unknown[] = [];
-        for (let i = 0; i < pal.length; i += 1) {
-          stops.push(i / (pal.length - 1), pal[i]);
-        }
-        activeColor = ["interpolate", ["linear"], clampedNorm, ...stops];
-      }
+      activeColor =
+        pal.length === 1
+          ? pal[0]
+          : ["interpolate", ["linear"], clampedNorm, ...pal.flatMap((c, i) => [i / (pal.length - 1), c])];
     }
-    const circleColorExpr: unknown[] = ["case", validCond, activeColor, nullColor];
-
+    const colorExpr: unknown[] = ["case", validCond, activeColor, preset.nullColor ?? DEFAULT_NULL_COLOR];
     return [
       {
         id: `${sourceId}-prop-fill`,
         type: "fill",
         source: sourceId,
-        filter: ["==", ["geometry-type"], "Polygon"],
-        paint: { "fill-color": circleColorExpr, "fill-opacity": (preset.opacity ?? 0.72) * 0.35 },
+        filter: POLY_F,
+        paint: { "fill-color": colorExpr, "fill-opacity": (preset.opacity ?? 0.72) * 0.35 },
       },
       {
         id: `${sourceId}-prop-outline`,
         type: "line",
         source: sourceId,
-        filter: ["in", ["geometry-type"], ["literal", ["Polygon", "LineString"]]],
-        paint: {
-          "line-color": circleColorExpr,
-          "line-width": zScale(0.6, 1.3, 2.2),
-          "line-opacity": 0.7,
-        },
+        filter: LINE_F,
+        paint: { "line-color": colorExpr, "line-width": zScale(0.6, 1.3, 2.2), "line-opacity": 0.7 },
       },
       {
         id: `${sourceId}-prop-circle`,
         type: "circle",
         source: sourceId,
-        filter: ["==", ["geometry-type"], "Point"],
+        filter: PT_F,
         paint: {
-          "circle-radius": radiusExpr,
-          "circle-color": circleColorExpr,
+          "circle-radius": zScale(["*", sqrtR, 0.65], sqrtR, ["*", sqrtR, 1.25]),
+          "circle-color": colorExpr,
           "circle-opacity": preset.opacity ?? 0.8,
           "circle-stroke-color": "#ffffff",
           "circle-stroke-width": zScale(0.8, 1.6, 2.4),
@@ -670,13 +695,8 @@ export function buildVisualizationPreset(
   }
 
   if (preset.kind === "cluster") {
-    const resolved = preset.palette
-      ? resolvePalette(preset.palette, "blues")
-      : [preset.color ?? "#0072b2", "#125c96", "#083661"];
-    const c0 = resolved[0] ?? "#0072b2";
-    const c1 = resolved[Math.floor(resolved.length / 2)] ?? "#125c96";
-    const c2 = resolved[resolved.length - 1] ?? "#083661";
-    const color = preset.color ?? c0;
+    const fb = [preset.color ?? "#0072b2", "#125c96", "#083661"];
+    const [c0, c1, c2] = threeStops(preset.palette ? resolvePalette(preset.palette, "blues") : fb, fb);
     return [
       {
         id: `${sourceId}-clusters`,
@@ -704,7 +724,7 @@ export function buildVisualizationPreset(
         source: sourceId,
         filter: ["!", ["has", "point_count"]],
         paint: {
-          "circle-color": color,
+          "circle-color": preset.color ?? c0,
           "circle-radius": 6,
           "circle-stroke-color": "#ffffff",
           "circle-stroke-width": 1.6,
@@ -714,56 +734,26 @@ export function buildVisualizationPreset(
   }
 
   if (preset.kind === "extrusion") {
-    const scale = preset.heightScale ?? 1;
-    const heightExpr: unknown[] = ["*", ["coalesce", ["to-number", ["get", preset.heightField]], 0], scale];
-    const baseExpr: unknown = preset.baseField ? ["coalesce", ["to-number", ["get", preset.baseField]], 0] : 0;
     const colorField = preset.colorField ?? (preset.palette ? preset.heightField : undefined);
-    let colorExpr: unknown = preset.color ?? resolvePalette(preset.palette, "blues")[2] ?? "#3587be";
-    if (colorField) {
-      const nullColor = preset.nullColor ?? DEFAULT_NULL_COLOR;
-      if (preset.categories && Object.keys(preset.categories).length > 0) {
-        const palette = resolvePalette(preset.palette, "okabe-ito");
-        const capped = Object.entries(preset.categories)
-          .slice(0, MAX_QUALITATIVE_CATEGORIES)
-          .map(([k, v], idx) => [k, v || palette[idx % palette.length]]);
-        colorExpr = [
-          "case",
-          ["any", ["!", ["has", colorField]], ["==", ["get", colorField], null], ["==", ["get", colorField], ""]],
-          nullColor,
-          ["match", ["to-string", ["get", colorField]], ...capped.flat(), DEFAULT_OTHER_COLOR],
-        ];
-      } else {
-        const palette = resolvePalette(preset.palette, "blues");
-        const breaks =
-          preset.breaks && preset.breaks.length > 0
-            ? preset.breaks
-            : preset.values && preset.values.length > 0 && preset.classification !== "manual"
-              ? classifyBreaks(
-                  preset.values,
-                  preset.classification ?? "quantile",
-                  preset.classes ?? palette.length,
-                  preset.palette,
-                )
-              : DEFAULT_CHOROPLETH_BREAKS;
-        const sampled = samplePalette(palette, breaks.length + 1);
-        const { valueExpr, validCond } = buildValueExpression(colorField);
-        const stepExpr: unknown[] = ["step", valueExpr, sampled[0]];
-        for (let i = 0; i < breaks.length; i += 1) {
-          stepExpr.push(breaks[i], sampled[Math.min(i + 1, sampled.length - 1)]);
-        }
-        colorExpr = ["case", validCond, stepExpr, nullColor];
-      }
-    }
+    const colorExpr: unknown = colorField
+      ? preset.categories && Object.keys(preset.categories).length > 0
+        ? buildCategoryColorExpr(colorField, preset)
+        : buildStepColorExpr(colorField, preset)
+      : (preset.color ?? resolvePalette(preset.palette, "blues")[2] ?? "#3587be");
     return [
       {
         id: `${sourceId}-extrusion`,
         type: "fill-extrusion",
         source: sourceId,
-        filter: ["==", ["geometry-type"], "Polygon"],
+        filter: POLY_F,
         paint: {
           "fill-extrusion-color": colorExpr,
-          "fill-extrusion-height": heightExpr,
-          "fill-extrusion-base": baseExpr,
+          "fill-extrusion-height": [
+            "*",
+            ["coalesce", ["to-number", ["get", preset.heightField]], 0],
+            preset.heightScale ?? 1,
+          ],
+          "fill-extrusion-base": preset.baseField ? ["coalesce", ["to-number", ["get", preset.baseField]], 0] : 0,
           "fill-extrusion-opacity": preset.opacity ?? 0.85,
         },
       },
@@ -771,10 +761,10 @@ export function buildVisualizationPreset(
   }
 
   const weightField = preset.weightField ?? preset.field;
-  const resolvedHeat = preset.palette ? resolvePalette(preset.palette, "viridis") : DEFAULT_HEATMAP_PALETTE;
-  const h0 = resolvedHeat[0] ?? DEFAULT_HEATMAP_PALETTE[0];
-  const h1 = resolvedHeat[Math.floor(resolvedHeat.length / 2)] ?? DEFAULT_HEATMAP_PALETTE[1];
-  const h2 = resolvedHeat[resolvedHeat.length - 1] ?? DEFAULT_HEATMAP_PALETTE[2];
+  const [h0, h1, h2] = threeStops(
+    preset.palette ? resolvePalette(preset.palette, "viridis") : DEFAULT_HEATMAP_PALETTE,
+    DEFAULT_HEATMAP_PALETTE,
+  );
   return [
     {
       id: `${sourceId}-heatmap`,

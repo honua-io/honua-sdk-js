@@ -15,7 +15,7 @@ export {
 } from "./errors.js";
 export { createEventBus, createSubscription } from "./events.js";
 export { compileFilter, evaluateFilter, filter } from "./filter.js";
-export { parseGeoParquetMetadata, parseParameterizedGeometryType } from "./geoparquet.js";
+export { parseGeoParquetMetadata, parseParameterizedGeometryType } from "./geoparquet-meta.js";
 export { REDACTED_HEADERS, escapeHtml, redactHeaders, redactUrl } from "./redaction.js";
 
 export type {

@@ -72,12 +72,25 @@ export interface OpenOptions {
   readonly protocol?: SourceProtocol;
   readonly id?: string;
   readonly crs?: string;
+  /** Optional WFS feature type name (overrides URL `typeNames`/`typeName` query param). */
+  readonly typeName?: string;
+  /** Optional XML namespace URI for prefixed WFS-T feature types. */
+  readonly namespaceUri?: string;
+  /** Optional GML geometry property name for WFS-T transactions. */
+  readonly geometryProperty?: string;
   /** Optional explicit driver module (e.g. `geotiff`, `hyparquet`, `pmtiles`) for bundled browser runtimes. */
   readonly driver?: unknown;
 }
 
 export type SourceLocator =
-  | { readonly url: string; readonly protocol?: SourceProtocol; readonly id?: string }
+  | {
+      readonly url: string;
+      readonly protocol?: SourceProtocol;
+      readonly id?: string;
+      readonly typeName?: string;
+      readonly namespaceUri?: string;
+      readonly geometryProperty?: string;
+    }
   | {
       readonly service: string;
       readonly layer: string | number;

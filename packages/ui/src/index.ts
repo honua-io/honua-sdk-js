@@ -1,8 +1,10 @@
 // @honua/ui — ONE Unified Composable Web Component Kit + ONE ExplorationContext (<45 KB gz)
 
+export { escapeHtml } from "@honua/sdk";
 export { HONUA_THEME_CSS, ensureHonuaTheme } from "./theme.js";
 export { HonuaBasemapSwitcherElement } from "./elements/basemap-switcher.js";
 export { HonuaSwipeElement } from "./elements/swipe.js";
+export type { SwipeCurtainTarget } from "./elements/swipe.js";
 export { HonuaTimeSliderElement } from "./elements/time-slider.js";
 export { HonuaStoryElement, HonuaStoryStepElement } from "./elements/story.js";
 export { HonuaFeatureTableElement } from "./elements/table.js";
@@ -18,9 +20,10 @@ export {
   HonuaScaleBarElement,
   HonuaSearchElement,
 } from "./elements/controls.js";
+export type { HonuaGeocodeResult, HonuaGeocoder, LayerAction, LayerActionsCallback } from "./elements/controls.js";
 export { buildPresetFromAttributes, computeAutoBreaks, parseDeclarativeFilter } from "./cartography.js";
 export { HonuaMapElement, computeSafePadding, findSafeOverlayRect } from "./elements/map.js";
-export type { OverlayRect, SafeOverlayPlacement } from "./elements/map.js";
+export type { MapLibreLike, OverlayRect, SafeOverlayPlacement } from "./elements/map.js";
 export { HonuaBaseElement } from "./elements/base.js";
 export {
   ExplorationContext,
@@ -28,6 +31,14 @@ export {
   combineFilterExprs,
   createExplorationContext,
   getFeatureId,
+} from "./context.js";
+export type {
+  ExplorationContextOptions,
+  RasterBandStats,
+  WidgetAggregationKind,
+  WidgetAggregationProvider,
+  WidgetAggregationRequest,
+  WidgetAggregationResult,
 } from "./context.js";
 export {
   ContextRequestEvent,

@@ -12,37 +12,46 @@ Do **not** translate imperative third-party SDK calls line-by-line or introduce 
 ## 1. Requirements-First Audit (Before Writing Code)
 
 Capture these six concrete requirements from the legacy app:
-1. **Data sources:** Service URLs, collections, static STAC catalogs, PMTiles/COG/GeoParquet bundles, refresh cadence, and auth headers.
+1. **Data sources:** Service URLs — Honua REST, native GeoServices REST (`protocol: "geoservices"` / `/featureserver/{layer}` query + form-encoded `applyEdits`), OGC API Features & WFS 2.0 / lazy WFS-T 2.0 XML (`protocol: "wfs"`), static STAC catalogs, PMTiles/COG/GeoParquet bundles (all native with zero compatibility shims) — plus refresh cadence and auth headers.
 2. **Symbology & palettes:** Thematic encoding (choropleth, categorical, proportional symbol, 3D extrusion, heatmap, cluster, or GPU arcs/hexagons) and domain palette (`ink-vermilion`, `parchment-ochre`, `marine-phosphor`, `alpine-slate`, `blue-neutral-rust`).
 3. **Filters & queries:** Attribute filters (`filter.and`, `filter.in`, `filter.gte`/`lte`), numeric range brushes, spatial intersections, and viewport scoping (`follow-extent`).
-4. **Interactions:** Feature click/hover inspection, popups, tooltips, draw/measure tools, time slicing, or layer swipe comparisons.
+4. **Interactions & editing:** Feature click/hover inspection, popups, tooltips, draw/measure, `terrain`/`sky` + `registerCustomLayers()`, remote `geocode-url`, `type="timeseries"` / `source-mode="raster"` widgets, `<honua-swipe>`, or opt-in `@honua/ui/editor` (`registerHonuaEditor`, `VertexEditSession`).
 5. **Layout & widgets:** Full-bleed `layout="canvas"` with floating `slot="top|left|right|bottom"` docks or `layout="workbench"`, plus opt-in `widget-controls`, `drawer-toggle`, `visibility-toggle`, and `share-toggle`.
 6. **Export & sharing:** CSV/GeoJSON/PNG snapshot exports (`<honua-export formats="csv,geojson,png">`) and deep-link state persistence (`sync-url`).
 
-## 2. Connect Data Natively (Server, Cloud-Native Bundles & GPU Layers)
+## 2. Connect Data Natively (GeoServices REST, WFS-T 2.0, Cloud-Native & GPU Layers)
 
 ```ts
 import { createHonua, escapeHtml, filter, isHonuaError } from "@honua/sdk";
 import { openHonuaExport, openStaticCatalog } from "@honua/sdk/cloud-native";
 import { arcLayer, bindDeckToContext } from "@honua/sdk/deck";
-import type { ExplorationContext } from "@honua/ui";
-import type { HonuaMapElement } from "@honua/ui";
+import type { DeckLayerKit, DeckOverlayCtor } from "@honua/sdk/deck";
+import type { ExplorationContext, HonuaMapElement } from "@honua/ui";
 
 export async function connectModernizedData(
   mapEl: HonuaMapElement,
   context: ExplorationContext,
   flows: readonly { from: [number, number]; to: [number, number]; volume: number }[],
+  deckKit: { readonly Overlay: DeckOverlayCtor; readonly layers: DeckLayerKit },
 ): Promise<() => Promise<void>> {
   const honua = createHonua({ baseUrl: "https://demo.honua.io" });
   try {
     const bundle = await openHonuaExport(honua, "parcels-2026");
-    const result = await bundle.query({ filter: filter.gte("assessed_value", 250_000), limit: 500 });
+    const [result, legacyGs, wfsLayer] = await Promise.all([
+      bundle.query({ filter: filter.gte("assessed_value", 250_000), limit: 500 }),
+      honua.open("https://gis.example.org/rest/services/parcels/featureserver/0", { protocol: "geoservices" }),
+      honua.open("https://gis.example.org/wfs?typeNames=topp:parcels", { protocol: "wfs" }),
+    ]);
     context.setFeatures(result.features, { sourceId: bundle.id });
     const catalog = await openStaticCatalog("https://cdn.honua.io/stac/catalog.json");
-    console.log(escapeHtml(catalog.title ?? catalog.id), bundle.mode, bundle.renderProtocol);
-    const deck = await bindDeckToContext(mapEl, context, () => [
-      arcLayer({ data: flows, getSourcePosition: (d) => d.from, getTargetPosition: (d) => d.to, valueField: "volume", palette: "ink-vermilion" }),
-    ]);
+    console.log(escapeHtml(catalog.title ?? catalog.id), bundle.mode, bundle.renderProtocol, legacyGs.protocol, wfsLayer.protocol);
+    const deck = await bindDeckToContext(mapEl, context, {
+      Overlay: deckKit.Overlay,
+      layers: deckKit.layers,
+      buildLayers: () => [
+        arcLayer({ data: flows, getSourcePosition: (d) => d.from, getTargetPosition: (d) => d.to, valueField: "volume", palette: "ink-vermilion" }),
+      ],
+    });
     return async () => {
       deck.dispose();
       await honua.dispose();
@@ -74,6 +83,6 @@ Replace manual event buses, legend DOM builders, and viewport `moveend` sync lis
 
 ## 4. Verification & Safety Checklist
 
-- **Compile-verified & concise:** Keep the replacement focused on extracted requirements; import `escapeHtml` from **`@honua/sdk`** for any custom HTML (built-in components auto-escape).
+- **Compile-verified & concise:** Keep the replacement focused on extracted requirements; import `escapeHtml` from `@honua/sdk` or `@honua/ui` for any custom HTML (built-in components auto-escape).
 - **Clean disposal:** Always call `deck.dispose()`, `mounted.dispose()`, and `await honua.dispose()` (or `await using`); `<honua-exploration>` disposes its own store on disconnect.
 - **Structured errors:** Catch `HonuaError` (`isHonuaError(err)`) and surface `err.kind` / `err.receipt` instead of swallowing failures.

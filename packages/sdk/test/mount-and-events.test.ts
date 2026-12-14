@@ -1,4 +1,4 @@
-import { createEventBus, createHonua, escapeHtml, filter } from "@honua/sdk";
+import { HonuaCapabilityNotSupportedError, createEventBus, createHonua, escapeHtml, filter } from "@honua/sdk";
 import type { Feature, FeatureCollection, Polygon } from "geojson";
 import { describe, expect, it, vi } from "vitest";
 
@@ -283,4 +283,51 @@ describe("honua.mount(), unified events, and realtime geofence streams", () => {
 
     expect(alerts).toEqual(["truck-1@Kahului Harbor"]);
   });
+});
+
+it("mounts COG raster tile templates directly on MapLibre", async () => {
+  const fakeTemplate = createFakeMapLibre();
+  await using honua = createHonua();
+  const templateSrc = await honua.open({
+    id: "dem-tiles",
+    url: "https://tiles.example.com/dem/{z}/{x}/{y}.png",
+    protocol: "cog",
+  });
+  const mountedTemplate = await honua.mount({} as HTMLElement, {
+    source: templateSrc,
+    maplibre: fakeTemplate.peer,
+  });
+  expect(fakeTemplate.getSources().get("dem-tiles")).toMatchObject({
+    type: "raster",
+    tiles: ["https://tiles.example.com/dem/{z}/{x}/{y}.png"],
+    tileSize: 256,
+  });
+  await mountedTemplate.dispose();
+});
+
+it("wires direct .tif COG URLs via lazy cog:// protocol and rejects hosts missing addProtocol", async () => {
+  const fakeWithoutProtocol = createFakeMapLibre();
+  await using honua = createHonua();
+  const tifSrc = await honua.open({
+    id: "maui-dem",
+    url: "https://cdn.example.com/dem/maui.tif",
+    protocol: "cog",
+  });
+  await expect(honua.mount({} as HTMLElement, { source: tifSrc, maplibre: fakeWithoutProtocol.peer })).rejects.toThrow(
+    HonuaCapabilityNotSupportedError,
+  );
+
+  const fakeWithProtocol = createFakeMapLibre();
+  const addProtocol = vi.fn();
+  const mountedCog = await honua.mount({} as HTMLElement, {
+    source: tifSrc,
+    maplibre: { ...fakeWithProtocol.peer, addProtocol },
+  });
+  expect(addProtocol).toHaveBeenCalledWith("cog", expect.any(Function));
+  expect(fakeWithProtocol.getSources().get("maui-dem")).toMatchObject({
+    type: "raster",
+    tiles: [`cog://${encodeURIComponent("https://cdn.example.com/dem/maui.tif")}/{z}/{x}/{y}`],
+    tileSize: 256,
+  });
+  await mountedCog.dispose();
 });
