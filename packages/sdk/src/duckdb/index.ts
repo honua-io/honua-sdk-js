@@ -1,0 +1,343 @@
+import type { Feature, Geometry } from "geojson";
+import { HonuaValidationError } from "../errors.js";
+import {
+  type DuckDbAggregationKind,
+  type DuckDbAggregationRequest,
+  type DuckDbGeometryConfig,
+  type DuckDbMetricStat,
+  type DuckDbPageRequest,
+  type DuckDbPageSql,
+  type DuckDbSourceFormat,
+  type DuckDbWhereInput,
+  buildAggregateSql,
+  buildCreateViewSql,
+  buildDropViewSql,
+  buildPageSql,
+  buildWhereClause,
+  compileFilterToSql,
+  detectDuckDbFormat,
+  quoteIdent,
+  quoteSqlLiteral,
+} from "./sql.js";
+
+export type {
+  DuckDbAggregationKind,
+  DuckDbAggregationRequest,
+  DuckDbGeometryConfig,
+  DuckDbMetricStat,
+  DuckDbPageRequest,
+  DuckDbPageSql,
+  DuckDbSourceFormat,
+  DuckDbWhereInput,
+};
+export {
+  buildAggregateSql,
+  buildCreateViewSql,
+  buildDropViewSql,
+  buildPageSql,
+  buildWhereClause,
+  compileFilterToSql,
+  detectDuckDbFormat,
+  quoteIdent,
+  quoteSqlLiteral,
+};
+
+export interface DuckDbResultTableLike {
+  toArray(): unknown[];
+}
+export interface DuckDbConnectionLike {
+  query(sql: string): Promise<DuckDbResultTableLike | readonly Record<string, unknown>[]>;
+  close?(): Promise<void>;
+}
+export interface DuckDbAggregationGroup {
+  readonly category: string;
+  readonly value: number;
+  readonly count: number;
+}
+export interface DuckDbHistogramBin {
+  readonly min: number;
+  readonly max: number;
+  readonly count: number;
+}
+export interface DuckDbTimeseriesPoint {
+  readonly time: number;
+  readonly label?: string;
+  readonly value: number;
+  readonly count: number;
+}
+
+export interface DuckDbAggregationResult {
+  readonly value?: number;
+  readonly baseline?: number;
+  readonly count?: number;
+  readonly totalCount?: number;
+  readonly groups?: readonly DuckDbAggregationGroup[];
+  readonly bins?: readonly DuckDbHistogramBin[];
+  readonly points?: readonly DuckDbTimeseriesPoint[];
+}
+
+export interface DuckDbPageResult {
+  readonly features: Feature[];
+  readonly totalCount: number;
+  readonly offset: number;
+  readonly limit: number;
+}
+export interface DuckDbAggregationProvider {
+  aggregate(req: DuckDbAggregationRequest): Promise<DuckDbAggregationResult | null>;
+  queryPage(req?: DuckDbPageRequest): Promise<DuckDbPageResult>;
+}
+export interface DuckDbAggregationProviderOptions extends DuckDbGeometryConfig {
+  readonly connection: DuckDbConnectionLike;
+  readonly tableName: string;
+  readonly idField?: string;
+}
+export interface DuckDbVirtualTableOptions extends DuckDbAggregationProviderOptions {
+  readonly url: string;
+  readonly format?: DuckDbSourceFormat;
+}
+
+export interface DuckDbVirtualTable extends AsyncDisposable {
+  readonly tableName: string;
+  readonly url: string;
+  readonly format: DuckDbSourceFormat;
+  readonly provider: DuckDbAggregationProvider;
+  register(): Promise<void>;
+  querySql(sql: string): Promise<Record<string, unknown>[]>;
+  dispose(): Promise<void>;
+}
+
+interface DuckDbFeatureMapping extends DuckDbGeometryConfig {
+  readonly idField?: string;
+}
+
+const UNSAFE_ROW_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+const GEOJSON_TYPES = new Set([
+  "Point",
+  "MultiPoint",
+  "LineString",
+  "MultiLineString",
+  "Polygon",
+  "MultiPolygon",
+  "GeometryCollection",
+]);
+
+function assertNotAborted(signal?: AbortSignal): void {
+  if (!signal?.aborted) return;
+  throw signal.reason instanceof Error ? signal.reason : new DOMException("The operation was aborted.", "AbortError");
+}
+
+function normalizeCellValue(value: unknown): unknown {
+  if (typeof value !== "bigint") return value;
+  const asNumber = Number(value);
+  return Number.isSafeInteger(asNumber) ? asNumber : value.toString();
+}
+
+function normalizeRow(raw: unknown): Record<string, unknown> {
+  const safe: Record<string, unknown> = Object.create(null);
+  if (!raw || typeof raw !== "object") return safe;
+  const candidate =
+    typeof (raw as { toJSON?: unknown }).toJSON === "function" ? (raw as { toJSON(): unknown }).toJSON() : raw;
+  if (!candidate || typeof candidate !== "object") return safe;
+  const record = candidate as Record<string, unknown>;
+  for (const key of Object.keys(record)) {
+    if (!UNSAFE_ROW_KEYS.has(key)) safe[key] = normalizeCellValue(record[key]);
+  }
+  return safe;
+}
+
+async function runQueryRows(
+  connection: DuckDbConnectionLike,
+  sql: string,
+  signal?: AbortSignal,
+): Promise<Record<string, unknown>[]> {
+  assertNotAborted(signal);
+  const result = await connection.query(sql);
+  assertNotAborted(signal);
+  const rawRows = Array.isArray(result)
+    ? result
+    : result && typeof (result as DuckDbResultTableLike).toArray === "function"
+      ? (result as DuckDbResultTableLike).toArray()
+      : [];
+  return rawRows.map(normalizeRow);
+}
+
+function toFiniteNumber(raw: unknown, fallback = 0): number {
+  if (typeof raw === "number") return Number.isFinite(raw) ? raw : fallback;
+  if (typeof raw === "bigint") return Number(raw);
+  if (typeof raw === "string" && raw.trim().length > 0) {
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) ? parsed : fallback;
+  }
+  return fallback;
+}
+
+function toOptionalFiniteNumber(raw: unknown): number | null {
+  if (raw === null || raw === undefined || raw === "") return null;
+  const parsed = typeof raw === "bigint" ? Number(raw) : Number(raw);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function parseTimeNumber(raw: unknown): number {
+  if (typeof raw === "number") return Number.isFinite(raw) ? raw : Number.NaN;
+  if (typeof raw === "bigint") return Number(raw);
+  if (raw instanceof Date) return raw.getTime();
+  if (typeof raw === "string") {
+    const numeric = Number(raw);
+    return Number.isFinite(numeric) && raw.trim().length > 0 ? numeric : Date.parse(raw);
+  }
+  return Number.NaN;
+}
+
+function parseGeometryValue(raw: unknown): Geometry | null {
+  let candidate: unknown = raw;
+  if (typeof raw === "string") {
+    const trimmed = raw.trim();
+    if (!trimmed.startsWith("{")) return null;
+    try {
+      candidate = JSON.parse(trimmed);
+    } catch {
+      return null;
+    }
+  }
+  if (!candidate || typeof candidate !== "object") return null;
+  const obj = candidate as Record<string, unknown>;
+  if (typeof obj["type"] !== "string" || !GEOJSON_TYPES.has(obj["type"])) return null;
+  if (obj["type"] === "GeometryCollection") {
+    return Array.isArray(obj["geometries"]) ? (obj as unknown as Geometry) : null;
+  }
+  return Array.isArray(obj["coordinates"]) ? (obj as unknown as Geometry) : null;
+}
+
+function extractFeatureGeometry(row: Record<string, unknown>, config: DuckDbFeatureMapping): Geometry | null {
+  if (config.geometryColumn && Object.hasOwn(row, config.geometryColumn)) {
+    const parsed = parseGeometryValue(row[config.geometryColumn]);
+    if (parsed) return parsed;
+  }
+  if (config.lngField && config.latField) {
+    const lng = toOptionalFiniteNumber(row[config.lngField]);
+    const lat = toOptionalFiniteNumber(row[config.latField]);
+    if (lng !== null && lat !== null) return { type: "Point", coordinates: [lng, lat] };
+  }
+  return null;
+}
+
+function rowToFeature(row: Record<string, unknown>, config: DuckDbFeatureMapping): Feature {
+  const properties: Record<string, unknown> = Object.create(null);
+  for (const key of Object.keys(row)) {
+    if (!UNSAFE_ROW_KEYS.has(key) && key !== config.geometryColumn) properties[key] = row[key];
+  }
+  const geometry = extractFeatureGeometry(row, config);
+  const rawId = config.idField ? row[config.idField] : row["id"];
+  const id = typeof rawId === "string" || typeof rawId === "number" ? rawId : undefined;
+  return {
+    type: "Feature",
+    ...(id !== undefined ? { id } : {}),
+    geometry: geometry as Geometry,
+    properties,
+  };
+}
+
+function mapMetricResult(rows: readonly Record<string, unknown>[]): DuckDbAggregationResult {
+  const first = rows[0];
+  if (!first) return { value: 0, count: 0, totalCount: 0 };
+  const value = toFiniteNumber(first["value"], 0);
+  const count = toFiniteNumber(first["count"], 0);
+  const totalCount = first["totalCount"] !== undefined ? toFiniteNumber(first["totalCount"], count) : count;
+  const baseline = first["baseline"] !== undefined ? toFiniteNumber(first["baseline"], value) : undefined;
+  return { value, count, totalCount, ...(baseline !== undefined ? { baseline } : {}) };
+}
+
+function mapAggregationRows(
+  kind: DuckDbAggregationKind,
+  rows: readonly Record<string, unknown>[],
+): DuckDbAggregationResult {
+  if (kind === "groupBy") {
+    return {
+      groups: rows.map((row) => ({
+        category: String(row["category"] ?? "Unknown"),
+        value: toFiniteNumber(row["value"], 0),
+        count: toFiniteNumber(row["count"], 0),
+      })),
+    };
+  }
+  if (kind === "histogram") {
+    return {
+      bins: rows.map((row) => ({
+        min: toFiniteNumber(row["min"], 0),
+        max: toFiniteNumber(row["max"], 0),
+        count: toFiniteNumber(row["count"], 0),
+      })),
+    };
+  }
+  if (kind === "timeseries") {
+    const points: DuckDbTimeseriesPoint[] = [];
+    for (const row of rows) {
+      const time = parseTimeNumber(row["time"]);
+      if (!Number.isFinite(time)) continue;
+      const label = typeof row["label"] === "string" ? row["label"] : undefined;
+      points.push({
+        time,
+        ...(label !== undefined ? { label } : {}),
+        value: toFiniteNumber(row["value"], 0),
+        count: toFiniteNumber(row["count"], 0),
+      });
+    }
+    return { points };
+  }
+  return mapMetricResult(rows);
+}
+
+/** Create a widget aggregation and pagination provider over an existing DuckDB table or view. */
+export function createDuckDbAggregationProvider(options: DuckDbAggregationProviderOptions): DuckDbAggregationProvider {
+  if (!options?.connection || typeof options.connection.query !== "function") {
+    throw new HonuaValidationError("createDuckDbAggregationProvider requires a DuckDB connection with query()");
+  }
+  quoteIdent(options.tableName);
+  const mapping: DuckDbFeatureMapping = {
+    lngField: options.lngField,
+    latField: options.latField,
+    geometryColumn: options.geometryColumn,
+    searchFields: options.searchFields,
+    idField: options.idField,
+  };
+
+  return {
+    async aggregate(req: DuckDbAggregationRequest): Promise<DuckDbAggregationResult | null> {
+      const sql = buildAggregateSql(options.tableName, req, mapping);
+      return mapAggregationRows(req.kind, await runQueryRows(options.connection, sql, req.signal));
+    },
+    async queryPage(req: DuckDbPageRequest = {}): Promise<DuckDbPageResult> {
+      const { dataSql, countSql, offset, limit } = buildPageSql(options.tableName, req, mapping);
+      const dataRows = await runQueryRows(options.connection, dataSql, req.signal);
+      const countRows = await runQueryRows(options.connection, countSql, req.signal);
+      const features = dataRows.map((row) => rowToFeature(row, mapping));
+      return { features, totalCount: toFiniteNumber(countRows[0]?.["count"], features.length), offset, limit };
+    },
+  };
+}
+
+/** Create an opt-in DuckDB-WASM virtual table backed by Parquet, CSV, or GeoJSON/JSON with SQL pushdown. */
+export function createDuckDbVirtualTable(options: DuckDbVirtualTableOptions): DuckDbVirtualTable {
+  const format = options.format ?? detectDuckDbFormat(options.url);
+  const createSql = buildCreateViewSql(options.tableName, options.url, format);
+  const dropSql = buildDropViewSql(options.tableName);
+  const provider = createDuckDbAggregationProvider(options);
+  const dispose = async (): Promise<void> => {
+    await options.connection.query(dropSql);
+  };
+
+  return {
+    tableName: options.tableName,
+    url: options.url,
+    format,
+    provider,
+    async register(): Promise<void> {
+      await options.connection.query(createSql);
+    },
+    async querySql(sql: string): Promise<Record<string, unknown>[]> {
+      return runQueryRows(options.connection, sql);
+    },
+    dispose,
+    [Symbol.asyncDispose]: dispose,
+  };
+}

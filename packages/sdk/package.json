@@ -47,6 +47,10 @@
       "types": "./dist/deck/index.d.ts",
       "default": "./dist/deck/index.js"
     },
+    "./duckdb": {
+      "types": "./dist/duckdb/index.d.ts",
+      "default": "./dist/duckdb/index.js"
+    },
     "./analytics": {
       "types": "./dist/analytics/index.d.ts",
       "default": "./dist/analytics/index.js"
@@ -101,6 +105,7 @@
     "@deck.gl/geo-layers": "^9.0.0",
     "@deck.gl/layers": "^9.0.0",
     "@deck.gl/mapbox": "^9.0.0",
+    "@duckdb/duckdb-wasm": ">=1.28.0",
     "@turf/turf": "^6.5.0 || ^7.0.0",
     "flatgeobuf": ">=4.0.0",
     "geotiff": "^2.1.0 || ^3.0.0",
@@ -114,6 +119,7 @@
     "@deck.gl/geo-layers": { "optional": true },
     "@deck.gl/layers": { "optional": true },
     "@deck.gl/mapbox": { "optional": true },
+    "@duckdb/duckdb-wasm": { "optional": true },
     "@turf/turf": { "optional": true },
     "flatgeobuf": { "optional": true },
     "geotiff": { "optional": true },

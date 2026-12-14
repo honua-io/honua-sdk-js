@@ -1,0 +1,372 @@
+import { type HonuaQuery, type HonuaSource, type QueryResult, createHonua, filter } from "@honua/sdk";
+import { createSourceAggregationProvider } from "@honua/sdk/analytics";
+import type { WidgetAggregationProvider } from "@honua/ui";
+import type { Feature, Geometry, Polygon } from "geojson";
+import { expect, it, vi } from "vitest";
+
+type SourceProtocol = HonuaSource["protocol"];
+
+interface SampleProps extends Record<string, unknown> {
+  readonly id: number;
+  readonly zone: string;
+  readonly value: number;
+  readonly recordedAt: string;
+  readonly name: string;
+}
+
+const SAMPLE_FEATURES: Feature<Geometry, SampleProps>[] = [
+  {
+    type: "Feature",
+    id: 1,
+    geometry: { type: "Point", coordinates: [-157.85, 21.3] },
+    properties: { id: 1, zone: "North", value: 10, recordedAt: "2025-01-01T00:00:00Z", name: "Alpha" },
+  },
+  {
+    type: "Feature",
+    id: 2,
+    geometry: { type: "Point", coordinates: [-157.84, 21.31] },
+    properties: { id: 2, zone: "North", value: 30, recordedAt: "2025-01-02T00:00:00Z", name: "Beta" },
+  },
+  {
+    type: "Feature",
+    id: 3,
+    geometry: { type: "Point", coordinates: [-157.83, 21.32] },
+    properties: { id: 3, zone: "South", value: 20, recordedAt: "2025-01-03T00:00:00Z", name: "Gamma" },
+  },
+  {
+    type: "Feature",
+    id: 4,
+    geometry: { type: "Point", coordinates: [-157.82, 21.33] },
+    properties: { id: 4, zone: "South", value: 40, recordedAt: "2025-01-04T00:00:00Z", name: "Delta" },
+  },
+  {
+    type: "Feature",
+    id: 5,
+    geometry: { type: "Point", coordinates: [-157.81, 21.34] },
+    properties: { id: 5, zone: "", value: 50, recordedAt: "2025-01-05T00:00:00Z", name: "Alpine" },
+  },
+];
+
+const STUDY_POLYGON: Polygon = {
+  type: "Polygon",
+  coordinates: [
+    [
+      [-157.9, 21.2],
+      [-157.8, 21.2],
+      [-157.8, 21.4],
+      [-157.9, 21.4],
+      [-157.9, 21.2],
+    ],
+  ],
+};
+
+function makeJsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+}
+
+function makeQueryResult<P extends Record<string, unknown>>(
+  features: Feature<Geometry, P>[],
+  protocol: SourceProtocol,
+): QueryResult<P> {
+  return {
+    type: "FeatureCollection",
+    features,
+    truncated: false,
+    receipt: {
+      sourceId: "test-layer",
+      protocol,
+      durationMs: 1,
+      featureCount: features.length,
+      truncated: false,
+      pushdown: [],
+      timestamp: "2025-01-01T00:00:00Z",
+    },
+  };
+}
+
+function createSpySource(
+  config: {
+    readonly protocol?: SourceProtocol;
+    readonly url?: string;
+    readonly features?: Feature<Geometry, SampleProps>[];
+    readonly countValue?: number;
+  } = {},
+) {
+  const protocol = config.protocol ?? "geoservices";
+  const features = config.features ?? SAMPLE_FEATURES;
+  const query = vi.fn(async (_q?: HonuaQuery, _opts?: { readonly signal?: AbortSignal }) =>
+    makeQueryResult(features, protocol),
+  );
+  const count = vi.fn(
+    async (_q?: HonuaQuery, _opts?: { readonly signal?: AbortSignal }) => config.countValue ?? features.length,
+  );
+  const source: HonuaSource<SampleProps> = {
+    id: "test-layer",
+    protocol,
+    url: config.url ?? "https://api.honua.io/rest/services/parcels/FeatureServer/0",
+    inspect: vi.fn(),
+    query,
+    count,
+    extent: vi.fn(),
+    stream: vi.fn(),
+    applyEdits: vi.fn(),
+  };
+  return { source, query, count };
+}
+
+it("createSourceAggregationProvider is structurally assignable to @honua/ui WidgetAggregationProvider with zero casts", async () => {
+  const { source } = createSpySource({ countValue: 3 });
+  const provider = createSourceAggregationProvider(source);
+  const uiProvider: WidgetAggregationProvider = provider;
+  expect(typeof uiProvider.aggregate).toBe("function");
+  expect(typeof uiProvider.queryPage).toBe("function");
+  const page = await uiProvider.queryPage?.({ offset: 0, limit: 2, filters: filter.eq("zone", "North"), extent: null });
+  expect(page?.totalCount).toBe(3);
+});
+
+it("pushes count aggregations directly to source.count() with composed filters, extent, and intersects", async () => {
+  const { source, query, count } = createSpySource({ countValue: 42_500 });
+  const provider = createSourceAggregationProvider(source);
+  const result = await provider.aggregate({
+    kind: "count",
+    filters: [filter.eq("zone", "North"), filter.gte("value", 10)],
+    extent: [-158, 21, -157, 22],
+    spatialFilters: [STUDY_POLYGON],
+  });
+  expect(result).toEqual({ value: 42_500, count: 42_500, totalCount: 42_500 });
+  expect(query).not.toHaveBeenCalled();
+  expect(count).toHaveBeenCalledTimes(1);
+  expect(count.mock.calls[0][0]).toEqual({
+    filter: filter.and(filter.eq("zone", "North"), filter.gte("value", 10)),
+    bbox: [-158, 21, -157, 22],
+    intersects: STUDY_POLYGON,
+  });
+});
+
+it("pushes scalar GeoServices statistics via outStatistics with 0 feature transfer", async () => {
+  const { source, query } = createSpySource({ protocol: "geoservices" });
+  const urls: string[] = [];
+  const mockFetch: typeof globalThis.fetch = async (input) => {
+    urls.push(String(input));
+    return makeJsonResponse({ features: [{ attributes: { STAT_VALUE: 1_250_000, STAT_COUNT: 50_000 } }] });
+  };
+  const provider = createSourceAggregationProvider(source, { fetch: mockFetch });
+  const result = await provider.aggregate({
+    kind: "sum",
+    field: "value",
+    filters: [filter.eq("zone", "North")],
+    extent: [-158, 21, -157, 22],
+  });
+  expect(result).toEqual({ value: 1_250_000, count: 50_000, totalCount: 50_000 });
+  expect(query).not.toHaveBeenCalled();
+  const params = new URL(urls[0]).searchParams;
+  expect(params.get("f")).toBe("json");
+  expect(params.get("returnGeometry")).toBe("false");
+  expect(params.get("where")).toBe("\"zone\" = 'North'");
+  expect(JSON.parse(params.get("outStatistics") ?? "[]")).toEqual([
+    { statisticType: "sum", onStatisticField: "value", outStatisticFieldName: "stat_value" },
+    { statisticType: "count", onStatisticField: "value", outStatisticFieldName: "stat_count" },
+  ]);
+  expect(JSON.parse(params.get("geometry") ?? "{}")).toMatchObject({ xmin: -158, ymin: 21, xmax: -157, ymax: 22 });
+});
+
+it("pushes GeoServices groupBy statistics via groupByFieldsForStatistics and sorts descending", async () => {
+  const { source, query } = createSpySource({ protocol: "geoservices" });
+  const urls: string[] = [];
+  const mockFetch: typeof globalThis.fetch = async (input) => {
+    urls.push(String(input));
+    return makeJsonResponse({
+      features: [
+        { attributes: { zone: "North", stat_value: 400, stat_count: 10 } },
+        { attributes: { zone: "South", stat_value: 900, stat_count: 25 } },
+        { attributes: { zone: null, stat_value: 150, stat_count: 3 } },
+      ],
+    });
+  };
+  const provider = createSourceAggregationProvider(source, { fetch: mockFetch });
+  const result = await provider.aggregate({ kind: "groupBy", field: "zone", stat: "sum", valueField: "value" });
+  expect(query).not.toHaveBeenCalled();
+  const params = new URL(urls[0]).searchParams;
+  expect(params.get("groupByFieldsForStatistics")).toBe("zone");
+  expect(result).toEqual({
+    groups: [
+      { category: "South", value: 900, count: 25 },
+      { category: "North", value: 400, count: 10 },
+      { category: "Unknown", value: 150, count: 3 },
+    ],
+    count: 38,
+    totalCount: 38,
+  });
+});
+
+it("falls back cleanly to source.query with projected fields when GeoServices statistics fail", async () => {
+  const { source, query } = createSpySource({ protocol: "geoservices" });
+  const failingFetch: typeof globalThis.fetch = async () =>
+    makeJsonResponse({ error: { code: 400, message: "unsupported" } });
+  const provider = createSourceAggregationProvider(source, { fetch: failingFetch, maxSampleRows: 500 });
+  const avgResult = await provider.aggregate({ kind: "avg", field: "value" });
+  expect(avgResult).toEqual({ value: 30, count: 5, totalCount: 5 });
+  expect(query).toHaveBeenCalledWith({ fields: ["value"], limit: 500, includeGeometry: false }, undefined);
+  const ignoredFetch: typeof globalThis.fetch = async () => makeJsonResponse({ features: [{ attributes: { id: 1 } }] });
+  const fallbackProvider = createSourceAggregationProvider(source, { fetch: ignoredFetch });
+  const groupResult = await fallbackProvider.aggregate({
+    kind: "groupBy",
+    field: "zone",
+    stat: "sum",
+    valueField: "value",
+  });
+  expect(groupResult?.groups?.[0]).toEqual({ category: "South", value: 60, count: 2 });
+});
+
+it("respects enableServerStatistics: false and uses source.query directly", async () => {
+  const { source, query } = createSpySource({ protocol: "geoservices" });
+  const mockFetch = vi.fn();
+  const provider = createSourceAggregationProvider(source, { enableServerStatistics: false, fetch: mockFetch });
+  const result = await provider.aggregate({ kind: "max", field: "value" });
+  expect(mockFetch).not.toHaveBeenCalled();
+  expect(query).toHaveBeenCalledTimes(1);
+  expect(result).toEqual({ value: 50, count: 5, totalCount: 5 });
+});
+
+it("computes histogram bins with fields projection and includeGeometry: false", async () => {
+  const { source, query } = createSpySource({ protocol: "ogc" });
+  const provider = createSourceAggregationProvider(source, { maxSampleRows: 2_500 });
+  const result = await provider.aggregate({ kind: "histogram", field: "value", bins: 4 });
+  expect(query).toHaveBeenCalledWith({ fields: ["value"], limit: 2_500, includeGeometry: false }, undefined);
+  expect(result?.count).toBe(5);
+  expect(result?.bins).toHaveLength(4);
+  expect(result?.bins?.[0]).toEqual({ min: 10, max: 20, count: 1 });
+  expect(result?.bins?.[3]).toEqual({ min: 40, max: 50, count: 2 });
+  const totalInBins = (result?.bins ?? []).reduce((sum, bin) => sum + bin.count, 0);
+  expect(totalInBins).toBe(5);
+});
+
+it("computes timeseries points with fields projection for both exact and binned timestamps", async () => {
+  const { source, query } = createSpySource({ protocol: "ogc" });
+  const provider = createSourceAggregationProvider(source);
+  const exact = await provider.aggregate({
+    kind: "timeseries",
+    field: "recordedAt",
+    stat: "sum",
+    valueField: "value",
+    bins: 10,
+  });
+  expect(query).toHaveBeenCalledWith(
+    { fields: ["recordedAt", "value"], limit: 10_000, includeGeometry: false },
+    undefined,
+  );
+  expect(exact?.points).toHaveLength(5);
+  expect(exact?.points?.[0]).toEqual({ time: Date.parse("2025-01-01T00:00:00Z"), value: 10, count: 1 });
+  const binned = await provider.aggregate({
+    kind: "timeseries",
+    field: "recordedAt",
+    stat: "sum",
+    valueField: "value",
+    bins: 2,
+  });
+  expect(binned?.points).toHaveLength(2);
+  expect((binned?.points ?? []).reduce((sum, point) => sum + point.value, 0)).toBe(150);
+});
+
+it("executes server-paged queryPage with offset, limit, sort, fields, filter, extent, and totalCount", async () => {
+  const honua = createHonua();
+  const memorySource = await honua.open<SampleProps>({ id: "parcels", features: SAMPLE_FEATURES });
+  const provider = createSourceAggregationProvider(memorySource);
+  const page = await provider.queryPage({
+    offset: 1,
+    limit: 2,
+    sortBy: "value",
+    sortDir: "desc",
+    fields: ["name", "value"],
+    filters: [filter.gte("value", 20)],
+    extent: [-158, 21, -157, 22],
+  });
+  expect(page.totalCount).toBe(4);
+  expect(page.offset).toBe(1);
+  expect(page.limit).toBe(2);
+  expect(page.features.map((feat) => feat.properties)).toEqual([
+    { name: "Delta", value: 40 },
+    { name: "Beta", value: 30 },
+  ]);
+  await honua.dispose();
+});
+
+it("supports searchText in queryPage via server searchFields and client-side search fallback", async () => {
+  const honua = createHonua();
+  const memorySource = await honua.open<SampleProps>({ id: "parcels", features: SAMPLE_FEATURES });
+  const clientSearchProvider = createSourceAggregationProvider(memorySource);
+  const clientPage = await clientSearchProvider.queryPage({
+    offset: 0,
+    limit: 10,
+    searchText: "alp",
+    fields: ["name"],
+  });
+  expect(clientPage.totalCount).toBe(2);
+  expect(clientPage.features.map((feat) => feat.properties)).toEqual([{ name: "Alpha" }, { name: "Alpine" }]);
+
+  const serverSearchProvider = createSourceAggregationProvider(memorySource, { searchFields: ["name"] });
+  const serverPage = await serverSearchProvider.queryPage({
+    offset: 0,
+    limit: 10,
+    searchText: "gam",
+    sortBy: "value",
+  });
+  expect(serverPage.totalCount).toBe(1);
+  expect(serverPage.features[0].properties.name).toBe("Gamma");
+  await honua.dispose();
+});
+
+it("forwards AbortSignal to count, query, and GeoServices fetch without swallowing aborts", async () => {
+  const controller = new AbortController();
+  const { source, query, count } = createSpySource({ protocol: "geoservices" });
+  const abortFetch: typeof globalThis.fetch = async (_url, init) => {
+    expect(init?.signal).toBe(controller.signal);
+    controller.abort();
+    throw Object.assign(new Error("Aborted"), { name: "AbortError" });
+  };
+  const provider = createSourceAggregationProvider(source, { fetch: abortFetch });
+  await expect(provider.aggregate({ kind: "sum", field: "value", signal: controller.signal })).rejects.toThrow(
+    "Aborted",
+  );
+  expect(query).not.toHaveBeenCalled();
+
+  const active = new AbortController();
+  await provider.aggregate({ kind: "count", signal: active.signal });
+  await provider.queryPage({ offset: 0, limit: 2, signal: active.signal });
+  expect(count).toHaveBeenCalledWith({}, { signal: active.signal });
+  expect(query).toHaveBeenCalledWith({ offset: 0, limit: 2 }, { signal: active.signal });
+});
+
+it("returns clean empty results across all aggregation kinds and queryPage", async () => {
+  const { source } = createSpySource({ protocol: "ogc", features: [], countValue: 0 });
+  const provider = createSourceAggregationProvider(source);
+  expect(await provider.aggregate({ kind: "count" })).toEqual({ value: 0, count: 0, totalCount: 0 });
+  expect(await provider.aggregate({ kind: "min", field: "value" })).toEqual({ value: 0, count: 0, totalCount: 0 });
+  expect(await provider.aggregate({ kind: "groupBy", field: "zone" })).toEqual({
+    groups: [],
+    count: 0,
+    totalCount: 0,
+  });
+  expect(await provider.aggregate({ kind: "histogram", field: "value" })).toEqual({
+    bins: [],
+    count: 0,
+    totalCount: 0,
+  });
+  expect(await provider.aggregate({ kind: "timeseries", field: "recordedAt" })).toEqual({
+    points: [],
+    count: 0,
+    totalCount: 0,
+  });
+  expect(await provider.queryPage({ offset: 0, limit: 25 })).toEqual({
+    features: [],
+    totalCount: 0,
+    offset: 0,
+    limit: 25,
+  });
+  expect(await provider.queryPage({ offset: 0, limit: 0 })).toEqual({
+    features: [],
+    totalCount: 0,
+    offset: 0,
+    limit: 0,
+  });
+});
