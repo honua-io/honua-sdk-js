@@ -386,16 +386,12 @@ it("isolates per-operation AbortSignals across overlapping query() and inspect()
   const { mockFetch, driver, rangeSignals, firstRgStarted, allowNextRg } = createOverlappingSignalFixture();
   await using honua = createHonua({ fetch: mockFetch as typeof fetch, timeoutMs: 0 });
   const src = await honua.geoparquet("https://cdn.example.com/overlap.parquet", { driver });
-
-  const acA = new AbortController();
-  const acB = new AbortController();
+  const [acA, acB] = [new AbortController(), new AbortController()];
   const queryPromise = src.query({ limit: 4 }, { signal: acA.signal });
   await firstRgStarted.promise;
-
   await src.inspect({ signal: acB.signal });
   acB.abort();
   allowNextRg.resolve();
-
   const res = await queryPromise;
   expect(res.features).toHaveLength(4);
   expect(rangeSignals).toHaveLength(3);

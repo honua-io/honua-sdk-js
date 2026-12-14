@@ -617,21 +617,20 @@ async function loadRowGroupFeatures<P extends Record<string, unknown>>(
     if (!candidates.length) return { features: [], stoppedEarlyWithMore: false, prunedAll: true };
   }
   if (canEarlyStop) {
+    const target = (query.offset ?? 0) + query.limit!;
     return readEarlyStopRows<P>(header, candidates, {
       file: opts.file,
       query,
-      target: (query.offset ?? 0) + query.limit!,
+      target,
       projectedCols: opts.projectedCols,
     });
   }
   if (pruned > 0) {
-    return {
-      features: await readCoalescedRows<P>(header, candidates, {
-        file: opts.file,
-        projectedCols: opts.projectedCols,
-      }),
-      stoppedEarlyWithMore: false,
-    };
+    const features = await readCoalescedRows<P>(header, candidates, {
+      file: opts.file,
+      projectedCols: opts.projectedCols,
+    });
+    return { features, stoppedEarlyWithMore: false };
   }
   return { stoppedEarlyWithMore: false };
 }
@@ -691,23 +690,27 @@ export function createGeoParquetSource<P extends Record<string, unknown> = Recor
     return loaded;
   }
 
-  async function readAllFeatures(
-    header: LoadedHeader,
-    opts: { readonly file: ArrayBuffer | ParquetAsyncBuffer; readonly projectedCols?: string[] },
-  ): Promise<Feature<Geometry, P>[]> {
-    const rows = await readParquetRows(header.hyparquet, {
+  async function readAllFeatures(opts: {
+    readonly header: LoadedHeader;
+    readonly file: ArrayBuffer | ParquetAsyncBuffer;
+    readonly projectedCols?: string[];
+  }): Promise<Feature<Geometry, P>[]> {
+    const rows = await readParquetRows(opts.header.hyparquet, {
       file: opts.file,
-      metadata: header.fileMeta,
+      metadata: opts.header.fileMeta,
       columns: opts.projectedCols,
     });
-    const decoded = decodeRows<P>(rows, header.geomCol, 0);
+    const decoded = decodeRows<P>(rows, opts.header.geomCol, 0);
     if (!opts.projectedCols) {
       cachedFeatures = decoded;
-      if (!header.metadata.bbox) {
-        header.metadata = {
-          ...header.metadata,
-          bbox: computeFeaturesBBox(decoded) ?? undefined,
-          featureCount: decoded.length,
+      if (!opts.header.metadata.bbox && cachedHeader === opts.header) {
+        cachedHeader = {
+          ...opts.header,
+          metadata: {
+            ...opts.header.metadata,
+            bbox: computeFeaturesBBox(decoded) ?? undefined,
+            featureCount: decoded.length,
+          },
         };
       }
     }
@@ -744,7 +747,7 @@ export function createGeoParquetSource<P extends Record<string, unknown> = Recor
         const file = bindRangeSignal(header.source, opSignal);
         const rgRes = await loadRowGroupFeatures<P>(header, query, { file, projectedCols, pushdown });
         if (rgRes.prunedAll) return buildGeoParquetResult({ sourceId: id, features: [], start, pushdown });
-        sourceFeatures = rgRes.features ?? (await readAllFeatures(header, { file, projectedCols }));
+        sourceFeatures = rgRes.features ?? (await readAllFeatures({ header, file, projectedCols }));
         stoppedEarlyWithMore = rgRes.stoppedEarlyWithMore;
       }
       if (header.metadata.geoparquet?.coveringColumn && !pushdown.includes("bbox-covering")) {
