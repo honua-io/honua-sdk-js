@@ -9,6 +9,10 @@ interface PackageExports {
   readonly exports: Record<string, { readonly default?: string }>;
 }
 
+function escapeRegExp(text: string): string {
+  return text.replace(/[\\^$.*+?()[\]{}|/-]/g, "\\$&");
+}
+
 function sourceAliases(packageDir: string): { find: RegExp; replacement: string }[] {
   const pkg = JSON.parse(readFileSync(resolve(ROOT, packageDir, "package.json"), "utf8")) as PackageExports;
   const browserEntries = Object.entries(pkg.exports).flatMap(([subpath, target]) =>
@@ -18,7 +22,7 @@ function sourceAliases(packageDir: string): { find: RegExp; replacement: string 
     const specifier = subpath === "." ? pkg.name : `${pkg.name}/${subpath.slice(2)}`;
     const source = entry.replace(/^\.\/dist\//, "src/").replace(/\.js$/, ".ts");
     return {
-      find: new RegExp(`^${specifier.replace(/[/.]/g, "\\$&")}$`),
+      find: new RegExp(`^${escapeRegExp(specifier)}$`),
       replacement: resolve(ROOT, packageDir, source),
     };
   });
