@@ -110,15 +110,14 @@ export function createAdminClient(options: HonuaOptions): HonuaAdminClient {
     },
 
     async health(reqOpts) {
-      const response = await transport.request("/healthz/ready", {
-        signal: reqOpts?.signal,
+      return transport.request<AdminHealthStatus>("/healthz/ready", { signal: reqOpts?.signal }, async (response) => {
+        const contentType = response.headers.get("content-type") ?? "";
+        if (contentType.includes("json")) {
+          return (await response.json()) as AdminHealthStatus;
+        }
+        const text = (await response.text()).trim();
+        return { status: text || (response.ok ? "Ready" : "Not Ready") };
       });
-      const contentType = response.headers.get("content-type") ?? "";
-      if (contentType.includes("json")) {
-        return (await response.json()) as AdminHealthStatus;
-      }
-      const text = (await response.text()).trim();
-      return { status: text || (response.ok ? "Ready" : "Not Ready") };
     },
 
     async compatibility(reqOpts) {

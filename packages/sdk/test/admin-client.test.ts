@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { createAdminClient } from "../src/admin/index.js";
+import { HonuaTimeoutError } from "../src/errors.js";
 
 function jsonResponse(payload: unknown): Response {
   return new Response(JSON.stringify(payload), {
@@ -90,6 +91,37 @@ it("parses JSON readiness responses from /healthz/ready", async () => {
   const admin = createAdminClient({ baseUrl: "http://localhost:5000", fetch: mockFetch as typeof fetch });
 
   expect(await admin.health()).toEqual({ status: "healthy", version: "2026.1.0" });
+});
+
+it("enforces timeoutMs while reading a delayed /healthz/ready body", async () => {
+  const mockFetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+    const signal = init?.signal;
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        const timer = setTimeout(() => {
+          controller.enqueue(new TextEncoder().encode("Ready"));
+          controller.close();
+        }, 100);
+        signal?.addEventListener("abort", () => {
+          clearTimeout(timer);
+          controller.error(signal.reason ?? new DOMException("Aborted", "AbortError"));
+        });
+      },
+    });
+    return new Response(stream, {
+      status: 200,
+      headers: { "content-type": "text/plain; charset=utf-8" },
+    });
+  });
+
+  const admin = createAdminClient({
+    baseUrl: "http://localhost:5000",
+    timeoutMs: 10,
+    retries: 0,
+    fetch: mockFetch as typeof fetch,
+  });
+
+  await expect(admin.health()).rejects.toThrow(HonuaTimeoutError);
 });
 
 it("unwraps Honua server ApiResponse<AdminCapabilitiesResponse> for compatibility", async () => {
