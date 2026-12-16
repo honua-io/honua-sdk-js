@@ -30,7 +30,11 @@ export interface HttpTransport {
   readonly retries: number;
   resolveUrl(pathOrUrl: string): string;
   buildHeaders(extra?: Readonly<Record<string, string>>): Promise<Record<string, string>>;
-  request(url: string, options?: HttpRequestOptions): Promise<Response>;
+  request<T = Response>(
+    url: string,
+    options?: HttpRequestOptions,
+    consume?: (response: Response) => Promise<T>,
+  ): Promise<T>;
   json<T = unknown>(url: string, options?: HttpRequestOptions): Promise<T>;
 }
 
@@ -346,10 +350,6 @@ export function createHttpTransport(options: HonuaOptions = {}): HttpTransport {
     throw new HonuaNetworkError("Exhausted retry budget");
   }
 
-  function request(urlOrPath: string, req: HttpRequestOptions = {}): Promise<Response> {
-    return executeRequest<Response>(urlOrPath, req);
-  }
-
   function json<T = unknown>(urlOrPath: string, req: HttpRequestOptions = {}): Promise<T> {
     return executeRequest<T>(
       urlOrPath,
@@ -368,7 +368,7 @@ export function createHttpTransport(options: HonuaOptions = {}): HttpTransport {
     retries,
     resolveUrl,
     buildHeaders,
-    request,
+    request: executeRequest,
     json,
   };
 }
