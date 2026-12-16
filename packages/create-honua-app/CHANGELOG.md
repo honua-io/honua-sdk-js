@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.1](https://github.com/honua-io/honua-sdk-js/compare/create-honua-app-v0.3.0...create-honua-app-v0.3.1) (2026-12-11)
+
+
+### Bug Fixes
+
+* **scaffold,playgrounds:** certify starter and playground pin on SDK 0.7.0 ([#3021](https://github.com/honua-io/honua-sdk-js/issues/3021)) ([1cd8212](https://github.com/honua-io/honua-sdk-js/commit/1cd8212b5d457b1f15f6ce3c06b6bf4b4ca02934))
+
 ## [0.3.0](https://github.com/honua-io/honua-sdk-js/compare/create-honua-app-v0.2.7...create-honua-app-v0.3.0) (2026-12-03)
 
 
