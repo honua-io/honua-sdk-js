@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en" data-honua-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Maui flood exposure, built from one prompt · Honua SDK v1</title>
+    <meta name="description" content="Live flood hazard zones for Maui served by one Honua server over OGC API Features and GeoServices REST, in an app an AI coding agent built from one prompt with the Honua SDK skills." />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='4' fill='%230b6e8c'/></svg>" />
+    <link rel="stylesheet" href="./styles.css" />
+    <script type="module" src="./main.ts"></script>
+  </head>
+  <body>
+    <p class="loading" role="status">Loading 2,000+ flood zones from the live Honua server…</p>
+    <honua-exploration source="maui-flood" layout="canvas" surface="glass" theme="light" color-field="risk" sync-url>
+      <honua-map center="-156.40,20.82" zoom="9.6" basemap="paper" scale-unit="imperial" popup-title="Flood zone {fld_zone}" popup-fields="risk,acres" tooltip="Zone {fld_zone} ({risk})">
+        <honua-basemap-switcher position="top-left" compact presets="paper,daylight,dark,satellite"></honua-basemap-switcher>
+        <honua-scale-bar unit="imperial"></honua-scale-bar>
+      </honua-map>
+
+      <div slot="top" class="honua-panel topbar">
+        <strong>Maui flood exposure</strong>
+        <honua-search fields="fld_zone,risk" placeholder="Find a flood zone (AE, VE, X…)"></honua-search>
+        <honua-export formats="csv,geojson,png" fields="fld_zone,risk,acres" follow-extent title="Maui flood hazard zones"></honua-export>
+        <button type="button" data-honua-toggle="left">How it was built</button>
+        <button type="button" data-honua-toggle="right">Exposure</button>
+      </div>
+
+      <div slot="left" class="honua-panel story">
+        <h2>One server, two standards</h2>
+        <p>The same flood layer, read live from one Honua server through two open interfaces:</p>
+        <dl class="doors">
+          <dt>OGC API Features</dt><dd data-door="ogc">Loading…</dd>
+          <dt>GeoServices REST</dt><dd data-door="geoservices">Loading…</dd>
+        </dl>
+        <p class="note">Times come from each query's execution receipt in your browser. Existing desktop and web GIS clients can open either address unchanged.</p>
+        <h2>Built from one prompt</h2>
+        <blockquote>"Build a full-screen flood exposure dashboard for Maui from the maui-flood-hazard layer on demo.honua.io. Color zones by risk, show high-risk acres and zones in view, a chart by risk, and export."</blockquote>
+        <p>An AI coding agent wrote this app with the Honua SDK skills <code>build-a-dashboard</code> and <code>connect-data</code>: about 70 lines of TypeScript and one HTML element tree, no map plumbing.</p>
+      </div>
+
+      <div slot="right">
+        <honua-indicator stat="sum" field="high_risk_acres" format="decimal" unit="ac" follow-extent label="High-risk acres in view"></honua-indicator>
+        <honua-indicator stat="count" follow-extent label="Flood zones in view"></honua-indicator>
+        <honua-chart group-by="risk" stat="sum" value-field="acres" follow-extent cross-filter="true" label="Acres by risk"></honua-chart>
+        <honua-chart group-by="fld_zone" stat="count" follow-extent cross-filter="true" label="Zones by FEMA designation"></honua-chart>
+        <honua-legend title="Flood risk" interactive follow-extent></honua-legend>
+      </div>
+
+      <honua-feature-inspection title="Flood zone {fld_zone}" fields="risk,acres"></honua-feature-inspection>
+    </honua-exploration>
+    <footer class="credit">Flood zones: FEMA flood insurance rate map data for Maui County (public domain). Served by Honua.</footer>
+  </body>
+</html>

@@ -1,7 +1,32 @@
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { defineConfig } from "vite";
 
 const ROOT = resolve(import.meta.dirname, "..");
+
+interface PackageExports {
+  readonly name: string;
+  readonly exports: Record<string, { readonly default?: string }>;
+}
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[\\^$.*+?()[\]{}|/-]/g, "\\$&");
+}
+
+function sourceAliases(packageDir: string): { find: RegExp; replacement: string }[] {
+  const pkg = JSON.parse(readFileSync(resolve(ROOT, packageDir, "package.json"), "utf8")) as PackageExports;
+  const browserEntries = Object.entries(pkg.exports).flatMap(([subpath, target]) =>
+    target.default ? [[subpath, target.default] as const] : [],
+  );
+  return browserEntries.map(([subpath, entry]) => {
+    const specifier = subpath === "." ? pkg.name : `${pkg.name}/${subpath.slice(2)}`;
+    const source = entry.replace(/^\.\/dist\//, "src/").replace(/\.js$/, ".ts");
+    return {
+      find: new RegExp(`^${escapeRegExp(specifier)}$`),
+      replacement: resolve(ROOT, packageDir, source),
+    };
+  });
+}
 
 export default defineConfig({
   root: resolve(ROOT, "examples"),
@@ -9,16 +34,7 @@ export default defineConfig({
     exclude: ["maplibre-gl"],
   },
   resolve: {
-    alias: {
-      "@honua/sdk/geometry": resolve(ROOT, "packages/sdk/src/geometry/index.ts"),
-      "@honua/sdk/offline": resolve(ROOT, "packages/sdk/src/offline/index.ts"),
-      "@honua/sdk/admin": resolve(ROOT, "packages/sdk/src/admin/index.ts"),
-      "@honua/sdk/geocoding": resolve(ROOT, "packages/sdk/src/geocoding/index.ts"),
-      "@honua/sdk/routing": resolve(ROOT, "packages/sdk/src/routing/index.ts"),
-      "@honua/sdk": resolve(ROOT, "packages/sdk/src/index.ts"),
-      "@honua/ui/react": resolve(ROOT, "packages/ui/src/react/index.ts"),
-      "@honua/ui": resolve(ROOT, "packages/ui/src/index.ts"),
-    },
+    alias: [...sourceAliases("packages/sdk"), ...sourceAliases("packages/ui")],
   },
   server: {
     port: 4173,
