@@ -1,9 +1,9 @@
 import { createCogSource } from "../cog-source.js";
 import { HonuaCapabilityNotSupportedError } from "../errors.js";
+import { createRemoteFeatureSource } from "../feature-source.js";
 import { createGeoParquetSource } from "../geoparquet.js";
 import { CLIENT_TRANSPORTS, type HttpTransport, createHttpTransport } from "../http.js";
 import { createPMTilesSource } from "../pmtiles.js";
-import { createRemoteFeatureSource } from "../protocols.js";
 import type { HonuaClient, HonuaOptions, HonuaSource, OpenOptions, SourceMetadata } from "../types.js";
 import { type ZarrStore, openZarrStore } from "../zarr/index.js";
 import { openFlatGeobufSource } from "./flatgeobuf.js";
@@ -178,7 +178,7 @@ export async function openClassifiedAsset(
         signal: options.signal,
       });
     case "geojson":
-      return createRemoteFeatureSource(asset.href, "geojson", transport, mergedOpts);
+      return createRemoteFeatureSource(asset.href, transport, { ...mergedOpts, protocol: "geojson" });
     default:
       throw new HonuaCapabilityNotSupportedError(`openAsset(${asset.kind})`, asset.kind, asset.key);
   }

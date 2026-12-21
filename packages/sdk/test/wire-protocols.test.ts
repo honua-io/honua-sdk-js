@@ -222,7 +222,10 @@ function createGsEditMocks() {
       ? jsonResponse({
           addResults: [{ objectId: 101, success: true }],
           updateResults: [{ objectId: 5, success: true }],
-          deleteResults: [{ objectId: 9, success: false, error: { code: 1019, description: "Row locked" } }],
+          deleteResults: [
+            { objectId: 9, success: false, error: { code: 1019, description: "Row locked" } },
+            { objectId: 10, success: true },
+          ],
         })
       : jsonResponse({ committed: true, adds: [{ id: 201, success: true }], updates: [], deletes: [] });
   });
@@ -272,7 +275,10 @@ it("sends form-urlencoded applyEdits with GeoServices JSON features and parses F
     committed: false,
     adds: [{ id: 101, success: true }],
     updates: [{ id: 5, success: true }],
-    deletes: [{ id: 9, success: false, error: "Row locked" }],
+    deletes: [
+      { id: 9, success: false, error: "Row locked" },
+      { id: 10, success: true },
+    ],
   });
 
   const res2 = await layer.applyEdits({ adds: [GS_ADD_FEAT] }, { rollbackOnFailure: false });

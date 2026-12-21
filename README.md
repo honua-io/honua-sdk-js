@@ -107,6 +107,14 @@ try {
 }
 ```
 
+### Remote queries and offline edits
+
+A remote query returns one page. If `page.truncated` is true and `page.nextPage` is available, call `await page.nextPage()` to follow the server's cursor. Counts, extents and sampled analytics follow continuations automatically. Analytics still respects `maxSampleRows`. Unsupported spatial filters, including an OData `bbox`, raise `HonuaCapabilityNotSupportedError` before the request.
+
+For GeoServices updates, keep `feature.id` consistent with its object ID attribute. The default field is `OBJECTID`. For a custom field, open with `{ objectIdField: "RowKey" }` or call `await source.inspect()` before editing to read the layer metadata.
+
+Concurrent calls to `replay()` and `flush()` on one offline queue share the first call's source resolver and options. After a partial commit only rejected rows remain in the batch. An incomplete or inconsistent receipt raises `honua.edit.indeterminate` and marks the batch with `needsReconciliation`. Check the source for committed rows, remove the batch with `queue.remove(batch.id)`, and enqueue only the outstanding edits.
+
 ### Keyless Open Basemaps
 
 Built-in basemap presets work out of the box with zero API keys:

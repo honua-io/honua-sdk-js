@@ -1,0 +1,223 @@
+import { HonuaValidationError, createHonua } from "@honua/sdk";
+import { createOfflineQueue } from "@honua/sdk/offline";
+import { expect, it, vi } from "vitest";
+
+const layerUrl = "https://services.example.org/rest/services/Maui/FeatureServer/0";
+
+function queueFactory() {
+  const map = new Map<string, string>();
+  const storage = {
+    getItem: (key: string) => map.get(key) ?? null,
+    setItem: (key: string, value: string) => map.set(key, value),
+    removeItem: (key: string) => map.delete(key),
+  };
+  return () => createOfflineQueue({ storage });
+}
+
+function feature(id: number, properties: Record<string, unknown> = {}) {
+  return { type: "Feature" as const, id, geometry: null, properties };
+}
+
+it("rejects conflicting update identifiers before any memory mutation or GeoServices request", async () => {
+  const fetch = vi.fn(async () => Response.json({}));
+  await using client = createHonua({ fetch });
+  const memory = await client.open({ features: [feature(7), feature(42)] });
+  const remote = await client.open(layerUrl);
+  for (const source of [memory, remote]) {
+    for (const key of ["OBJECTID", "objectid", "ObjectID"]) {
+      const edits = { adds: [feature(8)], updates: [feature(7, { [key]: 42 })] };
+      await expect(source.applyEdits(edits, { rollbackOnFailure: false })).rejects.toBeInstanceOf(HonuaValidationError);
+    }
+  }
+  expect(await memory.count()).toBe(2);
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it("checks a custom ID field from metadata or explicit options and preserves unrelated attributes", async () => {
+  const fetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+    if (!init?.body) return Response.json({ objectIdField: "RowKey" });
+    const form = new URLSearchParams(String(init.body));
+    expect(JSON.parse(form.get("updates")!)).toEqual([{ attributes: { id: "label", RowKey: 7 } }]);
+    return Response.json({ updateResults: [{ objectId: 7, success: true }] });
+  });
+  await using client = createHonua({ fetch });
+  const inferred = await client.open(layerUrl);
+  await inferred.inspect();
+  const explicit = await client.open(layerUrl, { objectIdField: "RowKey" });
+  for (const source of [inferred, explicit]) {
+    await expect(source.applyEdits({ updates: [feature(7, { ROWKEY: 42 })] })).rejects.toThrow("object ID");
+    await source.applyEdits({ updates: [feature(7, { id: "label" })] });
+  }
+  expect(fetch).toHaveBeenCalledTimes(3);
+});
+
+it("checks attribute-only update receipts against the configured object ID field", async () => {
+  const fetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) =>
+    init?.body
+      ? Response.json({ updateResults: [{ objectId: 42, success: true }] })
+      : Response.json({ features: [{ attributes: { id: "label", RowKey: 7 } }] }),
+  );
+  await using client = createHonua({ fetch });
+  const source = await client.open(layerUrl, { objectIdField: "RowKey" });
+  expect((await source.query()).features[0].id).toBe(7);
+  await expect(
+    source.applyEdits({ updates: [{ type: "Feature", geometry: null, properties: { rowkey: 7 } }] }),
+  ).rejects.toMatchObject({ code: "honua.edit.indeterminate" });
+});
+
+it("allows null receipt buckets only for operations without submitted rows", async () => {
+  const fetch = vi.fn(async () =>
+    Response.json({
+      addResults: null,
+      updateResults: [{ objectId: 7, success: true }],
+      deleteResults: null,
+    }),
+  );
+  await using client = createHonua({ fetch });
+  const source = await client.open(layerUrl);
+  await expect(source.applyEdits({ updates: [feature(7)] })).resolves.toMatchObject({
+    committed: true,
+    adds: [],
+    updates: [{ id: 7, success: true }],
+    deletes: [],
+  });
+  await expect(source.applyEdits({ updates: [feature(7)], deletes: [8] })).rejects.toMatchObject({
+    code: "honua.edit.indeterminate",
+  });
+});
+
+it.each([
+  { name: "metadata", raw: { name: "Roads" } },
+  { name: "short receipt", raw: { deleteResults: [{ success: true }] } },
+  { name: "wrong operation", raw: { adds: [{ success: true }, { success: true }] } },
+  { name: "non-boolean", raw: { deletes: [{ success: "false" }, { success: true }] } },
+  { name: "top-level error", raw: { error: "unavailable", deletes: [{ success: true }, { success: true }] } },
+  {
+    name: "misordered rows",
+    raw: {
+      deleteResults: [
+        { objectId: 2, success: true },
+        { objectId: 1, success: false },
+      ],
+    },
+  },
+  { name: "contradictory success flag", raw: { success: false, deletes: [{ success: true }, { success: true }] } },
+  { name: "invalid commit flag", raw: { committed: "true", deletes: [{ success: true }, { success: true }] } },
+])("holds a batch for reconciliation after $name, including across reloads", async ({ raw }) => {
+  const fetch = vi.fn(async () => Response.json(raw));
+  await using client = createHonua({ fetch });
+  const source = await client.open(layerUrl);
+  const load = queueFactory();
+  const queue = load();
+  const batch = queue.enqueue(source.id, { deletes: [1, 2] });
+  await expect(queue.replay(source, { rollbackOnFailure: false })).rejects.toMatchObject({
+    code: "honua.edit.indeterminate",
+  });
+  const restored = load();
+  expect(restored.pending()).toEqual([{ ...batch, needsReconciliation: true }]);
+  await expect(restored.flush(source)).rejects.toThrow("Reconcile");
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(restored.remove(batch.id)).toBe(true);
+});
+
+it("leaves conflicting update receipts and ambiguous partial WFS counts intact", async () => {
+  const fetch = vi.fn(async (url: RequestInfo | URL) =>
+    String(url).includes("wfs")
+      ? new Response("<TransactionSummary><totalUpdated>1</totalUpdated></TransactionSummary>")
+      : Response.json({
+          updateResults: [
+            { objectId: 17, success: true },
+            { objectId: 2, success: false },
+          ],
+        }),
+  );
+  await using client = createHonua({ fetch });
+  for (const url of [layerUrl, "https://example.org/wfs/parcels"]) {
+    const source = await client.open(url);
+    const queue = queueFactory()();
+    queue.enqueue(source.id, { updates: [feature(1), feature(2)] });
+    await expect(queue.flush(source, { rollbackOnFailure: false })).rejects.toThrow("Reconcile");
+    expect(queue.pending()[0].edits.updates).toHaveLength(2);
+  }
+});
+
+it("serializes overlapping flush and replay without removing a failed successor", async () => {
+  const ids: number[] = [];
+  const fetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+    const id = Number(new URLSearchParams(String(init?.body)).get("deletes"));
+    ids.push(id);
+    return Response.json({ deleteResults: [{ objectId: id, success: id === 1 }] });
+  });
+  await using client = createHonua({ fetch });
+  const source = await client.open(layerUrl);
+  const load = queueFactory();
+  const queue = load();
+  queue.enqueue(source.id, { deletes: [1] });
+  const second = queue.enqueue(source.id, { deletes: [2] });
+  await Promise.all([queue.replay(source), queue.flush(source)]);
+  expect(ids).toEqual([1, 2]);
+  expect(load().pending()).toEqual([second]);
+});
+
+it("does not shift a different batch if the confirmed one was removed in flight", async () => {
+  const load = queueFactory();
+  const queue = load();
+  const fetch = vi.fn(async () => {
+    queue.remove(first.id);
+    return Response.json({ deletes: [{ success: true }] });
+  });
+  await using client = createHonua({ fetch });
+  const source = await client.open(layerUrl);
+  const first = queue.enqueue(source.id, { deletes: [1] });
+  const second = queue.enqueue(source.id, { deletes: [2] });
+  await queue.flush(source);
+  expect(load().pending()).toEqual([second]);
+});
+
+it("reuses the idempotency key on retry and generates a new key after a drained queue reload", async () => {
+  const keys: string[] = [];
+  const fetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+    keys.push(new Headers(init?.headers).get("Idempotency-Key")!);
+    return Response.json({ deletes: [{ success: keys.length > 1 }] });
+  });
+  await using client = createHonua({ fetch });
+  const source = await client.open(layerUrl);
+  const load = queueFactory();
+  const first = load().enqueue(source.id, { deletes: [10] });
+  await load().flush(source);
+  await load().flush(source);
+  expect(load().size()).toBe(0);
+  const second = load().enqueue(source.id, { deletes: [20] });
+  await load().flush(source);
+  expect(keys).toEqual([first.id, first.id, second.id]);
+  expect(first.id).not.toBe(second.id);
+});
+
+it("keeps only rejected operations under a new key after a partial commit", async () => {
+  const keys: string[] = [];
+  const requests: URLSearchParams[] = [];
+  const fetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+    keys.push(new Headers(init?.headers).get("Idempotency-Key")!);
+    requests.push(new URLSearchParams(String(init?.body)));
+    const rows = keys.length === 1 ? [{ success: true }, { success: false }] : [{ success: true }];
+    return Response.json({ success: keys.length > 1, addResults: rows, updateResults: rows, deleteResults: rows });
+  });
+  await using client = createHonua({ fetch });
+  const source = await client.open(layerUrl);
+  const load = queueFactory();
+  const first = load().enqueue(source.id, {
+    adds: [feature(10), feature(20)],
+    updates: [feature(3), feature(4)],
+    deletes: [1, 2],
+  });
+  await load().flush(source, { rollbackOnFailure: false });
+  const [remaining] = load().pending();
+  expect(remaining.edits).toEqual({ adds: [feature(20)], updates: [feature(4)], deletes: [2] });
+  expect(remaining.id).not.toEqual(first.id);
+  await load().flush(source);
+  expect(keys).toEqual([first.id, remaining.id]);
+  expect(requests[1].get("deletes")).toBe("2");
+  expect(JSON.parse(requests[1].get("adds")!)).toEqual([{ attributes: { OBJECTID: 20 } }]);
+  expect(JSON.parse(requests[1].get("updates")!)).toEqual([{ attributes: { OBJECTID: 4 } }]);
+  expect(load().size()).toBe(0);
+});

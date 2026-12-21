@@ -1,4 +1,5 @@
 import type { Geometry, Position } from "geojson";
+import { indeterminateEdit } from "./edit-receipts.js";
 import { HonuaCapabilityNotSupportedError, HonuaValidationError } from "./errors.js";
 import { escapeHtml } from "./redaction.js";
 import type { EditItemResult, EditResult, FeatureEdits } from "./types.js";
@@ -113,8 +114,13 @@ export function parseWfsTransactionResponse<P extends Record<string, unknown>>(
   const exc = rx("ExceptionText");
   if (exc !== undefined) throw new HonuaValidationError(exc || "WFS-T failed");
   const counts = ["Inserted", "Updated", "Deleted"].map((t) => rx(`total${t}`));
-  if (counts.every((c) => c === undefined) && !/Transaction(?:Response|Summary)\b/i.test(xml)) {
-    throw new HonuaValidationError("Invalid edit response");
+  const expected = [edits.adds?.length, edits.updates?.length, edits.deletes?.length];
+  for (const [i, count] of counts.entries()) {
+    const submitted = expected[i] ?? 0;
+    if (count === undefined && !submitted) continue;
+    if (!count || !/^\d+$/.test(count) || Number(count) > submitted) indeterminateEdit();
+    // Summary counts cannot identify which rows were committed in a partial operation.
+    if (!rollbackOnFailure && Number(count) > 0 && Number(count) < submitted) indeterminateEdit();
   }
   const rids = [...xml.matchAll(/ResourceId\b[^>]*\brid=["']([^"']+)["']/gi)].map((m) => m[1]);
   const items = (n: number, exp: number, getId: (i: number) => string | number | undefined): EditItemResult[] =>

@@ -1,0 +1,360 @@
+import type { BBox, Feature, FeatureCollection, Geometry } from "geojson";
+import { HonuaCapabilityNotSupportedError, HonuaValidationError } from "./errors.js";
+import { applyQueryInMemory, computeFeaturesBBox } from "./filter.js";
+import { type HttpTransport, operationUrl } from "./http.js";
+import { extractFeatures, makeQueryResult } from "./protocols-result.js";
+import { createFeatureStream } from "./realtime.js";
+import type {
+  EditItemResult,
+  FeatureEdits,
+  HonuaSource,
+  OpenOptions,
+  SourceCapabilities,
+  SourceField,
+  SourceMetadata,
+  SourceProtocol,
+} from "./types.js";
+
+const DEFAULT_CAPS: SourceCapabilities = {
+  query: true,
+  filter: true,
+  spatialFilter: true,
+  pagination: true,
+  count: true,
+  extent: true,
+  edit: true,
+  stream: true,
+  vectorTiles: false,
+  rasterTiles: false,
+};
+
+const CRS84 = "OGC:CRS84";
+const isStr = (v: unknown): v is string => typeof v === "string";
+const isObj = (v: unknown): v is Record<string, unknown> => Boolean(v && typeof v === "object");
+
+function requireCap(
+  cap: keyof SourceCapabilities,
+  ctx: { readonly caps: SourceCapabilities; readonly protocol: SourceProtocol; readonly id: string },
+): void {
+  if (!ctx.caps[cap]) throw new HonuaCapabilityNotSupportedError(cap, ctx.protocol, ctx.id);
+}
+
+function inferFields(features: readonly Feature[]): SourceField[] {
+  const seen = new Map<string, SourceField["type"]>();
+  for (const f of features.slice(0, 20)) {
+    for (const [k, v] of Object.entries(f.properties ?? {})) {
+      if (seen.has(k) || v == null) continue;
+      const t = typeof v;
+      seen.set(k, t === "number" || t === "boolean" || t === "string" ? t : "json");
+    }
+  }
+  return Array.from(seen, ([name, type]) => ({ name, type }));
+}
+
+function resolveUpdateIds<P extends Record<string, unknown>>(
+  edits: FeatureEdits<P>,
+  field = "OBJECTID",
+): FeatureEdits<P> {
+  if (!edits.updates?.length) return edits;
+  const updates = edits.updates.map((feature) => {
+    let id = feature.id;
+    for (const [key, value] of Object.entries(feature.properties ?? {})) {
+      if (key.toLowerCase() !== field.toLowerCase()) continue;
+      if (
+        (typeof value !== "string" && typeof value !== "number") ||
+        (id !== undefined && String(id) !== String(value))
+      ) {
+        throw new HonuaValidationError("Feature id disagrees with the object ID attribute");
+      }
+      id ??= value;
+    }
+    return id === feature.id ? feature : { ...feature, id };
+  });
+  return { ...edits, updates };
+}
+
+type Props = Record<string, unknown>;
+
+function createIdAllocator(store: readonly Feature[]) {
+  let nextId = 1;
+  const bump = (v: unknown) => {
+    const n = v == null || v === "" ? 0 : +v;
+    if (Number.isInteger(n) && n >= nextId) nextId = n + 1;
+  };
+  for (const f of store) bump(f.id);
+  return (id?: number | string) => {
+    if (id !== undefined) {
+      bump(id);
+      return id;
+    }
+    while (store.some((f) => String(f.id) === String(nextId))) nextId += 1;
+    return nextId++;
+  };
+}
+
+function memoryEditor<P extends Props>(store: Feature<Geometry, P>[]): HonuaSource<P>["applyEdits"] {
+  const allocate = createIdAllocator(store);
+  return async (input, options = {}) => {
+    const rollbackOnFailure = options.rollbackOnFailure ?? true;
+    const edits = resolveUpdateIds(input);
+    const snapshot = rollbackOnFailure ? store.slice() : undefined;
+    let failed = false;
+    const mutate = (id: string | number | undefined, fn: (idx: number) => void): EditItemResult => {
+      const idx = store.findIndex((f) => f.id === id);
+      if (idx < 0) {
+        failed = true;
+        return { id, success: false, error: "Feature not found" };
+      }
+      fn(idx);
+      return { id, success: true };
+    };
+    const adds = (edits.adds ?? []).map((item) => {
+      const id = allocate(item.id);
+      store.push({ ...(item as Feature<Geometry, P>), id });
+      return { id, success: true };
+    });
+    const updates = (edits.updates ?? []).map((item) =>
+      mutate(item.id, (i) => {
+        store[i] = { ...(item as Feature<Geometry, P>) };
+      }),
+    );
+    const deletes = (edits.deletes ?? []).map((id) => mutate(id, (i) => store.splice(i, 1)));
+    if (failed && snapshot) store.splice(0, store.length, ...snapshot);
+    return { rollbackOnFailure, committed: !failed || !rollbackOnFailure, adds, updates, deletes };
+  };
+}
+
+interface MemoryInput {
+  readonly id?: string;
+  readonly features: FeatureCollection | readonly Feature[];
+  readonly capabilities?: Partial<SourceCapabilities>;
+  readonly fields?: readonly SourceField[];
+}
+
+function memoryReads<P extends Props>(
+  store: Feature<Geometry, P>[],
+  ctx: { id: string; protocol: "memory"; caps: SourceCapabilities },
+  fields?: readonly SourceField[],
+): Pick<HonuaSource<P>, "inspect" | "query" | "count" | "extent"> {
+  const { id, protocol, caps } = ctx;
+  return {
+    async inspect() {
+      return {
+        id,
+        protocol,
+        crs: CRS84,
+        bbox: computeFeaturesBBox(store) ?? undefined,
+        featureCount: store.length,
+        fields: fields ?? inferFields(store),
+        capabilities: caps,
+      };
+    },
+    async query(query = {}) {
+      requireCap("query", ctx);
+      return makeQueryResult(
+        { sourceId: id, protocol, start: performance.now(), pushdown: [] },
+        applyQueryInMemory(store, query),
+      );
+    },
+    async count(query) {
+      return (await this.query({ ...query, includeGeometry: false })).features.length;
+    },
+    async extent(query) {
+      return computeFeaturesBBox((await this.query(query)).features);
+    },
+  };
+}
+
+export function createMemorySource<P extends Props = Props>(
+  input: MemoryInput,
+  transport: HttpTransport,
+): HonuaSource<P> {
+  const id = input.id ?? "memory";
+  const list = Array.isArray(input.features) ? input.features : (input.features as FeatureCollection).features;
+  const store = (list as Feature<Geometry, P>[]).map((f) => ({ ...f }));
+  const ctx = { caps: { ...DEFAULT_CAPS, ...input.capabilities }, protocol: "memory" as const, id };
+  const apply = memoryEditor(store);
+  return {
+    id,
+    protocol: ctx.protocol,
+    ...memoryReads(store, ctx, input.fields),
+    stream(opts) {
+      requireCap("stream", ctx);
+      return createFeatureStream<P>(id, transport, opts);
+    },
+    async applyEdits(edits, opts) {
+      requireCap("edit", ctx);
+      return apply(edits, opts);
+    },
+  };
+}
+
+function withParams(rawUrl: string, params: Record<string, string>): string {
+  const parsed = new URL(rawUrl);
+  for (const [k, v] of Object.entries(params)) parsed.searchParams.set(k, v);
+  return parsed.toString();
+}
+
+function parseExtentMetadata(raw: unknown): { readonly bbox?: BBox; readonly crs?: string } {
+  if (!isObj(raw)) return {};
+  const coords = [raw.xmin, raw.ymin, raw.xmax, raw.ymax];
+  if (!coords.every(Number.isFinite)) return {};
+  const sr = raw.spatialReference as { latestWkid?: unknown; wkid?: unknown } | undefined;
+  const w = Number(sr?.latestWkid ?? sr?.wkid);
+  if (!Number.isInteger(w) || w <= 0 || w === 4326 || w === 4269) return { bbox: coords as BBox };
+  if (w === 3857 || w === 102100 || w === 102113) {
+    const deg = 180 / Math.PI;
+    return {
+      bbox: (coords as number[]).map((v, i) => {
+        const r = v / 6378137;
+        return (i % 2 ? Math.atan(Math.sinh(r)) : r) * deg;
+      }) as BBox,
+    };
+  }
+  return { bbox: coords as BBox, crs: `EPSG:${w}` };
+}
+
+function resolveWfsTypeName(resolvedUrl: string, id: string, explicit?: string): string {
+  if (explicit) return explicit;
+  try {
+    const sp = new URL(resolvedUrl).searchParams;
+    return sp.get("typeNames") ?? sp.get("typeName") ?? id;
+  } catch {
+    return id;
+  }
+}
+
+type RemoteOptions = OpenOptions & {
+  readonly protocol: Exclude<SourceProtocol, "auto" | "geoparquet" | "pmtiles" | "cog" | "memory">;
+};
+
+function remoteContext(url: string, transport: HttpTransport, options: RemoteOptions) {
+  const { protocol } = options;
+  const base = transport.resolveUrl(url);
+  const id = options.id ?? (base.split(/[?#]/)[0].split("/").filter(Boolean).pop() || protocol);
+  const isStatic = protocol === "geojson" || (protocol === "stac" && /\.json(?:[?#].*)?$/i.test(base));
+  const caps: SourceCapabilities = {
+    ...DEFAULT_CAPS,
+    edit: protocol !== "geojson" && protocol !== "stac",
+    stream: protocol === "honua" || protocol === "grpc" || protocol === "ogc",
+  };
+  const isGs = protocol === "geoservices";
+  let objectIdField = options.objectIdField ?? "OBJECTID";
+  const getJson = async (u: string, signal?: AbortSignal) => {
+    const p = await transport.json<Record<string, unknown>>(u, {
+      headers: options.headers,
+      signal: signal ?? options.signal,
+    });
+    const field = p.objectIdFieldName ?? p.objectIdField;
+    if (isGs && !options.objectIdField && isStr(field) && field) objectIdField = field;
+    if (isGs && Array.isArray(p.features)) return { ...p, objectIdFieldName: objectIdField };
+    return p;
+  };
+  const wfsTypeName = resolveWfsTypeName(base, id, options.typeName);
+  return { base, protocol, id, wfsTypeName, isStatic, getJson, caps, isGs, field: () => objectIdField };
+}
+
+type RemoteContext = ReturnType<typeof remoteContext>;
+
+function remoteInspection<P extends Props>(
+  ctx: RemoteContext,
+  query: HonuaSource<P>["query"],
+): HonuaSource<P>["inspect"] {
+  const { base, id, protocol, caps, getJson, isGs } = ctx;
+  const baseMeta = { id, protocol, url: base, crs: CRS84, capabilities: caps };
+  let cachedMetadata: SourceMetadata | undefined;
+  return async (opts) => {
+    if (!opts?.refresh && cachedMetadata) return cachedMetadata;
+    if (protocol === "geojson") {
+      const { features } = await query({}, { signal: opts?.signal });
+      cachedMetadata = {
+        ...baseMeta,
+        bbox: computeFeaturesBBox(features) ?? undefined,
+        featureCount: features.length,
+        fields: inferFields(features),
+      };
+    } else {
+      const p = await getJson(isGs ? withParams(base, { f: "json" }) : base, opts?.signal);
+      const { mapFieldType } = await import("./protocols.js");
+      const extMeta = parseExtentMetadata(p.extent);
+      const hasBBox = Array.isArray(p.bbox) && p.bbox.length === 4;
+      const fields: SourceField[] = Array.isArray(p.fields)
+        ? (p.fields as Array<{ name?: string; type?: string; alias?: string; nullable?: boolean }>).flatMap((f) =>
+            isStr(f?.name) ? [{ name: f.name, type: mapFieldType(f.type), alias: f.alias, nullable: f.nullable }] : [],
+          )
+        : [];
+      cachedMetadata = {
+        ...baseMeta,
+        name: isStr(p.name) ? p.name : isStr(p.title) ? p.title : id,
+        crs: isStr(p.crs) ? p.crs : (!hasBBox && extMeta.crs) || CRS84,
+        bbox: hasBBox ? (p.bbox as unknown as BBox) : extMeta.bbox,
+        fields,
+      };
+    }
+    return cachedMetadata;
+  };
+}
+
+function remoteReads<P extends Props>(ctx: RemoteContext): Pick<HonuaSource<P>, "query" | "count" | "extent"> {
+  const { base, id, protocol, getJson } = ctx;
+  return {
+    async query(query, opts) {
+      if (protocol === "geojson") {
+        const meta = { sourceId: id, protocol, start: performance.now(), pushdown: [] };
+        const features = extractFeatures<P>(await getJson(base, opts?.signal));
+        return makeQueryResult(meta, applyQueryInMemory(features, query ?? {}));
+      }
+      const { readPage } = await import("./protocols-pages.js");
+      return (await readPage<P>(query ?? {}, { ...ctx, signal: opts?.signal })).result;
+    },
+    async count(query, opts) {
+      const { readCount } = await import("./protocols-pages.js");
+      return readCount(query ?? {}, { ...ctx, signal: opts?.signal });
+    },
+    async extent(query, opts) {
+      const { readExtent } = await import("./protocols-pages.js");
+      return readExtent(query ?? {}, { ...ctx, signal: opts?.signal });
+    },
+  };
+}
+
+export function createRemoteFeatureSource<P extends Props = Props>(
+  url: string,
+  transport: HttpTransport,
+  options: RemoteOptions,
+): HonuaSource<P> {
+  const ctx = remoteContext(url, transport, options);
+  const { id, protocol, base } = ctx;
+  const reads = remoteReads<P>(ctx);
+  return {
+    id,
+    protocol,
+    url: base,
+    ...reads,
+    inspect: remoteInspection(ctx, reads.query),
+    stream(streamOpts) {
+      requireCap("stream", ctx);
+      return createFeatureStream<P>(id, transport, {
+        ...streamOpts,
+        url:
+          streamOpts?.url ??
+          (protocol === "honua" || protocol === "grpc" ? operationUrl(base, "stream").toString() : base),
+      });
+    },
+    async applyEdits(input, editOpts = {}) {
+      requireCap("edit", ctx);
+      const field = ctx.field();
+      const edits = ctx.isGs ? resolveUpdateIds(input, field) : input;
+      const { postEdits } = await import("./protocols-edits.js");
+      return postEdits(edits, editOpts, {
+        id,
+        protocol,
+        base,
+        field,
+        options,
+        transport,
+        wfsTypeName: ctx.wfsTypeName,
+      });
+    },
+  };
+}

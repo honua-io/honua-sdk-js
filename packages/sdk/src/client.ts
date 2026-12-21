@@ -1,9 +1,9 @@
 import { HonuaValidationError } from "./errors.js";
 import { createEventBus } from "./events.js";
+import { createRemoteFeatureSource } from "./feature-source.js";
 import { CLIENT_TRANSPORTS, createHttpTransport } from "./http.js";
 import { mountMap } from "./mount.js";
 import { openSource } from "./open.js";
-import { createRemoteFeatureSource } from "./protocols.js";
 import type {
   HonuaClient,
   HonuaOptions,
@@ -71,8 +71,9 @@ export function createHonua(options: HonuaOptions = {}): HonuaClient {
       }
       const url = `${transport.baseUrl}/layers/${encodeURIComponent(service)}/${encodeURIComponent(String(layer))}`;
       const protocol = options.transport === "grpc-web" ? "grpc" : "honua";
-      return createRemoteFeatureSource<P>(url, protocol, transport, {
+      return createRemoteFeatureSource<P>(url, transport, {
         ...openOpts,
+        protocol,
         id: openOpts?.id ?? `${service}:${layer}`,
       });
     },

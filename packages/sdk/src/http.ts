@@ -143,6 +143,15 @@ export function trimTrailingSlashes(value: string): string {
   return end === value.length ? value : value.slice(0, end);
 }
 
+export function operationUrl(base: string, operation: string): URL {
+  const url = new URL(base);
+  const path = trimTrailingSlashes(url.pathname);
+  if (operation) {
+    url.pathname = path.toLowerCase().endsWith(`/${operation.toLowerCase()}`) ? path : `${path}/${operation}`;
+  }
+  return url;
+}
+
 function trimLeadingSlashes(value: string): string {
   let start = 0;
   while (start < value.length && value.charCodeAt(start) === 47) {

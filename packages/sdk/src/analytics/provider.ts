@@ -2,8 +2,8 @@ import type { BBox, Feature, Geometry } from "geojson";
 import { aggregateMetric, filterFeaturesBySearch } from "../cartography/format.js";
 import { HonuaCapabilityNotSupportedError } from "../errors.js";
 import { compileFilter, filter } from "../filter.js";
-import { trimTrailingSlashes } from "../http.js";
-import type { FilterExpr, HonuaQuery, HonuaSource } from "../types.js";
+import { operationUrl } from "../http.js";
+import type { FilterExpr, HonuaQuery, HonuaSource, QueryResult } from "../types.js";
 
 const DEFAULT_MAX_SAMPLE_ROWS = 10_000;
 const DEFAULT_HISTOGRAM_BINS = 10;
@@ -153,16 +153,16 @@ function buildStatsUrl(sourceUrl: string, request: AggReq, config: ProviderConfi
   const stat = request.kind === "groupBy" ? (request.stat ?? "count") : request.kind;
   const target = request.kind === "groupBy" ? request.valueField : request.field;
   const valDef = { statisticType: stat, onStatisticField: target ?? "*", outStatisticFieldName: STAT_VALUE };
-  const base = trimTrailingSlashes(sourceUrl);
-  const url = new URL(base.toLowerCase().endsWith("/query") ? base : `${base}/query`);
-  url.search = new URLSearchParams({
+  const url = operationUrl(sourceUrl, "query");
+  for (const [key, value] of Object.entries({
     f: "json",
     where: combined ? compileFilter(combined, "sql") : "1=1",
     returnGeometry: "false",
     outStatistics: JSON.stringify(stat === "count" || !target ? [countDef] : [valDef, countDef]),
     ...(request.kind === "groupBy" && request.field && { groupByFieldsForStatistics: request.field }),
     ...(geometry && { geometry, inSR: "4326" }),
-  }).toString();
+  }))
+    url.searchParams.set(key, value);
   return url.toString();
 }
 
@@ -288,13 +288,17 @@ async function fetchSampleFeatures<P extends Props>(
 ): Promise<Feature<Geometry, P>[]> {
   const collected: Feature<Geometry, P>[] = [];
   const reqOpts = options.signal ? { signal: options.signal } : undefined;
+  let nextPage: QueryResult<P>["nextPage"];
   for (let offset = 0; ; ) {
     const limit = options.maxRows - collected.length;
-    const res = await source.query({ ...baseQuery, limit, ...(offset > 0 && { offset }) }, reqOpts);
+    const res: QueryResult<P> = nextPage
+      ? await nextPage()
+      : await source.query({ ...baseQuery, limit, ...(offset > 0 && { offset }) }, reqOpts);
+    nextPage = res.nextPage;
     collected.push(...res.features);
-    if (!res.truncated) return collected;
+    if (!res.truncated && collected.length <= options.maxRows) return collected;
     const nextOffset = res.nextOffset ?? offset + res.features.length;
-    if (collected.length >= options.maxRows || res.features.length === 0 || nextOffset <= offset) {
+    if (collected.length >= options.maxRows || (!nextPage && (res.features.length === 0 || nextOffset <= offset))) {
       const cap = `${options.capability} (dataset exceeds maxSampleRows=${options.maxRows}; server statistics unavailable)`;
       throw new HonuaCapabilityNotSupportedError(cap, source.protocol, source.id);
     }
