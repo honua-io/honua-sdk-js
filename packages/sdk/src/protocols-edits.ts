@@ -20,12 +20,14 @@ function toGsFeat(
   return f.geometry ? { attributes, geometry: toGsGeom(f.geometry, id)[1] } : { attributes };
 }
 
-function parseEditItems(raw: unknown): EditItemResult[] {
+function parseEditItems(items: unknown, results: unknown): EditItemResult[] {
+  if (items != null && results != null) indeterminateEdit();
+  const raw = items ?? results;
   if (raw == null) return [];
   if (!Array.isArray(raw)) indeterminateEdit();
   return raw.map((e) => {
     const r = isObj(e) ? e : {};
-    if (typeof r.success !== "boolean") indeterminateEdit();
+    if (typeof r.success !== "boolean" || (r.success && r.error != null)) indeterminateEdit();
     const itemId = r.id ?? r.objectId ?? r.globalId;
     if (itemId !== undefined && !isId(itemId)) indeterminateEdit();
     if (r.id != null && r.objectId != null && String(r.id) !== String(r.objectId)) indeterminateEdit();
@@ -53,13 +55,13 @@ function parseJsonEdits(
   if (
     !isObj(raw) ||
     Array.isArray(raw) ||
-    raw.error ||
+    raw.error != null ||
     (raw.committed !== undefined && typeof raw.committed !== "boolean")
   )
     indeterminateEdit();
-  const adds = parseEditItems(raw.adds ?? raw.addResults);
-  const updates = parseEditItems(raw.updates ?? raw.updateResults);
-  const deletes = parseEditItems(raw.deletes ?? raw.deleteResults);
+  const adds = parseEditItems(raw.adds, raw.addResults);
+  const updates = parseEditItems(raw.updates, raw.updateResults);
+  const deletes = parseEditItems(raw.deletes, raw.deleteResults);
   const failed = [...adds, ...updates, ...deletes].some((r) => !r.success);
   if (raw.success !== undefined && (typeof raw.success !== "boolean" || (!raw.success && !failed))) indeterminateEdit();
   const committed = raw.committed ?? (!rollbackOnFailure || !failed);

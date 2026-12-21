@@ -103,14 +103,27 @@ it.each([
   },
   { name: "contradictory success flag", raw: { success: false, deletes: [{ success: true }, { success: true }] } },
   { name: "invalid commit flag", raw: { committed: "true", deletes: [{ success: true }, { success: true }] } },
-])("holds a batch for reconciliation after $name, including across reloads", async ({ raw }) => {
+  {
+    name: "conflicting result aliases",
+    raw: { deletes: [{ success: true }, { success: true }], deleteResults: [{ success: true }, { success: false }] },
+  },
+  {
+    name: "successful row with an empty error description",
+    raw: { deleteResults: [{ success: true, error: { code: 500, description: "" } }, { success: true }] },
+  },
+  {
+    name: "partial commit despite atomic mode",
+    raw: { committed: true, deleteResults: [{ success: true }, { success: false }] },
+    atomic: true,
+  },
+])("holds a batch for reconciliation after $name, including across reloads", async ({ raw, atomic = false }) => {
   const fetch = vi.fn(async () => Response.json(raw));
   await using client = createHonua({ fetch });
   const source = await client.open(layerUrl);
   const load = queueFactory();
   const queue = load();
   const batch = queue.enqueue(source.id, { deletes: [1, 2] });
-  await expect(queue.replay(source, { rollbackOnFailure: false })).rejects.toMatchObject({
+  await expect(queue.replay(source, { rollbackOnFailure: atomic })).rejects.toMatchObject({
     code: "honua.edit.indeterminate",
   });
   const restored = load();

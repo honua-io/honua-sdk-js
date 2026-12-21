@@ -18,7 +18,8 @@ export function verifyReceipt(edits: FeatureEdits, result: EditResult): EditResu
     for (const [i, row] of rows.entries()) {
       const expected = op === "deletes" ? edits.deletes?.[i] : op === "updates" ? edits.updates?.[i]?.id : undefined;
       if (expected !== undefined && row?.id !== undefined && String(row.id) !== String(expected)) indeterminateEdit();
-      if (typeof row?.success !== "boolean" || (row.success && row.error)) indeterminateEdit();
+      if (typeof row?.success !== "boolean" || (row.success && row.error != null)) indeterminateEdit();
+      if (!row.success && result.committed && result.rollbackOnFailure) indeterminateEdit();
     }
   }
   return result;
