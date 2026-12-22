@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
-import { createHonua } from "@honua/sdk";
+import { createHonua, filter } from "@honua/sdk";
 import { createAdminClient } from "@honua/sdk/admin";
+import { queryODataCollection } from "@honua/sdk/odata";
 import { queryAll } from "@honua/sdk/query";
 
 const {
@@ -34,10 +35,8 @@ try {
   assert.equal(byUrl.id, layer.id);
   assert.ok((await layer.inspect()).fields.length > 0);
   const rows = (await queryAll(layer)).features;
-  assert.ok(
-    rows.some((row) => row.properties.name === "alpha"),
-    "Missing seed row",
-  );
+  const alpha = rows.find((row) => row.properties.name === "alpha");
+  assert.ok(alpha, "Missing seed row");
   const ids = rows.map((row) => row.id);
   assert.ok(ids.every((id) => id !== undefined && id !== null));
   assert.equal(new Set(ids).size, rows.length);
@@ -50,6 +49,19 @@ try {
     ids.slice(1, 3),
   );
   report.featureCount = ids.length;
+
+  const features = await honua.open(`${baseUrl}/odata/Features`, { protocol: "odata" });
+  assert.equal((await features.inspect()).capabilities.edit, false);
+  const storageId = 0;
+  const query = { filter: filter.and(filter.eq("LayerId", storageId), filter.eq("name", "alpha")) };
+  const expectedId = `${storageId}:${alpha.id}`;
+  for (const result of [await features.query(query), await queryODataCollection(honua, "Features", query)]) {
+    assert.deepEqual(
+      result.features.map((row) => row.id),
+      [expectedId],
+    );
+  }
+  report.odataFeatureId = expectedId;
 
   const endpoint = `${baseUrl}/ogc/features/collections`;
   const response = await fetch(endpoint);

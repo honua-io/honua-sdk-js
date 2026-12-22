@@ -6,16 +6,14 @@ import type { HonuaQuery, HonuaSource, QueryResult } from "../types.js";
 function trackPages(initialOffset: number) {
   let offset = initialOffset;
   const seen = new WeakSet<object>();
-  const idPages = new Set<string>();
+  const seenIds = new Set<string | number>();
   return (page: QueryResult) => {
     if (seen.has(page)) throw new HonuaValidationError("Repeated pagination result");
     seen.add(page);
-    if (page.features.length && page.features.every((f) => f.id != null)) {
-      const ids = JSON.stringify(page.features.map((f) => f.id));
-      if (idPages.has(ids)) throw new HonuaValidationError("Repeated feature IDs across pages");
-      idPages.add(ids);
-    }
+    if (seenIds.size && page.features.some(({ id }) => id != null && seenIds.has(id)))
+      throw new HonuaValidationError("Repeated feature IDs across pages");
     if (!page.truncated) return;
+    for (const { id } of page.features) if (id != null) seenIds.add(id);
     if (page.nextOffset !== undefined) {
       if (!Number.isSafeInteger(page.nextOffset) || page.nextOffset <= offset)
         throw new HonuaValidationError("Pagination did not advance");

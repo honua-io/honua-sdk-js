@@ -33,6 +33,55 @@ it("resolves stock service indexes consistently across layer and open and requir
   expect(() => client.layer(parks, -1)).toThrow(/index/);
 });
 
+it.each(["inspect", "query", "count", "extent"] as const)(
+  "rejects GeoServices error envelopes returned with HTTP 200 on %s",
+  async (operation) => {
+    const error = { code: 400, message: "Invalid request", details: ["Unsupported expression"] };
+    const fetch = vi.fn(async () => Response.json({ error }));
+    await using client = createHonua({ baseUrl, fetch });
+    await expect(client.layer(parks, index)[operation]()).rejects.toMatchObject({
+      name: "HonuaHttpError",
+      kind: "validation",
+      message: error.message,
+      body: { error },
+      receipt: { status: 400, method: "GET" },
+    });
+    expect(fetch).toHaveBeenCalledTimes(1);
+  },
+);
+
+it("rejects an error on a continuation instead of returning a partial collection", async () => {
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json({ features: [{ attributes: { OBJECTID: 1 } }], exceededTransferLimit: true }))
+    .mockResolvedValueOnce(Response.json({ error: { code: 404, message: "Not Found" } }));
+  await using client = createHonua({ baseUrl, fetch });
+  await expect(queryAll(client.layer(parks, index))).rejects.toMatchObject({ status: 404, message: "Not Found" });
+});
+
+it("preserves unquoted Int64 IDs in GeoServices edit receipts and reads", async () => {
+  const id = odata.largeId;
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(new Response(`{"addResults":[{"objectId":${id},"success":true}]}`))
+    .mockResolvedValueOnce(new Response(`{"features":[{"attributes":{"OBJECTID":${id}}}]}`))
+    .mockResolvedValueOnce(new Response(`{"deleteResults":[{"objectId":${id},"success":true}]}`));
+  await using client = createHonua({ baseUrl, fetch });
+  const source = client.layer(parks, index);
+  const added = await source.applyEdits({ adds: [{ type: "Feature", geometry: null, properties: {} }] });
+  expect(added.adds).toEqual([{ id, success: true }]);
+  expect((await source.query()).features[0].id).toBe(id);
+  expect((await source.applyEdits({ deletes: [id] })).deletes).toEqual([{ id, success: true }]);
+});
+
+it.each(["geojson", "ogc"] as const)("preserves unquoted Int64 IDs in %s reads", async (protocol) => {
+  const id = odata.largeId;
+  const body = `{"type":"FeatureCollection","features":[{"type":"Feature","id":${id},"properties":{},"geometry":null}]}`;
+  await using client = createHonua({ baseUrl, fetch: async () => new Response(body) });
+  const source = await client.open(`${baseUrl}/collections/parks`, { protocol });
+  expect((await source.query()).features[0].id).toBe(id);
+});
+
 it.each(paging.cases)(
   "collects capped pages with offset $offset and limit $limit",
   async ({ offset, limit, expectedIds }) => {
@@ -109,6 +158,8 @@ it("shares OData filter encoding, composite keys, exact Int64 IDs and geometry a
   });
   await using client = createHonua({ baseUrl, fetch });
   const source = await client.open(`${baseUrl}/odata/Features`, { protocol: "odata" });
+  expect(await source.inspect()).toMatchObject({ fields: [], capabilities: { query: true, edit: false } });
+  expect(fetch).not.toHaveBeenCalled();
   const query = { filter: filter.eq("zone", "R-1") };
   const result = await source.query(query);
   const dedicated = await queryODataCollection(client, "Features", query);
@@ -138,6 +189,18 @@ it("rejects a recycled result and a repeated feature page even when the server i
   const cycle: typeof first = { ...first, features: [], nextOffset: undefined, nextPage: async () => cycle };
   vi.spyOn(source, "query").mockResolvedValue(cycle);
   await expect(queryAll(source)).rejects.toThrow(/Repeated pagination result/);
+});
+
+it("rejects partially overlapping pages even when the offset advances", async () => {
+  const page = (ids: number[], exceededTransferLimit: boolean) =>
+    Response.json({ features: ids.map((OBJECTID) => ({ attributes: { OBJECTID } })), exceededTransferLimit });
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(page([1, 2], true))
+    .mockResolvedValueOnce(page([2, 3], false));
+  await using client = createHonua({ baseUrl, fetch });
+  await expect(queryAll(client.layer(parks, index))).rejects.toThrow(/Repeated feature IDs/);
+  expect(fetch).toHaveBeenCalledTimes(2);
 });
 
 it("permits valid empty continuations and stops at a non-advancing offset", async () => {

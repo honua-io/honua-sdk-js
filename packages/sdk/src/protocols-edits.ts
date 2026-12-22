@@ -1,5 +1,6 @@
 import type { Feature, Geometry } from "geojson";
 import { indeterminateEdit, verifyReceipt } from "./edit-receipts.js";
+import { parseFeatureJson } from "./feature-json.js";
 import { type HttpTransport, operationPath } from "./http.js";
 import { toGsGeom } from "./protocols.js";
 import type { EditItemResult, EditOptions, EditResult, FeatureEdits, OpenOptions, SourceProtocol } from "./types.js";
@@ -48,7 +49,7 @@ function parseJsonEdits(
 ): EditResult {
   let raw: unknown;
   try {
-    raw = JSON.parse(text);
+    raw = parseFeatureJson(text);
   } catch {
     indeterminateEdit();
   }

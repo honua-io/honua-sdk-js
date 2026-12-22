@@ -1,5 +1,5 @@
 import type { BBox, Feature, FeatureCollection, Geometry } from "geojson";
-import { HonuaValidationError } from "./errors.js";
+import { HonuaHttpError, HonuaValidationError } from "./errors.js";
 import { applyQueryInMemory, computeFeaturesBBox } from "./filter.js";
 import { type HttpTransport, operationPath } from "./http.js";
 import { extractFeatures, makeQueryResult } from "./protocols-result.js";
@@ -230,13 +230,17 @@ function remoteContext(url: string, transport: HttpTransport, options: RemoteOpt
       u,
       { headers: { Accept: "application/json", ...options.headers }, signal: signal ?? options.signal },
       async (response) => ({
-        payload:
-          isGs || protocol === "odata"
-            ? await readFeatureJson(response)
-            : ((await response.json()) as Record<string, unknown>),
+        payload: await readFeatureJson(response),
         url: response.url || u,
       }),
     );
+    // GeoServices can return a failure envelope with HTTP 200.
+    if (isGs && p.error != null) {
+      const error = isObj(p.error) ? p.error : {};
+      const status = typeof error.code === "number" ? error.code : 502;
+      const message = isStr(error.message) ? error.message : "GeoServices request failed";
+      throw new HonuaHttpError(status, message, { method: "GET", url, body: p });
+    }
     const field = p.objectIdFieldName ?? p.objectIdField;
     if (isGs && !options.objectIdField && isStr(field) && field) objectIdField = field;
     const payload = isGs && Array.isArray(p.features) ? { ...p, objectIdFieldName: objectIdField } : p;
@@ -272,7 +276,10 @@ function remoteInspection<P extends Props>(
   let cachedMetadata: SourceMetadata | undefined;
   return async (opts) => {
     if (!opts?.refresh && cachedMetadata) return cachedMetadata;
-    if (protocol === "geojson") {
+    if (protocol === "odata") {
+      // An entity set is a data endpoint. Honua Features requires a LayerId filter.
+      cachedMetadata = { ...baseMeta, name: id, fields: [] };
+    } else if (protocol === "geojson") {
       const { features } = await query({}, { signal: opts?.signal });
       cachedMetadata = {
         ...baseMeta,

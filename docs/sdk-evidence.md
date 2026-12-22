@@ -35,7 +35,9 @@ dependency without changing its text.
 - Dispatch **Installed SDK candidate smoke** with the server image pinned by
   digest, the full server commit and the UTC cut time. The workflow compares the
   image revision label, seeds PostGIS, then runs an installed consumer against
-  admin, FeatureServer and OGC API Features. Download `installed-sdk-candidate`
+  admin, FeatureServer, OData and OGC API Features. The smoke test compares the
+  seeded FeatureServer object ID with both OData query APIs using the storage
+  layer filter. Download `installed-sdk-candidate`
   to see the outcome. A setup failure can occur before a tarball exists.
   Repeat for each supported server baseline and retain the receipts alongside
   the corresponding SDK revision.

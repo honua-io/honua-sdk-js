@@ -116,12 +116,13 @@ Register `honua.on("map.ready", handler)` before mounting. The client receives e
 - `honua.layer("parks", 0)`, `await honua.open({ service: "parks", layer: 0 })`, and `<honua-exploration endpoint="https://demo.honua.io" source="parks/0">` now resolve to `/rest/services/parks/FeatureServer/0`. Use the service layer index here. Storage IDs belong to the catalog and may differ. For a custom proxy that still serves `/layers/parks/0`, use `honua.layer("parks", 0, { protocol: "honua" })`.
 - Default source IDs include the service name, e.g. `parks:0`. Reconcile any queued edits whose IDs are still `0` against their original services before replaying. If an old queue belongs to one verified service, open that source with `{ id: "0" }` until the queue is empty. A resolver returning a different ID cannot replay the batch. Give sources explicit, unique IDs when mixing servers.
 - Use `const { capabilities } = await source.inspect()` before enabling editing. A GeoServices layer advertising only query support is read-only. OData and gRPC-Web sources reject `applyEdits` locally. Open the corresponding writable FeatureServer layer to submit edits using its object IDs.
+- Honua’s `/odata/Features` requires a `LayerId` filter. Use the storage ID, for example `await source.query({ filter: filter.eq("LayerId", 37) })`. Import `filter` from `@honua/sdk`. OData `inspect()` reports adapter capabilities and an empty field list without fetching rows.
 - OData rows with `LayerId` and `ObjectId` get the composite feature ID `LayerId:ObjectId`. Preserve both columns when projecting fields. The stock geometry column is `Geometry`. Integer identifiers outside JavaScript’s safe range are preserved as strings.
 - `createHonua({ baseUrl, transport: "grpc-web" }).layer("parks", 0)` uses the binary `QueryFeatures` RPC for queries, counts, and extents. It supports filters, projections, sorting, offsets, and limits. Spatial predicates, custom output CRS, time filters, streams and edits are unsupported. Use `@honua/sdk/grpc-web` for low-level binary framing.
 
 ### Remote queries and offline edits
 
-Use `queryAll` when a server can cap each page below your requested total. It applies the initial offset once, follows continuation links and returns a GeoJSON collection. A zero limit skips network access. Supply an abort signal to cancel between pages or during a request.
+Use `queryAll` when a server can cap each page below your requested total. It applies the initial offset once, follows continuation links and returns a GeoJSON collection. It rejects pages that repeat IDs from earlier pages. A zero limit skips network access. Supply an abort signal to cancel between pages or during a request.
 
 ```ts
 import { createHonua } from "@honua/sdk";
