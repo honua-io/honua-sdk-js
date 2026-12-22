@@ -1,4 +1,4 @@
-import { HonuaCapabilityNotSupportedError, createHonua, filter } from "@honua/sdk";
+import { HonuaCapabilityNotSupportedError, HonuaTimeoutError, createHonua, filter } from "@honua/sdk";
 import { queryODataCollection } from "@honua/sdk/odata";
 import { createOfflineQueue } from "@honua/sdk/offline";
 import { queryAll } from "@honua/sdk/query";
@@ -171,6 +171,43 @@ it("shares OData filter encoding, composite keys, exact Int64 IDs and geometry a
   expect(result.features[1].geometry).toBeNull();
   await expect(source.applyEdits({ deletes: [1] })).rejects.toBeInstanceOf(HonuaCapabilityNotSupportedError);
   expect(fetch).toHaveBeenCalledTimes(2);
+});
+
+it.each(["Geometry", "geometry"])(
+  "preserves nested OData collections in %s and includes their bounds",
+  async (field) => {
+    const point = { type: "Point", coordinates: [1, 7] };
+    const geometry = {
+      type: "GeometryCollection",
+      geometries: [point, { type: "GeometryCollection", geometries: [{ ...point, coordinates: [8, 3] }] }],
+    };
+    const fetch = async () => Response.json({ value: [{ [field]: geometry }] });
+    await using client = createHonua({ baseUrl, fetch });
+    const source = await client.open(`${baseUrl}/odata/Features`, { protocol: "odata" });
+    const result = await source.query();
+    expect(result.features[0]).toMatchObject({ geometry, properties: {} });
+    expect(result.features[0].properties).not.toHaveProperty(field);
+    expect((await queryODataCollection(client, "Features")).features).toEqual(result.features);
+    expect(await source.extent()).toEqual([1, 3, 8, 7]);
+  },
+);
+
+it.each(["client", "options"])("keeps the OData %s timeout active while reading a stalled body", async (mode) => {
+  const fetch = async (_url: RequestInfo | URL, init?: RequestInit) =>
+    new Response(
+      new ReadableStream<Uint8Array>({
+        start(controller) {
+          init?.signal?.addEventListener("abort", () => controller.error(new DOMException("Aborted", "AbortError")), {
+            once: true,
+          });
+        },
+      }),
+    );
+  const options = { baseUrl, fetch, timeoutMs: 20, retries: 0 };
+  await using client = createHonua(options);
+  await expect(queryODataCollection(mode === "client" ? client : options, "Features")).rejects.toThrow(
+    HonuaTimeoutError,
+  );
 });
 
 it("rejects a recycled result and a repeated feature page even when the server ignores offsets", async () => {

@@ -1,5 +1,5 @@
 import type { FeatureCollection, Geometry } from "geojson";
-import { type RequestClientLike, sendClientRequest } from "../client-request.js";
+import { type RequestClientLike, sendClientJson } from "../client-request.js";
 import { HonuaValidationError } from "../errors.js";
 import { trimTrailingSlashes } from "../http.js";
 import type { FilterExpr, HonuaClient, HonuaOptions } from "../types.js";
@@ -57,13 +57,12 @@ export async function queryODataCollection<P extends Record<string, unknown> = R
   options: ODataQueryOptions = {},
 ): Promise<ODataQueryResult<P>> {
   const path = buildODataPath(collectionName, options);
-  const response = await sendClientRequest(clientOrUrl, path, {
-    method: "GET",
-    headers: { Accept: "application/json", ...options.headers },
+  const raw = await sendClientJson(clientOrUrl, path, {
+    headers: options.headers,
     signal: options.signal,
+    consume: readFeatureJson,
   });
 
-  const raw = await readFeatureJson(response);
   const rows = Array.isArray(raw.value) ? (raw.value as Record<string, unknown>[]) : [];
   const features = rows.map((row) => rowToFeature<P>(row, options.geometryField, options.idField));
   const count = typeof raw["@odata.count"] === "number" ? raw["@odata.count"] : undefined;

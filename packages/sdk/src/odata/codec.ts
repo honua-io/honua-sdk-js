@@ -60,12 +60,11 @@ export function compileODataFilter(expr: FilterExpr): string {
 }
 
 function isGeoJsonGeometry(value: unknown): value is Geometry {
-  return Boolean(
-    value &&
-      typeof value === "object" &&
-      typeof (value as Geometry).type === "string" &&
-      "coordinates" in (value as Record<string, unknown>),
-  );
+  if (!value || typeof value !== "object" || !("type" in value)) return false;
+  if (value.type === "GeometryCollection") {
+    return "geometries" in value && Array.isArray(value.geometries) && value.geometries.every(isGeoJsonGeometry);
+  }
+  return typeof value.type === "string" && "coordinates" in value;
 }
 
 export function rowToFeature<P extends Record<string, unknown>>(

@@ -89,10 +89,11 @@ jobs:
           npm ci
           npm run build
           consumer=$(mktemp -d)
-          archive=$(npm pack -w @honua/sdk --silent --pack-destination "$consumer")
+          node scripts/prepare-consumer.mjs "$consumer"
           cp scripts/candidate-smoke.mjs "$consumer/"
           cd "$consumer"
-          npm install --ignore-scripts "./$archive"
+          npm ci --offline --ignore-scripts
+          archive=$(jq -r '.dependencies["@honua/sdk"] | sub("^file:"; "")' package.json)
           SDK_VERSION=$(jq -r .version node_modules/@honua/sdk/package.json)
           SDK_DIGEST="sha256:$(sha256sum "$archive" | cut -d' ' -f1)"
           export SDK_VERSION SDK_DIGEST

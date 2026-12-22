@@ -4,7 +4,7 @@ import type { QueryResult } from "./types.js";
 /** Opaque server links can advance across empty pages. Validate only observable progress. */
 export function trackPages(initialOffset: number) {
   let offset = initialOffset;
-  const seen = new WeakSet<object>();
+  const seen = new WeakSet<QueryResult>();
   const seenIds = new Set<string | number>();
   return (page: QueryResult) => {
     if (seen.has(page)) throw new HonuaValidationError("Repeated pagination result");
@@ -21,9 +21,6 @@ export function trackPages(initialOffset: number) {
       if (!Number.isSafeInteger(page.nextOffset) || page.nextOffset <= offset)
         throw new HonuaValidationError("Pagination did not advance");
       offset = page.nextOffset;
-    } else if (page.nextPage) {
-      if (seen.has(page.nextPage)) throw new HonuaValidationError("Repeated pagination continuation");
-      seen.add(page.nextPage);
     }
   };
 }

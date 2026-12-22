@@ -3,23 +3,16 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { prepareConsumer } from "./prepare-consumer.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const cwd = mkdtempSync(join(tmpdir(), "honua-installed-"));
 const tsc = fileURLToPath(import.meta.resolve("typescript/bin/tsc"));
-const dependencies = JSON.parse(readFileSync(join(root, "package-lock.json"), "utf8")).packages;
 
-function install(name, peers = []) {
-  const dir = join(root, "packages", name);
-  const [packed] = JSON.parse(
-    execFileSync("npm", ["pack", "--json", "--pack-destination", cwd], { cwd: dir, encoding: "utf8" }),
-  );
-  const versions = peers.map((peer) => `${peer}@${dependencies[`node_modules/${peer}`].version}`);
-  execFileSync(
-    "npm",
-    ["install", "--ignore-scripts", "--no-audit", "--no-fund", join(cwd, packed.filename), ...versions],
-    { cwd, stdio: "inherit" },
-  );
+function install(workspaces, peers = []) {
+  prepareConsumer(cwd, workspaces, peers);
+  execFileSync("npm", ["ci", "--ignore-scripts", "--offline"], { cwd, stdio: "inherit" });
+  const dir = join(root, "packages", workspaces.at(-1));
   const pkg = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
   return Object.keys(pkg.exports).map((key) => pkg.name + key.slice(1));
 }
@@ -79,9 +72,8 @@ dom.close();
 `;
 
 try {
-  writeFileSync(join(cwd, "package.json"), JSON.stringify({ private: true, type: "module" }));
-  testConsumer(install("sdk"), sdk);
-  testConsumer(install("ui", ["react", "react-dom", "@types/react", "@types/react-dom"]), ui);
+  testConsumer(install(["sdk"]), sdk);
+  testConsumer(install(["sdk", "ui"], ["react", "react-dom", "@types/react", "@types/react-dom"]), ui);
   console.log("Installed SDK and UI passed strict type, subpath import and quickstart checks.");
 } finally {
   rmSync(cwd, { recursive: true, force: true });
