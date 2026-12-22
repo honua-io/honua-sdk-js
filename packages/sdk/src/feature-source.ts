@@ -216,14 +216,8 @@ type RemoteOptions = OpenOptions & {
   readonly protocol: Exclude<SourceProtocol, "auto" | "geoparquet" | "pmtiles" | "cog" | "memory">;
 };
 
-function remoteContext(url: string, transport: HttpTransport, options: RemoteOptions) {
-  const { protocol } = options;
-  const base = transport.resolveUrl(url);
-  const id =
-    options.id ?? layerAddress(base)?.id ?? (base.split(/[?#]/)[0].split("/").filter(Boolean).pop() || protocol);
-  const isStatic = protocol === "geojson" || (protocol === "stac" && /\.json(?:[?#].*)?$/i.test(base));
-  const capabilities = remoteCapabilities(protocol, base, id);
-  const isGs = protocol === "geoservices";
+function remoteReader(transport: HttpTransport, options: RemoteOptions) {
+  const isGs = options.protocol === "geoservices";
   let objectIdField = options.objectIdField ?? "OBJECTID";
   const getJson = async (u: string, signal?: AbortSignal) => {
     const { payload: p, url } = await transport.request(
@@ -246,6 +240,16 @@ function remoteContext(url: string, transport: HttpTransport, options: RemoteOpt
     const payload = isGs && Array.isArray(p.features) ? { ...p, objectIdFieldName: objectIdField } : p;
     return { payload, url };
   };
+  return { getJson, isGs, field: () => objectIdField };
+}
+
+function remoteContext(url: string, transport: HttpTransport, options: RemoteOptions) {
+  const { protocol } = options;
+  const base = transport.resolveUrl(url);
+  const id =
+    options.id ?? layerAddress(base)?.id ?? (base.split(/[?#]/)[0].split("/").filter(Boolean).pop() || protocol);
+  const isStatic = protocol === "geojson" || (protocol === "stac" && /\.json(?:[?#].*)?$/i.test(base));
+  const capabilities = remoteCapabilities(protocol, base, id);
   const wfsTypeName = resolveWfsTypeName(base, id, options.typeName);
   return {
     base,
@@ -253,19 +257,25 @@ function remoteContext(url: string, transport: HttpTransport, options: RemoteOpt
     id,
     wfsTypeName,
     isStatic,
-    getJson,
+    ...remoteReader(transport, options),
     capabilities,
     get caps() {
       return capabilities.caps;
     },
-    isGs,
     geometryProperty: options.geometryProperty,
     objectIdField: options.objectIdField,
-    field: () => objectIdField,
   };
 }
 
 type RemoteContext = ReturnType<typeof remoteContext>;
+
+async function remoteFields(fields: unknown): Promise<SourceField[]> {
+  if (!Array.isArray(fields)) return [];
+  const { mapFieldType } = await import("./protocols.js");
+  return (fields as Array<{ name?: string; type?: string; alias?: string; nullable?: boolean }>).flatMap((f) =>
+    isStr(f?.name) ? [{ name: f.name, type: mapFieldType(f.type), alias: f.alias, nullable: f.nullable }] : [],
+  );
+}
 
 function remoteInspection<P extends Props>(
   ctx: RemoteContext,
@@ -289,14 +299,9 @@ function remoteInspection<P extends Props>(
       };
     } else {
       const { payload: p } = await getJson(isGs ? withParams(base, { f: "json" }) : base, opts?.signal);
-      const { mapFieldType } = await import("./protocols.js");
       const extMeta = parseExtentMetadata(p.extent);
       const hasBBox = Array.isArray(p.bbox) && p.bbox.length === 4;
-      const fields: SourceField[] = Array.isArray(p.fields)
-        ? (p.fields as Array<{ name?: string; type?: string; alias?: string; nullable?: boolean }>).flatMap((f) =>
-            isStr(f?.name) ? [{ name: f.name, type: mapFieldType(f.type), alias: f.alias, nullable: f.nullable }] : [],
-          )
-        : [];
+      const fields = await remoteFields(p.fields);
       cachedMetadata = {
         ...baseMeta,
         capabilities: ctx.capabilities.inspect(p.capabilities),

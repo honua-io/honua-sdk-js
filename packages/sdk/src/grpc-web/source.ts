@@ -12,6 +12,25 @@ export interface GrpcContext {
   readonly signal?: AbortSignal;
 }
 
+function grpcReads<P extends Record<string, unknown>>(
+  ctx: GrpcContext,
+): Pick<HonuaSource<P>, "query" | "count" | "extent"> {
+  return {
+    async query(query = {}, opts = {}) {
+      const { queryFeatures } = await import("./query.js");
+      return queryFeatures<P>(query, { ...ctx, signal: opts?.signal });
+    },
+    async count(query = {}, opts = {}) {
+      const { countFeatures } = await import("./query.js");
+      return countFeatures(query, { ...ctx, signal: opts?.signal });
+    },
+    async extent(query = {}, opts = {}) {
+      const { featureExtent } = await import("./query.js");
+      return featureExtent(query, { ...ctx, signal: opts?.signal });
+    },
+  };
+}
+
 /** Load generated schemas only on first use of the binary transport. */
 export function createGrpcSource<P extends Record<string, unknown>>(
   url: string,
@@ -37,18 +56,7 @@ export function createGrpcSource<P extends Record<string, unknown>>(
         capabilities: { ...DEFAULT_CAPS, edit: false, stream: false, spatialFilter: false },
       };
     },
-    async query(query = {}, opts = {}) {
-      const { queryFeatures } = await import("./query.js");
-      return queryFeatures<P>(query, { ...ctx, signal: opts?.signal });
-    },
-    async count(query = {}, opts = {}) {
-      const { countFeatures } = await import("./query.js");
-      return countFeatures(query, { ...ctx, signal: opts?.signal });
-    },
-    async extent(query = {}, opts = {}) {
-      const { featureExtent } = await import("./query.js");
-      return featureExtent(query, { ...ctx, signal: opts?.signal });
-    },
+    ...grpcReads<P>(ctx),
     stream() {
       throw new HonuaCapabilityNotSupportedError("stream", protocol, id);
     },

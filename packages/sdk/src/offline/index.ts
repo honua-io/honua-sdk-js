@@ -103,10 +103,24 @@ function restoreQueue(storage: OfflineStorageLike | null, storageKey: string | n
   return queue;
 }
 
+async function applyBatch(
+  source: HonuaSource<any>,
+  batch: QueuedEditBatch,
+  options: NonNullable<Parameters<OfflineEditQueue["replay"]>[1]>,
+): Promise<EditResult> {
+  return verifyReceipt(
+    batch.edits,
+    await source.applyEdits(structuredClone(batch.edits), {
+      rollbackOnFailure: options.rollbackOnFailure ?? true,
+      idempotencyKey: batch.id,
+      signal: options.signal,
+    }),
+  );
+}
+
 function makeDrain(queue: QueuedEditBatch[], persist: () => void): OfflineEditQueue["replay"] {
   return async (resolveSource, options = {}) => {
     const results: Array<{ readonly batchId: string; readonly result: EditResult }> = [];
-    const rollbackOnFailure = options.rollbackOnFailure ?? true;
 
     while (queue.length > 0) {
       const batch = queue[0];
@@ -119,14 +133,7 @@ function makeDrain(queue: QueuedEditBatch[], persist: () => void): OfflineEditQu
       }
       let result: EditResult;
       try {
-        result = verifyReceipt(
-          batch.edits,
-          await source.applyEdits(structuredClone(batch.edits), {
-            rollbackOnFailure,
-            idempotencyKey: batch.id,
-            signal: options.signal,
-          }),
-        );
+        result = await applyBatch(source, batch, options);
       } catch (error) {
         if (queue[0] === batch && error instanceof HonuaValidationError && error.code === INDETERMINATE_EDIT) {
           queue[0] = { ...batch, needsReconciliation: true };

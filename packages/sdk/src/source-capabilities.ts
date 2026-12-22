@@ -21,6 +21,30 @@ export function requireCap(
   if (!ctx.caps[cap]) throw new HonuaCapabilityNotSupportedError(cap, ctx.protocol, ctx.id);
 }
 
+function geoServicesCapabilities(supported: SourceCapabilities, value: string) {
+  const advertised = new Set(
+    value
+      .toLowerCase()
+      .split(",")
+      .map((entry) => entry.trim()),
+  );
+  const allows = (action: string) => advertised.has("editing") || advertised.has(action);
+  const query = advertised.has("query");
+  return {
+    allows,
+    caps: {
+      ...supported,
+      query,
+      filter: query,
+      spatialFilter: query,
+      count: query,
+      extent: query,
+      pagination: query,
+      edit: supported.edit && ["create", "update", "delete"].some(allows),
+    },
+  };
+}
+
 /** A server may narrow the adapter's capabilities. Never enable an operation with no adapter. */
 export function remoteCapabilities(protocol: SourceProtocol, base: string, id: string) {
   const gs = protocol === "geoservices";
@@ -31,43 +55,24 @@ export function remoteCapabilities(protocol: SourceProtocol, base: string, id: s
     edit: writable,
     stream: protocol === "honua" || protocol === "ogc",
   };
-  let caps = supported;
-  let advertised: Set<string> | undefined;
-  const allows = (action: string) => !advertised || advertised.has("editing") || advertised.has(action);
+  let state = { caps: supported, allows: (_action: string) => true };
   return {
     get caps() {
-      return caps;
+      return state.caps;
     },
     inspect(value: unknown) {
-      if (gs && typeof value === "string") {
-        advertised = new Set(
-          value
-            .toLowerCase()
-            .split(",")
-            .map((entry) => entry.trim()),
-        );
-        const query = advertised.has("query");
-        caps = {
-          ...supported,
-          query,
-          filter: query,
-          spatialFilter: query,
-          count: query,
-          extent: query,
-          pagination: query,
-          edit: writable && ["create", "update", "delete"].some(allows),
-        };
-      }
-      return caps;
+      if (gs && typeof value === "string") state = geoServicesCapabilities(supported, value);
+      return state.caps;
     },
     requireEdits(edits: FeatureEdits<Record<string, unknown>>) {
-      requireCap("edit", { caps, protocol, id });
+      requireCap("edit", { caps: state.caps, protocol, id });
       for (const [items, action] of [
         ["adds", "create"],
         ["updates", "update"],
         ["deletes", "delete"],
       ] as const) {
-        if (edits[items]?.length && !allows(action)) throw new HonuaCapabilityNotSupportedError(action, protocol, id);
+        if (edits[items]?.length && !state.allows(action))
+          throw new HonuaCapabilityNotSupportedError(action, protocol, id);
       }
     },
   };

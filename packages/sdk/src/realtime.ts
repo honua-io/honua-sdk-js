@@ -244,11 +244,11 @@ export function createFeatureStream<P extends Record<string, unknown> = Record<s
     },
 
     onZoneEnter(zones, fn, subOpts) {
-      return registerZoneWatcher("enter", zones, fn, subOpts);
+      return registerZoneWatcher(zones, { transition: "enter", handler: fn }, subOpts);
     },
 
     onZoneExit(zones, fn, subOpts) {
-      return registerZoneWatcher("exit", zones, fn, subOpts);
+      return registerZoneWatcher(zones, { transition: "exit", handler: fn }, subOpts);
     },
 
     push(delta, cursor) {

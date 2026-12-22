@@ -85,7 +85,26 @@ function createFakeMapLibre() {
   };
 }
 
-describe("honua.mount(), unified events, and realtime geofence streams", () => {
+it("supports HonuaSubscription callable, Symbol.dispose, and AbortSignal cleanup", () => {
+  const bus = createEventBus();
+  const received: string[] = [];
+
+  const ac = new AbortController();
+  bus.on("map.ready", (e) => received.push(`abort:${e.sourceId}`), { signal: ac.signal });
+
+  {
+    using _sub = bus.on("map.ready", (e) => received.push(`using:${e.sourceId}`));
+    bus.emit("map.ready", { sourceId: "s1" }, { sourceId: "s1" });
+  }
+
+  ac.abort();
+  bus.emit("map.ready", { sourceId: "s2" }, { sourceId: "s2" });
+
+  expect(received).toEqual(["abort:s1", "using:s1"]);
+  expect(bus.listenerCount).toBe(0);
+});
+
+describe("honua.mount() and realtime geofence streams", () => {
   it("removes the map when its initial source fails to load", async () => {
     const fake = createFakeMapLibre();
     await using honua = createHonua();
@@ -171,25 +190,6 @@ describe("honua.mount(), unified events, and realtime geofence streams", () => {
     mounted.map.emitClick("parcels-circle", feat);
     expect(fake.getLastPopupHtml()).toBe("<b>Custom 2-1-002</b>");
     await mounted.dispose();
-  });
-
-  it("supports HonuaSubscription callable, Symbol.dispose, and AbortSignal cleanup", () => {
-    const bus = createEventBus();
-    const received: string[] = [];
-
-    const ac = new AbortController();
-    bus.on("map.ready", (e) => received.push(`abort:${e.sourceId}`), { signal: ac.signal });
-
-    {
-      using _sub = bus.on("map.ready", (e) => received.push(`using:${e.sourceId}`));
-      bus.emit("map.ready", { sourceId: "s1" }, { sourceId: "s1" });
-    }
-
-    ac.abort();
-    bus.emit("map.ready", { sourceId: "s2" }, { sourceId: "s2" });
-
-    expect(received).toEqual(["abort:s1", "using:s1"]);
-    expect(bus.listenerCount).toBe(0);
   });
 
   it("streams SSE deltas and fires onZoneEnter / onZoneExit spatial geofence triggers", async () => {

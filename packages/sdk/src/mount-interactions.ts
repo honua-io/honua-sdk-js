@@ -37,6 +37,44 @@ function renderTooltipHtml(tooltip: string | ((feature: Feature) => string), fea
   return `<div class="honua-tooltip">${interpolateTemplate(tooltip, feature)}</div>`;
 }
 
+function layerHandlers(
+  { map, bus, sourceId }: { map: HonuaMapLike; bus: HonuaEventBus; sourceId: string },
+  maplibre: any,
+  { popup, tooltip }: Pick<MountOptions, "popup" | "tooltip">,
+) {
+  const activePopup = typeof maplibre.Popup === "function" ? new maplibre.Popup({ closeButton: true }) : null;
+  const activeTooltip =
+    tooltip && typeof maplibre.Popup === "function"
+      ? new maplibre.Popup({ closeButton: false, closeOnClick: false })
+      : null;
+  return {
+    onClick(ev: any) {
+      const feature = ev?.features?.[0] as Feature | undefined;
+      if (!feature) return;
+      bus.emit("feature.selected", { feature, sourceId }, { sourceId });
+      if (popup && activePopup && ev.lngLat) {
+        activePopup.setLngLat(ev.lngLat).setHTML(renderPopupHtml(popup, feature)).addTo(map);
+      }
+    },
+    onMove(ev: any) {
+      const feature = ev?.features?.[0] as Feature | undefined;
+      if (!feature) return;
+      bus.emit("feature.hovered", { feature, sourceId }, { sourceId });
+      if (tooltip && activeTooltip && ev.lngLat) {
+        activeTooltip.setLngLat(ev.lngLat).setHTML(renderTooltipHtml(tooltip, feature)).addTo(map);
+      }
+    },
+    onLeave() {
+      bus.emit("feature.hovered", { feature: null, sourceId }, { sourceId });
+      activeTooltip?.remove?.();
+    },
+    dispose() {
+      activePopup?.remove?.();
+      activeTooltip?.remove?.();
+    },
+  };
+}
+
 export function layerInteractions(map: HonuaMapLike, maplibre: any, bus: HonuaEventBus) {
   return function attachLayerInteractions(
     sourceId: string,
@@ -46,37 +84,11 @@ export function layerInteractions(map: HonuaMapLike, maplibre: any, bus: HonuaEv
     const localCleanups: Array<() => void> = [];
     if (typeof map.on !== "function" || layerIds.length === 0) return localCleanups;
 
-    const activePopup = typeof maplibre.Popup === "function" ? new maplibre.Popup({ closeButton: true }) : null;
-    const activeTooltip =
-      layerOpts.tooltip && typeof maplibre.Popup === "function"
-        ? new maplibre.Popup({ closeButton: false, closeOnClick: false })
-        : null;
-
+    const { onClick, onMove, onLeave, dispose } = layerHandlers({ map, bus, sourceId }, maplibre, layerOpts);
     for (const lid of layerIds) {
-      const onClick = (ev: any) => {
-        const feature = ev?.features?.[0] as Feature | undefined;
-        if (!feature) return;
-        bus.emit("feature.selected", { feature, sourceId }, { sourceId });
-        if (layerOpts.popup && activePopup && ev.lngLat) {
-          activePopup.setLngLat(ev.lngLat).setHTML(renderPopupHtml(layerOpts.popup, feature)).addTo(map);
-        }
-      };
       map.on("click", lid, onClick);
       localCleanups.push(() => map.off?.("click", lid, onClick));
-
       if (layerOpts.tooltip) {
-        const onMove = (ev: any) => {
-          const feature = ev?.features?.[0] as Feature | undefined;
-          if (!feature) return;
-          bus.emit("feature.hovered", { feature, sourceId }, { sourceId });
-          if (activeTooltip && ev.lngLat) {
-            activeTooltip.setLngLat(ev.lngLat).setHTML(renderTooltipHtml(layerOpts.tooltip!, feature)).addTo(map);
-          }
-        };
-        const onLeave = () => {
-          bus.emit("feature.hovered", { feature: null, sourceId }, { sourceId });
-          activeTooltip?.remove?.();
-        };
         map.on("mousemove", lid, onMove);
         map.on("mouseleave", lid, onLeave);
         localCleanups.push(() => {
@@ -85,9 +97,7 @@ export function layerInteractions(map: HonuaMapLike, maplibre: any, bus: HonuaEv
         });
       }
     }
-
-    if (activePopup) localCleanups.push(() => activePopup.remove?.());
-    if (activeTooltip) localCleanups.push(() => activeTooltip.remove?.());
+    localCleanups.push(dispose);
     return localCleanups;
   };
 }

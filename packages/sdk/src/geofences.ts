@@ -69,10 +69,81 @@ function featureIdentifier(feature: Feature<Geometry, Record<string, unknown>>):
 }
 
 interface ZoneWatcher<P extends Record<string, unknown>> {
+  readonly sourceId: string;
   readonly transition: "enter" | "exit";
   readonly handler: (event: HonuaEvent<GeofenceEvent<P>>) => void;
   zones: Feature<Geometry, Record<string, unknown>>[];
   readonly insideByFeature: Map<string, Set<string>>;
+}
+
+function evaluateWatchers<P extends Record<string, unknown>>(
+  watchers: Set<ZoneWatcher<P>>,
+  delta: FeatureDelta<P>,
+  cursor?: string,
+): void {
+  if (watchers.size === 0) return;
+
+  if (delta.kind === "delete" && delta.id !== undefined) {
+    const fid = String(delta.id);
+    for (const watcher of watchers) {
+      watcher.insideByFeature.delete(fid);
+    }
+    return;
+  }
+
+  const features: Feature<Geometry, P>[] =
+    delta.kind === "upsert" && delta.feature
+      ? [delta.feature]
+      : delta.kind === "snapshot" && delta.features
+        ? [...delta.features]
+        : [];
+
+  for (const feature of features) {
+    for (const watcher of watchers) updateWatcher(watcher, feature, cursor);
+  }
+}
+
+function updateWatcher<P extends Record<string, unknown>>(
+  watcher: ZoneWatcher<P>,
+  feature: Feature<Geometry, P>,
+  cursor?: string,
+) {
+  const fid = featureIdentifier(feature);
+  const inside = watcher.insideByFeature.get(fid) ?? new Set<string>();
+  watcher.insideByFeature.set(fid, inside);
+  for (const [index, zone] of watcher.zones.entries()) {
+    const zid = zoneIdentifier(zone, index);
+    const isInside = geometryIntersects(feature.geometry, zone.geometry);
+    if (inside.has(zid) === isInside) continue;
+    if (isInside) inside.add(zid);
+    else inside.delete(zid);
+    const transition = isInside ? "enter" : "exit";
+    if (watcher.transition !== transition) continue;
+    watcher.handler({
+      topic: isInside ? "geofence.entered" : "geofence.exited",
+      time: new Date().toISOString(),
+      sourceId: watcher.sourceId,
+      ...(cursor ? { cursor } : {}),
+      data: { feature, featureId: fid, zone, zoneId: zid, transition },
+    });
+  }
+}
+
+async function loadZones(
+  source: HonuaSource<any>,
+  sourceId: string,
+  { signal, bus }: { signal: AbortSignal; bus: HonuaEventBus },
+) {
+  try {
+    const result = await queryAll(source, {}, { signal });
+    return result.features;
+  } catch (err) {
+    if (!signal.aborted) {
+      const error = err instanceof Error ? err : new Error(String(err));
+      bus.emit("realtime.error", { error }, { sourceId });
+    }
+    return [];
+  }
 }
 
 export function createGeofences<P extends Record<string, unknown>>(
@@ -82,77 +153,25 @@ export function createGeofences<P extends Record<string, unknown>>(
 ) {
   const watchers = new Set<ZoneWatcher<P>>();
 
-  function evaluateWatchers(delta: FeatureDelta<P>, cursor?: string): void {
-    if (watchers.size === 0) return;
-
-    if (delta.kind === "delete" && delta.id !== undefined) {
-      const fid = String(delta.id);
-      for (const watcher of watchers) {
-        watcher.insideByFeature.delete(fid);
-      }
-      return;
-    }
-
-    const features: Feature<Geometry, P>[] =
-      delta.kind === "upsert" && delta.feature
-        ? [delta.feature]
-        : delta.kind === "snapshot" && delta.features
-          ? [...delta.features]
-          : [];
-
-    for (const feature of features) {
-      for (const watcher of watchers) updateWatcher(watcher, feature, cursor);
-    }
-  }
-
-  function updateWatcher(watcher: ZoneWatcher<P>, feature: Feature<Geometry, P>, cursor?: string) {
-    const fid = featureIdentifier(feature);
-    const inside = watcher.insideByFeature.get(fid) ?? new Set<string>();
-    watcher.insideByFeature.set(fid, inside);
-    for (const [index, zone] of watcher.zones.entries()) {
-      const zid = zoneIdentifier(zone, index);
-      const isInside = geometryIntersects(feature.geometry, zone.geometry);
-      if (inside.has(zid) === isInside) continue;
-      if (isInside) inside.add(zid);
-      else inside.delete(zid);
-      const transition = isInside ? "enter" : "exit";
-      if (watcher.transition !== transition) continue;
-      watcher.handler({
-        topic: isInside ? "geofence.entered" : "geofence.exited",
-        time: new Date().toISOString(),
-        sourceId,
-        ...(cursor ? { cursor } : {}),
-        data: { feature, featureId: fid, zone, zoneId: zid, transition },
-      });
-    }
-  }
-
   function registerZoneWatcher(
-    transition: "enter" | "exit",
     zonesInput: GeofenceZoneInput,
-    handler: (event: HonuaEvent<GeofenceEvent<P>>) => void,
+    registration: Pick<ZoneWatcher<P>, "transition" | "handler">,
     subOpts?: SubscribeOptions,
   ): HonuaSubscription {
     if (signal.aborted || subOpts?.signal?.aborted) return createSubscription(() => {});
     const request = new AbortController();
     const watcher: ZoneWatcher<P> = {
-      transition,
-      handler,
+      ...registration,
+      sourceId,
       zones: isHonuaSource(zonesInput) ? [] : normalizeStaticZones(zonesInput),
       insideByFeature: new Map(),
     };
     watchers.add(watcher);
-
     if (isHonuaSource(zonesInput)) {
       const pending = AbortSignal.any([request.signal, signal]);
-      void queryAll(zonesInput, {}, { signal: pending })
-        .then((res) => {
-          watcher.zones = res.features as Feature<Geometry, Record<string, unknown>>[];
-        })
-        .catch((err) => {
-          if (pending.aborted) return;
-          bus.emit("realtime.error", { error: err instanceof Error ? err : new Error(String(err)) }, { sourceId });
-        });
+      void loadZones(zonesInput, sourceId, { signal: pending, bus }).then((zones) => {
+        watcher.zones = zones;
+      });
     }
 
     return createSubscription(() => {
@@ -161,5 +180,9 @@ export function createGeofences<P extends Record<string, unknown>>(
     }, subOpts?.signal);
   }
 
-  return { evaluateWatchers, registerZoneWatcher, clear: () => watchers.clear() };
+  return {
+    evaluateWatchers: (delta: FeatureDelta<P>, cursor?: string) => evaluateWatchers(watchers, delta, cursor),
+    registerZoneWatcher,
+    clear: () => watchers.clear(),
+  };
 }

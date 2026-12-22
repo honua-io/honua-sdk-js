@@ -229,12 +229,11 @@ it("rejects a recycled result and a repeated feature page even when the server i
 });
 
 it("rejects partially overlapping pages even when the offset advances", async () => {
-  const page = (ids: number[], exceededTransferLimit: boolean) =>
-    Response.json({ features: ids.map((OBJECTID) => ({ attributes: { OBJECTID } })), exceededTransferLimit });
+  const rows = (ids: number[]) => ids.map((OBJECTID) => ({ attributes: { OBJECTID } }));
   const fetch = vi
     .fn()
-    .mockResolvedValueOnce(page([1, 2], true))
-    .mockResolvedValueOnce(page([2, 3], false));
+    .mockResolvedValueOnce(Response.json({ features: rows([1, 2]), exceededTransferLimit: true }))
+    .mockResolvedValueOnce(Response.json({ features: rows([2, 3]), exceededTransferLimit: false }));
   await using client = createHonua({ baseUrl, fetch });
   await expect(queryAll(client.layer(parks, index))).rejects.toThrow(/Repeated feature IDs/);
   expect(fetch).toHaveBeenCalledTimes(2);
