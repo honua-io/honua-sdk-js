@@ -1,4 +1,3 @@
-import type { Feature } from "geojson";
 import {
   DEFAULT_CHOROPLETH_PALETTE,
   DEFAULT_NULL_COLOR,
@@ -15,7 +14,7 @@ import {
   resolvePalette,
   samplePalette,
 } from "../style.js";
-import type { VisualizationPreset } from "../types.js";
+import type { QueryFeature, VisualizationPreset } from "../types.js";
 
 export type MapTheme = "light" | "dark";
 
@@ -27,7 +26,7 @@ export interface AutoBreaksOptions {
 }
 
 export interface GroupCategoriesOptions {
-  readonly scopeFeatures?: readonly Feature[];
+  readonly scopeFeatures?: readonly QueryFeature[];
   readonly explicitCategories?: Readonly<Record<string, string>>;
   readonly fallbackColors?: Readonly<Record<string, string>>;
   readonly palette?: readonly string[] | string;
@@ -85,7 +84,7 @@ export function openRing(ring: readonly number[][]): Array<[number, number]> {
   return (closed ? ring.slice(0, -1) : ring).map((p) => [p[0], p[1]]);
 }
 
-export function isCategoricalField(features: readonly Feature[], field: string): boolean {
+export function isCategoricalField(features: readonly QueryFeature[], field: string): boolean {
   let hasStr = false;
   for (const f of features) {
     const raw = (f.properties as Record<string, unknown> | null)?.[field];
@@ -96,7 +95,7 @@ export function isCategoricalField(features: readonly Feature[], field: string):
   return hasStr;
 }
 
-export function extractNumericValue(feature: Feature, field: string, normalizeBy?: string): number | null {
+export function extractNumericValue(feature: QueryFeature, field: string, normalizeBy?: string): number | null {
   const p = feature.properties as Record<string, unknown> | null;
   const toN = (v: unknown) => {
     if (v === null || v === undefined || v === "") return null;
@@ -110,7 +109,7 @@ export function extractNumericValue(feature: Feature, field: string, normalizeBy
 }
 
 export function computeNumericMinMax(
-  features: readonly Feature[],
+  features: readonly QueryFeature[],
   field: string,
   normalizeBy?: string,
 ): readonly [number, number] {
@@ -150,7 +149,7 @@ export function resolveThreeStops(
 
 export function isExtrusionCategorical(
   viz: VisualizationPreset | null | undefined,
-  allFeatures: readonly Feature[],
+  allFeatures: readonly QueryFeature[],
 ): boolean {
   return Boolean(
     viz?.kind === "extrusion" && viz.colorField && (viz.categories || isCategoricalField(allFeatures, viz.colorField)),
@@ -158,7 +157,7 @@ export function isExtrusionCategorical(
 }
 
 export function computeAutoBreaks(
-  features: readonly Feature[],
+  features: readonly QueryFeature[],
   field: string,
   options?: number | AutoBreaksOptions,
 ): readonly number[] {
@@ -173,7 +172,7 @@ export function computeAutoBreaks(
 
 export function resolveChoroplethBreaks(
   viz: Extract<VisualizationPreset, { kind: "choropleth" | "extrusion" }>,
-  allFeatures: readonly Feature[],
+  allFeatures: readonly QueryFeature[],
   palLen: number,
 ): readonly number[] {
   if (viz.breaks?.length) return viz.breaks;
@@ -212,7 +211,10 @@ export function resolveProportionalRadius(
   return computeAreaScaledRadius(num, valueRange[0], valueRange[1], radiusRange[0], radiusRange[1]);
 }
 
-function tallyCategoryField(list: readonly Feature[], field: string): { counts: Map<string, number>; nulls: number } {
+function tallyCategoryField(
+  list: readonly QueryFeature[],
+  field: string,
+): { counts: Map<string, number>; nulls: number } {
   const counts = new Map<string, number>();
   let nulls = 0;
   for (const f of list) {
@@ -224,7 +226,7 @@ function tallyCategoryField(list: readonly Feature[], field: string): { counts: 
 }
 
 export function groupCategoriesWithOverflow(
-  allFeatures: readonly Feature[],
+  allFeatures: readonly QueryFeature[],
   field: string,
   options?: GroupCategoriesOptions,
 ): GroupedCategoryResult {
@@ -258,8 +260,8 @@ export function groupCategoriesWithOverflow(
 }
 
 export function resolveFeatureCategoryMap(
-  allFeatures: readonly Feature[],
-  features: readonly Feature[],
+  allFeatures: readonly QueryFeature[],
+  features: readonly QueryFeature[],
   options: {
     readonly viz: VisualizationPreset | null;
     readonly fallbackField: string | null;
@@ -291,8 +293,8 @@ export interface FeatureFillColorOptions {
 }
 
 function resolveProportionalFill(
-  feature: Feature,
-  allFeatures: readonly Feature[],
+  feature: QueryFeature,
+  allFeatures: readonly QueryFeature[],
   ctx: { readonly viz: Extract<VisualizationPreset, { kind: "proportional-symbol" }>; readonly theme: MapTheme },
 ): string {
   const { viz, theme } = ctx;
@@ -317,8 +319,8 @@ function lookupCategoryColor(
 }
 
 function resolveChoroplethOrExtrusionFill(
-  feature: Feature,
-  allFeatures: readonly Feature[],
+  feature: QueryFeature,
+  allFeatures: readonly QueryFeature[],
   ctx: { readonly viz: Extract<VisualizationPreset, { kind: "choropleth" | "extrusion" }>; readonly theme: MapTheme },
 ): string {
   const { viz, theme } = ctx;
@@ -336,8 +338,8 @@ function resolveChoroplethOrExtrusionFill(
 }
 
 export function resolveFeatureFillColor(
-  feature: Feature,
-  allFeatures: readonly Feature[],
+  feature: QueryFeature,
+  allFeatures: readonly QueryFeature[],
   options: FeatureFillColorOptions,
 ): string {
   const { viz } = options;
@@ -368,8 +370,8 @@ export function resolveFeatureFillColor(
 }
 
 export function resolveFeatureSymbolRadius(
-  feature: Feature,
-  allFeatures: readonly Feature[],
+  feature: QueryFeature,
+  allFeatures: readonly QueryFeature[],
   viz: VisualizationPreset | null,
 ): number {
   if (viz?.kind !== "proportional-symbol") return 6.5;

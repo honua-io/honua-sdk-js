@@ -1,4 +1,4 @@
-import type { BBox, Feature, FeatureCollection, Geometry } from "geojson";
+import type { BBox, FeatureCollection, Geometry } from "geojson";
 import { HonuaHttpError, HonuaValidationError } from "./errors.js";
 import { applyQueryInMemory, computeFeaturesBBox } from "./filter.js";
 import { type HttpTransport, operationPath } from "./http.js";
@@ -9,6 +9,7 @@ import type {
   FeatureEdits,
   HonuaSource,
   OpenOptions,
+  QueryFeature,
   SourceCapabilities,
   SourceField,
   SourceMetadata,
@@ -24,7 +25,7 @@ const CRS84 = "OGC:CRS84";
 const isStr = (v: unknown): v is string => typeof v === "string";
 const isObj = (v: unknown): v is Record<string, unknown> => Boolean(v && typeof v === "object");
 
-function inferFields(features: readonly Feature[]): SourceField[] {
+function inferFields(features: readonly QueryFeature[]): SourceField[] {
   const seen = new Map<string, SourceField["type"]>();
   for (const f of features.slice(0, 20)) {
     for (const [k, v] of Object.entries(f.properties ?? {})) {
@@ -63,7 +64,7 @@ function resolveUpdateIds<P extends Record<string, unknown>>(
 
 type Props = Record<string, unknown>;
 
-function createIdAllocator(store: readonly Feature[]) {
+function createIdAllocator(store: readonly QueryFeature[]) {
   let nextId = 1;
   const bump = (v: unknown) => {
     const n = v == null || v === "" ? 0 : +v;
@@ -80,7 +81,7 @@ function createIdAllocator(store: readonly Feature[]) {
   };
 }
 
-function memoryEditor<P extends Props>(store: Feature<Geometry, P>[]): HonuaSource<P>["applyEdits"] {
+function memoryEditor<P extends Props>(store: QueryFeature<P>[]): HonuaSource<P>["applyEdits"] {
   const allocate = createIdAllocator(store);
   return async (input, options = {}) => {
     const rollbackOnFailure = options.rollbackOnFailure ?? true;
@@ -98,12 +99,12 @@ function memoryEditor<P extends Props>(store: Feature<Geometry, P>[]): HonuaSour
     };
     const adds = (edits.adds ?? []).map((item) => {
       const id = allocate(item.id);
-      store.push({ ...(item as Feature<Geometry, P>), id });
+      store.push({ ...item, id });
       return { id, success: true };
     });
     const updates = (edits.updates ?? []).map((item) =>
       mutate(item.id, (i) => {
-        store[i] = { ...(item as Feature<Geometry, P>) };
+        store[i] = { ...item };
       }),
     );
     const deletes = (edits.deletes ?? []).map((id) => mutate(id, (i) => store.splice(i, 1)));
@@ -114,13 +115,13 @@ function memoryEditor<P extends Props>(store: Feature<Geometry, P>[]): HonuaSour
 
 interface MemoryInput {
   readonly id?: string;
-  readonly features: FeatureCollection | readonly Feature[];
+  readonly features: FeatureCollection<Geometry | null> | readonly QueryFeature[];
   readonly capabilities?: Partial<SourceCapabilities>;
   readonly fields?: readonly SourceField[];
 }
 
 function memoryReads<P extends Props>(
-  store: Feature<Geometry, P>[],
+  store: QueryFeature<P>[],
   ctx: { id: string; protocol: "memory"; caps: SourceCapabilities },
   fields?: readonly SourceField[],
 ): Pick<HonuaSource<P>, "inspect" | "query" | "count" | "extent"> {
@@ -158,8 +159,8 @@ export function createMemorySource<P extends Props = Props>(
   transport: HttpTransport,
 ): HonuaSource<P> {
   const id = input.id ?? "memory";
-  const list = Array.isArray(input.features) ? input.features : (input.features as FeatureCollection).features;
-  const store = (list as Feature<Geometry, P>[]).map((f) => ({ ...f }));
+  const list = "features" in input.features ? input.features.features : input.features;
+  const store = (list as readonly QueryFeature<P>[]).map((f) => ({ ...f }));
   const ctx = { caps: { ...DEFAULT_CAPS, ...input.capabilities }, protocol: "memory" as const, id };
   const apply = memoryEditor(store);
   return {

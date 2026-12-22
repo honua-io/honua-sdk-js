@@ -3,12 +3,13 @@ import {
   computeFeaturesBBox,
   computeGeometryBBox,
   geometryIntersects,
+  hasGeometry,
   pointInPolygon,
   visitPositions,
 } from "../filter.js";
 import { decodeWkb } from "../geoparquet.js";
 
-export { computeFeaturesBBox, computeGeometryBBox, decodeWkb, geometryIntersects, pointInPolygon };
+export { computeFeaturesBBox, computeGeometryBBox, decodeWkb, geometryIntersects, hasGeometry, pointInPolygon };
 
 const EARTH_RADIUS_M = 6_371_008.8;
 const DEG_TO_RAD = Math.PI / 180;

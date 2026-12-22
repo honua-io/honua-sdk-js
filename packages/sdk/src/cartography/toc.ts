@@ -1,6 +1,7 @@
-import type { BBox, Feature } from "geojson";
+import type { BBox } from "geojson";
 import { computeFeaturesBBox } from "../filter.js";
 import { escapeHtml } from "../redaction.js";
+import type { QueryFeature } from "../types.js";
 
 export interface TocLegendItem {
   readonly label: string;
@@ -14,7 +15,7 @@ export interface TocLayerInput {
   readonly visible: boolean;
   readonly color?: string;
   readonly kind?: "primary" | "overlay" | "context" | "zone";
-  readonly features?: readonly Feature[];
+  readonly features?: readonly QueryFeature[];
   readonly legendItems?: readonly TocLegendItem[];
   readonly group?: string;
   readonly opacity?: number;
@@ -73,7 +74,7 @@ export function reorderLayerList<T extends { readonly id: string }>(
   return next;
 }
 
-export function computeLayerFeaturesBBox(layer: TocLayerInput, primaryFeatures: readonly Feature[]): BBox | null {
+export function computeLayerFeaturesBBox(layer: TocLayerInput, primaryFeatures: readonly QueryFeature[]): BBox | null {
   const source = layer.kind === "primary" ? primaryFeatures : (layer.features ?? []);
   return source.length ? computeFeaturesBBox(source) : null;
 }

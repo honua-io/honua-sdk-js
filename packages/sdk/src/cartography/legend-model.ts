@@ -1,7 +1,6 @@
-import type { Feature } from "geojson";
 import { filter } from "../filter.js";
 import { DEFAULT_HEATMAP_PALETTE, resolveMutedBasemapPalette, resolvePalette, samplePalette } from "../style.js";
-import type { FilterExpr, VisualizationPreset } from "../types.js";
+import type { FilterExpr, QueryFeature, VisualizationPreset } from "../types.js";
 import {
   type MapTheme,
   computeNumericMinMax,
@@ -39,7 +38,7 @@ export interface LegendModel {
 export interface LegendModelInput {
   readonly visualization: VisualizationPreset | null;
   readonly basemap: string;
-  readonly allFeatures: readonly Feature[];
+  readonly allFeatures: readonly QueryFeature[];
   readonly colorField: string | null;
   readonly categoryColors: Readonly<Record<string, string>>;
   readonly layers: readonly {
@@ -47,7 +46,7 @@ export interface LegendModelInput {
     readonly kind?: string;
     readonly color?: string;
     readonly showInLegend?: boolean;
-    readonly features?: readonly Feature[];
+    readonly features?: readonly QueryFeature[];
   }[];
 }
 
@@ -61,7 +60,7 @@ export interface LegendModelOptions {
 
 interface LegendBuildCtx {
   readonly snapshot: LegendModelInput;
-  readonly scopeFeatures: readonly Feature[];
+  readonly scopeFeatures: readonly QueryFeature[];
   readonly opts: LegendModelOptions;
   readonly theme: MapTheme;
   readonly fb: (v: number) => string;
@@ -69,7 +68,7 @@ interface LegendBuildCtx {
 }
 
 function countChoroplethBins(
-  features: readonly Feature[],
+  features: readonly QueryFeature[],
   field: string,
   opts: { readonly breaks: readonly number[]; readonly normalizeBy?: string },
 ): { readonly counts: number[]; readonly nulls: number } {
@@ -244,7 +243,7 @@ function buildRampLegend(
 
 function createLegendBuildCtx(
   snapshot: LegendModelInput,
-  scopeFeatures: readonly Feature[],
+  scopeFeatures: readonly QueryFeature[],
   opts: LegendModelOptions,
 ): LegendBuildCtx {
   const viz = snapshot.visualization;
@@ -268,7 +267,7 @@ function createLegendBuildCtx(
 
 export function buildLegendModel(
   snapshot: LegendModelInput,
-  scopeFeatures: readonly Feature[],
+  scopeFeatures: readonly QueryFeature[],
   opts: LegendModelOptions,
 ): LegendModel {
   const viz = snapshot.visualization;

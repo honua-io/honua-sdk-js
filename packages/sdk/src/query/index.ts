@@ -1,14 +1,16 @@
-import type { Feature, FeatureCollection, Geometry } from "geojson";
+import type { FeatureCollection, Geometry } from "geojson";
 import { HonuaValidationError } from "../errors.js";
 import { trackPages } from "../page-tracker.js";
-import type { HonuaQuery, HonuaSource } from "../types.js";
+import type { HonuaQuery, HonuaSource, QueryFeature } from "../types.js";
+
+export type { QueryFeature } from "../types.js";
 
 /** Collect pages up to a total limit. The initial offset is applied once, even with opaque continuations. */
 export async function queryAll<P extends Record<string, unknown>>(
   source: HonuaSource<P>,
   query: HonuaQuery = {},
   options: { readonly signal?: AbortSignal } = {},
-): Promise<FeatureCollection<Geometry, P>> {
+): Promise<FeatureCollection<Geometry | null, P>> {
   const { offset = 0, limit } = query;
   if (
     !Number.isSafeInteger(offset) ||
@@ -17,7 +19,7 @@ export async function queryAll<P extends Record<string, unknown>>(
   ) {
     throw new HonuaValidationError("Offset and limit must be non-negative safe integers");
   }
-  const features: Feature<Geometry, P>[] = [];
+  const features: QueryFeature<P>[] = [];
   const collection = { type: "FeatureCollection" as const, features };
   options.signal?.throwIfAborted();
   if (limit === 0) return collection;

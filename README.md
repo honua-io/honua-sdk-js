@@ -124,6 +124,8 @@ Register `honua.on("map.ready", handler)` before mounting. The client receives e
 
 Use `queryAll` when a server can cap each page below your requested total. It applies the initial offset once, follows continuation links and returns a GeoJSON collection. It rejects pages that repeat IDs from earlier pages. A zero limit skips network access. Supply an abort signal to cancel between pages or during a request.
 
+Both `source.query` and `queryAll` retain rows with no geometry. Use `feature.geometry?.type` or check for `null` before reading coordinates. For spatial operations, import `hasGeometry` from `@honua/sdk/geometry` and use `features.filter(hasGeometry)`. Map layers and geofences skip rows without geometry.
+
 ```ts
 import { createHonua } from "@honua/sdk";
 import { queryAll } from "@honua/sdk/query";

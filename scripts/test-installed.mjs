@@ -39,8 +39,13 @@ const honua = createHonua({baseUrl:"https://demo.honua.io",fetch:async (url)=>{
 }});
 try{
   const source=honua.layer("maui-parcels",0);
-  const result=await queryAll(source,{filter:filter.gte("assessed_value",500_000),limit:200});
-  if(result.features[0]?.id!==1)throw Error("invalid feature");
+  const where=filter.gte("assessed_value",500_000);
+  const page=await source.query({filter:where,includeGeometry:false});
+  const omitted:(typeof page.features)[number]["geometry"]=null;
+  if(page.features[0]?.geometry!==omitted)throw Error("expected omitted geometry");
+  const result=await queryAll(source,{filter:where,limit:200});
+  const missing:(typeof result.features)[number]["geometry"]=null;
+  if(result.features[0]?.id!==1||result.features[0].geometry!==missing)throw Error("invalid feature");
 }finally{
   await honua.dispose();
 }`;

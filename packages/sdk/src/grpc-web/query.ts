@@ -56,7 +56,7 @@ function scalar(value: unknown) {
   return Number.isSafeInteger(Number(value)) ? Number(value) : String(value);
 }
 
-function toFeature<P extends Record<string, unknown>>(wire: WireFeature): Feature<Geometry, P> {
+function toFeature<P extends Record<string, unknown>>(wire: WireFeature): Feature<Geometry | null, P> {
   const properties = Object.fromEntries(
     Object.entries(wire.attributes).map(([key, { value }]) => [
       key,
@@ -67,7 +67,7 @@ function toFeature<P extends Record<string, unknown>>(wire: WireFeature): Featur
     type: "Feature",
     id: scalar(wire.id),
     properties: properties as P,
-    geometry: toGeometry(wire.geometry) as Geometry,
+    geometry: toGeometry(wire.geometry),
   };
 }
 

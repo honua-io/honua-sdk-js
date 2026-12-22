@@ -1,6 +1,6 @@
 import type { BBox, Feature, Geometry } from "geojson";
 import { type HonuaEventBus, createSubscription } from "./events.js";
-import { geometryIntersects } from "./filter.js";
+import { geometryIntersects, hasGeometry } from "./filter.js";
 import { queryAll } from "./query/index.js";
 import type {
   FeatureDelta,
@@ -136,7 +136,7 @@ async function loadZones(
 ) {
   try {
     const result = await queryAll(source, {}, { signal });
-    onLoad(result.features);
+    onLoad(result.features.filter(hasGeometry));
   } catch (err) {
     if (signal.aborted) return;
     const error = err instanceof Error ? err : new Error(String(err));

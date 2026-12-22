@@ -1,6 +1,5 @@
-import type { Feature } from "geojson";
 import { escapeHtml } from "../redaction.js";
-import type { SourceField } from "../types.js";
+import type { QueryFeature, SourceField } from "../types.js";
 
 const ACRONYMS = new Set(["tmk", "id", "crs", "utc", "gps", "ais", "pct"]);
 
@@ -75,7 +74,7 @@ export function formatCellValue(value: unknown, fieldName?: string): string {
   return String(value);
 }
 
-export function interpolateFeatureTemplate(template: string, feature: Feature): string {
+export function interpolateFeatureTemplate(template: string, feature: QueryFeature): string {
   const props = (feature.properties ?? {}) as Record<string, unknown>;
   return template.replace(/\{([A-Za-z0-9_.-]+)\}/g, (_match, key: string) =>
     escapeHtml(key === "id" && !Object.hasOwn(props, "id") ? feature.id : (props[key] ?? "")),
@@ -91,7 +90,7 @@ export function parseCsvList(attr: string | null): string[] {
     : [];
 }
 
-export function inferFields(features: readonly Feature[]): SourceField[] {
+export function inferFields(features: readonly QueryFeature[]): SourceField[] {
   const fieldsByName = new Map<string, SourceField["type"]>();
   for (const feature of features.slice(0, 64)) {
     for (const [key, value] of Object.entries(feature.properties ?? {})) {
@@ -111,7 +110,7 @@ function csvCell(value: unknown): string {
   return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
-export function exportFeaturesCsv(features: readonly Feature[], columns: readonly string[]): string {
+export function exportFeaturesCsv(features: readonly QueryFeature[], columns: readonly string[]): string {
   return [
     columns.map(csvCell).join(","),
     ...features.map((feature) =>
@@ -120,11 +119,11 @@ export function exportFeaturesCsv(features: readonly Feature[], columns: readonl
   ].join("\n");
 }
 
-export function filterFeaturesBySearch(
-  features: readonly Feature[],
+export function filterFeaturesBySearch<F extends QueryFeature>(
+  features: readonly F[],
   searchText: string,
-  getFeatureId: (feature: Feature) => string,
-): Feature[] {
+  getFeatureId: (feature: F) => string,
+): F[] {
   const query = searchText.trim().toLowerCase();
   if (!query) return [...features];
   return features.filter(
@@ -137,7 +136,7 @@ export function filterFeaturesBySearch(
 }
 
 export function aggregateMetric(
-  features: readonly Feature[],
+  features: readonly QueryFeature[],
   stat: "count" | "sum" | "avg" | "min" | "max",
   field?: string,
 ): number {

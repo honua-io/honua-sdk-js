@@ -1,6 +1,6 @@
-import type { BBox, Feature, Geometry } from "geojson";
+import type { BBox } from "geojson";
 import { filter } from "../filter.js";
-import type { FilterExpr } from "../types.js";
+import type { FilterExpr, QueryFeature } from "../types.js";
 
 export type AlertSeverity = "info" | "warning" | "high" | "critical" | "error" | "success";
 
@@ -32,7 +32,7 @@ export interface InteractionEventPayload {
   readonly type: string;
   readonly sourceId?: string;
   readonly from?: string;
-  readonly feature?: Feature<Geometry, Record<string, unknown>> | null;
+  readonly feature?: QueryFeature<Record<string, unknown>> | null;
   readonly featureId?: string | null;
   readonly properties?: Readonly<Record<string, unknown>>;
   readonly category?: string;

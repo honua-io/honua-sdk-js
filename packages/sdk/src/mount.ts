@@ -1,7 +1,7 @@
-import type { BBox, Feature, FeatureCollection, Geometry } from "geojson";
+import type { BBox, Feature, FeatureCollection } from "geojson";
 import { HonuaCapabilityNotSupportedError, HonuaValidationError } from "./errors.js";
 import { type HonuaEventBus, createChildBus } from "./events.js";
-import { computeFeaturesBBox } from "./filter.js";
+import { computeFeaturesBBox, hasGeometry } from "./filter.js";
 import { layerInteractions } from "./mount-interactions.js";
 import { queryAll } from "./query/index.js";
 import {
@@ -21,6 +21,11 @@ import type {
   SourceLocator,
   VisualizationPreset,
 } from "./types.js";
+
+async function queryDrawable(...args: Parameters<typeof queryAll>): Promise<FeatureCollection> {
+  const collection = await queryAll(...args);
+  return { ...collection, features: collection.features.filter(hasGeometry) };
+}
 
 const registeredCogHosts = new WeakSet<object>();
 
@@ -357,7 +362,7 @@ export async function mountMap(
           : {}),
     };
 
-    const fc = await queryAll(source, baseQuery, { signal: layerOpts.signal });
+    const fc = await queryDrawable(source, baseQuery, { signal: layerOpts.signal });
 
     if (typeof map.addSource === "function" && !map.getSource?.(sourceId)) {
       map.addSource(sourceId, { type: "geojson", data: fc, ...clusterOptsFor(preset) });
@@ -399,7 +404,7 @@ export async function mountMap(
           if (!sw || !ne) return;
           const bbox: BBox = [sw.lng, sw.lat, ne.lng, ne.lat];
           try {
-            const nextFc = await queryAll(source, { ...baseQuery, bbox }, { signal: layerOpts.signal });
+            const nextFc = await queryDrawable(source, { ...baseQuery, bbox }, { signal: layerOpts.signal });
             const entry = mountedSources.get(sourceId);
             if (entry) entry.lastFc = nextFc;
             map.getSource?.(sourceId)?.setData?.(nextFc);
@@ -439,9 +444,10 @@ export async function mountMap(
     },
 
     setFeatures(features, targetSourceId = primarySource.id) {
-      const fc: FeatureCollection = Array.isArray(features)
-        ? { type: "FeatureCollection", features: features as Feature<Geometry>[] }
-        : (features as FeatureCollection);
+      const fc: FeatureCollection =
+        "features" in features
+          ? { ...features, features: features.features.filter(hasGeometry) }
+          : { type: "FeatureCollection", features: features.filter(hasGeometry) };
       const entry = mountedSources.get(targetSourceId);
       if (entry) entry.lastFc = fc;
       map.getSource?.(targetSourceId)?.setData?.(fc);
@@ -451,7 +457,7 @@ export async function mountMap(
       const entry = mountedSources.get(targetSourceId);
       if (!entry) return;
       const query: HonuaQuery = expr ? { ...entry.baseQuery, filter: expr } : { ...entry.baseQuery, filter: undefined };
-      const nextFc = await queryAll(entry.source, query, { signal: entry.layerOpts.signal });
+      const nextFc = await queryDrawable(entry.source, query, { signal: entry.layerOpts.signal });
       entry.lastFc = nextFc;
       map.getSource?.(targetSourceId)?.setData?.(nextFc);
     },

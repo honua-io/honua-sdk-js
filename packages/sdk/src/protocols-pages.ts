@@ -41,17 +41,15 @@ async function pageFeatures<P extends Record<string, unknown>>(
   payload: Record<string, unknown>,
   url: string,
   ctx: PageContext,
-): Promise<Feature<Geometry, P>[]> {
+): Promise<Feature<Geometry | null, P>[]> {
   if (ctx.protocol === "odata" && Array.isArray(payload.value)) {
-    return payload.value.map(
-      (row) => rowToFeature<P>(row, ctx.geometryProperty, ctx.objectIdField) as Feature<Geometry, P>,
-    );
+    return payload.value.map((row) => rowToFeature<P>(row, ctx.geometryProperty, ctx.objectIdField));
   }
   const raw = extractFeatures<P>(payload);
   if (ctx.protocol !== "stac" || raw.length) return raw;
   const items = await Promise.all(getLinkUrls(payload, "item", url).map((href) => ctx.getJson(href, ctx.signal)));
   return items.flatMap(({ payload: it }) =>
-    it?.type === "Feature" ? [it as unknown as Feature<Geometry, P>] : extractFeatures<P>(it),
+    it?.type === "Feature" ? [it as unknown as Feature<Geometry | null, P>] : extractFeatures<P>(it),
   );
 }
 
@@ -121,7 +119,7 @@ export async function readPage<P extends Record<string, unknown>>(
   const { payload, effectiveUrl, seen } = await fetchPage(url, ctx, state);
   const features = await pageFeatures<P>(payload, effectiveUrl, ctx);
   if (ctx.protocol === "odata" && query.includeGeometry === false) {
-    for (const feature of features) feature.geometry = null as unknown as Geometry;
+    for (const feature of features) feature.geometry = null;
   }
   if (ctx.isStatic) return { result: makeQueryResult(meta, applyQueryInMemory(features, query)) };
 

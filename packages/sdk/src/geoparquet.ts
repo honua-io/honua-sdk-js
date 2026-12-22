@@ -377,7 +377,7 @@ function decodeRows<P extends Record<string, unknown>>(
 
 function buildGeoParquetResult<P extends Record<string, unknown>>(input: {
   readonly sourceId: string;
-  readonly features: Feature<Geometry, P>[];
+  readonly features: Feature<Geometry | null, P>[];
   readonly start: number;
   readonly pushdown: string[];
   readonly truncated?: boolean;

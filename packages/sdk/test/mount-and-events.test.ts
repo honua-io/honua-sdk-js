@@ -114,6 +114,31 @@ describe("honua.mount() and realtime geofence streams", () => {
     expect(fake.isRemoved()).toBe(true);
   });
 
+  it("retains rows without geometry for queries and skips them on map load and refresh", async () => {
+    const fake = createFakeMapLibre();
+    await using honua = createHonua({
+      baseUrl: "https://example.test",
+      fetch: async () =>
+        Response.json({
+          features: [{ attributes: { OBJECTID: 1 } }, { attributes: { OBJECTID: 2 }, geometry: { x: 0, y: 0 } }],
+        }),
+    });
+    const source = honua.layer("parcels", 0);
+    const rows = (await source.query()).features;
+    expect(rows.map((row) => row.id)).toEqual([1, 2]);
+    expect(rows[0]?.geometry).toBeNull();
+    const memory = await honua.open({ features: rows });
+    expect((await memory.query()).features).toEqual(rows);
+    const mounted = await honua.mount({} as HTMLElement, { source, maplibre: fake.peer });
+    const layer = fake.getSources().get(source.id);
+    expect(layer.data.features).toEqual([rows[1]]);
+    mounted.setFeatures(rows);
+    expect(layer.data.features).toEqual([rows[1]]);
+    await mounted.setFilter(null);
+    expect(layer.data.features).toEqual([rows[1]]);
+    await mounted.dispose();
+  });
+
   it("mounts with top-level center/zoom/basemap/visualization/limit, HTML-escaped popup, and mounted.map getter", async () => {
     const fake = createFakeMapLibre();
     const xssFeature: Feature = {

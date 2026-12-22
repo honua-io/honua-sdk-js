@@ -1,10 +1,10 @@
-import type { BBox, Feature, Geometry } from "geojson";
+import type { BBox, Geometry } from "geojson";
 import { aggregateMetric, filterFeaturesBySearch } from "../cartography/format.js";
 import { HonuaCapabilityNotSupportedError } from "../errors.js";
 import { compileFilter, filter } from "../filter.js";
 import { operationUrl } from "../http.js";
 import { trackPages } from "../page-tracker.js";
-import type { FilterExpr, HonuaQuery, HonuaSource, QueryResult } from "../types.js";
+import type { FilterExpr, HonuaQuery, HonuaSource, QueryFeature, QueryResult } from "../types.js";
 
 const DEFAULT_MAX_SAMPLE_ROWS = 10_000;
 const DEFAULT_HISTOGRAM_BINS = 10;
@@ -57,7 +57,7 @@ export interface SourcePageRequest extends FilterScopeRequest {
   readonly searchText?: string | null;
 }
 export interface SourcePageResult<P extends Record<string, unknown> = Record<string, unknown>> {
-  readonly features: readonly Feature<Geometry, P>[];
+  readonly features: readonly QueryFeature<P>[];
   readonly totalCount: number;
   readonly offset: number;
   readonly limit: number;
@@ -86,10 +86,10 @@ type ProviderConfig = SourceAggregationProviderOptions & {
 };
 
 type ScopeQuery = Pick<HonuaQuery, "filter" | "bbox" | "intersects">;
-const getFeatureId = (feature: Feature): string => (feature.id != null ? String(feature.id) : "");
-const searchFeatures = <P extends Props>(rows: readonly Feature<Geometry, P>[], text: string) =>
-  filterFeaturesBySearch(rows, text, getFeatureId) as Feature<Geometry, P>[];
-const propOf = (feature: Feature, field: string): unknown => (feature.properties as Props | null)?.[field];
+const getFeatureId = (feature: QueryFeature): string => (feature.id != null ? String(feature.id) : "");
+const searchFeatures = <P extends Props>(rows: readonly QueryFeature<P>[], text: string) =>
+  filterFeaturesBySearch(rows, text, getFeatureId);
+const propOf = (feature: QueryFeature, field: string): unknown => (feature.properties as Props | null)?.[field];
 const isAbortError = (error: unknown, signal?: AbortSignal): boolean =>
   Boolean(signal?.aborted || (error instanceof Error && /AbortError$/.test(error.name)));
 const findAttrKey = (attrs: Props, target: string): string | undefined =>
@@ -218,9 +218,9 @@ async function tryServerStatistics<P extends Props>(
   }
 }
 
-function computeGroupBy(features: readonly Feature[], request: AggReq): AggRes {
+function computeGroupBy(features: readonly QueryFeature[], request: AggReq): AggRes {
   if (!request.field) return { groups: [], count: 0, totalCount: features.length };
-  const buckets = new Map<string, Feature[]>();
+  const buckets = new Map<string, QueryFeature[]>();
   for (const feature of features) {
     const raw = propOf(feature, request.field);
     const cat = raw == null || raw === "" ? "Unknown" : String(raw);
@@ -237,7 +237,7 @@ function computeGroupBy(features: readonly Feature[], request: AggReq): AggRes {
   return { groups, count: features.length, totalCount: features.length };
 }
 
-function computeHistogram(features: readonly Feature[], request: AggReq): AggRes {
+function computeHistogram(features: readonly QueryFeature[], request: AggReq): AggRes {
   const field = request.field;
   if (!field) return { bins: [], count: 0, totalCount: features.length };
   const values = features.map((f) => parseNumeric(propOf(f, field))).filter((n): n is number => n !== null);
@@ -259,7 +259,7 @@ function computeHistogram(features: readonly Feature[], request: AggReq): AggRes
   return { bins, count: values.length, totalCount: features.length };
 }
 
-function computeTimeseries(features: readonly Feature[], request: AggReq): AggRes {
+function computeTimeseries(features: readonly QueryFeature[], request: AggReq): AggRes {
   const field = request.field;
   if (!field) return { points: [], count: 0, totalCount: features.length };
   const rows = features
@@ -270,7 +270,7 @@ function computeTimeseries(features: readonly Feature[], request: AggReq): AggRe
   const maxBins = Math.max(1, Math.floor(request.bins ?? DEFAULT_TIMESERIES_BINS));
   const [minTime, maxTime] = [rows[0][0], rows[rows.length - 1][0]];
   const step = new Set(rows.map(([t]) => t)).size > maxBins && maxTime > minTime ? (maxTime - minTime) / maxBins : 0;
-  const buckets = new Map<number, Feature[]>();
+  const buckets = new Map<number, QueryFeature[]>();
   for (const [time, feat] of rows) {
     const key = step ? minTime + (Math.min(maxBins - 1, Math.floor((time - minTime) / step)) + 0.5) * step : time;
     (buckets.get(key) ?? buckets.set(key, []).get(key)!).push(feat);
@@ -286,8 +286,8 @@ async function fetchSampleFeatures<P extends Props>(
   source: HonuaSource<P>,
   baseQuery: HonuaQuery,
   options: { readonly maxRows: number; readonly capability: string; readonly signal?: AbortSignal },
-): Promise<Feature<Geometry, P>[]> {
-  const collected: Feature<Geometry, P>[] = [];
+): Promise<QueryFeature<P>[]> {
+  const collected: QueryFeature<P>[] = [];
   const reqOpts = options.signal ? { signal: options.signal } : undefined;
   const track = trackPages(0);
   let nextPage: QueryResult<P>["nextPage"];
@@ -343,7 +343,7 @@ async function executeAggregate<P extends Props>(
   return { value, count: features.length, totalCount: features.length };
 }
 
-function projectRecord<P extends Props>(item: Feature<Geometry, P>, fields?: readonly string[]): Feature<Geometry, P> {
+function projectRecord<P extends Props>(item: QueryFeature<P>, fields?: readonly string[]): QueryFeature<P> {
   if (!fields?.length) return item;
   const props = item.properties as Props | null;
   const entries = fields.filter((name) => props && name in props).map((name) => [name, props![name]]);
