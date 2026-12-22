@@ -131,18 +131,16 @@ function updateWatcher<P extends Record<string, unknown>>(
 
 async function loadZones(
   source: HonuaSource<any>,
-  sourceId: string,
-  { signal, bus }: { signal: AbortSignal; bus: HonuaEventBus },
+  { sourceId, signal, bus }: { sourceId: string; signal: AbortSignal; bus: HonuaEventBus },
+  onLoad: (zones: Feature<Geometry, Record<string, unknown>>[]) => void,
 ) {
   try {
     const result = await queryAll(source, {}, { signal });
-    return result.features;
+    onLoad(result.features);
   } catch (err) {
-    if (!signal.aborted) {
-      const error = err instanceof Error ? err : new Error(String(err));
-      bus.emit("realtime.error", { error }, { sourceId });
-    }
-    return [];
+    if (signal.aborted) return;
+    const error = err instanceof Error ? err : new Error(String(err));
+    bus.emit("realtime.error", { error }, { sourceId });
   }
 }
 
@@ -169,7 +167,7 @@ export function createGeofences<P extends Record<string, unknown>>(
     watchers.add(watcher);
     if (isHonuaSource(zonesInput)) {
       const pending = AbortSignal.any([request.signal, signal]);
-      void loadZones(zonesInput, sourceId, { signal: pending, bus }).then((zones) => {
+      void loadZones(zonesInput, { sourceId, signal: pending, bus }, (zones) => {
         watcher.zones = zones;
       });
     }
