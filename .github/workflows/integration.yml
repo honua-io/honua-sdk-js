@@ -62,14 +62,18 @@ jobs:
           repository: honua-io/honua-server
           ref: 397d35536e41eec6da51cecef2a9a437f618fda9
           persist-credentials: false
-      - name: Checkout candidate seed
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          repository: honua-io/honua-server
-          ref: ${{ inputs.candidate_source_sha }}
-          sparse-checkout: tests/seed
-          path: candidate
-          persist-credentials: false
+      - name: Load the matching seed from server trunk history
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo=repos/honua-io/honua-server
+          # Only run SQL from a revision already in the protected branch.
+          base=$(gh api "$repo/compare/$SERVER_REVISION...trunk?per_page=1" --jq .merge_base_commit.sha)
+          test "$base" = "$SERVER_REVISION"
+          gh api -H 'Accept: application/vnd.github.raw+json' \
+            "$repo/contents/tests/seed/base-schema.sql?ref=$SERVER_REVISION" > candidate-seed.sql
+          test -s candidate-seed.sql
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           path: sdk
@@ -81,7 +85,7 @@ jobs:
         with:
           server-image: ${{ inputs.candidate_image }}
           dotnet-version: '11.0.x'
-          base-seed-path: candidate/tests/seed/base-schema.sql
+          base-seed-path: candidate-seed.sql
       - name: Run public consumer from an installed tarball
         working-directory: sdk
         run: |

@@ -33,8 +33,9 @@ dependency without changing its text.
   the package manifests. Historical evidence for a different client cannot
   certify this package.
 - Dispatch **Installed SDK candidate smoke** with the server image pinned by
-  digest, the full server commit and the UTC cut time. The workflow compares the
-  image revision label, seeds PostGIS, then runs an installed consumer against
+  digest, the full server commit and the UTC cut time. The workflow verifies the
+  image revision label and requires the commit to be in server trunk history.
+  It loads that commit’s PostGIS seed, then runs an installed consumer against
   admin, FeatureServer, OData and OGC API Features. The smoke test compares the
   seeded FeatureServer object ID with both OData query APIs using the storage
   layer filter. Download `installed-sdk-candidate`
