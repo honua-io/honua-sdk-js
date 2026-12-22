@@ -3,10 +3,13 @@ import type { EditResult, FeatureEdits } from "./types.js";
 
 export const INDETERMINATE_EDIT = "honua.edit.indeterminate";
 
+export function indeterminateEditError(hint?: string): HonuaValidationError {
+  const message = "Edit outcome unknown. Reconcile with the source before replay.";
+  return new HonuaValidationError(hint ? `${hint} ${message}` : message, { code: INDETERMINATE_EDIT });
+}
+
 export function indeterminateEdit(): never {
-  throw new HonuaValidationError("Edit outcome unknown. Reconcile with the source before replay.", {
-    code: INDETERMINATE_EDIT,
-  });
+  throw indeterminateEditError();
 }
 
 /** A commit flag alone cannot confirm the disposition of each submitted row. */
