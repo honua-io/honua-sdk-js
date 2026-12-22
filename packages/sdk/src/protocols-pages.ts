@@ -78,6 +78,10 @@ function createWfsTracker() {
 }
 
 async function fetchPage(url: string, ctx: PageContext, state: PageState) {
+  if (ctx.isStatic) {
+    const { payload, url: effectiveUrl } = await ctx.getJson(url, ctx.signal);
+    return { payload, effectiveUrl, seen: undefined };
+  }
   const { target, seen } = pageTarget(url, ctx, state);
   const { payload, url: effectiveUrl } = await ctx.getJson(target.href, ctx.signal);
   if (effectiveUrl !== target.href && seen.has(effectiveUrl))

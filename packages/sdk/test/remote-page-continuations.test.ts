@@ -71,3 +71,20 @@ it.each([[], [points[0]]].map((features) => ({ features })))(
     await expect(source.extent()).rejects.toThrow(/pagination/i);
   },
 );
+
+it.each(["geojson", "stac"] as const)(
+  "supports a root-relative static %s source without a base URL",
+  async (protocol) => {
+    const path = protocol === "geojson" ? "/points.geojson" : "/points.stac.json";
+    await using client = createHonua({
+      fetch: async (input) => {
+        expect(String(input)).toBe(path);
+        return Response.json({ type: "FeatureCollection", features: points });
+      },
+    });
+    const source = await client.open(path, { protocol });
+    expect((await source.query()).features).toHaveLength(2);
+    expect(await source.count()).toBe(2);
+    expect(await source.extent()).toEqual([0, 0, 10, 20]);
+  },
+);
