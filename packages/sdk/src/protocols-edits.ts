@@ -1,5 +1,5 @@
 import type { Feature, Geometry } from "geojson";
-import { indeterminateEdit, verifyReceipt } from "./edit-receipts.js";
+import { indeterminateEdit, indeterminateEditError, verifyReceipt } from "./edit-receipts.js";
 import { parseFeatureJson } from "./feature-json.js";
 import { type HttpTransport, operationPath } from "./http.js";
 import { toGsGeom } from "./protocols.js";
@@ -45,7 +45,7 @@ function parseEditItems(items: unknown, results: unknown): EditItemResult[] {
 function parseJsonEdits(
   text: string,
   edits: FeatureEdits,
-  { rollbackOnFailure }: { rollbackOnFailure: boolean },
+  { protocol, rollbackOnFailure }: { protocol: SourceProtocol; rollbackOnFailure: boolean },
 ): EditResult {
   let raw: unknown;
   try {
@@ -53,13 +53,11 @@ function parseJsonEdits(
   } catch {
     indeterminateEdit();
   }
-  if (
-    !isObj(raw) ||
-    Array.isArray(raw) ||
-    raw.error != null ||
-    (raw.committed !== undefined && typeof raw.committed !== "boolean")
-  )
-    indeterminateEdit();
+  if (!isObj(raw) || Array.isArray(raw)) indeterminateEdit();
+  if (protocol === "geoservices" && isObj(raw.error) && raw.error.code === 499) {
+    throw indeterminateEditError("GeoServices 499 requires authentication.");
+  }
+  if (raw.error != null || (raw.committed !== undefined && typeof raw.committed !== "boolean")) indeterminateEdit();
   const adds = parseEditItems(raw.adds, raw.addResults);
   const updates = parseEditItems(raw.updates, raw.updateResults);
   const deletes = parseEditItems(raw.deletes, raw.deleteResults);
@@ -139,7 +137,7 @@ async function postWfs(
   const init = { method: "POST" as const, signal, retries: 0, headers, body };
   const text = await ctx.transport.request(ctx.base, init, readEditReceipt);
   return text.trimStart().startsWith("{")
-    ? parseJsonEdits(text, edits, { rollbackOnFailure })
+    ? parseJsonEdits(text, edits, { protocol: ctx.protocol, rollbackOnFailure })
     : parseWfsTransactionResponse(text, edits, { rollbackOnFailure });
 }
 
@@ -158,5 +156,5 @@ export async function postEdits(edits: FeatureEdits, editOpts: EditOptions, ctx:
 
   const init = { method: "POST" as const, signal, retries: 0, headers, body: payload.body };
   const text = await transport.request(payload.endpoint, init, readEditReceipt);
-  return parseJsonEdits(text, edits, { rollbackOnFailure });
+  return parseJsonEdits(text, edits, { protocol, rollbackOnFailure });
 }

@@ -86,7 +86,17 @@ it("allows null receipt buckets only for operations without submitted rows", asy
   });
 });
 
+const unknownOutcome = "Edit outcome unknown. Reconcile with the source before replay.";
+const authError = { code: 499, message: "private server message", details: ["private server details"] };
 it.each([
+  {
+    name: "GeoServices authentication error",
+    raw: { error: authError },
+    message: `GeoServices 499 requires authentication. ${unknownOutcome}`,
+  },
+  { name: "string code", raw: { error: { ...authError, code: "499" } } },
+  { name: "other service code", raw: { error: { ...authError, code: 500 } } },
+  { name: "WFS error 499", url: "https://example.org/wfs/parcels", raw: { error: authError } },
   { name: "metadata", raw: { name: "Roads" } },
   { name: "short receipt", raw: { deleteResults: [{ success: true }] } },
   { name: "wrong operation", raw: { adds: [{ success: true }, { success: true }] } },
@@ -116,15 +126,18 @@ it.each([
     raw: { committed: true, deleteResults: [{ success: true }, { success: false }] },
     atomic: true,
   },
-])("holds a batch for reconciliation after $name, including across reloads", async ({ raw, atomic = false }) => {
+])("holds a batch for reconciliation after $name, including across reloads", async (testCase) => {
+  const { raw, atomic = false, url = layerUrl, message = unknownOutcome } = testCase;
   const fetch = vi.fn(async () => Response.json(raw));
   await using client = createHonua({ fetch });
-  const source = await client.open(layerUrl);
+  const source = await client.open(url);
   const load = queueFactory();
   const queue = load();
   const batch = queue.enqueue(source.id, { deletes: [1, 2] });
   await expect(queue.replay(source, { rollbackOnFailure: atomic })).rejects.toMatchObject({
     code: "honua.edit.indeterminate",
+    message,
+    retryable: false,
   });
   const restored = load();
   expect(restored.pending()).toEqual([{ ...batch, needsReconciliation: true }]);
