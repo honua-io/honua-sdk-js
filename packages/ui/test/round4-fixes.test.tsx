@@ -155,28 +155,26 @@ describe("Round 4 SDK/UI/React fixes (all 6 items)", () => {
     const el = document.createElement("honua-exploration") as HonuaExplorationElement;
     el.source = "r4-buildings";
     document.body.appendChild(el);
-    await flush();
+    await vi.waitFor(() => expect(el.context.getSnapshot().features).toHaveLength(4));
 
     expect(el.getAttribute("source")).toBe("r4-buildings");
     expect(el.source).toBe("r4-buildings");
-    expect(el.context.getSnapshot().features).toHaveLength(4);
     expect(el.context.getSnapshot().sourceId).toBe("r4-buildings");
 
     // URL string setter opens via createHonua().open(url)
     const origFetch = globalThis.fetch;
-    globalThis.fetch = vi.fn(async () => ({
-      ok: true,
-      status: 200,
-      headers: new Headers({ "content-type": "application/geo+json" }),
-      json: async () => ({ type: "FeatureCollection", features: SAMPLE_BUILDINGS.slice(0, 2) }),
-    })) as unknown as typeof fetch;
+    globalThis.fetch = vi.fn(async () =>
+      Response.json(
+        { type: "FeatureCollection", features: SAMPLE_BUILDINGS.slice(0, 2) },
+        { headers: { "content-type": "application/geo+json" } },
+      ),
+    );
     try {
       const urlEl = document.createElement("honua-exploration") as HonuaExplorationElement;
       document.body.appendChild(urlEl);
       urlEl.source = "https://example.test/buildings.geojson";
-      await flush(50);
+      await vi.waitFor(() => expect(urlEl.context.getSnapshot().features).toHaveLength(2));
       expect(urlEl.getAttribute("source")).toBe("https://example.test/buildings.geojson");
-      expect(urlEl.context.getSnapshot().features).toHaveLength(2);
     } finally {
       globalThis.fetch = origFetch;
     }

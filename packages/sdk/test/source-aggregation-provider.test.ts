@@ -370,6 +370,16 @@ it("counts rows with * or configured objectIdField in GeoServices groupBy so nul
   ]);
 });
 
+it("rejects overlapping samples from a custom source using offset pagination", async () => {
+  const { source, query } = createSpySource({ protocol: "ogc" });
+  query
+    .mockResolvedValueOnce(makeQueryResult(SAMPLE_FEATURES.slice(0, 2), "ogc", { truncated: true, nextOffset: 2 }))
+    .mockResolvedValueOnce(makeQueryResult(SAMPLE_FEATURES.slice(1, 3), "ogc"));
+  const provider = createSourceAggregationProvider(source);
+  await expect(provider.aggregate({ kind: "sum", field: "value" })).rejects.toThrow(/Repeated feature IDs/);
+  expect(query).toHaveBeenCalledTimes(2);
+});
+
 it("paginates multi-page fallback queries up to maxSampleRows and throws on truncated overflow", async () => {
   const { source, query } = createSpySource({ protocol: "ogc" });
   query.mockImplementation(async (q) => {

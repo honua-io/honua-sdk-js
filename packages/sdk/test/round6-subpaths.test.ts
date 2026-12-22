@@ -151,27 +151,19 @@ describe("Round 6A SDK subpaths, STAC discovery & diverging breaks", () => {
     const mockFetch = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.endsWith("/catalog.json")) {
-        return {
-          ok: true,
-          status: 200,
-          headers: new Headers({ "content-type": "application/json" }),
-          json: async () => ({
-            type: "Catalog",
-            stac_version: "1.1.0",
-            id: "maui-stac",
-            title: "Maui Earth Observation Catalog",
-            links: [
-              { rel: "item", href: "./items/scene-1.json" },
-              { rel: "self", href: url },
-            ],
-          }),
-        };
+        return Response.json({
+          type: "Catalog",
+          stac_version: "1.1.0",
+          id: "maui-stac",
+          title: "Maui Earth Observation Catalog",
+          links: [
+            { rel: "item", href: "./items/scene-1.json" },
+            { rel: "self", href: url },
+          ],
+        });
       }
-      return {
-        ok: true,
-        status: 200,
-        headers: new Headers({ "content-type": "application/geo+json" }),
-        json: async () => ({
+      return Response.json(
+        {
           type: "Feature",
           stac_version: "1.1.0",
           id: "scene-1",
@@ -188,11 +180,12 @@ describe("Round 6A SDK subpaths, STAC discovery & diverging breaks", () => {
             ],
           },
           properties: { datetime: "2026-01-15T00:00:00Z", cloud_cover: 8.4 },
-        }),
-      };
+        },
+        { headers: { "content-type": "application/geo+json" } },
+      );
     });
 
-    const honua = createHonua({ fetch: mockFetch as unknown as typeof globalThis.fetch });
+    const honua = createHonua({ fetch: mockFetch });
     try {
       const source = await honua.open("https://cdn.honua.io/earth/catalog.json");
       expect(source.protocol).toBe("stac");

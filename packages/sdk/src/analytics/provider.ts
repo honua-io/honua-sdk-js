@@ -3,6 +3,7 @@ import { aggregateMetric, filterFeaturesBySearch } from "../cartography/format.j
 import { HonuaCapabilityNotSupportedError } from "../errors.js";
 import { compileFilter, filter } from "../filter.js";
 import { operationUrl } from "../http.js";
+import { trackPages } from "../page-tracker.js";
 import type { FilterExpr, HonuaQuery, HonuaSource, QueryResult } from "../types.js";
 
 const DEFAULT_MAX_SAMPLE_ROWS = 10_000;
@@ -288,12 +289,14 @@ async function fetchSampleFeatures<P extends Props>(
 ): Promise<Feature<Geometry, P>[]> {
   const collected: Feature<Geometry, P>[] = [];
   const reqOpts = options.signal ? { signal: options.signal } : undefined;
+  const track = trackPages(0);
   let nextPage: QueryResult<P>["nextPage"];
   for (let offset = 0; ; ) {
     const limit = options.maxRows - collected.length;
     const res: QueryResult<P> = nextPage
       ? await nextPage()
       : await source.query({ ...baseQuery, limit, ...(offset > 0 && { offset }) }, reqOpts);
+    track(res);
     nextPage = res.nextPage;
     collected.push(...res.features);
     if (!res.truncated && collected.length <= options.maxRows) return collected;

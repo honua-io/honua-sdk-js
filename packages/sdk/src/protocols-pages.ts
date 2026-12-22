@@ -2,6 +2,7 @@ import type { BBox, Feature, Geometry } from "geojson";
 import { HonuaValidationError } from "./errors.js";
 import { applyQueryInMemory, computeFeaturesBBox } from "./filter.js";
 import { rowToFeature } from "./odata/codec.js";
+import { trackPages } from "./page-tracker.js";
 import { extractFeatures, makeQueryResult } from "./protocols-result.js";
 import { type QueryContext, buildQueryUrl } from "./protocols.js";
 import type { HonuaQuery, QueryResult } from "./types.js";
@@ -32,7 +33,7 @@ interface PageState {
   readonly countOnly?: boolean;
   readonly link?: string;
   readonly seen?: Set<string>;
-  readonly trackWfs?: (features: readonly Feature[]) => void;
+  readonly track?: ReturnType<typeof trackPages>;
   readonly matched?: number;
 }
 
@@ -72,17 +73,6 @@ function pageTotal(payload: Record<string, unknown>): number | undefined {
     if (typeof count === "number" && Number.isSafeInteger(count) && count >= 0) return count;
   }
   return undefined;
-}
-
-function createWfsTracker() {
-  const prior = new Set<string | number>();
-  return (features: readonly Feature[]) => {
-    for (const feature of features) {
-      if (feature.id === undefined) continue;
-      if (prior.has(feature.id)) throw new HonuaValidationError("WFS pagination repeated a feature ID");
-      prior.add(feature.id);
-    }
-  };
 }
 
 async function fetchPage(url: string, ctx: PageContext, state: PageState) {
@@ -136,23 +126,23 @@ export async function readPage<P extends Record<string, unknown>>(
   if (ctx.isStatic) return { result: makeQueryResult(meta, applyQueryInMemory(features, query)) };
 
   const link = extractNextPageUrl(payload, effectiveUrl);
+  if (link && seen?.has(link)) throw new HonuaValidationError("Repeated pagination link");
   const wfs = ctx.protocol === "wfs";
   const total = pageTotal(payload) ?? state.matched;
-  const trackWfs = wfs ? (state.trackWfs ?? createWfsTracker()) : undefined;
-  trackWfs?.(features);
   const matched = wfs ? total : undefined;
   const { offset, truncated, nextOffset } = continuation(payload, query, { link, received: features.length, matched });
   const result = makeQueryResult(meta, { features, truncated, nextOffset });
+  const track = state.track ?? trackPages(offset);
+  track(result);
   if (!truncated) return { result, total };
 
   let pending: Promise<QueryResult<P>> | undefined;
   const nextPage = async (): Promise<QueryResult<P>> => {
     const next = nextOffset ?? offset + features.length;
-    if (!link && next <= offset) throw new HonuaValidationError("Pagination did not advance");
     pending ??= readPage<P>({ ...query, offset: next }, ctx, {
       link,
       seen,
-      trackWfs,
+      track,
       matched,
     }).then((page) => page.result);
     return pending;

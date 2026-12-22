@@ -1,29 +1,7 @@
 import type { Feature, FeatureCollection, Geometry } from "geojson";
 import { HonuaValidationError } from "../errors.js";
-import type { HonuaQuery, HonuaSource, QueryResult } from "../types.js";
-
-/** Opaque server links can advance across empty pages. Validate only observable progress. */
-function trackPages(initialOffset: number) {
-  let offset = initialOffset;
-  const seen = new WeakSet<object>();
-  const seenIds = new Set<string | number>();
-  return (page: QueryResult) => {
-    if (seen.has(page)) throw new HonuaValidationError("Repeated pagination result");
-    seen.add(page);
-    if (seenIds.size && page.features.some(({ id }) => id != null && seenIds.has(id)))
-      throw new HonuaValidationError("Repeated feature IDs across pages");
-    if (!page.truncated) return;
-    for (const { id } of page.features) if (id != null) seenIds.add(id);
-    if (page.nextOffset !== undefined) {
-      if (!Number.isSafeInteger(page.nextOffset) || page.nextOffset <= offset)
-        throw new HonuaValidationError("Pagination did not advance");
-      offset = page.nextOffset;
-    } else if (page.nextPage) {
-      if (seen.has(page.nextPage)) throw new HonuaValidationError("Repeated pagination continuation");
-      seen.add(page.nextPage);
-    }
-  };
-}
+import { trackPages } from "../page-tracker.js";
+import type { HonuaQuery, HonuaSource } from "../types.js";
 
 /** Collect pages up to a total limit. The initial offset is applied once, even with opaque continuations. */
 export async function queryAll<P extends Record<string, unknown>>(
