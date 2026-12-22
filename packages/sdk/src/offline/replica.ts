@@ -2,6 +2,7 @@ import { type RequestClientLike, sendClientJson } from "../client-request.js";
 import { HonuaValidationError } from "../errors.js";
 import { trimTrailingSlashes } from "../http.js";
 import type { HonuaClient, HonuaOptions } from "../types.js";
+import { initialLayers, optionalRecords, replicaGenerations, validateLayerIds } from "./replica-response.js";
 
 export type ReplicaSyncDirection = "download" | "upload" | "bidirectional";
 export type ReplicaSyncModel = "perReplica" | "perLayer";
@@ -12,6 +13,22 @@ export interface ReplicaStorageLike {
   removeItem(key: string): void;
 }
 
+export interface ReplicaLayerGeneration {
+  readonly id: number;
+  readonly serverGen: number;
+}
+
+export interface ReplicaLayerSnapshot {
+  readonly id: number;
+  readonly serverGen?: number;
+  readonly features: readonly Record<string, unknown>[];
+}
+
+export interface CreateReplicaResult extends ReplicaCheckpoint {
+  readonly initialLayers: readonly ReplicaLayerSnapshot[];
+  readonly exceededTransferLimit: boolean;
+}
+
 export interface ReplicaCheckpoint {
   readonly replicaId: string;
   readonly serviceId: string;
@@ -19,6 +36,8 @@ export interface ReplicaCheckpoint {
   readonly layers: readonly number[];
   readonly syncModel: ReplicaSyncModel;
   readonly serverGen: number;
+  readonly layerServerGens?: readonly ReplicaLayerGeneration[];
+  readonly exceededTransferLimit?: boolean;
   readonly createdAt: string;
   readonly lastSyncedAt?: string;
 }
@@ -41,6 +60,8 @@ export type ReplicaClientLike = RequestClientLike;
 export type ReplicaClientInput = HonuaClient | HonuaOptions | ReplicaClientLike;
 
 export interface CreateReplicaOptions {
+  /** Apply the initial features before the checkpoint is saved. */
+  readonly onDownload?: (result: CreateReplicaResult) => void | Promise<void>;
   readonly replicaName: string;
   readonly layers: readonly number[];
   readonly syncModel?: ReplicaSyncModel;
@@ -58,6 +79,8 @@ export interface ReplicaLayerEdits {
 }
 
 export interface SyncReplicaOptions {
+  /** Apply downloaded edits before the checkpoint advances. */
+  readonly onDownload?: (result: SyncReplicaResult) => void | Promise<void>;
   readonly replicaId: string;
   readonly direction?: ReplicaSyncDirection;
   readonly replicaServerGen?: number;
@@ -70,6 +93,9 @@ export interface SyncReplicaOptions {
 }
 
 export interface SyncReplicaResult {
+  readonly layerServerGens?: readonly ReplicaLayerGeneration[];
+  readonly exceededTransferLimit: boolean;
+  readonly fullResyncRequired: boolean;
   readonly replicaId: string;
   readonly serverGen: number;
   readonly direction: ReplicaSyncDirection;
@@ -193,61 +219,61 @@ export async function createReplica(
   client: ReplicaClientInput,
   serviceId: string,
   options: CreateReplicaOptions,
-): Promise<ReplicaCheckpoint> {
+): Promise<CreateReplicaResult> {
   const replicaName = options.replicaName.trim();
   if (!replicaName) throw new HonuaValidationError("replicaName must be a non-empty string");
-  if (!options.layers.length) throw new HonuaValidationError("layers must contain at least one layer id");
+  const layers = [...options.layers];
+  validateLayerIds(layers);
 
   const syncModel = options.syncModel ?? "perReplica";
   const body = await postReplicaJson<Record<string, unknown>>(
     client,
     replicaPath(serviceId, "createReplica", options.restBasePath),
     {
-      payload: { replicaName, layers: options.layers.join(","), syncModel },
+      payload: { replicaName, layers: layers.join(","), syncModel },
       signal: options.signal,
       headers: options.headers,
     },
   );
 
   const replicaId = String(body.replicaID ?? body.replicaId ?? "").trim();
-  const serverGen = Number(body.serverGen);
-  if (!replicaId || !Number.isSafeInteger(serverGen) || serverGen < 0) {
-    throw new HonuaValidationError("createReplica response missing valid replicaID or integer serverGen");
-  }
-
-  const checkpoint: ReplicaCheckpoint = {
+  if (!replicaId) throw new HonuaValidationError("createReplica response missing replicaID");
+  const model = body.syncModel === "perLayer" || body.syncModel === "perReplica" ? body.syncModel : syncModel;
+  const checkpoint = {
     replicaId,
     serviceId,
     replicaName: typeof body.replicaName === "string" ? body.replicaName : replicaName,
-    layers: [...options.layers],
-    syncModel: body.syncModel === "perLayer" ? "perLayer" : syncModel,
-    serverGen,
+    layers,
+    syncModel: model,
+    ...replicaGenerations(body, model, layers),
+    exceededTransferLimit: body.exceededTransferLimit === true,
     createdAt: new Date().toISOString(),
   };
+  const result = { ...checkpoint, initialLayers: initialLayers(body, layers) };
+  await options.onDownload?.(result);
   options.store?.save(checkpoint);
-  return checkpoint;
+  return result;
 }
 
-function saveSyncedCheckpoint(
-  store: ReplicaStore | undefined,
+function syncedCheckpoint(
+  serviceId: string,
   existing: ReplicaCheckpoint | null | undefined,
-  next: {
-    readonly replicaId: string;
-    readonly serviceId: string;
-    readonly serverGen: number;
-    readonly syncedAt: string;
-  },
-): void {
-  store?.save({
-    replicaId: next.replicaId,
-    serviceId: next.serviceId,
+  result: SyncReplicaResult,
+): ReplicaCheckpoint {
+  const { replicaId, layerServerGens, serverGen, syncedAt } = result;
+  return {
+    replicaId,
+    serviceId,
     replicaName: existing?.replicaName,
-    layers: existing?.layers ?? [],
-    syncModel: existing?.syncModel ?? "perReplica",
-    serverGen: next.serverGen,
-    createdAt: existing?.createdAt ?? next.syncedAt,
-    lastSyncedAt: next.syncedAt,
-  });
+    layers: existing?.layers ?? layerServerGens?.map((row) => row.id) ?? [],
+    syncModel: layerServerGens ? "perLayer" : "perReplica",
+    serverGen,
+    layerServerGens,
+    exceededTransferLimit:
+      result.direction === "upload" ? existing?.exceededTransferLimit : result.exceededTransferLimit,
+    createdAt: existing?.createdAt ?? syncedAt,
+    lastSyncedAt: syncedAt,
+  };
 }
 
 function buildSyncPayload(
@@ -285,20 +311,20 @@ export async function syncReplica(
     },
   );
   if (body.success !== true) throw new HonuaValidationError("synchronizeReplica did not report success=true");
-  const nextGen = Number(body.serverGen ?? cursor ?? 0);
-  if (!Number.isSafeInteger(nextGen) || nextGen < 0) {
-    throw new HonuaValidationError("synchronizeReplica returned an invalid serverGen cursor");
-  }
-  const syncedAt = new Date().toISOString();
-  saveSyncedCheckpoint(options.store, existing, { replicaId, serviceId, serverGen: nextGen, syncedAt });
-  return {
+  const model = existing?.syncModel ?? (body.layerServerGens != null ? "perLayer" : "perReplica");
+  const result = {
     replicaId,
-    serverGen: nextGen,
+    ...replicaGenerations(body, model, existing?.layers ?? []),
     direction,
-    edits: Array.isArray(body.edits) ? (body.edits as Record<string, unknown>[]) : [],
-    conflicts: Array.isArray(body.conflicts) ? (body.conflicts as Record<string, unknown>[]) : [],
-    syncedAt,
+    edits: optionalRecords(body.edits, "edits"),
+    conflicts: optionalRecords(body.conflicts, "conflicts"),
+    exceededTransferLimit: body.exceededTransferLimit === true,
+    fullResyncRequired: body.fullResyncRequired === true,
+    syncedAt: new Date().toISOString(),
   };
+  if (direction !== "upload") await options.onDownload?.(result);
+  options.store?.save(syncedCheckpoint(serviceId, existing, result));
+  return result;
 }
 
 /** Unregister a replica on Honua Server (`POST .../FeatureServer/unRegisterReplica`) and remove its local checkpoint. */
