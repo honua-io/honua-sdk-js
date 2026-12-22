@@ -1,0 +1,26 @@
+{
+  "schema": "honua.sdk-js-protocol-certification/v1",
+  "sourceRepository": "honua-io/honua-sdk-js",
+  "canonicalClient": "@honua/sdk",
+  "clientVersion": "1.0.0-alpha.0",
+  "operations": [
+    {
+      "capability_key": "serve.geoservices-featureserver",
+      "surface": "featureserver",
+      "operation": "query",
+      "scenario_facets": [
+        "positive",
+        "media-schema"
+      ]
+    },
+    {
+      "capability_key": "serve.ogc-api-features",
+      "surface": "ogc-features",
+      "operation": "items",
+      "scenario_facets": [
+        "positive",
+        "media-schema"
+      ]
+    }
+  ]
+}

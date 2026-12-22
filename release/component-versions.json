@@ -1,0 +1,10 @@
+{
+  "format": "honua.component-versions/v1",
+  "component": "honua-sdk-js",
+  "contractVersions": {
+    "sdk-js-protocol-certification": "1"
+  },
+  "schemaVersions": {
+    "sdk-coverage": "1"
+  }
+}
