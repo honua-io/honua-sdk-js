@@ -53,19 +53,21 @@ it("delivers the initial extract before saving a compact per-layer checkpoint", 
   expect(restored).not.toHaveProperty("initialLayers");
 });
 
-it("acknowledges the earliest stored generation and lets the app apply changes before advancing", async () => {
-  const storage = createStorage();
-  await using client = createHonua({
+function replicaSyncClient() {
+  return createHonua({
     baseUrl,
     fetch: async (input, init) => {
       if (String(input).endsWith("/createReplica")) return Response.json(response);
-      expect(JSON.parse(String(init?.body))).toMatchObject({ replicaServerGen: 10, replicaID: replicaId });
-      if (JSON.parse(String(init?.body)).syncDirection === "upload") {
-        return Response.json({ ...changes, edits: [] });
-      }
-      return Response.json(changes);
+      const request = JSON.parse(String(init?.body));
+      expect(request).toMatchObject({ replicaServerGen: 10, replicaID: replicaId });
+      return Response.json(request.syncDirection === "upload" ? { ...changes, edits: [] } : changes);
     },
   });
+}
+
+it("retains the last applied generation through a failed download and a subsequent upload", async () => {
+  const storage = createStorage();
+  await using client = replicaSyncClient();
   await createReplica(client, "Demo", { ...registration, store: createReplicaStore({ storage }) });
   const store = createReplicaStore({ storage });
   const options = { replicaId, store, direction: "download" } as const;
