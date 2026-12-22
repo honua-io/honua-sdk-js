@@ -2,26 +2,23 @@ import { type RequestClientLike, sendClientJson } from "../client-request.js";
 import { HonuaValidationError } from "../errors.js";
 import { trimTrailingSlashes } from "../http.js";
 import type { HonuaClient, HonuaOptions } from "../types.js";
-import { initialLayers, optionalRecords, replicaGenerations, validateLayerIds } from "./replica-response.js";
+import {
+  type ReplicaLayerGeneration,
+  type ReplicaLayerSnapshot,
+  type ReplicaSyncModel,
+  initialLayers,
+  optionalRecords,
+  replicaGenerations,
+  validateLayerIds,
+} from "./replica-response.js";
 
 export type ReplicaSyncDirection = "download" | "upload" | "bidirectional";
-export type ReplicaSyncModel = "perReplica" | "perLayer";
+export type { ReplicaLayerGeneration, ReplicaLayerSnapshot, ReplicaSyncModel } from "./replica-response.js";
 
 export interface ReplicaStorageLike {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
   removeItem(key: string): void;
-}
-
-export interface ReplicaLayerGeneration {
-  readonly id: number;
-  readonly serverGen: number;
-}
-
-export interface ReplicaLayerSnapshot {
-  readonly id: number;
-  readonly serverGen?: number;
-  readonly features: readonly Record<string, unknown>[];
 }
 
 export interface CreateReplicaResult extends ReplicaCheckpoint {

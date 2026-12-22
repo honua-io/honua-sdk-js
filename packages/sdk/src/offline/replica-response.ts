@@ -1,5 +1,17 @@
 import { HonuaValidationError } from "../errors.js";
-import type { ReplicaLayerGeneration, ReplicaLayerSnapshot, ReplicaSyncModel } from "./replica.js";
+
+export type ReplicaSyncModel = "perReplica" | "perLayer";
+
+export interface ReplicaLayerGeneration {
+  readonly id: number;
+  readonly serverGen: number;
+}
+
+export interface ReplicaLayerSnapshot {
+  readonly id: number;
+  readonly serverGen?: number;
+  readonly features: readonly Record<string, unknown>[];
+}
 
 type ResponseBody = Record<string, unknown>;
 
