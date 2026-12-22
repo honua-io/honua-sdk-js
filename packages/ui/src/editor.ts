@@ -55,9 +55,9 @@ const OFFLINE_ERROR_RE = /offline|network|failed to fetch|econnrefused/i;
 let nextEditorSeq = 0;
 
 function isRetryableOfflineError(err: unknown): boolean {
+  if (isHonuaError(err)) return err.retryable || err.kind === "network" || err.kind === "timeout";
   if (typeof navigator !== "undefined" && navigator.onLine === false) return true;
   if (err instanceof TypeError) return true;
-  if (isHonuaError(err)) return err.retryable || err.kind === "network" || err.kind === "timeout";
   const message = err instanceof Error ? err.message : typeof err === "string" ? err : "";
   return OFFLINE_ERROR_RE.test(message);
 }

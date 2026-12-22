@@ -1,6 +1,6 @@
 import type { Feature, Geometry } from "geojson";
 import { indeterminateEdit, verifyReceipt } from "./edit-receipts.js";
-import { type HttpTransport, operationUrl } from "./http.js";
+import { type HttpTransport, operationPath } from "./http.js";
 import { toGsGeom } from "./protocols.js";
 import type { EditItemResult, EditOptions, EditResult, FeatureEdits, OpenOptions, SourceProtocol } from "./types.js";
 
@@ -81,7 +81,7 @@ function buildRemoteEditPayload<P extends Record<string, unknown>>(
     }
     if (edits.deletes?.length) form.set("deletes", edits.deletes.join(","));
     return {
-      endpoint: operationUrl(base, "applyEdits").toString(),
+      endpoint: operationPath(base, "applyEdits"),
       contentType: "application/x-www-form-urlencoded",
       body: form.toString(),
     };
@@ -94,10 +94,10 @@ function buildRemoteEditPayload<P extends Record<string, unknown>>(
   };
   const isOdata = protocol === "odata";
   return {
-    endpoint: operationUrl(
+    endpoint: operationPath(
       base,
       isOdata ? "$batch" : protocol === "grpc" ? "honua.v1.FeatureService/ApplyEdits" : "edits",
-    ).toString(),
+    ),
     contentType: "application/json",
     body: JSON.stringify(isOdata ? { atomic: rollbackOnFailure, ...shared } : shared),
     ...(isOdata && !rollbackOnFailure ? { prefer: "odata.continue-on-error" } : {}),
@@ -114,6 +114,15 @@ interface EditContext {
   readonly transport: HttpTransport;
 }
 
+async function readEditReceipt(response: Response): Promise<string> {
+  try {
+    return await response.text();
+  } catch {
+    // The server returned success and may have committed the edit already.
+    indeterminateEdit();
+  }
+}
+
 async function postWfs(
   edits: FeatureEdits,
   ctx: EditContext,
@@ -128,12 +137,11 @@ async function postWfs(
   };
   const body = serializeWfsTransaction(ctx.wfsTypeName, edits, {
     sourceId: ctx.id,
-    rollbackOnFailure,
     namespaceUri: ctx.options.namespaceUri,
     geometryProperty: ctx.options.geometryProperty,
   });
   const init = { method: "POST" as const, signal, retries: 0, headers, body };
-  const text = await ctx.transport.request(ctx.base, init, (response) => response.text());
+  const text = await ctx.transport.request(ctx.base, init, readEditReceipt);
   return text.trimStart().startsWith("{")
     ? parseJsonEdits(text, edits, { rollbackOnFailure })
     : parseWfsTransactionResponse(text, edits, { rollbackOnFailure });
@@ -153,6 +161,6 @@ export async function postEdits(edits: FeatureEdits, editOpts: EditOptions, ctx:
   headers.Accept ??= "application/json";
   if (payload.prefer) headers.Prefer = payload.prefer;
   const init = { method: "POST" as const, signal, retries: 0, headers, body: payload.body };
-  const text = await transport.request(payload.endpoint, init, (response) => response.text());
+  const text = await transport.request(payload.endpoint, init, readEditReceipt);
   return parseJsonEdits(text, edits, { rollbackOnFailure });
 }

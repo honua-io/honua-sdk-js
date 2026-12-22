@@ -234,3 +234,145 @@ it("keeps only rejected operations under a new key after a partial commit", asyn
   expect(JSON.parse(requests[1].get("updates")!)).toEqual([{ attributes: { OBJECTID: 4 } }]);
   expect(load().size()).toBe(0);
 });
+
+it("keeps projected business IDs separate from the layer key and rejects updates without a target", async () => {
+  const fetch = vi.fn(async () =>
+    Response.json({
+      objectIdFieldName: "RowKey",
+      features: [
+        { attributes: { id: 42, name: "Projected" } },
+        { attributes: { id: 12, OBJECTID: 17, FID: 5 } },
+        { attributes: { id: 42, ROWKEY: 0 } },
+      ],
+    }),
+  );
+  await using client = createHonua({ fetch });
+  const source = await client.open(layerUrl);
+  const { features } = await source.query({ fields: ["id", "name"] });
+  expect(features.map((row) => row.id)).toEqual([undefined, undefined, 0]);
+  expect(features[0].properties.id).toBe(42);
+  await expect(source.applyEdits({ updates: [features[0]] })).rejects.toThrow("object ID");
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
+
+it("rejects targetless memory updates before applying other rows even in best-effort mode", async () => {
+  const row = (name: string) => ({ type: "Feature" as const, geometry: null, properties: { name } });
+  await using client = createHonua();
+  const features = [row("first"), row("second")];
+  const source = await client.open({ features });
+  const edits = { adds: [row("extra")], updates: [row("targetless")] };
+  await expect(source.applyEdits(edits, { rollbackOnFailure: false })).rejects.toThrow("object ID");
+  expect((await source.query()).features).toEqual(features);
+});
+
+it("correlates partial receipts against the private enqueue snapshot even when callers reorder adds", async () => {
+  const load = queueFactory();
+  const queue = load();
+  const adds = [feature(1, { name: "A" }), feature(2, { name: "B" })];
+  const sent: string[][] = [];
+  const fetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+    const rows = JSON.parse(new URLSearchParams(String(init?.body)).get("adds")!);
+    sent.push(rows.map((r: { attributes: { name: string } }) => r.attributes.name));
+    adds.reverse();
+    const addResults = sent.length === 1 ? [{ success: true }, { success: false }] : [{ success: true }];
+    return Response.json({ addResults });
+  });
+  await using client = createHonua({ fetch });
+  const source = await client.open(layerUrl);
+  const batch = queue.enqueue(source.id, { adds });
+  for (const visible of [batch, queue.list()[0], queue.pending(source.id)[0]]) {
+    visible.edits.adds![0].properties!.name = "changed";
+  }
+  adds[1].properties.name = "also changed";
+  await queue.flush(source, { rollbackOnFailure: false });
+  expect(load().pending()[0].edits.adds).toEqual([feature(2, { name: "B" })]);
+  await load().flush(source);
+  expect(sent).toEqual([["A", "B"], ["B"]]);
+  expect(load().size()).toBe(0);
+});
+
+it("stops a direct flush at the first unmatched source and preserves that batch for the resolver", async () => {
+  const sent: string[] = [];
+  const fetch = vi.fn(async (url: RequestInfo | URL) => {
+    sent.push(String(url));
+    return Response.json({ deleteResults: [{ success: true }] });
+  });
+  await using client = createHonua({ fetch });
+  const source = await client.open(layerUrl);
+  const other = await client.open(layerUrl.replace("Maui", "Other"), { id: "other-parcels" });
+  const load = queueFactory();
+  const queue = load();
+  queue.enqueue(source.id, { deletes: [1] });
+  const remaining = queue.enqueue(other.id, { deletes: [2] });
+  expect(await queue.flush(source)).toHaveLength(1);
+  expect(await queue.replay(source)).toEqual([]);
+  expect(load().pending()).toEqual([remaining]);
+  expect(sent).toEqual([`${layerUrl}/applyEdits`]);
+  await load().replay((id) => (id === other.id ? other : source));
+  expect(sent[1]).toBe(`${other.url}/applyEdits`);
+  expect(load().size()).toBe(0);
+});
+
+it.each([layerUrl, "https://example.org/wfs/parcels"])(
+  "holds edits after unreadable successful responses from %s",
+  async (url) => {
+    const fetch = vi.fn(
+      async () =>
+        new Response(
+          new ReadableStream({
+            start(controller) {
+              controller.error(new TypeError("Network disconnected"));
+            },
+          }),
+        ),
+    );
+    await using client = createHonua({ fetch });
+    const source = await client.open(url);
+    const load = queueFactory();
+    const batch = load().enqueue(source.id, { adds: [feature(1)] });
+    await expect(load().flush(source)).rejects.toMatchObject({ code: "honua.edit.indeterminate", retryable: false });
+    expect(load().pending()).toEqual([{ ...batch, needsReconciliation: true }]);
+    await expect(load().flush(source)).rejects.toThrow("Reconcile");
+    expect(fetch).toHaveBeenCalledTimes(1);
+  },
+);
+
+it.each([
+  ["/rest/services/Demo/FeatureServer/1", "/rest/services/Demo/FeatureServer/1/applyEdits"],
+  [
+    "rest/services/Demo/FeatureServer/1/?tenant=a%2Fb#x",
+    "rest/services/Demo/FeatureServer/1/applyEdits?tenant=a%2Fb#x",
+  ],
+  [
+    "/rest/services/Demo/FeatureServer/1/applyEdits?tenant=a",
+    "/rest/services/Demo/FeatureServer/1/applyEdits?tenant=a",
+  ],
+])("sends a relative edit endpoint for %s", async (path, expected) => {
+  const fetch = vi.fn(async () => Response.json({ deleteResults: [{ success: true }] }));
+  await using client = createHonua({ fetch });
+  const source = await client.open(path);
+  await source.applyEdits({ deletes: [1] });
+  expect(fetch).toHaveBeenCalledWith(expected, expect.objectContaining({ method: "POST" }));
+});
+
+const partialWfs =
+  '<TransactionResponse><TransactionSummary><totalInserted>1</totalInserted></TransactionSummary><InsertResults><Feature><ResourceId rid="parcels.7"/></Feature></InsertResults></TransactionResponse>';
+it.each([
+  { name: "partial insert in default mode", rollbackOnFailure: undefined, body: partialWfs },
+  { name: "partial insert in best-effort mode", rollbackOnFailure: false, body: partialWfs },
+  {
+    name: "truncated summary",
+    rollbackOnFailure: true,
+    body: "<TransactionResponse><TransactionSummary><totalInserted>2</totalInserted>",
+  },
+])("requires WFS reconciliation across reloads for $name", async ({ body, rollbackOnFailure }) => {
+  const fetch = vi.fn(async () => new Response(body));
+  await using client = createHonua({ fetch });
+  const source = await client.open("https://example.org/wfs/parcels");
+  const load = queueFactory();
+  const batch = load().enqueue(source.id, { adds: [feature(1), feature(2)] });
+  await expect(load().flush(source, { rollbackOnFailure })).rejects.toThrow("Reconcile");
+  expect(load().pending()).toEqual([{ ...batch, needsReconciliation: true }]);
+  await expect(load().flush(source)).rejects.toThrow("Reconcile");
+  expect(fetch).toHaveBeenCalledTimes(1);
+});

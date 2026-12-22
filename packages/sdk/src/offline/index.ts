@@ -110,6 +110,7 @@ function makeDrain(queue: QueuedEditBatch[], persist: () => void): OfflineEditQu
 
     while (queue.length > 0) {
       const batch = queue[0];
+      if (typeof resolveSource !== "function" && resolveSource.id !== batch.sourceId) break;
       if (batch.needsReconciliation) indeterminateEdit();
       const source = typeof resolveSource === "function" ? await resolveSource(batch.sourceId) : resolveSource;
       if (queue[0] !== batch) break;
@@ -117,7 +118,7 @@ function makeDrain(queue: QueuedEditBatch[], persist: () => void): OfflineEditQu
       try {
         result = verifyReceipt(
           batch.edits,
-          await source.applyEdits(batch.edits, {
+          await source.applyEdits(structuredClone(batch.edits), {
             rollbackOnFailure,
             idempotencyKey: batch.id,
             signal: options.signal,
@@ -168,22 +169,22 @@ function buildQueue(storage: OfflineStorageLike | null, storageKey: string | nul
     }
   };
 
-  const list = (sourceId?: string): readonly QueuedEditBatch[] =>
-    sourceId ? queue.filter((b) => b.sourceId === sourceId) : queue.slice();
+  const select = (sourceId?: string) => (sourceId ? queue.filter((b) => b.sourceId === sourceId) : queue);
+  const list = (sourceId?: string) => structuredClone(select(sourceId));
 
   const replay = makeReplay(queue, persist);
   return {
     enqueue(sourceId, edits) {
-      const batch = { id: newBatchId(), sourceId, edits, createdAt: new Date().toISOString() };
+      const batch = { id: newBatchId(), sourceId, edits: structuredClone(edits), createdAt: new Date().toISOString() };
       queue.push(batch);
       persist();
-      return batch;
+      return structuredClone(batch);
     },
 
     list,
     pending: list,
     size(sourceId) {
-      return list(sourceId).length;
+      return select(sourceId).length;
     },
 
     replay,
@@ -241,10 +242,13 @@ export function createOfflineEditQueue(options?: OfflineQueueOptions): OfflineEd
 export { createReplica, createReplicaStore, syncReplica, unregisterReplica } from "./replica.js";
 export type {
   CreateReplicaOptions,
+  CreateReplicaResult,
   ReplicaCheckpoint,
   ReplicaClientInput,
   ReplicaClientLike,
   ReplicaLayerEdits,
+  ReplicaLayerGeneration,
+  ReplicaLayerSnapshot,
   ReplicaStorageLike,
   ReplicaStore,
   ReplicaStoreOptions,

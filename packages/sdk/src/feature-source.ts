@@ -1,7 +1,7 @@
 import type { BBox, Feature, FeatureCollection, Geometry } from "geojson";
 import { HonuaCapabilityNotSupportedError, HonuaValidationError } from "./errors.js";
 import { applyQueryInMemory, computeFeaturesBBox } from "./filter.js";
-import { type HttpTransport, operationUrl } from "./http.js";
+import { type HttpTransport, operationPath } from "./http.js";
 import { extractFeatures, makeQueryResult } from "./protocols-result.js";
 import { createFeatureStream } from "./realtime.js";
 import type {
@@ -67,6 +67,9 @@ function resolveUpdateIds<P extends Record<string, unknown>>(
         throw new HonuaValidationError("Feature id disagrees with the object ID attribute");
       }
       id ??= value;
+    }
+    if (typeof id === "string" ? !id.trim() : !Number.isFinite(id)) {
+      throw new HonuaValidationError("Update requires feature.id or an object ID attribute");
     }
     return id === feature.id ? feature : { ...feature, id };
   });
@@ -337,9 +340,7 @@ export function createRemoteFeatureSource<P extends Props = Props>(
       requireCap("stream", ctx);
       return createFeatureStream<P>(id, transport, {
         ...streamOpts,
-        url:
-          streamOpts?.url ??
-          (protocol === "honua" || protocol === "grpc" ? operationUrl(base, "stream").toString() : base),
+        url: streamOpts?.url ?? (protocol === "honua" || protocol === "grpc" ? operationPath(base, "stream") : base),
       });
     },
     async applyEdits(input, editOpts = {}) {

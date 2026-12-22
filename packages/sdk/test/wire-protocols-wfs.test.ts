@@ -28,6 +28,10 @@ const WFS_TX_SUMMARY_XML = `
   </wfs:TransactionResponse>
 `;
 
+const INSERT_SUMMARY_XML = `<wfs:TransactionResponse xmlns:wfs="http://www.opengis.net/wfs/2.0">
+  <wfs:TransactionSummary><wfs:totalInserted>1</wfs:totalInserted></wfs:TransactionSummary>
+</wfs:TransactionResponse>`;
+
 const OWS_EXCEPTION_XML = `
   <ows:ExceptionReport xmlns:ows="http://www.opengis.net/ows/1.1">
     <ows:Exception exceptionCode="InvalidParameterValue">
@@ -108,7 +112,7 @@ it("serializes XML-escaped OGC WFS-T 2.0 Transaction with GML 3.2 geometries and
   expect(requests[0].url).toBe("https://geo.example.org/wfs/parcels");
   expect(requests[0].headers["Content-Type"]).toBe("application/xml");
   const xml = requests[0].body;
-  expect(xml).toContain('<wfs:Transaction service="WFS" version="2.0.0" releaseAction="ALL"');
+  expect(xml).toContain('<wfs:Transaction service="WFS" version="2.0.0"');
   expect(xml).toContain('xmlns:wfs="http://www.opengis.net/wfs/2.0"');
   expect(xml).toContain('xmlns:fes="http://www.opengis.net/fes/2.0"');
   expect(xml).toContain('xmlns:gml="http://www.opengis.net/gml/3.2"');
@@ -166,7 +170,7 @@ it("declares xmlns:<prefix> for prefixed WFS-T typeNames and supports custom nam
   const defaultXml = serializeWfsTransaction(
     "topp:parcels",
     { adds: [{ type: "Feature", geometry: WFS_PREFIXED_PT, properties: { k: "v" } }] },
-    { sourceId: "parcels", rollbackOnFailure: true },
+    { sourceId: "parcels" },
   );
   expect(defaultXml).toContain('xmlns:topp="http://honua.io/wfs"');
   expect(defaultXml).toContain("<topp:parcels>");
@@ -180,7 +184,6 @@ it("declares xmlns:<prefix> for prefixed WFS-T typeNames and supports custom nam
     },
     {
       sourceId: "parcels",
-      rollbackOnFailure: true,
       namespaceUri: "https://example.org/topp",
       geometryProperty: "the_geom",
     },
@@ -194,9 +197,7 @@ it("emits xmlns:<prefix> end-to-end via honua.open with prefixed WFS typeName", 
   let postedBody = "";
   const mockFetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
     postedBody = String(init?.body ?? "");
-    return xmlResponse(
-      "<wfs:TransactionResponse><wfs:TransactionSummary><wfs:totalInserted>1</wfs:totalInserted></wfs:TransactionSummary></wfs:TransactionResponse>",
-    );
+    return xmlResponse(INSERT_SUMMARY_XML);
   });
   await using honua = createHonua({ fetch: mockFetch as typeof fetch });
   const wfs = await honua.open("https://geo.example.org/wfs?typeName=topp:parcels");
@@ -208,9 +209,7 @@ it("wires typeName, namespaceUri, and geometryProperty from honua.open into WFS-
   let postedBody = "";
   const mockFetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
     postedBody = String(init?.body ?? "");
-    return xmlResponse(
-      "<wfs:TransactionResponse><wfs:TransactionSummary><wfs:totalInserted>1</wfs:totalInserted></wfs:TransactionSummary></wfs:TransactionResponse>",
-    );
+    return xmlResponse(INSERT_SUMMARY_XML);
   });
   await using honua = createHonua({ fetch: mockFetch as typeof fetch });
   const wfs = await honua.open({
@@ -224,4 +223,65 @@ it("wires typeName, namespaceUri, and geometryProperty from honua.open into WFS-
   expect(postedBody).toContain('xmlns:topp="http://example.org/topp"');
   expect(postedBody).toContain("<topp:parcels>");
   expect(postedBody).toContain("<the_geom><gml:Point");
+});
+
+it.each([true, false])("sends unlocked WFS transactions with rollbackOnFailure %s", async (rollbackOnFailure) => {
+  const fetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+    if (/\breleaseAction\s*=/.test(String(init?.body))) {
+      return new Response("LockFeature is unsupported", { status: 400 });
+    }
+    return xmlResponse(INSERT_SUMMARY_XML);
+  });
+  await using client = createHonua({ fetch });
+  const source = await client.open("https://geo.example.org/wfs/parcels");
+  await expect(source.applyEdits({ adds: WFS_SAMPLE_EDITS.adds }, { rollbackOnFailure })).resolves.toMatchObject({
+    committed: true,
+    rollbackOnFailure,
+    adds: [{ success: true }],
+  });
+});
+
+const summary = "<TransactionSummary><totalInserted>1</totalInserted></TransactionSummary>";
+it.each([
+  ["wrong root", `<Other>${summary}</Other>`],
+  ["conflicting exception", `<ExceptionReport><Exception/>${summary}</ExceptionReport>`],
+  ["orphaned summary", summary],
+  ["wrong namespace", `<TransactionResponse xmlns="urn:other">${summary}</TransactionResponse>`],
+  ["duplicate summary", `<TransactionResponse>${summary}${summary}</TransactionResponse>`],
+  [
+    "duplicate count",
+    `<TransactionResponse>${summary.replace("<totalInserted>", "<totalInserted>0</totalInserted><totalInserted>")}</TransactionResponse>`,
+  ],
+  ["commented summary", `<TransactionResponse><!--${summary}--></TransactionResponse>`],
+  ["malformed count", `<TransactionResponse>${summary.replace("1", "1.0")}</TransactionResponse>`],
+  [
+    "mismatched end tag",
+    `<TransactionResponse>${summary.replace("</totalInserted>", "</totalUpdated>")}</TransactionResponse>`,
+  ],
+  ["trailing document", `<TransactionResponse>${summary}</TransactionResponse><Other/>`],
+  ["inconsistent results", `<TransactionResponse>${summary}<InsertResults/></TransactionResponse>`],
+  [
+    "unsubmitted operation",
+    `<TransactionResponse>${summary.replace("</TransactionSummary>", "<totalDeleted>1</totalDeleted></TransactionSummary>")}</TransactionResponse>`,
+  ],
+  ["unsupported doctype", `<!DOCTYPE TransactionResponse><TransactionResponse>${summary}</TransactionResponse>`],
+])("rejects a WFS success receipt with %s", async (_name, xml) => {
+  await using client = createHonua({ fetch: async () => xmlResponse(xml) });
+  const source = await client.open("https://geo.example.org/wfs/parcels");
+  await expect(source.applyEdits({ adds: WFS_SAMPLE_EDITS.adds })).rejects.toMatchObject({
+    code: "honua.edit.indeterminate",
+  });
+});
+
+it("does not assume rollback when a WFS summary confirms some operation types and rejects others", async () => {
+  const xml = WFS_TX_SUMMARY_XML.replace(">1</wfs:totalDeleted>", ">0</wfs:totalDeleted>");
+  await using client = createHonua({ fetch: async () => xmlResponse(xml) });
+  const source = await client.open("https://geo.example.org/wfs/parcels");
+  await expect(source.applyEdits(WFS_SAMPLE_EDITS)).rejects.toMatchObject({ code: "honua.edit.indeterminate" });
+  await expect(source.applyEdits(WFS_SAMPLE_EDITS, { rollbackOnFailure: false })).resolves.toMatchObject({
+    committed: true,
+    adds: [{ success: true }],
+    updates: [{ success: true }],
+    deletes: [{ success: false }],
+  });
 });

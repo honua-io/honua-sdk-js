@@ -53,7 +53,9 @@ export function extractFeatures<P extends Record<string, unknown>>(payload: unkn
     return (payload.features as Record<string, unknown>[]).map((f) => {
       if (f?.type === "Feature") return f as unknown as Feature<Geometry, P>;
       const attrs = (f?.attributes ?? f?.properties ?? {}) as Record<string, unknown>;
-      const fid = (oidField ? attrs[oidField] : undefined) ?? attrs.OBJECTID ?? attrs.objectid ?? attrs.FID ?? attrs.id;
+      const fid = oidField
+        ? (attrs[oidField] ?? Object.entries(attrs).find(([key]) => key.toLowerCase() === oidField.toLowerCase())?.[1])
+        : (attrs.OBJECTID ?? attrs.objectid ?? attrs.FID ?? attrs.id);
       return {
         type: "Feature",
         ...(isId(fid) ? { id: fid } : {}),
