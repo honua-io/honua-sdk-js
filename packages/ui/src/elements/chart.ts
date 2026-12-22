@@ -5,7 +5,6 @@ import {
   buildNumericBinsModel,
   buildScatterModel,
 } from "@honua/sdk/cartography";
-import type { Feature, Geometry } from "geojson";
 import { getFeatureId } from "../context.js";
 import { btnHtml, emptyHtml, formatLabel, formatMetricValue, metaHtml, panelHtml, swatchHtml } from "../format.js";
 import type { ExplorationSnapshot, MetricStat } from "../types.js";
@@ -168,7 +167,7 @@ export class HonuaChartElement extends HonuaBaseElement {
           this.cx.dispatchInteraction({
             type: "chart.selected",
             from: this.actorId,
-            feature: pt.feature as Feature<Geometry, Record<string, unknown>>,
+            feature: { ...pt.feature, properties: pt.feature.properties ?? {} },
             featureId: pt.id,
           });
         },

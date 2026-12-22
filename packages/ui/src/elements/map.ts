@@ -16,6 +16,7 @@ import {
   geodesicAreaSqMeters,
   haversineDistanceMeters,
 } from "@honua/sdk/geometry";
+import type { QueryFeature } from "@honua/sdk/query";
 import type { BBox, Feature, Geometry, LineString, Polygon } from "geojson";
 import {
   bboxFromCenterZoom,
@@ -93,19 +94,19 @@ export interface MapGlHost extends HTMLElement {
     sn: () => ExplorationSnapshot | null;
     bmK: (s?: ExplorationSnapshot | null) => string;
     gViz: (s: ExplorationSnapshot) => VisualizationPreset | null;
-    ghosts: (s: ExplorationSnapshot, v: VisualizationPreset | null) => Feature[];
-    fid: (f: Feature, i?: number) => string;
+    ghosts: (s: ExplorationSnapshot, v: VisualizationPreset | null) => QueryFeature[];
+    fid: (f: QueryFeature, i?: number) => string;
     safePad: (base?: number) => number | { top: number; right: number; bottom: number; left: number };
     noCk: () => boolean;
     isDrw: () => boolean;
     dGeom: () => Polygon | LineString | null;
     dPt: () => readonly [number, number][];
     uStat: (s: ExplorationSnapshot) => void;
-    posPop: (f: Feature) => void;
+    posPop: (f: QueryFeature) => void;
     toSvg: (failed?: MapLibreLike | null) => void;
     onPt: (lngLat: [number, number], pt?: [number, number]) => void;
     onDbl: (ev?: { preventDefault?(): void }) => void;
-    onSel: (f: Feature) => void;
+    onSel: (f: QueryFeature) => void;
   };
 }
 
@@ -114,7 +115,7 @@ type GlMod = typeof import("./map-gl.js");
 type GlCtrl = ReturnType<GlMod["getMapGl"]>;
 let glMod: GlMod | null = null;
 
-function getGhostFeatures(s: ExplorationSnapshot): Feature[] {
+function getGhostFeatures(s: ExplorationSnapshot): QueryFeature[] {
   const refs = new Set(s.features);
   const ids = new Set(s.features.map((f) => getFeatureId(f)).filter(Boolean));
   return s.allFeatures.filter((f) => !refs.has(f) && !ids.has(getFeatureId(f)));
@@ -234,11 +235,11 @@ export class HonuaMapElement extends HonuaBaseElement {
     dGeom: () => this.#dGeom(),
     dPt: () => this.#dPt,
     uStat: (s: ExplorationSnapshot) => this.#uStat(s),
-    posPop: (f: Feature) => this.#posPop(f),
+    posPop: (f: QueryFeature) => this.#posPop(f),
     toSvg: (failed?: MapLibreLike | null) => this.#toSvg(failed),
     onPt: (ll: [number, number], pt?: [number, number]) => this.#onPt(ll, pt),
     onDbl: (ev?: { preventDefault?(): void }) => this.#onDbl(ev),
-    onSel: (f: Feature) => this.#selectFeat(f),
+    onSel: (f: QueryFeature) => this.#selectFeat(f),
   };
 
   constructor() {
@@ -738,7 +739,7 @@ export class HonuaMapElement extends HonuaBaseElement {
     }
   }
 
-  #selectFeat(feat: Feature): void {
+  #selectFeat(feat: QueryFeature): void {
     if (!this.cx || !this.canPublish("selection")) return;
     this.cx.selectFeature(feat, { ...this.ao, openDrawer: true });
     this.render(this.cx.getSnapshot());
@@ -879,7 +880,7 @@ export class HonuaMapElement extends HonuaBaseElement {
       followFilters,
       dimGhosts,
       ghosts: dimGhosts ? getGhostFeatures(snapshot) : [],
-      featureColor: (f: Feature) =>
+      featureColor: (f: QueryFeature) =>
         resolveFeatureFillColor(f, snapshot.allFeatures, {
           viz,
           theme: pal.dark ? "dark" : "light",
@@ -887,7 +888,7 @@ export class HonuaMapElement extends HonuaBaseElement {
           catMap,
           getCategoryColor: getCat,
         }),
-      featureRadius: (f: Feature) => resolveFeatureSymbolRadius(f, snapshot.allFeatures, viz),
+      featureRadius: (f: QueryFeature) => resolveFeatureSymbolRadius(f, snapshot.allFeatures, viz),
       renderGeom,
       st,
     };
@@ -997,7 +998,7 @@ export class HonuaMapElement extends HonuaBaseElement {
     return obs.length ? computeSafePadding(mr, obs, basePad) : basePad;
   }
 
-  #posPop(feat: Feature, panMode: "none" | "pan" = "none"): void {
+  #posPop(feat: QueryFeature, panMode: "none" | "pan" = "none"): void {
     const el = this.glDom.pp;
     if (!el || el.hidden) return;
     const mr = (this.#sh ?? this).getBoundingClientRect();

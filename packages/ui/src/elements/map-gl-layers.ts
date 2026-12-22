@@ -17,7 +17,8 @@ import {
   resolveOverlayPaintOpacity,
   syncOverlayAndPrimaryOrder,
 } from "@honua/sdk/cartography";
-import { clipFeaturesByLng } from "@honua/sdk/geometry";
+import { clipFeaturesByLng, hasGeometry } from "@honua/sdk/geometry";
+import type { QueryFeature } from "@honua/sdk/query";
 import type { Feature, FeatureCollection } from "geojson";
 import type { ExplorationSnapshot, LayerEntry } from "../types.js";
 import type { MapEventPayload, MapGlHost, MapLibreLike } from "./map.js";
@@ -73,6 +74,18 @@ interface PrimaryWrapContext {
   readonly snapshot: ExplorationSnapshot;
   readonly fillOptions: Parameters<typeof resolveFeatureFillColor>[2];
   readonly ghostColor: string;
+}
+
+// Keep the original row index for fallback IDs and interactive overlay lookups.
+function mapDrawableFeatures(
+  rows: readonly QueryFeature[],
+  wrap: (feature: Feature, index: number) => Feature,
+): Feature[] {
+  const features: Feature[] = [];
+  rows.forEach((row, index) => {
+    if (hasGeometry(row)) features.push(wrap(row, index));
+  });
+  return features;
 }
 
 export class MapGlLayerManager {
@@ -206,13 +219,13 @@ export class MapGlLayerManager {
     const map = this.#host.ml!;
     const sourceId = `honua-ctx-${layer.id}`;
     const clipSide = swipeClipSide(layer.id, syncCtx.swipe);
-    let features = layer.features ?? [];
-    if (clipSide && syncCtx.splitLng !== null) features = clipFeaturesByLng(features, syncCtx.splitLng, clipSide);
     const tagFeature = (feature: Feature, index: number) => ({
       ...feature,
       properties: { ...(feature.properties ?? {}), __honuaLayerId: layer.id, __honuaLayerIndex: index },
     });
-    const collection: FeatureCollection = { type: "FeatureCollection", features: features.map(tagFeature) };
+    let features = mapDrawableFeatures(layer.features ?? [], tagFeature);
+    if (clipSide && syncCtx.splitLng !== null) features = clipFeaturesByLng(features, syncCtx.splitLng, clipSide);
+    const collection: FeatureCollection = { type: "FeatureCollection", features };
     if (!map.getSource?.(sourceId)) {
       const beforeLayerId = findFirstLabelLayerId(map);
       map.addSource?.(sourceId, { type: "geojson", data: collection });
@@ -265,11 +278,7 @@ export class MapGlLayerManager {
       __honuaAlert: 0,
       __honuaGhost: 1,
     };
-    return {
-      ...feature,
-      geometry: geometryForPreset(feature.geometry, wrapCtx.fillOptions.viz ?? null),
-      properties: props,
-    };
+    return { ...feature, properties: props };
   }
 
   #wrapActiveFeature(feature: Feature, index: number, wrapCtx: PrimaryWrapContext): Feature {
@@ -285,7 +294,7 @@ export class MapGlLayerManager {
       __honuaAlert: (feature.properties as Record<string, unknown> | null)?.inRestrictedZone ? 1 : 0,
       __honuaGhost: 0,
     };
-    return { ...feature, geometry: geometryForPreset(feature.geometry, viz), properties };
+    return { ...feature, properties };
   }
 
   #buildPrimaryFc(
@@ -296,13 +305,9 @@ export class MapGlLayerManager {
     const host = this.#host;
     const primaryLayer = snapshot.layers.find((entry) => entry.kind === "primary");
     const colorField = host.ga("color-field") ?? snapshot.colorField;
-    let activeFeatures = host.followsSlice("filters") ? snapshot.features : snapshot.allFeatures;
-    let ghostFeatures = host.glBridge.ghosts(snapshot, viz);
+    const activeFeatures = host.followsSlice("filters") ? snapshot.features : snapshot.allFeatures;
+    const ghostFeatures = host.glBridge.ghosts(snapshot, viz);
     const clipSide = swipeClipSide(primaryLayer?.id, syncCtx.swipe);
-    if (clipSide && syncCtx.splitLng !== null) {
-      activeFeatures = clipFeaturesByLng(activeFeatures, syncCtx.splitLng, clipSide);
-      ghostFeatures = clipFeaturesByLng(ghostFeatures, syncCtx.splitLng, clipSide);
-    }
     const catMap = resolveFeatureCategoryMap(snapshot.allFeatures, snapshot.features, {
       viz,
       fallbackField: colorField,
@@ -311,13 +316,13 @@ export class MapGlLayerManager {
     const getCategoryColor = host.cx ? (category: string) => host.cx!.getCategoryColor(category) : undefined;
     const fillOptions = { viz, theme: syncCtx.theme, colorField, catMap, getCategoryColor };
     const wrapCtx = { snapshot, fillOptions, ghostColor: syncCtx.palette.dark ? "#64748b" : "#94a3b8" };
-    return {
-      type: "FeatureCollection",
-      features: [
-        ...ghostFeatures.map((feature, index) => this.#wrapGhostFeature(feature, index, wrapCtx)),
-        ...activeFeatures.map((feature, index) => this.#wrapActiveFeature(feature, index, wrapCtx)),
-      ],
-    };
+    let features = [
+      ...mapDrawableFeatures(ghostFeatures, (feature, index) => this.#wrapGhostFeature(feature, index, wrapCtx)),
+      ...mapDrawableFeatures(activeFeatures, (feature, index) => this.#wrapActiveFeature(feature, index, wrapCtx)),
+    ];
+    if (clipSide && syncCtx.splitLng !== null) features = clipFeaturesByLng(features, syncCtx.splitLng, clipSide);
+    if (viz) for (const feature of features) feature.geometry = geometryForPreset(feature.geometry, viz);
+    return { type: "FeatureCollection", features };
   }
 
   #syncPrimary(snapshot: ExplorationSnapshot, syncCtx: OverlaySyncContext): void {

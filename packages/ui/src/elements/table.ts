@@ -1,6 +1,6 @@
 import { escapeHtml, filter } from "@honua/sdk";
 import type { FilterExpr } from "@honua/sdk";
-import type { Feature } from "geojson";
+import type { QueryFeature } from "@honua/sdk/query";
 import { isTruthyAttr, parseDeclarativeFilter } from "../cartography.js";
 import { getFeatureId } from "../context.js";
 import { btnHtml, formatCellValue, formatLabel, metaHtml, panelHtml, parseCsvList } from "../format.js";
@@ -21,7 +21,7 @@ type ShellDom = readonly [
 
 type RenderArgs = readonly [
   snapshot: ExplorationSnapshot,
-  active: readonly Feature[],
+  active: readonly QueryFeature[],
   cols: readonly string[],
   nf: ReadonlySet<string>,
   pageSize: number,
@@ -48,7 +48,7 @@ function buildTableFilterExpr(
   return c.length > 1 ? filter.or(...c) : (c[0] ?? null);
 }
 
-function sortRows(rows: readonly Feature[], field: string | null, dir: "asc" | "desc"): readonly Feature[] {
+function sortRows(rows: readonly QueryFeature[], field: string | null, dir: "asc" | "desc"): readonly QueryFeature[] {
   if (!field) return rows;
   const m = dir === "asc" ? 1 : -1;
   return [...rows].sort((a, b) => {
@@ -164,7 +164,7 @@ export class HonuaFeatureTableElement extends HonuaBaseElement {
         this.#sortDir,
         this.actorId,
         (f: string) => this.#toggleSort(f),
-        (f: Feature) => this.#selectRow(f),
+        (f: QueryFeature) => this.#selectRow(f),
         getFeatureId,
       ]);
       return;
@@ -216,7 +216,7 @@ export class HonuaFeatureTableElement extends HonuaBaseElement {
     this.#bindLocalEvents(vis);
   }
 
-  #bindLocalEvents(vis: readonly Feature[]): void {
+  #bindLocalEvents(vis: readonly QueryFeature[]): void {
     this.on<HTMLButtonElement>("[data-sort]", (b) => b.dataset.sort && this.#toggleSort(b.dataset.sort));
     this.on<HTMLTableRowElement>("[data-row-id]", (tr) => {
       const f = vis[tr.sectionRowIndex];
@@ -235,7 +235,11 @@ export class HonuaFeatureTableElement extends HonuaBaseElement {
     );
   }
 
-  #rowHtml(feat: Feature, idx: number, meta: readonly [string | null, readonly string[], ReadonlySet<string>]): string {
+  #rowHtml(
+    feat: QueryFeature,
+    idx: number,
+    meta: readonly [string | null, readonly string[], ReadonlySet<string>],
+  ): string {
     const [selId, cols, nf] = meta;
     const fid = getFeatureId(feat, idx);
     const cells = cols
@@ -258,7 +262,7 @@ export class HonuaFeatureTableElement extends HonuaBaseElement {
     this.#rerender();
   }
 
-  #selectRow(feature: Feature): void {
+  #selectRow(feature: QueryFeature): void {
     if (!this.cx) return;
     if (this.canPublish("selection")) this.cx.selectFeature(feature, { ...this.ao, openDrawer: true });
     if (isTruthyAttr(this, "zoom-on-select") && this.canPublish("camera")) this.cx.flyToFeature(feature, this.ao);

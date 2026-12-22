@@ -1,5 +1,5 @@
 import type { FilterExpr, VisualizationPreset } from "@honua/sdk";
-import type { Feature } from "geojson";
+import type { QueryFeature } from "@honua/sdk/query";
 import { createContext, createElement, useCallback, useContext, useMemo, useSyncExternalStore } from "react";
 import type { DetailedHTMLProps, HTMLAttributes, ReactNode } from "react";
 import type { ExplorationContext } from "../context.js";
@@ -67,13 +67,16 @@ export function useExploration(explicit?: ExplorationContext): readonly [Explora
 }
 
 export interface UseSelectionResult {
-  readonly feature: Feature | null;
+  readonly feature: QueryFeature | null;
   readonly featureId: string | null;
-  readonly hoveredFeature: Feature | null;
+  readonly hoveredFeature: QueryFeature | null;
   readonly drawerOpen: boolean;
-  readonly select: (feature: Feature | null, options?: MutationOptions & { readonly openDrawer?: boolean }) => void;
+  readonly select: (
+    feature: QueryFeature | null,
+    options?: MutationOptions & { readonly openDrawer?: boolean },
+  ) => void;
   readonly clear: () => void;
-  readonly openDrawer: (feature?: Feature | null) => void;
+  readonly openDrawer: (feature?: QueryFeature | null) => void;
   readonly closeDrawer: () => void;
 }
 
@@ -81,7 +84,7 @@ export function useSelection(explicit?: ExplorationContext): UseSelectionResult 
   const [snapshot, ctx] = useExploration(explicit);
 
   const select = useCallback(
-    (feature: Feature | null, options?: MutationOptions & { readonly openDrawer?: boolean }) => {
+    (feature: QueryFeature | null, options?: MutationOptions & { readonly openDrawer?: boolean }) => {
       ctx.selectFeature(feature, options);
     },
     [ctx],
@@ -92,7 +95,7 @@ export function useSelection(explicit?: ExplorationContext): UseSelectionResult 
   }, [ctx]);
 
   const openDrawer = useCallback(
-    (feature?: Feature | null) => {
+    (feature?: QueryFeature | null) => {
       ctx.openDrawer(feature);
     },
     [ctx],

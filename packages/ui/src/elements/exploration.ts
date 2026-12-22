@@ -1,6 +1,6 @@
 import { createHonua, escapeHtml } from "@honua/sdk";
 import type { FilterExpr, HonuaClient, VisualizationPreset } from "@honua/sdk";
-import type { Feature } from "geojson";
+import type { QueryFeature } from "@honua/sdk/query";
 import { isTruthyAttr, openRing } from "../cartography.js";
 import {
   type ContextRequestEvent,
@@ -82,7 +82,7 @@ export class HonuaExplorationElement extends BaseHTMLElement {
     void this.#hydrateInput(input);
   }
 
-  setFeatures(features: readonly Feature[], sourceId?: string): void {
+  setFeatures(features: readonly QueryFeature[], sourceId?: string): void {
     this.#context.setFeatures(features, {
       sourceId: sourceId ?? this.getAttribute("source") ?? "features",
       colorField: this.getAttribute("color-field") ?? undefined,
@@ -439,7 +439,7 @@ export class HonuaExplorationElement extends BaseHTMLElement {
           s.hasAttribute("data-honua-features") ||
           (typeof parsed === "object" && parsed !== null && "features" in parsed)
         ) {
-          const fc = parsed as { features?: Feature[]; id?: string; colorField?: string };
+          const fc = parsed as { features?: QueryFeature[]; id?: string; colorField?: string };
           if (Array.isArray(fc.features))
             this.#context.setFeatures(fc.features, {
               sourceId: fc.id ?? this.getAttribute("source") ?? "inline",

@@ -1,10 +1,11 @@
 import { escapeHtml } from "@honua/sdk";
 import type { SourceField } from "@honua/sdk";
-import type { Feature, Geometry, LineString, Point, Polygon } from "geojson";
+import type { QueryFeature } from "@honua/sdk/query";
+import type { Geometry, LineString, Point, Polygon } from "geojson";
 import { btnHtml, formatLabel } from "./format.js";
 
 export type Coord2D = readonly [number, number];
-export type SnapTarget = Coord2D | Feature | Geometry;
+export type SnapTarget = Coord2D | QueryFeature | Geometry;
 export type EditableGeometry = Point | LineString | Polygon;
 export type EditorFieldType = "string" | "number" | "boolean" | "select" | "date";
 export type EditorMode = "editable" | "readonly";

@@ -69,6 +69,22 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
+it("selects a paged table row even when the query returned no geometry", async () => {
+  const page: TablePageResult = {
+    features: [{ type: "Feature", id: "pending", geometry: null, properties: { name: "Unmapped parcel" } }],
+    totalCount: 1,
+    offset: 0,
+    limit: 25,
+  };
+  const ctx = createExplorationContext({ aggregationProvider: { queryPage: () => page } });
+  const table = await mountTable(ctx, { fields: "name", "page-size": "25" });
+  const row = table.querySelector<HTMLTableRowElement>("tr[data-row-id='pending']")!;
+  expect(row.textContent).toContain("Unmapped parcel");
+  row.click();
+  expect(ctx.getSnapshot().selectedFeature).toMatchObject(page.features[0]);
+  ctx.dispose();
+});
+
 it("auto-virtualizes 10,000 local rows into a bounded DOM window and updates on scroll", async () => {
   const ctx = createExplorationContext({ features: makeFeatures(10_000) });
   const table = await mountTable(ctx, { fields: "name,value,status" });

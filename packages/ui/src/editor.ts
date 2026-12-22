@@ -1,7 +1,8 @@
 import { escapeHtml, isHonuaError } from "@honua/sdk";
 import type { EditResult, FeatureEdits, HonuaSource, HonuaSubscription } from "@honua/sdk";
 import type { OfflineEditQueue, QueuedEditBatch } from "@honua/sdk/offline";
-import type { Feature, Geometry } from "geojson";
+import type { QueryFeature } from "@honua/sdk/query";
+import type { Geometry } from "geojson";
 import { getRegisteredHonuaSource, requestExplorationContext } from "./context-protocol.js";
 import { type ExplorationContext, getFeatureId } from "./context.js";
 import * as ed from "./editor-vertex.js";
@@ -28,7 +29,7 @@ export interface EditorSaveResult {
   readonly ok: boolean;
   readonly queued: boolean;
   readonly operation?: EditorOperation;
-  readonly feature?: Feature;
+  readonly feature?: QueryFeature;
   readonly featureId?: string;
   readonly result?: EditResult;
   readonly batch?: QueuedEditBatch<Record<string, unknown>>;
@@ -46,7 +47,7 @@ type SubmitTuple = readonly [
   EditorOperation,
   string,
   FeatureEdits<Record<string, unknown>>,
-  (payload: CommitPayload) => { readonly feature: Feature; readonly featureId: string },
+  (payload: CommitPayload) => { readonly feature: QueryFeature; readonly featureId: string },
 ];
 
 const EditorBaseEl: typeof HTMLElement =
@@ -278,7 +279,7 @@ export class HonuaEditorElement extends EditorBaseEl {
     }
   }
 
-  #buildSaveTarget(snapshot: ExplorationSnapshot, feat: Feature | null) {
+  #buildSaveTarget(snapshot: ExplorationSnapshot, feat: QueryFeature | null) {
     const draft = ed.serializeDateFields(this.#history[this.#cursor], this.#baseProps, this.#activeSchema(snapshot));
     if (this.#draftGeometry) {
       const id =
