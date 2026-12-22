@@ -56,18 +56,16 @@ describe("UI review and security fixes", () => {
       el.setAttribute("endpoint", "https://server-a.test");
       el.setAttribute("source", "parcels/0");
       document.body.appendChild(el);
-      await new Promise((r) => setTimeout(r, 40));
+      await vi.waitFor(() => expect(el.context.getSnapshot().features.map((f) => f.id)).toEqual(["from-a"]));
 
       expect(requestedUrls.some((u) => new URL(u).origin === "https://server-a.test")).toBe(true);
-      expect(el.context.getSnapshot().features.map((f) => f.id)).toEqual(["from-a"]);
 
       requestedUrls.length = 0;
       el.setAttribute("endpoint", "https://server-b.test");
-      await new Promise((r) => setTimeout(r, 40));
+      await vi.waitFor(() => expect(el.context.getSnapshot().features.map((f) => f.id)).toEqual(["from-b"]));
 
       expect(requestedUrls.some((u) => new URL(u).origin === "https://server-b.test")).toBe(true);
       expect(requestedUrls.some((u) => new URL(u).origin === "https://server-a.test")).toBe(false);
-      expect(el.context.getSnapshot().features.map((f) => f.id)).toEqual(["from-b"]);
     } finally {
       el.remove();
       globalThis.fetch = origFetch;

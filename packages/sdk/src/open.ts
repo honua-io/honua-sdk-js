@@ -1,6 +1,6 @@
 import { HonuaValidationError } from "./errors.js";
+import { createMemorySource, createRemoteFeatureSource } from "./feature-source.js";
 import type { HttpTransport } from "./http.js";
-import { createMemorySource, createRemoteFeatureSource } from "./protocols.js";
 import type { HonuaSource, OpenOptions, SourceLocator, SourceProtocol } from "./types.js";
 
 export function detectProtocol(url: string, override?: SourceProtocol): Exclude<SourceProtocol, "auto"> {
@@ -46,6 +46,7 @@ function resolveSourceLocator(
     explicitId = locator.id ?? explicitId;
     merged = {
       ...options,
+      objectIdField: locator.objectIdField ?? options.objectIdField,
       typeName: locator.typeName ?? options.typeName,
       namespaceUri: locator.namespaceUri ?? options.namespaceUri,
       geometryProperty: locator.geometryProperty ?? options.geometryProperty,
@@ -82,6 +83,6 @@ export async function openSource<P extends Record<string, unknown> = Record<stri
     case "memory":
       throw new HonuaValidationError("Memory sources require a features array or FeatureCollection");
     default:
-      return createRemoteFeatureSource<P>(url, protocol, transport, mergedOptions);
+      return createRemoteFeatureSource<P>(url, transport, { ...mergedOptions, protocol });
   }
 }

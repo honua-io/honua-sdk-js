@@ -107,6 +107,18 @@ try {
 }
 ```
 
+### Remote queries and offline edits
+
+A remote query returns one page. If `page.truncated` is true and `page.nextPage` is available, call `await page.nextPage()` to follow the server's cursor. Counts, extents and sampled analytics follow continuations automatically. Analytics still respects `maxSampleRows`. Unsupported spatial filters, including an OData `bbox`, raise `HonuaCapabilityNotSupportedError` before the request.
+
+GeoServices and in-memory updates require `feature.id` or an object ID attribute. If both are present they must agree. Include the object ID field in projected GeoServices queries so the returned features can be edited. The default field is `OBJECTID`. For a custom field, open with `{ objectIdField: "RowKey" }` or call `await source.inspect()` to read the layer metadata.
+
+The offline queue snapshots edits at enqueue time. Give each layer a unique source ID, especially when different services share a layer number. You can set the ID when opening a source with `{ id: "maui-parcels" }`. Calling `queue.flush(source)` stops at the first batch for another ID. For a mixed queue, pass a resolver such as `queue.flush(id => sources[id])`. Concurrent calls to `replay()` and `flush()` share the first call's resolver and options.
+
+After a confirmed partial commit only rejected rows remain in the batch. An unreadable, incomplete or inconsistent receipt raises `honua.edit.indeterminate` and marks the batch with `needsReconciliation`. WFS transactions run without locks and the server controls rollback. A partial WFS count cannot identify which rows succeeded, even with `rollbackOnFailure` enabled. In these cases, check the source for committed rows, remove the batch with `queue.remove(batch.id)`, and enqueue only the outstanding edits.
+
+For replica downloads, see [Saving offline downloads](docs/replica-sync.md) for how to persist features before advancing the sync checkpoint.
+
 ### Keyless Open Basemaps
 
 Built-in basemap presets work out of the box with zero API keys:

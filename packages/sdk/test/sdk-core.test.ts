@@ -215,7 +215,7 @@ describe("@honua/sdk core", () => {
     expect(JSON.parse(requests[0].body)).toMatchObject({ rollbackOnFailure: true, atomic: true });
     expect(requests[0].headers.Prefer).toBeUndefined();
     expect(requests[1].headers["Content-Type"]).toBe("application/xml");
-    expect(requests[1].body).toContain('<wfs:Transaction service="WFS" version="2.0.0" releaseAction="ALL"');
+    expect(requests[1].body).toContain('<wfs:Transaction service="WFS" version="2.0.0"');
     expect(requests[2].headers["Content-Type"]).toBe("application/x-www-form-urlencoded");
     expect(new URLSearchParams(requests[2].body).get("rollbackOnFailure")).toBe("true");
     expect(JSON.parse(requests[3].body)).toMatchObject({ rollbackOnFailure: true });

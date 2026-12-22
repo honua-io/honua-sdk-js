@@ -1,6 +1,7 @@
 import {
   HonuaAbortError,
   HonuaAuthError,
+  HonuaError,
   HonuaHttpError,
   HonuaNetworkError,
   HonuaRateLimitError,
@@ -141,6 +142,21 @@ export function trimTrailingSlashes(value: string): string {
     end -= 1;
   }
   return end === value.length ? value : value.slice(0, end);
+}
+
+/** Keep relative endpoints relative and leave the query and fragment intact. */
+export function operationPath(base: string, operation: string): string {
+  if (!operation) return base;
+  const split = base.search(/[?#]/);
+  const path = trimTrailingSlashes(split < 0 ? base : base.slice(0, split));
+  const suffix = split < 0 ? "" : base.slice(split);
+  const hostOnly = /^(?:\w+:)?\/\/[^/]+$/.test(path);
+  const present = !hostOnly && path.toLowerCase().endsWith(`/${operation.toLowerCase()}`);
+  return (present ? path : `${path}/${operation}`) + suffix;
+}
+
+export function operationUrl(base: string, operation: string): URL {
+  return new URL(operationPath(base, operation));
 }
 
 function trimLeadingSlashes(value: string): string {
@@ -296,14 +312,7 @@ export function createHttpTransport(options: HonuaOptions = {}): HttpTransport {
           retryAfterMs,
         });
       } catch (err) {
-        if (
-          err instanceof HonuaHttpError ||
-          err instanceof HonuaAbortError ||
-          err instanceof HonuaTimeoutError ||
-          err instanceof HonuaNetworkError
-        ) {
-          throw err;
-        }
+        if (err instanceof HonuaError) throw err;
         if (req.signal?.aborted) {
           throw new HonuaAbortError("Request aborted", { cause: err });
         }

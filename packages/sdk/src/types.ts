@@ -72,6 +72,8 @@ export interface OpenOptions {
   readonly protocol?: SourceProtocol;
   readonly id?: string;
   readonly crs?: string;
+  /** GeoServices object ID field for edits when layer metadata is unavailable. Defaults to OBJECTID. */
+  readonly objectIdField?: string;
   /** Optional WFS feature type name (overrides URL `typeNames`/`typeName` query param). */
   readonly typeName?: string;
   /** Optional XML namespace URI for prefixed WFS-T feature types. */
@@ -87,6 +89,7 @@ export type SourceLocator =
       readonly url: string;
       readonly protocol?: SourceProtocol;
       readonly id?: string;
+      readonly objectIdField?: string;
       readonly typeName?: string;
       readonly namespaceUri?: string;
       readonly geometryProperty?: string;
@@ -207,6 +210,8 @@ export interface QueryResult<P extends Record<string, unknown> = Record<string, 
   extends FeatureCollection<Geometry, P> {
   readonly truncated: boolean;
   readonly nextOffset?: number;
+  /** Follow the server continuation, including opaque cursors, with the original request options. */
+  readonly nextPage?: () => Promise<QueryResult<P>>;
   readonly receipt: ExecutionReceipt;
 }
 

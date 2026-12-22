@@ -374,3 +374,20 @@ it("<honua-editor> rejects permanent server errors without queueing into Offline
   expect(queue.size("assets")).toBe(1);
   ctx.dispose();
 });
+
+it("<honua-editor> leaves indeterminate saves unqueued if the browser loses connectivity during the save", async () => {
+  const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(true);
+  const ctx = createExplorationContext({ features: [SAMPLE_FEATURE], sourceId: "assets" });
+  ctx.selectFeature(SAMPLE_FEATURE);
+  const queue = createOfflineEditQueue();
+  const applyEdits = vi.fn(async () => {
+    online.mockReturnValue(false);
+    throw new HonuaValidationError("Reconcile the edit", { code: "honua.edit.indeterminate" });
+  });
+  const editor = await mountEditor(ctx, { source: { id: "assets", applyEdits } });
+  editor.offlineQueue = queue;
+  editor.setFieldValue("status", "maintenance");
+  await expect(editor.save()).resolves.toMatchObject({ ok: false, queued: false, error: "Reconcile the edit" });
+  expect(queue.size()).toBe(0);
+  ctx.dispose();
+});
