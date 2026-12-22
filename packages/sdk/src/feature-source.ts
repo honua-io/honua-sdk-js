@@ -241,14 +241,15 @@ function remoteContext(url: string, transport: HttpTransport, options: RemoteOpt
   const isGs = protocol === "geoservices";
   let objectIdField = options.objectIdField ?? "OBJECTID";
   const getJson = async (u: string, signal?: AbortSignal) => {
-    const p = await transport.json<Record<string, unknown>>(u, {
-      headers: options.headers,
-      signal: signal ?? options.signal,
-    });
+    const { payload: p, url } = await transport.request(
+      u,
+      { headers: { Accept: "application/json", ...options.headers }, signal: signal ?? options.signal },
+      async (response) => ({ payload: (await response.json()) as Record<string, unknown>, url: response.url || u }),
+    );
     const field = p.objectIdFieldName ?? p.objectIdField;
     if (isGs && !options.objectIdField && isStr(field) && field) objectIdField = field;
-    if (isGs && Array.isArray(p.features)) return { ...p, objectIdFieldName: objectIdField };
-    return p;
+    const payload = isGs && Array.isArray(p.features) ? { ...p, objectIdFieldName: objectIdField } : p;
+    return { payload, url };
   };
   const wfsTypeName = resolveWfsTypeName(base, id, options.typeName);
   return { base, protocol, id, wfsTypeName, isStatic, getJson, caps, isGs, field: () => objectIdField };
@@ -274,7 +275,7 @@ function remoteInspection<P extends Props>(
         fields: inferFields(features),
       };
     } else {
-      const p = await getJson(isGs ? withParams(base, { f: "json" }) : base, opts?.signal);
+      const { payload: p } = await getJson(isGs ? withParams(base, { f: "json" }) : base, opts?.signal);
       const { mapFieldType } = await import("./protocols.js");
       const extMeta = parseExtentMetadata(p.extent);
       const hasBBox = Array.isArray(p.bbox) && p.bbox.length === 4;
@@ -301,7 +302,7 @@ function remoteReads<P extends Props>(ctx: RemoteContext): Pick<HonuaSource<P>, 
     async query(query, opts) {
       if (protocol === "geojson") {
         const meta = { sourceId: id, protocol, start: performance.now(), pushdown: [] };
-        const features = extractFeatures<P>(await getJson(base, opts?.signal));
+        const features = extractFeatures<P>((await getJson(base, opts?.signal)).payload);
         return makeQueryResult(meta, applyQueryInMemory(features, query ?? {}));
       }
       const { readPage } = await import("./protocols-pages.js");

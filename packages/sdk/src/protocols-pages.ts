@@ -6,7 +6,7 @@ import { type QueryContext, buildQueryUrl } from "./protocols.js";
 import type { HonuaQuery, QueryResult } from "./types.js";
 
 interface PageContext extends QueryContext {
-  readonly getJson: (url: string, signal?: AbortSignal) => Promise<Record<string, unknown>>;
+  readonly getJson: (url: string, signal?: AbortSignal) => Promise<{ payload: Record<string, unknown>; url: string }>;
   readonly signal?: AbortSignal;
 }
 
@@ -39,7 +39,7 @@ async function pageFeatures<P extends Record<string, unknown>>(
   const raw = extractFeatures<P>(payload);
   if (ctx.protocol !== "stac" || raw.length) return raw;
   const items = await Promise.all(getLinkUrls(payload, "item", url).map((href) => ctx.getJson(href, ctx.signal)));
-  return items.flatMap((it) =>
+  return items.flatMap(({ payload: it }) =>
     it?.type === "Feature" ? [it as unknown as Feature<Geometry, P>] : extractFeatures<P>(it),
   );
 }
@@ -64,12 +64,15 @@ export async function readPage<P extends Record<string, unknown>>(
   const start = performance.now();
   const { url, pushdown } = buildQueryUrl(query, ctx);
   const { target, seen } = pageTarget(url, ctx, state);
-  const payload = await ctx.getJson(target.href, ctx.signal);
-  const features = await pageFeatures<P>(payload, target.href, ctx);
+  const { payload, url: effectiveUrl } = await ctx.getJson(target.href, ctx.signal);
+  if (effectiveUrl !== target.href && seen.has(effectiveUrl))
+    throw new HonuaValidationError("Repeated pagination link");
+  seen.add(effectiveUrl);
+  const features = await pageFeatures<P>(payload, effectiveUrl, ctx);
   const meta = { sourceId: ctx.id, protocol: ctx.protocol, start, pushdown };
   if (ctx.isStatic) return { result: makeQueryResult(meta, applyQueryInMemory(features, query)) };
 
-  const link = extractNextPageUrl(payload, target.href);
+  const link = extractNextPageUrl(payload, effectiveUrl);
   const offset = query.offset ?? 0;
   const truncated =
     !!link || isTruncated(payload) || (typeof payload.nextOffset === "number" && payload.nextOffset > offset);
