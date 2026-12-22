@@ -104,7 +104,7 @@ it("supports HonuaSubscription callable, Symbol.dispose, and AbortSignal cleanup
   expect(bus.listenerCount).toBe(0);
 });
 
-describe("honua.mount() and realtime geofence streams", () => {
+describe("honua.mount() source handling", () => {
   it("removes the map when its initial source fails to load", async () => {
     const fake = createFakeMapLibre();
     await using honua = createHonua();
@@ -138,7 +138,9 @@ describe("honua.mount() and realtime geofence streams", () => {
     expect(layer.data.features).toEqual([rows[1]]);
     await mounted.dispose();
   });
+});
 
+describe("honua.mount() and realtime geofence streams", () => {
   it("mounts with top-level center/zoom/basemap/visualization/limit, HTML-escaped popup, and mounted.map getter", async () => {
     const fake = createFakeMapLibre();
     const xssFeature: Feature = {
