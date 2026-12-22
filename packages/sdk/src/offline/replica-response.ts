@@ -15,7 +15,8 @@ export interface ReplicaLayerSnapshot {
 
 type ResponseBody = Record<string, unknown>;
 
-function generation(value: unknown): number {
+function generation(input: unknown): number {
+  const value = typeof input === "string" && /^\d+$/.test(input) ? Number(input) : input;
   if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
     throw new HonuaValidationError("Replica response requires a non-negative integer serverGen");
   }
@@ -43,20 +44,31 @@ export function optionalRecords(value: unknown, field: string): ResponseBody[] {
   return value == null ? [] : records(value, field);
 }
 
-function layerId(row: ResponseBody, remaining: Set<number>): number {
-  const id = row.id;
-  if (typeof id !== "number" || !Number.isSafeInteger(id) || id < 0 || !remaining.delete(id)) {
-    throw new HonuaValidationError("Replica response contains a duplicate or unexpected layer ID");
-  }
-  return id;
+function readLayers(rows: ResponseBody[], layers: readonly number[]) {
+  const expected = new Set(layers);
+  const seen = new Set<number>();
+  return rows.map((row) => {
+    const id = row.id;
+    if (
+      typeof id !== "number" ||
+      !Number.isSafeInteger(id) ||
+      id < 0 ||
+      seen.has(id) ||
+      (expected.size && !expected.has(id))
+    ) {
+      throw new HonuaValidationError("Replica response contains a duplicate or unexpected layer ID");
+    }
+    seen.add(id);
+    return { id, row };
+  });
 }
 
 function layerGenerations(value: unknown, layers: readonly number[]): ReplicaLayerGeneration[] {
-  const rows = records(value, "layerServerGens");
-  const remaining = new Set(layers.length ? layers : rows.map((row) => row.id as number));
-  const result = rows.map((row) => ({ id: layerId(row, remaining), serverGen: generation(row.serverGen) }));
-  if (!result.length || remaining.size) throw new HonuaValidationError("Incomplete replica layerServerGens");
-  return result;
+  const rows = readLayers(records(value, "layerServerGens"), layers);
+  if (!rows.length || (layers.length && rows.length !== layers.length)) {
+    throw new HonuaValidationError("Incomplete replica layerServerGens");
+  }
+  return rows.map(({ id, row }) => ({ id, serverGen: generation(row.serverGen) }));
 }
 
 export function replicaGenerations(body: ResponseBody, model: ReplicaSyncModel, layers: readonly number[]) {
@@ -68,9 +80,8 @@ export function replicaGenerations(body: ResponseBody, model: ReplicaSyncModel, 
 }
 
 export function initialLayers(body: ResponseBody, layers: readonly number[]): ReplicaLayerSnapshot[] {
-  const remaining = new Set(layers);
-  return optionalRecords(body.layers, "layers").map((row) => ({
-    id: layerId(row, remaining),
+  return readLayers(optionalRecords(body.layers, "layers"), layers).map(({ id, row }) => ({
+    id,
     ...(row.serverGen !== undefined ? { serverGen: generation(row.serverGen) } : {}),
     features: records(row.features, "features"),
   }));

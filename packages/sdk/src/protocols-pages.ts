@@ -29,7 +29,7 @@ interface PageState {
   readonly countOnly?: boolean;
   readonly link?: string;
   readonly seen?: Set<string>;
-  readonly wfsIds?: Set<number | string>;
+  readonly trackWfs?: (features: readonly Feature[]) => void;
   readonly matched?: number;
 }
 
@@ -66,13 +66,15 @@ function pageTotal(payload: Record<string, unknown>): number | undefined {
   return undefined;
 }
 
-function trackWfsFeatures(features: readonly Feature[], prior = new Set<string | number>()) {
-  for (const feature of features) {
-    if (feature.id === undefined) continue;
-    if (prior.has(feature.id)) throw new HonuaValidationError("WFS pagination repeated a feature ID");
-    prior.add(feature.id);
-  }
-  return prior;
+function createWfsTracker() {
+  const prior = new Set<string | number>();
+  return (features: readonly Feature[]) => {
+    for (const feature of features) {
+      if (feature.id === undefined) continue;
+      if (prior.has(feature.id)) throw new HonuaValidationError("WFS pagination repeated a feature ID");
+      prior.add(feature.id);
+    }
+  };
 }
 
 async function fetchPage(url: string, ctx: PageContext, state: PageState) {
@@ -120,7 +122,8 @@ export async function readPage<P extends Record<string, unknown>>(
   const link = extractNextPageUrl(payload, effectiveUrl);
   const wfs = ctx.protocol === "wfs";
   const total = pageTotal(payload) ?? state.matched;
-  const wfsIds = wfs ? trackWfsFeatures(features, state.wfsIds) : undefined;
+  const trackWfs = wfs ? (state.trackWfs ?? createWfsTracker()) : undefined;
+  trackWfs?.(features);
   const matched = wfs ? total : undefined;
   const { offset, truncated, nextOffset } = continuation(payload, query, { link, received: features.length, matched });
   const result = makeQueryResult(meta, { features, truncated, nextOffset });
@@ -133,7 +136,7 @@ export async function readPage<P extends Record<string, unknown>>(
     pending ??= readPage<P>({ ...query, offset: next }, ctx, {
       link,
       seen,
-      wfsIds,
+      trackWfs,
       matched,
     }).then((page) => page.result);
     return pending;

@@ -266,8 +266,7 @@ function syncedCheckpoint(
     syncModel: layerServerGens ? "perLayer" : "perReplica",
     serverGen,
     layerServerGens,
-    exceededTransferLimit:
-      result.direction === "upload" ? existing?.exceededTransferLimit : result.exceededTransferLimit,
+    exceededTransferLimit: result.exceededTransferLimit,
     createdAt: existing?.createdAt ?? syncedAt,
     lastSyncedAt: syncedAt,
   };
@@ -319,8 +318,11 @@ export async function syncReplica(
     fullResyncRequired: body.fullResyncRequired === true,
     syncedAt: new Date().toISOString(),
   };
-  if (direction !== "upload") await options.onDownload?.(result);
-  options.store?.save(syncedCheckpoint(serviceId, existing, result));
+  // An upload can echo a newer server generation even if a previous download failed locally.
+  if (direction !== "upload") {
+    await options.onDownload?.(result);
+    options.store?.save(syncedCheckpoint(serviceId, existing, result));
+  }
   return result;
 }
 

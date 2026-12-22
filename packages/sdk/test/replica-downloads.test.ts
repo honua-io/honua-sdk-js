@@ -60,6 +60,9 @@ it("acknowledges the earliest stored generation and lets the app apply changes b
     fetch: async (input, init) => {
       if (String(input).endsWith("/createReplica")) return Response.json(response);
       expect(JSON.parse(String(init?.body))).toMatchObject({ replicaServerGen: 10, replicaID: replicaId });
+      if (JSON.parse(String(init?.body)).syncDirection === "upload") {
+        return Response.json({ ...changes, edits: [] });
+      }
       return Response.json(changes);
     },
   });
@@ -75,6 +78,14 @@ it("acknowledges the earliest stored generation and lets the app apply changes b
     }),
   ).rejects.toThrow("disk full");
   expect(createReplicaStore({ storage }).get(replicaId)?.serverGen).toBe(10);
+  const onDownload = vi.fn();
+  await syncReplica(client, "Demo", { ...options, direction: "upload", onDownload });
+  expect(onDownload).not.toHaveBeenCalled();
+  expect(createReplicaStore({ storage }).get(replicaId)).toMatchObject({
+    serverGen: 10,
+    layerServerGens,
+    exceededTransferLimit: true,
+  });
   const result = await syncReplica(client, "Demo", {
     ...options,
     onDownload: (page) => {
@@ -149,4 +160,15 @@ it("rejects a sync missing one of the previously registered generations", async 
   await createReplica(client, "Demo", { ...registration, store });
   await expect(syncReplica(client, "Demo", { replicaId, store })).rejects.toThrow(/incomplete/i);
   expect(store.get(replicaId)?.layerServerGens).toEqual(layerServerGens);
+});
+
+it("does not create a download checkpoint from an upload-only response", async () => {
+  const store = createReplicaStore({ storage: null });
+  await using client = createHonua({
+    baseUrl,
+    fetch: async () => Response.json({ success: true, serverGen: "20" }),
+  });
+  const sync = await syncReplica(client, "Demo", { replicaId, direction: "upload", store });
+  expect(sync.serverGen).toBe(20);
+  expect(store.get(replicaId)).toBeNull();
 });
