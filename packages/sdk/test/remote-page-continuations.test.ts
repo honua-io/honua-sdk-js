@@ -36,3 +36,38 @@ it("stops if the next request redirects to a page already consumed", async () =>
   await expect(source.extent()).rejects.toThrow("Repeated pagination link");
   await client.dispose();
 });
+
+it("follows a server-capped WFS page using the rows received and the known match count", async () => {
+  const starts: number[] = [];
+  await using client = createHonua({
+    fetch: async (input) => {
+      const url = new URL(String(input));
+      const start = Number(url.searchParams.get("startIndex") ?? 0);
+      starts.push(start);
+      return Response.json({ numberMatched: 2, numberReturned: 1, features: points.slice(start, start + 1) });
+    },
+  });
+  const source = await client.open("https://example.test/wfs", { protocol: "wfs", typeName: "roads" });
+  const page = await source.query({ limit: 500 });
+  expect(page).toMatchObject({ truncated: true, nextOffset: 1 });
+  expect((await page.nextPage?.())?.truncated).toBe(false);
+  expect(await source.extent()).toEqual([0, 0, 10, 20]);
+  expect((await createSourceAggregationProvider(source).aggregate({ kind: "sum", field: "value" })).value).toBe(7);
+  expect(await source.count()).toBe(2);
+  expect(starts).toEqual([0, 1, 0, 1, 0, 1, 0]);
+});
+
+it.each([[], [points[0]]].map((features) => ({ features })))(
+  "refuses WFS pages that fail to advance ($features)",
+  async ({ features }) => {
+    await using client = createHonua({
+      fetch: async (input) =>
+        Response.json({
+          numberMatched: "2",
+          features: new URL(String(input)).searchParams.has("startIndex") ? features : [points[0]],
+        }),
+    });
+    const source = await client.open("https://example.test/wfs", { protocol: "wfs", typeName: "roads" });
+    await expect(source.extent()).rejects.toThrow(/pagination/i);
+  },
+);

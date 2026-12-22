@@ -29,6 +29,8 @@ interface PageState {
   readonly countOnly?: boolean;
   readonly link?: string;
   readonly seen?: Set<string>;
+  readonly wfsIds?: Set<number | string>;
+  readonly matched?: number;
 }
 
 async function pageFeatures<P extends Record<string, unknown>>(
@@ -56,6 +58,53 @@ function pageTarget(url: string, ctx: PageContext, state: PageState) {
   return { target, seen };
 }
 
+function pageTotal(payload: Record<string, unknown>): number | undefined {
+  for (const n of [payload.numberMatched, payload.totalFeatures, payload["@odata.count"], payload.count]) {
+    const count = isStr(n) && /^\d+$/.test(n) ? Number(n) : n;
+    if (typeof count === "number" && Number.isSafeInteger(count) && count >= 0) return count;
+  }
+  return undefined;
+}
+
+function trackWfsFeatures(features: readonly Feature[], prior = new Set<string | number>()) {
+  for (const feature of features) {
+    if (feature.id === undefined) continue;
+    if (prior.has(feature.id)) throw new HonuaValidationError("WFS pagination repeated a feature ID");
+    prior.add(feature.id);
+  }
+  return prior;
+}
+
+async function fetchPage(url: string, ctx: PageContext, state: PageState) {
+  const { target, seen } = pageTarget(url, ctx, state);
+  const { payload, url: effectiveUrl } = await ctx.getJson(target.href, ctx.signal);
+  if (effectiveUrl !== target.href && seen.has(effectiveUrl))
+    throw new HonuaValidationError("Repeated pagination link");
+  seen.add(effectiveUrl);
+  return { payload, effectiveUrl, seen };
+}
+
+function continuation(
+  payload: Record<string, unknown>,
+  query: HonuaQuery,
+  { link, received, matched }: { link?: string; received: number; matched?: number },
+) {
+  const offset = query.offset ?? 0;
+  const moreMatches = matched !== undefined && offset + received < matched;
+  const truncated =
+    !!link ||
+    moreMatches ||
+    isTruncated(payload) ||
+    (typeof payload.nextOffset === "number" && payload.nextOffset > offset);
+  const nextOffset =
+    typeof payload.nextOffset === "number"
+      ? payload.nextOffset
+      : !link && (truncated || (query.limit !== undefined && received >= query.limit))
+        ? offset + received
+        : undefined;
+  return { offset, truncated, nextOffset };
+}
+
 export async function readPage<P extends Record<string, unknown>>(
   query: HonuaQuery,
   ctx: PageContext,
@@ -63,36 +112,30 @@ export async function readPage<P extends Record<string, unknown>>(
 ): Promise<{ result: QueryResult<P>; total?: number }> {
   const start = performance.now();
   const { url, pushdown } = buildQueryUrl(query, ctx);
-  const { target, seen } = pageTarget(url, ctx, state);
-  const { payload, url: effectiveUrl } = await ctx.getJson(target.href, ctx.signal);
-  if (effectiveUrl !== target.href && seen.has(effectiveUrl))
-    throw new HonuaValidationError("Repeated pagination link");
-  seen.add(effectiveUrl);
+  const { payload, effectiveUrl, seen } = await fetchPage(url, ctx, state);
   const features = await pageFeatures<P>(payload, effectiveUrl, ctx);
   const meta = { sourceId: ctx.id, protocol: ctx.protocol, start, pushdown };
   if (ctx.isStatic) return { result: makeQueryResult(meta, applyQueryInMemory(features, query)) };
 
   const link = extractNextPageUrl(payload, effectiveUrl);
-  const offset = query.offset ?? 0;
-  const truncated =
-    !!link || isTruncated(payload) || (typeof payload.nextOffset === "number" && payload.nextOffset > offset);
-  const nextOffset =
-    typeof payload.nextOffset === "number"
-      ? payload.nextOffset
-      : !link && (truncated || (query.limit !== undefined && features.length >= query.limit))
-        ? offset + features.length
-        : undefined;
+  const wfs = ctx.protocol === "wfs";
+  const total = pageTotal(payload) ?? state.matched;
+  const wfsIds = wfs ? trackWfsFeatures(features, state.wfsIds) : undefined;
+  const matched = wfs ? total : undefined;
+  const { offset, truncated, nextOffset } = continuation(payload, query, { link, received: features.length, matched });
   const result = makeQueryResult(meta, { features, truncated, nextOffset });
-  const total = [payload.numberMatched, payload.totalFeatures, payload["@odata.count"], payload.count].find(
-    (n): n is number => typeof n === "number" && Number.isFinite(n) && n >= 0,
-  );
   if (!truncated) return { result, total };
 
   let pending: Promise<QueryResult<P>> | undefined;
   const nextPage = async (): Promise<QueryResult<P>> => {
     const next = nextOffset ?? offset + features.length;
     if (!link && next <= offset) throw new HonuaValidationError("Pagination did not advance");
-    pending ??= readPage<P>({ ...query, offset: next }, ctx, { link, seen }).then((page) => page.result);
+    pending ??= readPage<P>({ ...query, offset: next }, ctx, {
+      link,
+      seen,
+      wfsIds,
+      matched,
+    }).then((page) => page.result);
     return pending;
   };
   return { result: { ...result, nextPage }, total };
