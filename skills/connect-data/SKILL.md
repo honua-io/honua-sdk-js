@@ -13,7 +13,7 @@ Use one client (`createHonua()`) across Honua REST (`/layers/{service}/{layer}[/
 ```ts
 import { createHonua, escapeHtml, filter, parseGeoParquetMetadata } from "@honua/sdk";
 import { computeRasterStats, registerCogProtocol, type MapLibreProtocolHost } from "@honua/sdk/cog";
-import { bufferPoint, geodesicAreaSqMeters, geometryIntersects, haversineDistanceMeters, pointInPolygon } from "@honua/sdk/geometry";
+import { bufferPoint, geodesicAreaSqMeters, geometryIntersects, hasGeometry, haversineDistanceMeters, pointInPolygon } from "@honua/sdk/geometry";
 import { convexHull, createSpatialEngine, spatialJoinLocal } from "@honua/sdk/spatial";
 import type { Feature, Polygon } from "geojson";
 interface Parcel { [key: string]: unknown; tmk: string; zone: string; assessed_value: number; }
@@ -28,7 +28,7 @@ export async function screenDatasets(parcels: readonly Feature<Polygon, Parcel>[
     const [distM, areaM2, inside] = [haversineDistanceMeters(origin, [-156.44, 20.89] as const), geodesicAreaSqMeters(ring), pointInPolygon(origin, ring.coordinates)];
     const overlaps = hits.features.filter((f) => geometryIntersects(f.geometry, ring));
     const [stac, parks, gs, wfs] = await Promise.all([honua.open("https://cdn.honua.io/stac/catalog.json"), honua.geoparquet("https://cdn.honua.io/places-v2.parquet"), honua.open("https://gis.example.org/rest/services/parcels/featureserver/0", { protocol: "geoservices" }), honua.open("https://gis.example.org/wfs?typeNames=topp:parcels", { protocol: "wfs" })]);
-    const [gpMeta, stats, hull, joined, spatial] = [parseGeoParquetMetadata(rawMeta), computeRasterStats(new Float32Array([12, 48, 95, -9999]), { nodata: -9999, bins: 8 }), convexHull(parcels), spatialJoinLocal(hits.features, parcels, { aggregations: [{ field: "assessed_value", stat: "avg" }] }), createSpatialEngine()];
+    const [gpMeta, stats, hull, joined, spatial] = [parseGeoParquetMetadata(rawMeta), computeRasterStats(new Float32Array([12, 48, 95, -9999]), { nodata: -9999, bins: 8 }), convexHull(parcels), spatialJoinLocal(hits.features.filter(hasGeometry), parcels, { aggregations: [{ field: "assessed_value", stat: "avg" }] }), createSpatialEngine()];
     const [s, p, g, w] = await Promise.all([stac.query({ limit: 25 }), parks.query({ bbox: [-156.7, 20.6, -156.0, 21.05] }), gs.query({ limit: 50 }), wfs.query({ limit: 50 })]);
     console.log(escapeHtml(gpMeta.primaryColumn), stats.mean, distM, areaM2, inside, overlaps.length, hull?.type, joined.length, spatial.lineLengthMeters(ring), s.features.length, p.features.length, g.features.length, w.features.length);
   } finally { stopCog?.(); await honua.dispose(); }

@@ -2,7 +2,7 @@ import { HonuaValidationError } from "./errors.js";
 import { createEventBus } from "./events.js";
 import { createRemoteFeatureSource } from "./feature-source.js";
 import { CLIENT_TRANSPORTS, createHttpTransport } from "./http.js";
-import { mountMap } from "./mount.js";
+import { resolveLayer } from "./layer.js";
 import { openSource } from "./open.js";
 import type {
   HonuaClient,
@@ -64,18 +64,8 @@ export function createHonua(options: HonuaOptions = {}): HonuaClient {
       openOpts?: OpenOptions,
     ): HonuaSource<P> {
       ensureActive();
-      if (!transport.baseUrl) {
-        throw new HonuaValidationError(
-          `Cannot access layer "${service}/${layer}" without configuring baseUrl/url on createHonua()`,
-        );
-      }
-      const url = `${transport.baseUrl}/layers/${encodeURIComponent(service)}/${encodeURIComponent(String(layer))}`;
-      const protocol = options.transport === "grpc-web" ? "grpc" : "honua";
-      return createRemoteFeatureSource<P>(url, transport, {
-        ...openOpts,
-        protocol,
-        id: openOpts?.id ?? `${service}:${layer}`,
-      });
+      const { url, id, protocol } = resolveLayer({ service, layer }, transport, openOpts?.protocol);
+      return createRemoteFeatureSource<P>(url, transport, { ...openOpts, protocol, id: openOpts?.id ?? id });
     },
 
     async pmtiles<P extends Record<string, unknown> = Record<string, unknown>>(
@@ -104,32 +94,20 @@ export function createHonua(options: HonuaOptions = {}): HonuaClient {
 
     async mount(target: string | HTMLElement, mountOpts: MountOptions): Promise<MountedMap> {
       ensureActive();
-      const mounted = await mountMap(target, mountOpts, (loc) => resolveAnySource(loc));
-      activeMaps.add(mounted);
-      const origDispose = mounted.dispose.bind(mounted);
-      const tracked: MountedMap = {
-        get map() {
-          return mounted.map;
-        },
-        ready: mounted.ready,
-        sourceId: mounted.sourceId,
-        addLayer: mounted.addLayer.bind(mounted),
-        setFeatures: mounted.setFeatures.bind(mounted),
-        setFilter: mounted.setFilter.bind(mounted),
-        setVisualization: mounted.setVisualization.bind(mounted),
-        fitBounds: mounted.fitBounds.bind(mounted),
-        on: mounted.on.bind(mounted),
-        async dispose() {
-          activeMaps.delete(tracked);
-          await origDispose();
-        },
-        async [Symbol.asyncDispose]() {
-          await this.dispose();
-        },
+      const { mountMap } = await import("./mount.js");
+      ensureActive();
+      const mounted = await mountMap(target, mountOpts, { resolveSource: resolveAnySource, events: bus });
+      if (disposed) {
+        await mounted.dispose();
+        ensureActive();
+      }
+      const dispose = mounted.dispose.bind(mounted);
+      mounted.dispose = async () => {
+        activeMaps.delete(mounted);
+        await dispose();
       };
-      activeMaps.delete(mounted);
-      activeMaps.add(tracked);
-      return tracked;
+      activeMaps.add(mounted);
+      return mounted;
     },
 
     async stream<P extends Record<string, unknown> = Record<string, unknown>>(
@@ -138,6 +116,7 @@ export function createHonua(options: HonuaOptions = {}): HonuaClient {
     ): Promise<HonuaStream<P>> {
       ensureActive();
       const source = await resolveAnySource<P>(sourceInput);
+      ensureActive();
       const s = source.stream(streamOpts);
       activeStreams.add(s);
       return s;

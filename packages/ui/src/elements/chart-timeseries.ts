@@ -1,6 +1,6 @@
 import { escapeHtml, filter } from "@honua/sdk";
 import { aggregateMetric, formatLabel, formatMetricValue } from "@honua/sdk/cartography";
-import type { Feature } from "geojson";
+import type { QueryFeature } from "@honua/sdk/query";
 import type { ExplorationContext } from "../context.js";
 import type { ExplorationSnapshot, MetricStat } from "../types.js";
 
@@ -22,7 +22,7 @@ export type TimeseriesRenderRuntime = readonly [
   field: string,
   bins: number,
   actorId: string,
-  vis: readonly Feature[],
+  vis: readonly QueryFeature[],
   paint: (body: string, act: string) => void,
 ];
 
@@ -41,7 +41,7 @@ interface TimeseriesRenderHost {
   readonly crossFilter: boolean;
   readonly followExtent: boolean;
   readonly ignoreFilters: boolean;
-  readonly vis: readonly Feature[];
+  readonly vis: readonly QueryFeature[];
   readonly paint: (body: string, act: string) => void;
 }
 
@@ -88,7 +88,7 @@ function collectLocalPoints(host: TimeseriesRenderHost): TsPoint[] {
   const t0 = rows[0][0];
   const uniqueCount = new Set(rows.map(([t]) => t)).size;
   const step = uniqueCount > host.bins ? (rows.at(-1)![0] - t0) / host.bins || 1 : 0;
-  const buckets = new Map<number, Feature[]>();
+  const buckets = new Map<number, QueryFeature[]>();
   for (const [t, feat] of rows) {
     const key = step ? t0 + (Math.min(host.bins - 1, Math.floor((t - t0) / step)) + 0.5) * step : t;
     const list = buckets.get(key);

@@ -1,4 +1,4 @@
-import { filter } from "@honua/sdk";
+import { createHonua, filter } from "@honua/sdk";
 import { DEFAULT_CAPTURE_CACHE_CAPACITY, createExplorationContext, parseDeclarativeActionString } from "@honua/ui";
 import type { Feature } from "geojson";
 import { describe, expect, it, vi } from "vitest";
@@ -73,6 +73,26 @@ const PARCELS: Feature[] = [
     properties: { tmk: "2-1-004", zone: "B-2", assessed_value: 2_100_000, acres: 1.2 },
   },
 ];
+
+it("retains rows without geometry for selection, filtering and metrics until a spatial constraint is applied", async () => {
+  await using honua = createHonua();
+  const source = await honua.open({
+    id: "parcels",
+    features: [{ type: "Feature", id: "pending", geometry: null, properties: { zone: "R-1" } }, PARCELS[0]],
+  });
+  const ctx = createExplorationContext();
+  await ctx.attachSource(source);
+  ctx.setFilter("zoning", filter.eq("zone", "R-1"));
+  expect(ctx.computeMetric("count").value).toBe(2);
+  const [row] = ctx.getVisibleFeatures();
+  ctx.selectFeature(row);
+  ctx.flyToFeature(row);
+  expect(ctx.getSnapshot()).toMatchObject({ selectedFeature: { id: "pending", geometry: null }, camera: null });
+  ctx.setExtent([-157, 20, -155, 22]);
+  expect(ctx.getVisibleFeatures({ followExtent: true }).map((f) => f.id)).toEqual(["p-1"]);
+  expect(ctx.getSnapshot().features).toHaveLength(2);
+  ctx.dispose();
+});
 
 describe("@honua/ui ExplorationContext", () => {
   it("coalesces burst updates into a single microtask notification and suppresses self-echo", async () => {

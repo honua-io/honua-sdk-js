@@ -8,7 +8,11 @@ export function makeQueryResult<P extends Record<string, unknown>>(
     readonly start: number;
     readonly pushdown: string[];
   },
-  applied: { readonly features: Feature<Geometry, P>[]; readonly truncated: boolean; readonly nextOffset?: number },
+  applied: {
+    readonly features: Feature<Geometry | null, P>[];
+    readonly truncated: boolean;
+    readonly nextOffset?: number;
+  },
 ): QueryResult<P> {
   return {
     type: "FeatureCollection",
@@ -46,12 +50,12 @@ function fromGsGeom(raw: unknown): Geometry | null {
   return Array.isArray(rings) ? { type: "Polygon", coordinates: rings as Position[][] } : null;
 }
 
-export function extractFeatures<P extends Record<string, unknown>>(payload: unknown): Feature<Geometry, P>[] {
+export function extractFeatures<P extends Record<string, unknown>>(payload: unknown): Feature<Geometry | null, P>[] {
   if (!isObj(payload)) return [];
   if (Array.isArray(payload.features)) {
     const oidField = isStr(payload.objectIdFieldName) ? payload.objectIdFieldName : undefined;
     return (payload.features as Record<string, unknown>[]).map((f) => {
-      if (f?.type === "Feature") return f as unknown as Feature<Geometry, P>;
+      if (f?.type === "Feature") return f as unknown as Feature<Geometry | null, P>;
       const attrs = (f?.attributes ?? f?.properties ?? {}) as Record<string, unknown>;
       const fid = oidField
         ? (attrs[oidField] ?? Object.entries(attrs).find(([key]) => key.toLowerCase() === oidField.toLowerCase())?.[1])
@@ -59,18 +63,10 @@ export function extractFeatures<P extends Record<string, unknown>>(payload: unkn
       return {
         type: "Feature",
         ...(isId(fid) ? { id: fid } : {}),
-        geometry: fromGsGeom(f?.geometry) as Geometry,
+        geometry: fromGsGeom(f?.geometry),
         properties: attrs as P,
       };
     });
-  }
-  if (Array.isArray(payload.value)) {
-    return (payload.value as Record<string, unknown>[]).map((row, idx) => ({
-      type: "Feature",
-      id: (row.id ?? row.Id ?? idx) as string | number,
-      geometry: (row.geometry ?? row.Geometry ?? null) as Geometry,
-      properties: Object.fromEntries(Object.entries(row).filter(([k]) => !/^([Gg]eometry|@odata\.)/.test(k))) as P,
-    }));
   }
   return [];
 }

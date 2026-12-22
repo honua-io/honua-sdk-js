@@ -7,6 +7,7 @@ import {
   filter,
 } from "@honua/sdk";
 import { createSourceAggregationProvider } from "@honua/sdk/analytics";
+import { queryAll } from "@honua/sdk/query";
 import type { WidgetAggregationProvider } from "@honua/ui";
 import type { Feature, Geometry, Polygon } from "geojson";
 import { expect, it, vi } from "vitest";
@@ -368,6 +369,32 @@ it("counts rows with * or configured objectIdField in GeoServices groupBy so nul
     { statisticType: "sum", onStatisticField: "value", outStatisticFieldName: "stat_value" },
     { statisticType: "count", onStatisticField: "OBJECTID", outStatisticFieldName: "stat_count" },
   ]);
+});
+
+it("allows custom sources to advance an opaque cursor with the same callback", async () => {
+  const { source, query } = createSpySource({ protocol: "ogc" });
+  query.mockImplementation(async () => {
+    let index = 0;
+    const nextPage = async (): Promise<QueryResult<SampleProps>> => {
+      const feature = SAMPLE_FEATURES[index++];
+      const truncated = index < SAMPLE_FEATURES.length;
+      return { ...makeQueryResult([feature], "ogc", { truncated }), ...(truncated && { nextPage }) };
+    };
+    return nextPage();
+  });
+  expect((await queryAll(source)).features).toEqual(SAMPLE_FEATURES);
+  const provider = createSourceAggregationProvider(source);
+  expect(await provider.aggregate({ kind: "sum", field: "value" })).toEqual({ value: 150, count: 5, totalCount: 5 });
+});
+
+it("rejects overlapping samples from a custom source using offset pagination", async () => {
+  const { source, query } = createSpySource({ protocol: "ogc" });
+  query
+    .mockResolvedValueOnce(makeQueryResult(SAMPLE_FEATURES.slice(0, 2), "ogc", { truncated: true, nextOffset: 2 }))
+    .mockResolvedValueOnce(makeQueryResult(SAMPLE_FEATURES.slice(1, 3), "ogc"));
+  const provider = createSourceAggregationProvider(source);
+  await expect(provider.aggregate({ kind: "sum", field: "value" })).rejects.toThrow(/Repeated feature IDs/);
+  expect(query).toHaveBeenCalledTimes(2);
 });
 
 it("paginates multi-page fallback queries up to maxSampleRows and throws on truncated overflow", async () => {

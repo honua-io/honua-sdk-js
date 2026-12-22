@@ -37,6 +37,22 @@ it("stops if the next request redirects to a page already consumed", async () =>
   await client.dispose();
 });
 
+it("rejects overlapping OGC pages in manual continuations, counts, extents and analytics", async () => {
+  await using client = createHonua({
+    fetch: async (input) =>
+      new URL(String(input)).searchParams.has("cursor")
+        ? Response.json({ features: [points[1], { ...points[0], id: 3 }] })
+        : Response.json({ features: points, links: [{ rel: "next", href: "?cursor=B" }] }),
+  });
+  const source = await client.open("https://example.test/collections/roads", { protocol: "ogc" });
+  const first = await source.query();
+  await expect(first.nextPage?.()).rejects.toThrow(/Repeated feature IDs/);
+  await expect(source.count()).rejects.toThrow(/Repeated feature IDs/);
+  await expect(source.extent()).rejects.toThrow(/Repeated feature IDs/);
+  const provider = createSourceAggregationProvider(source);
+  await expect(provider.aggregate({ kind: "sum", field: "value" })).rejects.toThrow(/Repeated feature IDs/);
+});
+
 it("follows a server-capped WFS page using the rows received and the known match count", async () => {
   const starts: number[] = [];
   await using client = createHonua({
@@ -55,6 +71,14 @@ it("follows a server-capped WFS page using the rows received and the known match
   expect((await createSourceAggregationProvider(source).aggregate({ kind: "sum", field: "value" })).value).toBe(7);
   expect(await source.count()).toBe(2);
   expect(starts).toEqual([0, 1, 0, 1, 0, 1, 0]);
+});
+
+it("rejects duplicate WFS feature IDs even on a single page", async () => {
+  await using client = createHonua({
+    fetch: async () => Response.json({ numberMatched: 2, features: [points[0], points[0]] }),
+  });
+  const source = await client.open("https://example.test/wfs", { protocol: "wfs", typeName: "roads" });
+  await expect(source.extent()).rejects.toThrow(/Repeated feature IDs/);
 });
 
 it.each([[], [points[0]]].map((features) => ({ features })))(

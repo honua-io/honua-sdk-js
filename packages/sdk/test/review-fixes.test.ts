@@ -306,7 +306,7 @@ describe("SDK review and security fixes", () => {
     });
 
     const pagedClient = createHonua({ baseUrl: "https://api.test", fetch: pagedFetch as unknown as typeof fetch });
-    const pagedSrc = pagedClient.layer("parcels", 0);
+    const pagedSrc = pagedClient.layer("parcels", 0, { protocol: "honua" });
     expect(await pagedSrc.count()).toBe(5);
     expect(pagedFetch).toHaveBeenCalledTimes(3);
 

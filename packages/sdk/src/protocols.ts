@@ -2,14 +2,16 @@ import type { Geometry } from "geojson";
 import { HonuaCapabilityNotSupportedError } from "./errors.js";
 import { compileFilter } from "./filter.js";
 import { operationUrl } from "./http.js";
+import { compileODataFilter } from "./odata/codec.js";
 import type { HonuaQuery, SourceField, SourceProtocol } from "./types.js";
 
-function buildWhereClause(query: HonuaQuery, dialect: "sql" | "cql2"): string | undefined {
+export function buildWhereClause(query: HonuaQuery, dialect: "sql" | "cql2" | "odata"): string | undefined {
   const parts: string[] = [];
   const rawWhere = query.where?.trim();
   if (rawWhere) parts.push(`(${rawWhere})`);
-  if (query.filter) parts.push(compileFilter(query.filter, dialect));
-  return parts.length ? parts.join(" AND ") : undefined;
+  if (query.filter)
+    parts.push(dialect === "odata" ? compileODataFilter(query.filter) : compileFilter(query.filter, dialect));
+  return parts.length ? parts.join(dialect === "odata" ? " and " : " AND ") : undefined;
 }
 
 const toEpochMs = (v: string | Date): string => {
@@ -49,7 +51,7 @@ type SetParam = (key: string, value: string, tag?: string) => void;
 function setFilters(query: HonuaQuery, protocol: SourceProtocol, set: SetParam): void {
   const gs = protocol === "geoservices";
   const cql = protocol === "wfs" || protocol === "ogc" || protocol === "stac";
-  const where = buildWhereClause(query, cql ? "cql2" : "sql");
+  const where = buildWhereClause(query, protocol === "odata" ? "odata" : cql ? "cql2" : "sql");
   const fields = query.fields?.join(",");
   const [wKey, fKey, lKey, oKey] =
     protocol === "odata"
@@ -133,7 +135,7 @@ export function buildQueryUrl(
   const suffix =
     protocol === "ogc" || protocol === "stac"
       ? "items"
-      : protocol === "honua" || protocol === "geoservices" || protocol === "grpc"
+      : protocol === "honua" || protocol === "geoservices"
         ? "query"
         : "";
   const parsed = operationUrl(base, suffix);

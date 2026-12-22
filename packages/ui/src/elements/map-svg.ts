@@ -1,7 +1,8 @@
 import { escapeHtml } from "@honua/sdk";
 import type { VisualizationPreset } from "@honua/sdk";
 import { clampLayerOpacity } from "@honua/sdk/cartography";
-import type { Feature, Geometry } from "geojson";
+import type { QueryFeature } from "@honua/sdk/query";
+import type { Geometry } from "geojson";
 import { getFeatureId } from "../context.js";
 import type { ExplorationSnapshot, LayerEntry } from "../types.js";
 
@@ -17,9 +18,9 @@ export interface SvgPrimaryRenderContext {
   readonly viz: VisualizationPreset | null;
   readonly followFilters: boolean;
   readonly dimGhosts: boolean;
-  readonly ghosts: readonly Feature[];
-  readonly featureColor: (f: Feature) => string;
-  readonly featureRadius: (f: Feature) => number;
+  readonly ghosts: readonly QueryFeature[];
+  readonly featureColor: (f: QueryFeature) => string;
+  readonly featureRadius: (f: QueryFeature) => number;
   readonly renderGeom: SvgGeomRenderer;
   readonly st: SvgStyleBuilder;
 }
@@ -33,7 +34,7 @@ export interface SvgOverlayRenderContext {
 }
 
 function renderSvgFeature(
-  f: Feature,
+  f: QueryFeature,
   index: number,
   opts: { readonly selectedId: string | null; readonly ctx: SvgPrimaryRenderContext },
 ): string {

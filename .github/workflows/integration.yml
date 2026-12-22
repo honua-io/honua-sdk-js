@@ -1,0 +1,117 @@
+name: Installed SDK candidate smoke
+on:
+  workflow_dispatch:
+    inputs:
+      candidate_image:
+        description: Immutable Honua Server image
+        type: string
+        required: true
+      candidate_source_sha:
+        description: Full Honua Server source revision
+        type: string
+        required: true
+      candidate_cut_at:
+        description: Candidate timestamp in UTC
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  installed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SERVER_IMAGE: ${{ inputs.candidate_image }}
+      SERVER_REVISION: ${{ inputs.candidate_source_sha }}
+      CANDIDATE_CUT_AT: ${{ inputs.candidate_cut_at }}
+      REPORT_PATH: ${{ github.workspace }}/candidate-report.json
+    services:
+      postgres:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_USER: honua
+          POSTGRES_PASSWORD: honua
+          POSTGRES_DB: honua_test
+          POSTGIS_GDAL_ENABLED_DRIVERS: ENABLE_ALL
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - name: Verify immutable server image and source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$SERVER_IMAGE" =~ ^ghcr\.io/honua-io/honua-server@sha256:[0-9a-f]{64}$ ]]
+          [[ "$SERVER_REVISION" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$CANDIDATE_CUT_AT" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]+(\.[0-9]+)?(Z|\+00:00)$ ]]
+          date -d "$CANDIDATE_CUT_AT" > /dev/null
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker pull "$SERVER_IMAGE"
+          test "$(docker image inspect --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' "$SERVER_IMAGE")" = "$SERVER_REVISION"
+      - name: Checkout pinned server harness
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: honua-io/honua-server
+          ref: 397d35536e41eec6da51cecef2a9a437f618fda9
+          persist-credentials: false
+      - name: Load the matching seed from server trunk history
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo=repos/honua-io/honua-server
+          # Only run SQL from a revision already in the protected branch.
+          base=$(gh api "$repo/compare/$SERVER_REVISION...trunk?per_page=1" --jq .merge_base_commit.sha)
+          test "$base" = "$SERVER_REVISION"
+          gh api -H 'Accept: application/vnd.github.raw+json' \
+            "$repo/contents/tests/seed/base-schema.sql?ref=$SERVER_REVISION" > candidate-seed.sql
+          test -s candidate-seed.sql
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          path: sdk
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '22.23.3'
+      - uses: ./.github/actions/setup-honua-server
+        with:
+          server-image: ${{ inputs.candidate_image }}
+          dotnet-version: '11.0.x'
+          base-seed-path: candidate-seed.sql
+      - name: Run public consumer from an installed tarball
+        working-directory: sdk
+        run: |
+          set -euo pipefail
+          npm ci
+          npm run build
+          consumer=$(mktemp -d)
+          node scripts/prepare-consumer.mjs "$consumer"
+          cp scripts/candidate-smoke.mjs "$consumer/"
+          cd "$consumer"
+          npm ci --offline --ignore-scripts
+          archive=$(jq -r '.dependencies["@honua/sdk"] | sub("^file:"; "")' package.json)
+          SDK_VERSION=$(jq -r .version node_modules/@honua/sdk/package.json)
+          SDK_DIGEST="sha256:$(sha256sum "$archive" | cut -d' ' -f1)"
+          export SDK_VERSION SDK_DIGEST
+          node candidate-smoke.mjs
+      - name: Record setup failures
+        if: failure()
+        run: |
+          if [[ ! -f "$REPORT_PATH" ]]; then
+            jq -n '{schema:"honua.sdk-js-installed-smoke/v1", passed:false, stage:"setup",
+              revision:env.GITHUB_SHA, image:env.SERVER_IMAGE, serverRevision:env.SERVER_REVISION}' > "$REPORT_PATH"
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: installed-sdk-candidate
+          path: candidate-report.json
+          if-no-files-found: error

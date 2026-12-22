@@ -1,6 +1,5 @@
-import type { Feature } from "geojson";
 import { filter } from "../filter.js";
-import type { FilterExpr } from "../types.js";
+import type { FilterExpr, QueryFeature } from "../types.js";
 import { extractNumericValue } from "./color.js";
 
 export interface NumericBinModelItem {
@@ -77,7 +76,7 @@ function buildBinItems(
 }
 
 export function buildNumericBinsModel(
-  features: readonly Feature[],
+  features: readonly QueryFeature[],
   field: string,
   options: NumericBinsOptions,
 ): NumericBinsModel | null {
@@ -108,7 +107,7 @@ export function buildNumericBinsModel(
 }
 
 export interface ScatterPointItem {
-  readonly feature: Feature;
+  readonly feature: QueryFeature;
   readonly id: string;
   readonly x: number;
   readonly y: number;
@@ -128,16 +127,16 @@ export interface ScatterModel {
 export interface ScatterModelOptions {
   readonly colorField?: string | null;
   readonly categoryColors: Readonly<Record<string, string>>;
-  readonly getId: (feature: Feature, index: number) => string;
+  readonly getId: (feature: QueryFeature, index: number) => string;
 }
 
 export function buildScatterModel(
-  features: readonly Feature[],
+  features: readonly QueryFeature[],
   fields: readonly [string, string],
   options: ScatterModelOptions,
 ): ScatterModel | null {
   const [xField, yField] = fields;
-  const raw: Array<{ feature: Feature; id: string; x: number; y: number; color: string }> = [];
+  const raw: Array<{ feature: QueryFeature; id: string; x: number; y: number; color: string }> = [];
   let [minX, maxX, minY, maxY] = [
     Number.POSITIVE_INFINITY,
     Number.NEGATIVE_INFINITY,

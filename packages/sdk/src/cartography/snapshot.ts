@@ -1,5 +1,5 @@
-import type { Feature } from "geojson";
 import { resolveMutedBasemapPalette } from "../style.js";
+import type { QueryFeature } from "../types.js";
 import type { MapTheme } from "./color.js";
 import { formatLabel, formatMetricValue } from "./format.js";
 import { type LegendModel, type LegendModelInput, buildLegendModel } from "./legend-model.js";
@@ -197,8 +197,8 @@ export interface MapSnapshotOptions {
   readonly attribution?: string;
   readonly legend?: SnapshotLegend | false;
   readonly legendPosition?: "top-right" | "bottom-right" | "bottom-left" | "top-left";
-  readonly snapshot?: LegendModelInput & { readonly basemap?: string; readonly features: readonly Feature[] };
-  readonly scopeFeatures?: readonly Feature[];
+  readonly snapshot?: LegendModelInput & { readonly basemap?: string; readonly features: readonly QueryFeature[] };
+  readonly scopeFeatures?: readonly QueryFeature[];
   readonly dark?: boolean;
 }
 

@@ -1,0 +1,201 @@
+{
+  "format": "honua.sdk.sdk-coverage.v1",
+  "schemaVersion": 1,
+  "sdk": {
+    "package": "@honua/sdk",
+    "version": "1.0.0-alpha.0"
+  },
+  "ui": {
+    "package": "@honua/ui",
+    "version": "1.0.0-alpha.0"
+  },
+  "capabilities": [
+    {
+      "key": "admin.control-plane",
+      "status": "partial",
+      "sinceVersion": "unreleased",
+      "entrypoints": [
+        "createAdminClient"
+      ],
+      "evidence": [
+        "packages/sdk/test/admin-client.test.ts"
+      ],
+      "note": "Service listings."
+    },
+    {
+      "key": "editing.featureserver-edits",
+      "status": "partial",
+      "sinceVersion": "unreleased",
+      "entrypoints": [
+        "HonuaSource"
+      ],
+      "evidence": [
+        "packages/sdk/test/wire-protocols.test.ts"
+      ],
+      "note": "FeatureServer edits."
+    },
+    {
+      "key": "fieldops.offline-sync",
+      "status": "partial",
+      "sinceVersion": "unreleased",
+      "entrypoints": [
+        "createReplica",
+        "syncReplica"
+      ],
+      "evidence": [
+        "packages/sdk/test/replica-downloads.test.ts"
+      ],
+      "note": "Replica creation and synchronization."
+    },
+    {
+      "key": "format.geoparquet",
+      "status": "partial",
+      "sinceVersion": "unreleased",
+      "entrypoints": [
+        "parseGeoParquetMetadata"
+      ],
+      "evidence": [
+        "packages/sdk/test/geoparquet-v2.test.ts"
+      ],
+      "note": "Metadata parsing."
+    },
+    {
+      "key": "ops.health",
+      "status": "partial",
+      "sinceVersion": "unreleased",
+      "entrypoints": [
+        "createAdminClient"
+      ],
+      "evidence": [
+        "packages/sdk/test/admin-client.test.ts"
+      ],
+      "note": "Readiness."
+    },
+    {
+      "key": "raster.cloud-cog-serving",
+      "status": "partial",
+      "sinceVersion": "unreleased",
+      "entrypoints": [
+        "registerCogProtocol"
+      ],
+      "evidence": [
+        "packages/sdk/test/cog-protocol.test.ts"
+      ],
+      "note": "COG protocol reader."
+    },
+    {
+      "key": "raster.multidim-coverage",
+      "status": "partial",
+      "sinceVersion": "unreleased",
+      "entrypoints": [
+        "openZarrStore"
+      ],
+      "evidence": [
+        "packages/sdk/test/analytics-and-transports.test.ts"
+      ],
+      "note": "Zarr store reader."
+    },
+    {
+      "key": "routing.solve",
+      "status": "partial",
+      "sinceVersion": "unreleased",
+      "entrypoints": [
+        "route"
+      ],
+      "evidence": [
+        "packages/sdk/test/round6-subpaths.test.ts"
+      ],
+      "note": "Route requests."
+    },
+    {
+      "key": "serve.geoservices-featureserver",
+      "status": "partial",
+      "sinceVersion": "unreleased",
+      "entrypoints": [
+        "createHonua",
+        "queryAll"
+      ],
+      "evidence": [
+        "packages/sdk/test/wire-protocols.test.ts",
+        "packages/sdk/test/sdk-contract.test.ts"
+      ],
+      "note": "FeatureServer layer queries."
+    },
+    {
+      "key": "serve.grpc",
+      "status": "partial",
+      "sinceVersion": "unreleased",
+      "entrypoints": [
+        "callGrpcWebUnary",
+        "queryAll"
+      ],
+      "evidence": [
+        "packages/sdk/test/analytics-and-transports.test.ts",
+        "packages/sdk/test/grpc-web-source.test.ts"
+      ],
+      "note": "Unary gRPC-Web QueryFeatures with paging, count and extent."
+    },
+    {
+      "key": "serve.odata",
+      "status": "partial",
+      "sinceVersion": "unreleased",
+      "entrypoints": [
+        "queryODataCollection",
+        "queryAll"
+      ],
+      "evidence": [
+        "packages/sdk/test/analytics-and-transports.test.ts",
+        "packages/sdk/test/sdk-contract.test.ts"
+      ],
+      "note": "OData collection reads with composite keys and exact Int64 identifiers."
+    },
+    {
+      "key": "serve.ogc-api-coverages",
+      "status": "partial",
+      "sinceVersion": "unreleased",
+      "entrypoints": [
+        "fetchCoverageSubset"
+      ],
+      "evidence": [
+        "packages/sdk/test/analytics-and-transports.test.ts"
+      ],
+      "note": "Coverage subset requests."
+    },
+    {
+      "key": "serve.ogc-api-features",
+      "status": "partial",
+      "sinceVersion": "unreleased",
+      "entrypoints": [
+        "createHonua"
+      ],
+      "evidence": [
+        "packages/sdk/test/remote-page-continuations.test.ts"
+      ],
+      "note": "Collection items and continuation links."
+    },
+    {
+      "key": "serve.stac",
+      "status": "partial",
+      "sinceVersion": "unreleased",
+      "entrypoints": [
+        "openStaticCatalog"
+      ],
+      "evidence": [
+        "packages/sdk/test/cloud-native.test.ts"
+      ],
+      "note": "Static catalog reads."
+    },
+    {
+      "key": "serve.wfs",
+      "status": "partial",
+      "sinceVersion": "unreleased",
+      "entrypoints": [
+        "createHonua"
+      ],
+      "evidence": [
+        "packages/sdk/test/wire-protocols-wfs.test.ts"
+      ],
+      "note": "WFS reads."
+    }
+  ]
+}

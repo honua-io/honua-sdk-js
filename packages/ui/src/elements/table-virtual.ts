@@ -1,6 +1,6 @@
 import { escapeHtml } from "@honua/sdk";
 import { formatCellValue, formatLabel } from "@honua/sdk/cartography";
-import type { Feature } from "geojson";
+import type { QueryFeature } from "@honua/sdk/query";
 import type { ExplorationContext, TablePageResult, WidgetAggregationProvider } from "../context.js";
 import type { ExplorationSnapshot } from "../types.js";
 
@@ -9,7 +9,7 @@ const [OVERSCAN, DEFAULT_VP, DEFAULT_RH] = [5, 320, 34];
 export type TableHostEl = HTMLElement & { readonly context: ExplorationContext | null };
 type VArgs = readonly [
   ExplorationSnapshot,
-  readonly Feature[],
+  readonly QueryFeature[],
   readonly string[],
   ReadonlySet<string>,
   number,
@@ -23,11 +23,11 @@ export type VirtualTableRuntime = readonly [
   "asc" | "desc",
   string,
   (f: string) => void,
-  (f: Feature) => void,
-  (feature: Feature, fallbackIndex?: number) => string,
+  (f: QueryFeature) => void,
+  (feature: QueryFeature, fallbackIndex?: number) => string,
 ];
 type VWin = readonly [number, number, number, number, number, number];
-type WPaint = readonly [readonly string[], readonly Feature[], number, number, number, number];
+type WPaint = readonly [readonly string[], readonly QueryFeature[], number, number, number, number];
 type HostEnv = readonly [HTMLDivElement, HTMLDivElement | null, number, boolean, VirtualTableRuntime];
 
 function resolveEnv(rt: VirtualTableRuntime): HostEnv | null {
@@ -39,7 +39,11 @@ function resolveEnv(rt: VirtualTableRuntime): HostEnv | null {
   return [hostEl, el.querySelector(".honua-panel-actions"), rowH, el.getAttribute("sortable") !== "false", rt];
 }
 
-function sortLocal(features: readonly Feature[], field: string | null, dir: "asc" | "desc"): readonly Feature[] {
+function sortLocal(
+  features: readonly QueryFeature[],
+  field: string | null,
+  dir: "asc" | "desc",
+): readonly QueryFeature[] {
   if (!field) return features;
   const m = dir === "asc" ? 1 : -1;
   return [...features].sort((a, b) => {
@@ -59,7 +63,7 @@ function computeWindow(total: number, scrollTop: number, metrics: readonly [numb
   return [s, e, vs, vc, s * rh, Math.max(0, total - e) * rh];
 }
 
-function renderRowHtml(row: readonly [Feature, number, readonly string[]], env: HostEnv): string {
+function renderRowHtml(row: readonly [QueryFeature, number, readonly string[]], env: HostEnv): string {
   const [feature, gi, cols] = row;
   const [snap, , , nf, , flags] = env[4][1];
   const fid = env[4][7](feature, gi);
@@ -97,9 +101,9 @@ class VirtualTableController {
   #metaEl: HTMLDivElement | null = null;
   #dom: readonly [HTMLTableRowElement | null, HTMLTableSectionElement | null] | null = null;
   #headerKey = "";
-  #rows: readonly (readonly [string, Feature])[] = [];
+  #rows: readonly (readonly [string, QueryFeature])[] = [];
   #env: HostEnv | null = null;
-  #sorted: readonly [readonly Feature[], string | null, "asc" | "desc", readonly Feature[]] | null = null;
+  #sorted: readonly [readonly QueryFeature[], string | null, "asc" | "desc", readonly QueryFeature[]] | null = null;
   #page: TablePageResult | null = null;
   #provider: WidgetAggregationProvider | null = null;
   #scopeKey = "";

@@ -6,6 +6,7 @@ const ROOT = import.meta.dirname;
 export default defineConfig({
   resolve: {
     alias: {
+      "@honua/sdk/query": resolve(ROOT, "packages/sdk/src/query/index.ts"),
       "@honua/sdk/geometry": resolve(ROOT, "packages/sdk/src/geometry/index.ts"),
       "@honua/sdk/spatial": resolve(ROOT, "packages/sdk/src/spatial/index.ts"),
       "@honua/sdk/cartography": resolve(ROOT, "packages/sdk/src/cartography/index.ts"),
@@ -31,6 +32,9 @@ export default defineConfig({
   test: {
     include: ["packages/*/test/**/*.test.{ts,tsx}"],
     environment: "node",
+    // Bound concurrent jsdom instances on large CI hosts.
+    maxWorkers: 4,
+    setupFiles: ["./packages/ui/test/setup.ts"],
     testTimeout: 15_000,
   },
 });

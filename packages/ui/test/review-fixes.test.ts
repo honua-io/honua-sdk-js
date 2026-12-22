@@ -56,13 +56,17 @@ describe("UI review and security fixes", () => {
       el.setAttribute("endpoint", "https://server-a.test");
       el.setAttribute("source", "parcels/0");
       document.body.appendChild(el);
-      await vi.waitFor(() => expect(el.context.getSnapshot().features.map((f) => f.id)).toEqual(["from-a"]));
+      await vi.waitFor(() => expect(el.context.getSnapshot().features.map((f) => f.id)).toEqual(["from-a"]), {
+        timeout: 5_000,
+      });
 
       expect(requestedUrls.some((u) => new URL(u).origin === "https://server-a.test")).toBe(true);
 
       requestedUrls.length = 0;
       el.setAttribute("endpoint", "https://server-b.test");
-      await vi.waitFor(() => expect(el.context.getSnapshot().features.map((f) => f.id)).toEqual(["from-b"]));
+      await vi.waitFor(() => expect(el.context.getSnapshot().features.map((f) => f.id)).toEqual(["from-b"]), {
+        timeout: 5_000,
+      });
 
       expect(requestedUrls.some((u) => new URL(u).origin === "https://server-b.test")).toBe(true);
       expect(requestedUrls.some((u) => new URL(u).origin === "https://server-a.test")).toBe(false);

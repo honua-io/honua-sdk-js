@@ -85,7 +85,62 @@ function createFakeMapLibre() {
   };
 }
 
-describe("honua.mount(), unified events, and realtime geofence streams", () => {
+it("supports HonuaSubscription callable, Symbol.dispose, and AbortSignal cleanup", () => {
+  const bus = createEventBus();
+  const received: string[] = [];
+
+  const ac = new AbortController();
+  bus.on("map.ready", (e) => received.push(`abort:${e.sourceId}`), { signal: ac.signal });
+
+  {
+    using _sub = bus.on("map.ready", (e) => received.push(`using:${e.sourceId}`));
+    bus.emit("map.ready", { sourceId: "s1" }, { sourceId: "s1" });
+  }
+
+  ac.abort();
+  bus.emit("map.ready", { sourceId: "s2" }, { sourceId: "s2" });
+
+  expect(received).toEqual(["abort:s1", "using:s1"]);
+  expect(bus.listenerCount).toBe(0);
+});
+
+describe("honua.mount() source handling", () => {
+  it("removes the map when its initial source fails to load", async () => {
+    const fake = createFakeMapLibre();
+    await using honua = createHonua();
+    const source = await honua.open({ id: "parcels", features: [] });
+    vi.spyOn(source, "query").mockRejectedValue(new Error("load failed"));
+    await expect(honua.mount({} as HTMLElement, { source, maplibre: fake.peer })).rejects.toThrow("load failed");
+    expect(fake.isRemoved()).toBe(true);
+  });
+
+  it("retains rows without geometry for queries and skips them on map load and refresh", async () => {
+    const fake = createFakeMapLibre();
+    await using honua = createHonua({
+      baseUrl: "https://example.test",
+      fetch: async () =>
+        Response.json({
+          features: [{ attributes: { OBJECTID: 1 } }, { attributes: { OBJECTID: 2 }, geometry: { x: 0, y: 0 } }],
+        }),
+    });
+    const source = honua.layer("parcels", 0);
+    const rows = (await source.query()).features;
+    expect(rows.map((row) => row.id)).toEqual([1, 2]);
+    expect(rows[0]?.geometry).toBeNull();
+    const memory = await honua.open({ features: rows });
+    expect((await memory.query()).features).toEqual(rows);
+    const mounted = await honua.mount({} as HTMLElement, { source, maplibre: fake.peer });
+    const layer = fake.getSources().get(source.id);
+    expect(layer.data.features).toEqual([rows[1]]);
+    mounted.setFeatures(rows);
+    expect(layer.data.features).toEqual([rows[1]]);
+    await mounted.setFilter(null);
+    expect(layer.data.features).toEqual([rows[1]]);
+    await mounted.dispose();
+  });
+});
+
+describe("honua.mount() and realtime geofence streams", () => {
   it("mounts with top-level center/zoom/basemap/visualization/limit, HTML-escaped popup, and mounted.map getter", async () => {
     const fake = createFakeMapLibre();
     const xssFeature: Feature = {
@@ -96,6 +151,10 @@ describe("honua.mount(), unified events, and realtime geofence streams", () => {
     };
 
     await using honua = createHonua();
+    const ready = vi.fn();
+    const selectedByClient = vi.fn();
+    honua.on("map.ready", ready);
+    honua.on("feature.selected", selectedByClient);
     const mounted = await honua.mount({} as HTMLElement, {
       source: { id: "parcels", features: [xssFeature] },
       center: [-156.33, 20.8],
@@ -120,6 +179,11 @@ describe("honua.mount(), unified events, and realtime geofence streams", () => {
 
     mounted.map.emitClick("parcels-choropleth-fill", xssFeature);
     expect(selected).toHaveLength(1);
+    expect(ready).toHaveBeenCalledWith(expect.objectContaining({ sourceId: "parcels" }));
+    expect(selectedByClient).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { feature: xssFeature, sourceId: "parcels" } }),
+    );
+    expect(selectedByClient).toHaveBeenCalledTimes(1);
     expect(fake.getLastPopupHtml()).not.toContain("<script>");
     expect(fake.getLastPopupHtml()).toContain(escapeHtml("<script>alert(1)</script>"));
     expect(fake.getLastPopupHtml()).toContain("R-1");
@@ -155,25 +219,6 @@ describe("honua.mount(), unified events, and realtime geofence streams", () => {
     await mounted.dispose();
   });
 
-  it("supports HonuaSubscription callable, Symbol.dispose, and AbortSignal cleanup", () => {
-    const bus = createEventBus();
-    const received: string[] = [];
-
-    const ac = new AbortController();
-    bus.on("map.ready", (e) => received.push(`abort:${e.sourceId}`), { signal: ac.signal });
-
-    {
-      using _sub = bus.on("map.ready", (e) => received.push(`using:${e.sourceId}`));
-      bus.emit("map.ready", { sourceId: "s1" }, { sourceId: "s1" });
-    }
-
-    ac.abort();
-    bus.emit("map.ready", { sourceId: "s2" }, { sourceId: "s2" });
-
-    expect(received).toEqual(["abort:s1", "using:s1"]);
-    expect(bus.listenerCount).toBe(0);
-  });
-
   it("streams SSE deltas and fires onZoneEnter / onZoneExit spatial geofence triggers", async () => {
     const sseBody = [
       `id: c1\ndata: ${JSON.stringify({ type: "Feature", id: "unit-7", geometry: { type: "Point", coordinates: [-156.5, 20.8] }, properties: { unitId: "U7" } })}\n\n`,
@@ -207,7 +252,7 @@ describe("honua.mount(), unified events, and realtime geofence streams", () => {
     const exited: string[] = [];
 
     await using honua = createHonua({ baseUrl: "https://ops.honua.io", fetch: mockFetch as typeof fetch });
-    const fleet = honua.layer<{ unitId: string }>("fleet", "vehicles");
+    const fleet = honua.layer<{ unitId: string }>("fleet", "vehicles", { protocol: "honua" });
     const stream = await honua.stream(fleet, { reconnect: false });
 
     const enterSub = stream.onZoneEnter(restrictedZone, (e) => {

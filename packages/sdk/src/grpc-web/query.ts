@@ -1,0 +1,153 @@
+import { create, fromBinary, toBinary } from "@bufbuild/protobuf";
+import {
+  QueryFeaturesRequestSchema,
+  QueryFeaturesResponseSchema,
+} from "@honua/geospatial-grpc/geospatial/v1/feature_service_pb.js";
+import type {
+  CoordinateSequence,
+  Feature as WireFeature,
+  Geometry as WireGeometry,
+} from "@honua/geospatial-grpc/geospatial/v1/spatial_types_pb.js";
+import type { BBox, Feature, Geometry } from "geojson";
+import { HonuaCapabilityNotSupportedError, HonuaValidationError } from "../errors.js";
+import type { HttpRequestOptions } from "../http.js";
+import { makeQueryResult } from "../protocols-result.js";
+import { buildWhereClause } from "../protocols.js";
+import type { HonuaQuery, QueryResult } from "../types.js";
+import { callGrpcWebUnary } from "./index.js";
+import type { GrpcContext } from "./source.js";
+
+function position({ x, y, z }: { x: number; y: number; z?: number }) {
+  return z === undefined ? [x, y] : [x, y, z];
+}
+
+function path(sequence: CoordinateSequence) {
+  if (sequence.deltaCoords.length || sequence.ordinates.length)
+    throw new HonuaValidationError("Unexpected packed gRPC coordinates");
+  return sequence.coords.map(position);
+}
+
+function toGeometry(geometry?: WireGeometry): Geometry | null {
+  const shape = geometry?.shape;
+  switch (shape?.case) {
+    case "point":
+      return { type: "Point", coordinates: position(shape.value) };
+    case "multiPoint":
+      return { type: "MultiPoint", coordinates: shape.value.points.map(position) };
+    case "polyline": {
+      const coordinates = shape.value.paths.map(path);
+      return coordinates.length === 1
+        ? { type: "LineString", coordinates: coordinates[0] }
+        : { type: "MultiLineString", coordinates };
+    }
+    case "polygon":
+      return { type: "Polygon", coordinates: shape.value.rings.map(path) };
+    case "multiPolygon":
+      return { type: "MultiPolygon", coordinates: shape.value.polygons.map((p) => p.rings.map(path)) };
+    default:
+      return null;
+  }
+}
+
+function scalar(value: bigint): number | string;
+function scalar(value: unknown): unknown;
+function scalar(value: unknown) {
+  if (typeof value !== "bigint") return value;
+  return Number.isSafeInteger(Number(value)) ? Number(value) : String(value);
+}
+
+function toFeature<P extends Record<string, unknown>>(wire: WireFeature): Feature<Geometry | null, P> {
+  const properties = Object.fromEntries(
+    Object.entries(wire.attributes).map(([key, { value }]) => [
+      key,
+      value.case === "nullValue" ? null : scalar(value.value),
+    ]),
+  );
+  return {
+    type: "Feature",
+    id: scalar(wire.id),
+    properties: properties as P,
+    geometry: toGeometry(wire.geometry),
+  };
+}
+
+function pageNumber(value = 0) {
+  if (!Number.isSafeInteger(value) || value < 0)
+    throw new HonuaValidationError("Expected a non-negative safe integer for pagination");
+  return BigInt(value);
+}
+
+async function execute(query: HonuaQuery, ctx: GrpcContext, mode: "query" | "count" | "extent") {
+  for (const key of ["time", "bbox", "intersects", "within", "contains", "crs"] as const) {
+    if (query[key] !== undefined) throw new HonuaCapabilityNotSupportedError(key, "grpc", ctx.id);
+  }
+  const {
+    layer: { serviceId, layerId, baseUrl },
+    transport,
+    options,
+  } = ctx;
+  const request = create(QueryFeaturesRequestSchema, {
+    serviceId,
+    layerId,
+    where: buildWhereClause(query, "sql") ?? "",
+    orderBy: query.orderBy?.map(({ field, dir = "asc" }) => `${field} ${dir.toUpperCase()}`).join(","),
+    outFields: [...(query.fields ?? [])],
+    outSr: { wkid: 4326 },
+    returnGeometry: mode === "query" && query.includeGeometry !== false,
+    resultOffsetLong: pageNumber(query.offset),
+    resultRecordCountLong: pageNumber(query.limit),
+    returnCountOnly: mode === "count",
+    returnExtentOnly: mode === "extent",
+  });
+  const response = await callGrpcWebUnary(
+    {
+      baseUrl,
+      request: (path: string, init?: RequestInit) => transport.request(path, init as HttpRequestOptions),
+    },
+    "/geospatial.v1.FeatureService/QueryFeatures",
+    {
+      data: toBinary(QueryFeaturesRequestSchema, request),
+      signal: ctx.signal ?? options.signal,
+      headers: options.headers,
+    },
+  );
+  if (response.messages.length !== 1) throw new HonuaValidationError("Expected one gRPC-Web response message");
+  return fromBinary(QueryFeaturesResponseSchema, response.data);
+}
+
+export async function queryFeatures<P extends Record<string, unknown>>(
+  query: HonuaQuery,
+  ctx: GrpcContext,
+): Promise<QueryResult<P>> {
+  const pushdown = Object.keys(query).filter((k) => query[k as keyof HonuaQuery] !== undefined);
+  const meta = { sourceId: ctx.id, protocol: "grpc" as const, start: performance.now(), pushdown };
+  if (query.limit === 0) return makeQueryResult<P>(meta, { features: [], truncated: false });
+  const response = await execute(query, ctx, "query");
+  const features = response.features.map(toFeature<P>);
+  const truncated = response.exceededTransferLimit;
+  if (truncated && !features.length) throw new HonuaValidationError("Pagination did not advance");
+  const nextOffset = truncated ? (query.offset ?? 0) + features.length : undefined;
+  const page = makeQueryResult(meta, { features, truncated, nextOffset });
+  let pending: Promise<QueryResult<P>> | undefined;
+  return truncated
+    ? {
+        ...page,
+        nextPage: () => {
+          pending ??= queryFeatures<P>({ ...query, offset: nextOffset }, ctx);
+          return pending;
+        },
+      }
+    : page;
+}
+
+export async function countFeatures(query: HonuaQuery, ctx: GrpcContext) {
+  const { count } = await execute(query, ctx, "count");
+  if (count < 0n || !Number.isSafeInteger(Number(count)))
+    throw new HonuaValidationError("gRPC count outside safe integer range");
+  return Number(count);
+}
+
+export async function featureExtent(query: HonuaQuery, ctx: GrpcContext): Promise<BBox | null> {
+  const { extent } = await execute(query, ctx, "extent");
+  return extent ? [extent.xmin, extent.ymin, extent.xmax, extent.ymax] : null;
+}

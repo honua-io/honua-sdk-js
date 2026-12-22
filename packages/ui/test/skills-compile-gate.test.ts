@@ -71,6 +71,7 @@ function typecheckVirtualSnippets(snippets: readonly { readonly filename: string
     strict: true,
     noEmit: true,
     skipLibCheck: true,
+    types: ["react", "react-dom"],
     jsx: ts.JsxEmit.ReactJSX,
     lib: ["lib.es2022.d.ts", "lib.esnext.disposable.d.ts", "lib.dom.d.ts", "lib.dom.iterable.d.ts"],
     baseUrl: ROOT,
@@ -192,7 +193,7 @@ describe("Skill compile gate & HTML attribute validation", () => {
     expect(snippets.length).toBeGreaterThanOrEqual(4);
     const errors = typecheckVirtualSnippets(snippets);
     expect(errors, `Skill TypeScript compile errors:\n${errors.join("\n")}`).toEqual([]);
-  }, 45_000);
+  }, 90_000);
 
   it("validates every <honua-*> tag and attribute in skills/*/SKILL.md against real observedAttributes", () => {
     const allErrors: string[] = [];

@@ -5,7 +5,8 @@ import type {
   InteractionEventPayload,
   InteractionRule,
 } from "@honua/sdk/cartography";
-import type { BBox, Feature, Geometry } from "geojson";
+import type { QueryFeature } from "@honua/sdk/query";
+import type { BBox, Geometry } from "geojson";
 
 export type { AlertSeverity, InteractionActionType, InteractionEventPayload, InteractionRule };
 
@@ -71,7 +72,7 @@ export interface LayerEntry {
   readonly visible: boolean;
   readonly color?: string;
   readonly kind?: "primary" | "overlay" | "context" | "zone";
-  readonly features?: readonly Feature[];
+  readonly features?: readonly QueryFeature[];
   readonly legendItems?: readonly LegendItem[];
   readonly interactive?: boolean;
   readonly showInLegend?: boolean;
@@ -83,15 +84,15 @@ export interface LayerEntry {
 export interface ExplorationSnapshot {
   readonly sourceId: string | null;
   readonly fields: readonly SourceField[];
-  readonly allFeatures: readonly Feature[];
-  readonly features: readonly Feature[];
-  readonly extentFeatures: readonly Feature[];
+  readonly allFeatures: readonly QueryFeature[];
+  readonly features: readonly QueryFeature[];
+  readonly extentFeatures: readonly QueryFeature[];
   readonly filterClauses: Readonly<Record<string, FilterClause>>;
   readonly combinedFilter: FilterExpr | null;
   readonly searchText: string;
-  readonly selectedFeature: Feature | null;
+  readonly selectedFeature: QueryFeature | null;
   readonly selectedFeatureId: string | null;
-  readonly hoveredFeature: Feature | null;
+  readonly hoveredFeature: QueryFeature | null;
   readonly drawerOpen: boolean;
   readonly viewport: ViewportState | null;
   readonly extent: BBox | null;
@@ -157,7 +158,7 @@ export type RegisteredSourceInput =
   | HonuaSource<any>
   | {
       readonly id?: string;
-      readonly features: readonly Feature[];
+      readonly features: readonly QueryFeature[];
       readonly fields?: readonly SourceField[];
       readonly capabilities?: Partial<SourceCapabilities>;
       readonly layers?: readonly LayerEntry[];

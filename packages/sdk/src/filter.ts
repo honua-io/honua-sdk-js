@@ -135,7 +135,7 @@ function matchLike(value: string, pattern: string): boolean {
   return pi === p.length;
 }
 
-function getProperty(feature: Feature | Record<string, unknown>, field: string): unknown {
+function getProperty(feature: Feature<Geometry | null> | Record<string, unknown>, field: string): unknown {
   const props =
     "type" in feature && feature.type === "Feature" && "properties" in feature
       ? ((feature.properties as Record<string, unknown> | null) ?? {})
@@ -155,7 +155,7 @@ function getProperty(feature: Feature | Record<string, unknown>, field: string):
   return undefined;
 }
 
-export function evaluateFilter(feature: Feature | Record<string, unknown>, expr: FilterExpr): boolean {
+export function evaluateFilter(feature: Feature<Geometry | null> | Record<string, unknown>, expr: FilterExpr): boolean {
   switch (expr.op) {
     case "eq":
       return getProperty(feature, expr.field) === expr.value;
@@ -255,7 +255,11 @@ export function computeGeometryBBox(geometry: Geometry | null | undefined): BBox
   return seen ? [minX, minY, maxX, maxY] : null;
 }
 
-export function computeFeaturesBBox(features: readonly Feature[]): BBox | null {
+export function hasGeometry<P>(feature: Feature<Geometry | null, P>): feature is Feature<Geometry, P> {
+  return feature.geometry != null;
+}
+
+export function computeFeaturesBBox(features: readonly Feature<Geometry | null>[]): BBox | null {
   let minX = Number.POSITIVE_INFINITY;
   let minY = Number.POSITIVE_INFINITY;
   let maxX = Number.NEGATIVE_INFINITY;
@@ -697,8 +701,8 @@ function tokenizeWhere(clause: string): WhereToken[] {
   return tokens;
 }
 
-type WherePredicate = (feature: Feature | Record<string, unknown>) => boolean;
-type WhereOperand = (feature: Feature | Record<string, unknown>) => unknown;
+type WherePredicate = (feature: Feature<Geometry | null> | Record<string, unknown>) => boolean;
+type WhereOperand = (feature: Feature<Geometry | null> | Record<string, unknown>) => unknown;
 
 function compileWherePredicate(clause: string): WherePredicate {
   const tokens = tokenizeWhere(clause);
@@ -878,9 +882,9 @@ function compileWherePredicate(clause: string): WherePredicate {
 }
 
 export function applyQueryInMemory<P extends Record<string, unknown>>(
-  features: readonly Feature<Geometry, P>[],
+  features: readonly Feature<Geometry | null, P>[],
   query: HonuaQuery = {},
-): { readonly features: Feature<Geometry, P>[]; readonly truncated: boolean; readonly nextOffset?: number } {
+): { readonly features: Feature<Geometry | null, P>[]; readonly truncated: boolean; readonly nextOffset?: number } {
   let list = features.slice();
 
   if (query.where && query.where.trim().length > 0) {
@@ -937,7 +941,7 @@ export function applyQueryInMemory<P extends Record<string, unknown>>(
       : feature.properties;
     return {
       ...feature,
-      geometry: query.includeGeometry === false ? (null as unknown as Geometry) : feature.geometry,
+      geometry: query.includeGeometry === false ? null : feature.geometry,
       properties: props,
     };
   });

@@ -61,13 +61,13 @@ export async function sendClientRequest(
 export async function sendClientJson<T = unknown>(
   clientOrUrl: ClientRequestInput,
   path: string,
-  options: HttpRequestOptions = {},
+  options: HttpRequestOptions & { readonly consume?: (response: Response) => Promise<T> } = {},
 ): Promise<T> {
-  const headers: Record<string, string> = { Accept: "application/json", ...options.headers };
+  const { consume = (response: Response) => response.json(), ...request } = options;
+  const init = { ...request, headers: { Accept: "application/json", ...request.headers } };
   if (typeof clientOrUrl === "string" || typeof (clientOrUrl as RequestClientLike).request === "function") {
-    const res = await sendClientRequest(clientOrUrl, path, { ...options, headers });
-    return (await res.json()) as T;
+    return consume(await sendClientRequest(clientOrUrl, path, init));
   }
   const transport = CLIENT_TRANSPORTS.get(clientOrUrl as object) ?? createHttpTransport(clientOrUrl as HonuaOptions);
-  return transport.json<T>(path, { ...options, headers });
+  return transport.request<T>(path, init, consume);
 }

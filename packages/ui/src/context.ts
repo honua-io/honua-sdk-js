@@ -17,7 +17,8 @@ import {
   reorderLayerList,
 } from "@honua/sdk/cartography";
 import { computeGeometryBBox, geometryIntersects } from "@honua/sdk/geometry";
-import type { BBox, Feature, Geometry } from "geojson";
+import type { QueryFeature } from "@honua/sdk/query";
+import type { BBox, Geometry } from "geojson";
 import {
   type AggregationStore,
   type RasterBandStats,
@@ -86,7 +87,7 @@ const FALLBACK_COLOR = "#94a3b8";
 const nowIso = () => new Date().toISOString();
 
 interface ContextUiState {
-  hoveredFeature: Feature | null;
+  hoveredFeature: QueryFeature | null;
   viewport: ViewportState | null;
   camera: CameraState | null;
   visualization: VisualizationPreset | null;
@@ -100,7 +101,7 @@ interface ContextUiState {
 
 export interface ExplorationContextOptions {
   readonly sourceId?: string;
-  readonly features?: readonly Feature[];
+  readonly features?: readonly QueryFeature[];
   readonly fields?: readonly SourceField[];
   readonly capabilities?: Partial<SourceCapabilities>;
   readonly baseFilter?: FilterExpr;
@@ -125,10 +126,10 @@ export class ExplorationContext implements Disposable {
 
   #sourceId: string | null;
   #fields: SourceField[];
-  #allFeatures: Feature[];
+  #allFeatures: QueryFeature[];
   #filterClauses = new Map<string, FilterClause>();
   #searchText = "";
-  #selectedFeature: Feature | null = null;
+  #selectedFeature: QueryFeature | null = null;
   #selectedFeatureId: string | null = null;
   #drawerOpen = false;
   #extent: BBox | null = null;
@@ -205,7 +206,7 @@ export class ExplorationContext implements Disposable {
     return createSubscription(() => this.#subscribers.delete(entry), options?.signal);
   };
 
-  captureLayerProperties(feature: Feature | null | undefined): Readonly<Record<string, unknown>> | null {
+  captureLayerProperties(feature: QueryFeature | null | undefined): Readonly<Record<string, unknown>> | null {
     if (!feature) return null;
     const id = getFeatureId(feature);
     return id
@@ -240,7 +241,7 @@ export class ExplorationContext implements Disposable {
   }
 
   #applyFeatures(
-    features: readonly Feature[],
+    features: readonly QueryFeature[],
     fields: readonly SourceField[] | undefined,
     options?: MutationOptions & { readonly label?: string },
   ): void {
@@ -277,7 +278,7 @@ export class ExplorationContext implements Disposable {
   }
 
   setFeatures(
-    features: readonly Feature[],
+    features: readonly QueryFeature[],
     options?: {
       readonly sourceId?: string;
       readonly fields?: readonly SourceField[];
@@ -297,7 +298,7 @@ export class ExplorationContext implements Disposable {
     this.#applyFeatures(features, options?.fields, options);
   }
 
-  upsertFeature(feature: Feature, options?: MutationOptions): void {
+  upsertFeature(feature: QueryFeature, options?: MutationOptions): void {
     if (this.#disposed) return;
     const id = getFeatureId(feature);
     this.#allFeatures = upsertBy(this.#allFeatures, (item) => getFeatureId(item) === id, feature);
@@ -372,13 +373,13 @@ export class ExplorationContext implements Disposable {
     this.#commit(options);
   }
 
-  #normalizeSelection(feature: Feature) {
+  #normalizeSelection(feature: QueryFeature) {
     const featureId = getFeatureId(feature);
     const mergedProps: Record<string, unknown> = {
       ...(featureId ? this.#propertyCache.get(featureId) : undefined),
       ...(feature.properties as Record<string, unknown> | undefined),
     };
-    const normalized: Feature<Geometry, Record<string, unknown>> = {
+    const normalized: QueryFeature<Record<string, unknown>> = {
       ...feature,
       id: feature.id ?? featureId,
       properties: mergedProps,
@@ -389,7 +390,7 @@ export class ExplorationContext implements Disposable {
     return [featureId, normalized, mergedProps] as const;
   }
 
-  selectFeature(feature: Feature | null, options?: MutationOptions & { readonly openDrawer?: boolean }): void {
+  selectFeature(feature: QueryFeature | null, options?: MutationOptions & { readonly openDrawer?: boolean }): void {
     if (this.#disposed) return;
     if (!feature) {
       this.#selectedFeature = this.#selectedFeatureId = null;
@@ -410,7 +411,7 @@ export class ExplorationContext implements Disposable {
     });
   }
 
-  hoverFeature(feature: Feature | null, options?: MutationOptions): void {
+  hoverFeature(feature: QueryFeature | null, options?: MutationOptions): void {
     if (this.#disposed) return;
     if (feature) this.captureLayerProperties(feature);
     const prev = this.#state.hoveredFeature;
@@ -419,7 +420,7 @@ export class ExplorationContext implements Disposable {
     this.#commitKeepingAggregation(options);
   }
 
-  openDrawer(feature?: Feature | null, options?: MutationOptions): void {
+  openDrawer(feature?: QueryFeature | null, options?: MutationOptions): void {
     if (this.#disposed) return;
     if (feature) this.#normalizeSelection(feature);
     this.#drawerOpen = true;
@@ -476,7 +477,7 @@ export class ExplorationContext implements Disposable {
     ] as const;
   }
 
-  getVisibleFeatures(options?: VisibleFeaturesOptions): readonly Feature[] {
+  getVisibleFeatures(options?: VisibleFeaturesOptions): readonly QueryFeature[] {
     const ext = (options?.followExtent ?? this.#viewportFilter) ? this.#extent : null;
     if (!options?.ignoreFilters && !options?.excludeOwnerId) {
       return ext ? this.#snapshot.extentFeatures : this.#snapshot.features;
@@ -492,7 +493,7 @@ export class ExplorationContext implements Disposable {
   }
 
   flyToFeature(
-    feature: Feature | null | undefined,
+    feature: QueryFeature | null | undefined,
     options?: MutationOptions & { readonly zoom?: number; readonly duration?: number },
   ): void {
     const bbox = !this.#disposed && feature?.geometry ? computeGeometryBBox(feature.geometry) : null;
@@ -745,7 +746,7 @@ export class ExplorationContext implements Disposable {
     }
     const visible = this.getVisibleFeatures(options);
     const where = options?.where;
-    const pick = (list: readonly Feature[]) => (where ? list.filter((f) => evaluateFilter(f, where)) : list);
+    const pick = (list: readonly QueryFeature[]) => (where ? list.filter((f) => evaluateFilter(f, where)) : list);
     const [active, base] = [pick(visible), pick(this.#allFeatures)];
     return makeMetric(aggregateMetric(active, stat, field), aggregateMetric(base, stat, field), [
       active.length,
@@ -767,7 +768,7 @@ export class ExplorationContext implements Disposable {
     let entries: { category: string; count: number; value: number }[];
     if (agg?.groups) entries = [...agg.groups];
     else {
-      const groups = new Map<string, Feature[]>();
+      const groups = new Map<string, QueryFeature[]>();
       for (const f of this.getVisibleFeatures(scope)) {
         const raw = f.properties?.[groupBy];
         const k = raw == null || raw === "" ? "Unknown" : `${raw}`;

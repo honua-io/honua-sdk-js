@@ -114,6 +114,35 @@ function assertStyleCount(mock: ReturnType<typeof createMockMap>, customHook: Re
   expect(mock.sources.has("custom-src")).toBe(true);
 }
 
+it("omits rows without geometry from MapLibre while retaining the original row indices", async () => {
+  const { exp, mock, triggerStyleLoad } = await mountMockGlMap(
+    '<honua-exploration><honua-map id="m"></honua-map></honua-exploration>',
+    "daylight",
+  );
+  exp.setFeatures([
+    { type: "Feature", geometry: null, properties: {} },
+    { type: "Feature", geometry: SAMPLE[0].geometry, properties: {} },
+  ]);
+  const features = exp.context.getSnapshot().allFeatures;
+  exp.context.registerLayer({
+    id: "other",
+    label: "Other",
+    kind: "overlay",
+    visible: true,
+    interactive: true,
+    features,
+  });
+  await flush();
+  triggerStyleLoad();
+  expect(features).toHaveLength(2);
+  expect(mock.sources.get("honua-primary")?.data).toMatchObject({
+    features: [{ properties: { __honuaId: "feature-1" } }],
+  });
+  expect(mock.sources.get("honua-ctx-other")?.data).toMatchObject({
+    features: [{ properties: { __honuaLayerIndex: 1 } }],
+  });
+});
+
 describe("<honua-map> 3D terrain, sky, and custom layer re-attachment", () => {
   it("applies raster-dem terrain, sky, and hillshade on style.load and re-applies across basemap switches", async () => {
     const html = `<honua-exploration source="terrain-src"><honua-map id="m" basemap="terrain" terrain terrain-exaggeration="1.5" sky></honua-map></honua-exploration>`;

@@ -38,6 +38,10 @@ export interface HonuaEventBus {
 }
 
 export function createEventBus(): HonuaEventBus {
+  return createChildBus();
+}
+
+export function createChildBus(parent?: HonuaEventBus): HonuaEventBus {
   const listeners = new Map<string, Set<(event: HonuaEvent<any>) => void>>();
 
   return {
@@ -75,11 +79,13 @@ export function createEventBus(): HonuaEventBus {
           fn(event);
         }
       }
+      parent?.emit(topic, data, meta);
       return event;
     },
 
     clear() {
       listeners.clear();
+      parent = undefined;
     },
 
     get listenerCount() {

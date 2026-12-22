@@ -1,7 +1,8 @@
 import { filter } from "@honua/sdk";
 import type { FilterExpr } from "@honua/sdk";
 import { computeGeometryBBox } from "@honua/sdk/geometry";
-import type { BBox, Feature, Geometry } from "geojson";
+import type { QueryFeature } from "@honua/sdk/query";
+import type { BBox, Geometry } from "geojson";
 import type { LayerEntry, MetricResult, MetricStat } from "./types.js";
 
 export interface RasterBandStats {
@@ -67,7 +68,7 @@ export interface TablePageRequest {
 }
 
 export interface TablePageResult {
-  readonly features: readonly Feature[];
+  readonly features: readonly QueryFeature[];
   readonly totalCount: number;
   readonly offset: number;
   readonly limit: number;
@@ -116,7 +117,7 @@ export type AggregationStore = [
   onError: (detail: string) => void,
 ];
 
-export function getFeatureId(feature: Feature | null | undefined, fallbackIndex?: number): string {
+export function getFeatureId(feature: QueryFeature | null | undefined, fallbackIndex?: number): string {
   if (!feature) return "";
   const p = feature.properties as Record<string, unknown> | null | undefined;
   const c = feature.id ?? p?.id ?? p?.tmk ?? p?.unitId ?? p?.assetId ?? p?.code ?? p?.name;
@@ -139,7 +140,7 @@ export const normalizeLayerEntry = (entry: LayerEntry): LayerEntry => {
   return group === entry.group ? entry : { ...entry, group };
 };
 
-export const filterFeaturesByExtent = (features: readonly Feature[], extent: BBox | null): Feature[] =>
+export const filterFeaturesByExtent = (features: readonly QueryFeature[], extent: BBox | null): QueryFeature[] =>
   extent
     ? features.filter((f) => {
         const b = computeGeometryBBox(f.geometry);

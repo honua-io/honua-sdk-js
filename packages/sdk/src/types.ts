@@ -1,4 +1,4 @@
-import type { BBox, Feature, FeatureCollection, Geometry } from "geojson";
+import type { BBox, Feature, FeatureCollection, GeoJsonProperties, Geometry } from "geojson";
 
 export type FailureKind =
   | "auth"
@@ -102,7 +102,7 @@ export type SourceLocator =
     }
   | {
       readonly id?: string;
-      readonly features: FeatureCollection | readonly Feature[];
+      readonly features: FeatureCollection<Geometry | null> | readonly QueryFeature[];
       readonly capabilities?: Partial<SourceCapabilities>;
       readonly fields?: readonly SourceField[];
     };
@@ -206,8 +206,11 @@ export interface ExecutionReceipt {
   readonly timestamp: string;
 }
 
+/** A row may have no geometry, even when the query requests geometry. */
+export type QueryFeature<P = GeoJsonProperties> = Feature<Geometry | null, P>;
+
 export interface QueryResult<P extends Record<string, unknown> = Record<string, unknown>>
-  extends FeatureCollection<Geometry, P> {
+  extends FeatureCollection<Geometry | null, P> {
   readonly truncated: boolean;
   readonly nextOffset?: number;
   /** Follow the server continuation, including opaque cursors, with the original request options. */
@@ -511,7 +514,7 @@ export interface MountedMap extends AsyncDisposable {
     source: string | SourceLocator | HonuaSource<any>,
     options?: Omit<MountOptions, "source" | "center" | "zoom" | "basemap" | "maplibre">,
   ): Promise<string>;
-  setFeatures(features: FeatureCollection | readonly Feature[], sourceId?: string): void;
+  setFeatures(features: FeatureCollection<Geometry | null> | readonly QueryFeature[], sourceId?: string): void;
   setFilter(expr: FilterExpr | null, sourceId?: string): Promise<void>;
   setVisualization(preset: VisualizationPreset | null, sourceId?: string): void;
   fitBounds(bbox: BBox, options?: { readonly padding?: number; readonly maxZoom?: number }): void;
@@ -528,7 +531,7 @@ export interface HonuaClient extends AsyncDisposable {
   open<P extends Record<string, unknown>>(
     locator: {
       readonly id?: string;
-      readonly features: FeatureCollection<Geometry, P> | readonly Feature<Geometry, P>[];
+      readonly features: FeatureCollection<Geometry | null, P> | readonly QueryFeature<P>[];
       readonly capabilities?: Partial<SourceCapabilities>;
       readonly fields?: readonly SourceField[];
     },

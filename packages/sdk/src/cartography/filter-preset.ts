@@ -1,7 +1,6 @@
-import type { Feature } from "geojson";
 import { filter } from "../filter.js";
 import { HONUA_PALETTES, type HonuaPaletteName } from "../style.js";
-import type { FilterExpr, VisualizationPreset } from "../types.js";
+import type { FilterExpr, QueryFeature, VisualizationPreset } from "../types.js";
 import { computeAutoBreaks, computeNumericMinMax, parseCsvNumbers } from "./color.js";
 
 const FILTER_OPERATORS = [">=", "<=", "!=", "<>", "=", ">", "<", "~"] as const;
@@ -104,7 +103,7 @@ function parsePaletteAttr(paletteAttr?: string | null): readonly string[] | unde
 }
 
 function buildChoroplethPreset(
-  features: readonly Feature[],
+  features: readonly QueryFeature[],
   opts: PresetAttributeOptions,
   palette: readonly string[] | undefined,
 ): VisualizationPreset {
@@ -129,7 +128,7 @@ function buildChoroplethPreset(
 }
 
 function buildProportionalPreset(
-  features: readonly Feature[],
+  features: readonly QueryFeature[],
   options: PresetAttributeOptions,
   palette: readonly string[] | undefined,
 ): VisualizationPreset {
@@ -150,7 +149,7 @@ function buildProportionalPreset(
 
 export function buildPresetFromAttributes(
   presetKind: string | null,
-  features: readonly Feature[],
+  features: readonly QueryFeature[],
   options: PresetAttributeOptions = {},
 ): VisualizationPreset | null {
   if (!presetKind) return null;
