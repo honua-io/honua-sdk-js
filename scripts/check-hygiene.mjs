@@ -53,7 +53,10 @@ for (const file of sdkFiles) {
   const rel = relative(process.cwd(), file).replaceAll("\\", "/");
   if (WIRE_ADAPTER_EXEMPT.has(rel)) continue;
   const text = readFileSync(file, "utf8");
-  const matches = text.match(FORBIDDEN_CORE_PATTERN);
+  const matches = text.match(FORBIDDEN_CORE_PATTERN)?.filter(
+    // Names from the generated QueryFeaturesRequest schema, confined to its encoder.
+    (term) => rel !== "packages/sdk/src/grpc-web/query.ts" || !["outFields", "outSr"].includes(term),
+  );
   if (matches && matches.length > 0) {
     console.error(`[FAIL] Forbidden term(s) in ${rel}: ${[...new Set(matches)].join(", ")}`);
     failed = true;

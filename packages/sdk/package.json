@@ -15,6 +15,10 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./query": {
+      "types": "./dist/query/index.d.ts",
+      "default": "./dist/query/index.js"
+    },
     "./geometry": {
       "types": "./dist/geometry/index.d.ts",
       "default": "./dist/geometry/index.js"
@@ -101,6 +105,9 @@
     "postpack": "node -e \"import('node:fs').then(fs => { if (fs.existsSync('../../skills')) { fs.rmSync('skills', { recursive: true, force: true }); } })\""
   },
   "dependencies": {
+    "@bufbuild/protobuf": "^2.17.0",
+    "@honua/geospatial-grpc": "^1.7.0",
+    "@types/geojson": "^7946.0.16",
     "saxes": "^6.0.0"
   },
   "peerDependencies": {

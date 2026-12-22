@@ -1,8 +1,12 @@
-import type { Feature, FeatureCollection, Geometry } from "geojson";
-import { type RequestClientLike, sendClientJson } from "../client-request.js";
+import type { FeatureCollection, Geometry } from "geojson";
+import { type RequestClientLike, sendClientRequest } from "../client-request.js";
 import { HonuaValidationError } from "../errors.js";
 import { trimTrailingSlashes } from "../http.js";
 import type { FilterExpr, HonuaClient, HonuaOptions } from "../types.js";
+
+import { readFeatureJson } from "../feature-json.js";
+import { compileODataFilter, rowToFeature } from "./codec.js";
+export { compileODataFilter } from "./codec.js";
 
 export type ODataClientLike = RequestClientLike;
 
@@ -29,107 +33,6 @@ export interface ODataQueryResult<P extends Record<string, unknown> = Record<str
   readonly raw: Record<string, unknown>;
 }
 
-function odataLiteral(value: string | number | boolean | null): string {
-  if (value === null) return "null";
-  if (typeof value === "string") return `'${value.replace(/'/g, "''")}'`;
-  return String(value);
-}
-
-function compileODataLike(field: string, rawPattern: unknown): string {
-  const pattern = String(rawPattern ?? "");
-  if (pattern.includes("_")) {
-    throw new HonuaValidationError("OData $filter does not support '_' single-character LIKE wildcards");
-  }
-  const hasLead = pattern.startsWith("%");
-  const hasTrail = pattern.endsWith("%");
-  let start = 0;
-  while (start < pattern.length && pattern.charCodeAt(start) === 37) start += 1;
-  let end = pattern.length;
-  while (end > start && pattern.charCodeAt(end - 1) === 37) end -= 1;
-  const inner = pattern.slice(start, end);
-  if (inner.includes("%")) {
-    throw new HonuaValidationError("OData $filter does not support internal '%' LIKE wildcards");
-  }
-  if (hasLead && hasTrail) return `contains(${field},${odataLiteral(inner)})`;
-  if (hasLead) return `endswith(${field},${odataLiteral(inner)})`;
-  if (hasTrail) return `startswith(${field},${odataLiteral(inner)})`;
-  return `${field} eq ${odataLiteral(inner)}`;
-}
-
-/** Compile a Honua `FilterExpr` to an OData v4 `$filter` expression string. */
-export function compileODataFilter(expr: FilterExpr): string {
-  switch (expr.op) {
-    case "eq":
-    case "neq":
-    case "gt":
-    case "gte":
-    case "lt":
-    case "lte": {
-      const map = { eq: "eq", neq: "ne", gt: "gt", gte: "ge", lt: "lt", lte: "le" } as const;
-      return `${expr.field} ${map[expr.op]} ${odataLiteral(expr.value)}`;
-    }
-    case "like":
-      return compileODataLike(expr.field, expr.value);
-    case "in":
-      return `${expr.field} in (${expr.values.map(odataLiteral).join(",")})`;
-    case "between":
-      return `(${expr.field} ge ${odataLiteral(expr.min)} and ${expr.field} le ${odataLiteral(expr.max)})`;
-    case "isNull":
-      return `${expr.field} eq null`;
-    case "isNotNull":
-      return `${expr.field} ne null`;
-    case "not":
-      return `not (${compileODataFilter(expr.expr)})`;
-    case "and":
-    case "or":
-      return expr.exprs.length ? `(${expr.exprs.map(compileODataFilter).join(` ${expr.op} `)})` : "true";
-  }
-}
-
-function isGeoJsonGeometry(value: unknown): value is Geometry {
-  return Boolean(
-    value &&
-      typeof value === "object" &&
-      typeof (value as Geometry).type === "string" &&
-      "coordinates" in (value as Record<string, unknown>),
-  );
-}
-
-function rowToFeature<P extends Record<string, unknown>>(
-  row: Record<string, unknown>,
-  geomField?: string,
-  idField?: string,
-): Feature<Geometry | null, P> {
-  let geometry: Geometry | null = null;
-  let foundKey: string | null = null;
-  const candidates = geomField ? [geomField] : ["geometry", "geom", "location", "shape"];
-  for (const key of candidates) {
-    if (isGeoJsonGeometry(row[key])) {
-      geometry = row[key];
-      foundKey = key;
-      break;
-    }
-  }
-  if (!geometry) {
-    const lng = Number(row.longitude ?? row.lng ?? row.lon);
-    const lat = Number(row.latitude ?? row.lat);
-    if (Number.isFinite(lng) && Number.isFinite(lat)) {
-      geometry = { type: "Point", coordinates: [lng, lat] };
-    }
-  }
-  const properties: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(row)) {
-    if (k !== foundKey && !k.startsWith("@odata.")) properties[k] = v;
-  }
-  const rawId = idField ? row[idField] : (row.id ?? row.ID ?? row.Id);
-  return {
-    type: "Feature",
-    ...(rawId !== undefined && rawId !== null ? { id: String(rawId) } : {}),
-    geometry,
-    properties: properties as P,
-  };
-}
-
 function buildODataPath(collectionName: string, options: ODataQueryOptions): string {
   const cleanName = collectionName.trim();
   if (!cleanName) throw new HonuaValidationError("collectionName must be a non-empty string");
@@ -154,12 +57,13 @@ export async function queryODataCollection<P extends Record<string, unknown> = R
   options: ODataQueryOptions = {},
 ): Promise<ODataQueryResult<P>> {
   const path = buildODataPath(collectionName, options);
-  const raw = await sendClientJson<Record<string, unknown>>(clientOrUrl, path, {
+  const response = await sendClientRequest(clientOrUrl, path, {
     method: "GET",
-    headers: options.headers,
+    headers: { Accept: "application/json", ...options.headers },
     signal: options.signal,
   });
 
+  const raw = await readFeatureJson(response);
   const rows = Array.isArray(raw.value) ? (raw.value as Record<string, unknown>[]) : [];
   const features = rows.map((row) => rowToFeature<P>(row, options.geometryField, options.idField));
   const count = typeof raw["@odata.count"] === "number" ? raw["@odata.count"] : undefined;

@@ -1,0 +1,59 @@
+import { HonuaCapabilityNotSupportedError, HonuaValidationError } from "../errors.js";
+import type { HttpTransport } from "../http.js";
+import { layerAddress } from "../layer.js";
+import { DEFAULT_CAPS } from "../source-capabilities.js";
+import type { HonuaSource, OpenOptions } from "../types.js";
+
+export interface GrpcContext {
+  readonly layer: NonNullable<ReturnType<typeof layerAddress>>;
+  readonly transport: HttpTransport;
+  readonly options: OpenOptions;
+  readonly id: string;
+  readonly signal?: AbortSignal;
+}
+
+/** Load generated schemas only on first use of the binary transport. */
+export function createGrpcSource<P extends Record<string, unknown>>(
+  url: string,
+  transport: HttpTransport,
+  options: OpenOptions,
+): HonuaSource<P> {
+  const layer = layerAddress(url);
+  if (!layer) throw new HonuaValidationError("gRPC-Web requires a service and service layer index");
+  const id = options.id ?? layer.id;
+  const protocol = "grpc";
+  const ctx = { layer, id, transport, options };
+  return {
+    id,
+    protocol,
+    url,
+    async inspect() {
+      return {
+        id,
+        protocol,
+        url,
+        crs: "OGC:CRS84",
+        fields: [],
+        capabilities: { ...DEFAULT_CAPS, edit: false, stream: false, spatialFilter: false },
+      };
+    },
+    async query(query = {}, opts = {}) {
+      const { queryFeatures } = await import("./query.js");
+      return queryFeatures<P>(query, { ...ctx, signal: opts?.signal });
+    },
+    async count(query = {}, opts = {}) {
+      const { countFeatures } = await import("./query.js");
+      return countFeatures(query, { ...ctx, signal: opts?.signal });
+    },
+    async extent(query = {}, opts = {}) {
+      const { featureExtent } = await import("./query.js");
+      return featureExtent(query, { ...ctx, signal: opts?.signal });
+    },
+    stream() {
+      throw new HonuaCapabilityNotSupportedError("stream", protocol, id);
+    },
+    async applyEdits() {
+      throw new HonuaCapabilityNotSupportedError("edit", protocol, id);
+    },
+  };
+}

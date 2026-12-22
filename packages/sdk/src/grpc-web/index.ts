@@ -50,6 +50,8 @@ export function decodeGrpcWebFrames(buffer: Uint8Array): GrpcWebDecodedFrames {
       throw new HonuaValidationError("Truncated gRPC-Web frame header");
     }
     const flags = buffer[offset];
+    if (flags !== GRPC_WEB_DATA_FLAG && flags !== GRPC_WEB_TRAILER_FLAG)
+      throw new HonuaValidationError("Unsupported gRPC-Web frame flags");
     const length = view.getUint32(offset + 1, false);
     offset += 5;
     if (offset + length > buffer.byteLength) {
@@ -59,6 +61,7 @@ export function decodeGrpcWebFrames(buffer: Uint8Array): GrpcWebDecodedFrames {
     offset += length;
 
     if ((flags & GRPC_WEB_TRAILER_FLAG) !== 0) {
+      if (offset !== buffer.byteLength) throw new HonuaValidationError("Unexpected frame after gRPC-Web trailers");
       const text = decoder.decode(body);
       for (const line of text.split(/\r?\n/)) {
         const colon = line.indexOf(":");
@@ -76,7 +79,8 @@ export function decodeGrpcWebFrames(buffer: Uint8Array): GrpcWebDecodedFrames {
 }
 
 function assertGrpcStatus(decoded: GrpcWebDecodedFrames, res: Response, cleanPath: string): void {
-  const statusStr = decoded.trailers["grpc-status"] ?? res.headers.get("grpc-status") ?? "0";
+  const statusStr = decoded.trailers["grpc-status"] ?? res.headers.get("grpc-status");
+  if (!statusStr || !/^\d+$/.test(statusStr)) throw new HonuaValidationError("Missing or malformed grpc-status");
   const grpcStatus = Number.parseInt(statusStr, 10);
   if (Number.isFinite(grpcStatus) && grpcStatus !== 0) {
     const msg = decoded.trailers["grpc-message"] ?? res.headers.get("grpc-message") ?? `gRPC status ${grpcStatus}`;

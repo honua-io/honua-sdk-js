@@ -7,7 +7,7 @@
 
 Honua JS SDK v1 is a lean, Apache-2.0 TypeScript monorepo built around two composable packages:
 
-- **[`@honua/sdk`](./packages/sdk/package.json)** (`<= 25 KB gz` root) — Protocol-neutral geospatial client (`createHonua`) for Honua REST, OGC API Features, WFS / WFS-T 2.0, GeoServices REST, OData v4, STAC v1.1, GeoParquet v1/v2 (HTTP Range + row-group bbox pruning), PMTiles, COG (`registerCogProtocol`), FlatGeobuf, Zarr, and native `fetch` gRPC-Web, plus one-call `honua.mount()`, live geofenced streams, atomic `applyEdits`, and focused tree-shakeable subpaths.
+- **[`@honua/sdk`](./packages/sdk/package.json)** (`<= 25 KB gz` root) — Protocol-neutral geospatial client (`createHonua`) for Honua REST, OGC API Features, WFS / WFS-T 2.0, GeoServices REST, OData v4, STAC v1.1, GeoParquet v1/v2 (HTTP Range + row-group bbox pruning), PMTiles, COG (`registerCogProtocol`), FlatGeobuf, Zarr, and native `fetch` gRPC-Web, plus one-call `honua.mount()`, live geofenced streams, receipt-based `applyEdits`, and focused tree-shakeable subpaths.
 - **[`@honua/ui`](./packages/ui/package.json)** (`<= 45 KB gz` root) — 18 framework-free `<honua-*>` Web Components (3D `terrain`/`sky` + `registerCustomLayers()`, time-series & COG raster BI widgets, pluggable `WidgetAggregationProvider`, remote `geocode-url` search, nested TOC groups, raster/vector-tile curtain swipe) backed by one reactive `ExplorationContext` store, React 18/19 hooks & built-in JSX types (`@honua/ui/react`), and an opt-in spatial editor (`@honua/ui/editor`) tree-shaken out of the root bundle.
 
 ---
@@ -18,9 +18,10 @@ Honua JS SDK v1 is a lean, Apache-2.0 TypeScript monorepo built around two compo
 npm install @honua/sdk @honua/ui maplibre-gl
 ```
 
-Import MapLibre CSS once in your application entry:
+Register the Web Components and import MapLibre CSS once in the browser entry point.
 
 ```ts
+import "@honua/ui";
 import "maplibre-gl/dist/maplibre-gl.css";
 ```
 
@@ -50,7 +51,7 @@ All runtime peers are optional: install only the formats and renderers your app 
 One `<honua-exploration>` owns a single `ExplorationContext` store. Controls discover it automatically via W3C `context-request`, compose keyed filters with `AND`, and sync viewport, selection, and legend state with zero manual `moveend` wiring.
 
 ```html
-<honua-exploration source="maui-parcels" layout="canvas" surface="glass" theme="dark" sync-url>
+<honua-exploration endpoint="https://demo.honua.io" source="maui-parcels/0" layout="canvas" surface="glass" theme="dark" sync-url>
   <honua-map
     center="-156.34,20.80"
     zoom="10"
@@ -90,6 +91,7 @@ try {
     limit: 200,
   });
 
+  honua.on("map.ready", ({ sourceId }) => console.log("Loaded", sourceId));
   const mounted = await honua.mount(document.getElementById("map")!, {
     source: parcels,
     center: [-156.34, 20.8],
@@ -107,7 +109,30 @@ try {
 }
 ```
 
+Register `honua.on("map.ready", handler)` before mounting. The client receives events from all its maps. Use `mounted.on("feature.selected", handler)` for one map and `stream.on("delta", handler)` for one stream. Dispose the map on unmount and the client on application teardown.
+
+### Migrating service layers and edits
+
+- `honua.layer("parks", 0)`, `await honua.open({ service: "parks", layer: 0 })`, and `<honua-exploration endpoint="https://demo.honua.io" source="parks/0">` now resolve to `/rest/services/parks/FeatureServer/0`. Use the service layer index here. Storage IDs belong to the catalog and may differ. For a custom proxy that still serves `/layers/parks/0`, use `honua.layer("parks", 0, { protocol: "honua" })`.
+- Default source IDs include the service name, e.g. `parks:0`. Reconcile any queued edits whose IDs are still `0` against their original services before replaying. If an old queue belongs to one verified service, open that source with `{ id: "0" }` until the queue is empty. A resolver returning a different ID cannot replay the batch. Give sources explicit, unique IDs when mixing servers.
+- Use `const { capabilities } = await source.inspect()` before enabling editing. A GeoServices layer advertising only query support is read-only. OData and gRPC-Web sources reject `applyEdits` locally. Open the corresponding writable FeatureServer layer to submit edits using its object IDs.
+- OData rows with `LayerId` and `ObjectId` get the composite feature ID `LayerId:ObjectId`. Preserve both columns when projecting fields. The stock geometry column is `Geometry`. Integer identifiers outside JavaScript’s safe range are preserved as strings.
+- `createHonua({ baseUrl, transport: "grpc-web" }).layer("parks", 0)` uses the binary `QueryFeatures` RPC for queries, counts, and extents. It supports filters, projections, sorting, offsets, and limits. Spatial predicates, custom output CRS, time filters, streams and edits are unsupported. Use `@honua/sdk/grpc-web` for low-level binary framing.
+
 ### Remote queries and offline edits
+
+Use `queryAll` when a server can cap each page below your requested total. It applies the initial offset once, follows continuation links and returns a GeoJSON collection. A zero limit skips network access. Supply an abort signal to cancel between pages or during a request.
+
+```ts
+import { createHonua } from "@honua/sdk";
+import { queryAll } from "@honua/sdk/query";
+
+await using client = createHonua({ baseUrl: "https://demo.honua.io" });
+const parcels = client.layer("maui-parcels", 0);
+const { features } = await queryAll(parcels, { offset: 1, limit: 200 }, { signal: AbortSignal.timeout(10_000) });
+console.log(features.length);
+```
+
 
 A remote query returns one page. If `page.truncated` is true and `page.nextPage` is available, call `await page.nextPage()` to follow the server's cursor. Counts, extents and sampled analytics follow continuations automatically. Analytics still respects `maxSampleRows`. Unsupported spatial filters, including an OData `bbox`, raise `HonuaCapabilityNotSupportedError` before the request.
 
@@ -151,6 +176,7 @@ All 18 built-in custom elements register automatically when importing `@honua/ui
 | Subpath | Purpose |
 | --- | --- |
 | `@honua/sdk` | Core client (`createHonua`), typed `HonuaError` hierarchy, `filter.*` AST, events, GeoParquet metadata, `escapeHtml` / redaction |
+| `@honua/sdk/query` | Collect paged queries with a total limit, offset and cancellation |
 | `@honua/sdk/geometry` | Zero-dep geodesic distance/area, buffering, intersections, centroids, bboxes |
 | `@honua/sdk/spatial` | Zero-dep spatial ops (`convexHull`, `simplifyGeometry`, `nearestPoint`, `spatialJoinLocal`) + optional `@turf/turf` engine |
 | `@honua/sdk/cartography` | Perceptually uniform palettes, legend/chart models, TOC state, PNG cartouche snapshots |

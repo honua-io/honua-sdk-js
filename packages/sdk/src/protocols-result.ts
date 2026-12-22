@@ -64,13 +64,5 @@ export function extractFeatures<P extends Record<string, unknown>>(payload: unkn
       };
     });
   }
-  if (Array.isArray(payload.value)) {
-    return (payload.value as Record<string, unknown>[]).map((row, idx) => ({
-      type: "Feature",
-      id: (row.id ?? row.Id ?? idx) as string | number,
-      geometry: (row.geometry ?? row.Geometry ?? null) as Geometry,
-      properties: Object.fromEntries(Object.entries(row).filter(([k]) => !/^([Gg]eometry|@odata\.)/.test(k))) as P,
-    }));
-  }
   return [];
 }

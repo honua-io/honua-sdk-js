@@ -1,8 +1,9 @@
 import type { BBox, Feature, FeatureCollection, Geometry } from "geojson";
 import { HonuaCapabilityNotSupportedError, HonuaValidationError } from "./errors.js";
-import { createEventBus } from "./events.js";
+import { type HonuaEventBus, createChildBus } from "./events.js";
 import { computeFeaturesBBox } from "./filter.js";
-import { escapeHtml } from "./redaction.js";
+import { layerInteractions } from "./mount-interactions.js";
+import { queryAll } from "./query/index.js";
 import {
   MAX_QUALITATIVE_CATEGORIES,
   buildVisualizationLayers,
@@ -17,7 +18,6 @@ import type {
   HonuaSource,
   MountOptions,
   MountedMap,
-  PopupConfig,
   SourceLocator,
   VisualizationPreset,
 } from "./types.js";
@@ -26,43 +26,6 @@ const registeredCogHosts = new WeakSet<object>();
 
 function isHonuaSource(value: unknown): value is HonuaSource<any> {
   return typeof value === "object" && value !== null && typeof (value as HonuaSource<any>).query === "function";
-}
-
-export function interpolateTemplate(template: string, feature: Feature): string {
-  const props = (feature.properties ?? {}) as Record<string, unknown>;
-  return template.replace(/\{([A-Za-z0-9_.-]+)\}/g, (_match, key: string) => {
-    const raw = key === "id" && !Object.hasOwn(props, "id") ? feature.id : props[key];
-    return escapeHtml(raw ?? "");
-  });
-}
-
-export function renderPopupHtml(
-  popup: string | PopupConfig | ((feature: Feature) => string),
-  feature: Feature,
-): string {
-  if (typeof popup === "function") {
-    return popup(feature);
-  }
-  if (typeof popup === "string") {
-    return `<div class="honua-popup">${interpolateTemplate(popup, feature)}</div>`;
-  }
-  const title = interpolateTemplate(popup.title, feature);
-  const props = (feature.properties ?? {}) as Record<string, unknown>;
-  const fields = popup.fields ?? Object.keys(props);
-  const rows = fields
-    .map((field) => {
-      const val = props[field];
-      return `<div class="honua-popup-row"><dt>${escapeHtml(field)}</dt><dd>${escapeHtml(val ?? "")}</dd></div>`;
-    })
-    .join("");
-  return `<div class="honua-popup"><strong class="honua-popup-title">${title}</strong>${rows ? `<dl class="honua-popup-fields">${rows}</dl>` : ""}</div>`;
-}
-
-export function renderTooltipHtml(tooltip: string | ((feature: Feature) => string), feature: Feature): string {
-  if (typeof tooltip === "function") {
-    return tooltip(feature);
-  }
-  return `<div class="honua-tooltip">${interpolateTemplate(tooltip, feature)}</div>`;
 }
 
 function ensureMapLibreWorkerUrl(maplibre: {
@@ -269,12 +232,18 @@ function resolvePreset(options: Pick<MountOptions, "style" | "visualization">): 
 export async function mountMap(
   target: string | HTMLElement,
   options: MountOptions,
-  resolveSource: (locator: string | SourceLocator | HonuaSource<any>) => Promise<HonuaSource<any>>,
+  {
+    resolveSource,
+    events,
+  }: {
+    resolveSource: (locator: string | SourceLocator | HonuaSource<any>) => Promise<HonuaSource<any>>;
+    events: HonuaEventBus;
+  },
 ): Promise<MountedMap> {
   const maplibre = await resolveMapLibre(options.maplibre);
   const container = resolveContainer(target);
   const primarySource = isHonuaSource(options.source) ? options.source : await resolveSource(options.source);
-  const bus = createEventBus();
+  const bus = createChildBus(events);
 
   if (primarySource.protocol === "pmtiles") {
     const { ensurePMTilesProtocol } = await import("./pmtiles.js");
@@ -305,58 +274,7 @@ export async function mountMap(
     }
   >();
 
-  function attachLayerInteractions(
-    sourceId: string,
-    layerIds: readonly string[],
-    layerOpts: Omit<MountOptions, "source" | "center" | "zoom" | "basemap" | "maplibre">,
-  ): Array<() => void> {
-    const localCleanups: Array<() => void> = [];
-    if (typeof map.on !== "function" || layerIds.length === 0) return localCleanups;
-
-    const activePopup = typeof maplibre.Popup === "function" ? new maplibre.Popup({ closeButton: true }) : null;
-    const activeTooltip =
-      layerOpts.tooltip && typeof maplibre.Popup === "function"
-        ? new maplibre.Popup({ closeButton: false, closeOnClick: false })
-        : null;
-
-    for (const lid of layerIds) {
-      const onClick = (ev: any) => {
-        const feature = ev?.features?.[0] as Feature | undefined;
-        if (!feature) return;
-        bus.emit("feature.selected", { feature, sourceId }, { sourceId });
-        if (layerOpts.popup && activePopup && ev.lngLat) {
-          activePopup.setLngLat(ev.lngLat).setHTML(renderPopupHtml(layerOpts.popup, feature)).addTo(map);
-        }
-      };
-      map.on("click", lid, onClick);
-      localCleanups.push(() => map.off?.("click", lid, onClick));
-
-      if (layerOpts.tooltip) {
-        const onMove = (ev: any) => {
-          const feature = ev?.features?.[0] as Feature | undefined;
-          if (!feature) return;
-          bus.emit("feature.hovered", { feature, sourceId }, { sourceId });
-          if (activeTooltip && ev.lngLat) {
-            activeTooltip.setLngLat(ev.lngLat).setHTML(renderTooltipHtml(layerOpts.tooltip!, feature)).addTo(map);
-          }
-        };
-        const onLeave = () => {
-          bus.emit("feature.hovered", { feature: null, sourceId }, { sourceId });
-          activeTooltip?.remove?.();
-        };
-        map.on("mousemove", lid, onMove);
-        map.on("mouseleave", lid, onLeave);
-        localCleanups.push(() => {
-          map.off?.("mousemove", lid, onMove);
-          map.off?.("mouseleave", lid, onLeave);
-        });
-      }
-    }
-
-    if (activePopup) localCleanups.push(() => activePopup.remove?.());
-    if (activeTooltip) localCleanups.push(() => activeTooltip.remove?.());
-    return localCleanups;
-  }
+  const attachLayerInteractions = layerInteractions(map, maplibre, bus);
 
   function addVizLayers(sourceId: string, preset?: VisualizationPreset, features?: readonly Feature[]): string[] {
     const ids: string[] = [];
@@ -439,8 +357,7 @@ export async function mountMap(
           : {}),
     };
 
-    const result = await source.query(baseQuery, { signal: layerOpts.signal });
-    const fc: FeatureCollection = { type: "FeatureCollection", features: result.features };
+    const fc = await queryAll(source, baseQuery, { signal: layerOpts.signal });
 
     if (typeof map.addSource === "function" && !map.getSource?.(sourceId)) {
       map.addSource(sourceId, { type: "geojson", data: fc, ...clusterOptsFor(preset) });
@@ -452,7 +369,7 @@ export async function mountMap(
 
     // Auto-fit to source extent when caller omitted center & zoom on primary source
     if (isPrimary && !options.center && options.zoom === undefined && typeof map.fitBounds === "function") {
-      const bbox = computeFeaturesBBox(result.features);
+      const bbox = computeFeaturesBBox(fc.features);
       if (bbox) {
         map.fitBounds(
           [
@@ -482,8 +399,7 @@ export async function mountMap(
           if (!sw || !ne) return;
           const bbox: BBox = [sw.lng, sw.lat, ne.lng, ne.lat];
           try {
-            const next = await source.query({ ...baseQuery, bbox }, { signal: layerOpts.signal });
-            const nextFc: FeatureCollection = { type: "FeatureCollection", features: next.features };
+            const nextFc = await queryAll(source, { ...baseQuery, bbox }, { signal: layerOpts.signal });
             const entry = mountedSources.get(sourceId);
             if (entry) entry.lastFc = nextFc;
             map.getSource?.(sourceId)?.setData?.(nextFc);
@@ -507,8 +423,6 @@ export async function mountMap(
     await mountSingleSource(primarySource, options, true);
     bus.emit("map.ready", { sourceId: primarySource.id }, { sourceId: primarySource.id });
   });
-
-  await ready;
 
   let disposed = false;
 
@@ -537,8 +451,7 @@ export async function mountMap(
       const entry = mountedSources.get(targetSourceId);
       if (!entry) return;
       const query: HonuaQuery = expr ? { ...entry.baseQuery, filter: expr } : { ...entry.baseQuery, filter: undefined };
-      const result = await entry.source.query(query);
-      const nextFc: FeatureCollection = { type: "FeatureCollection", features: result.features };
+      const nextFc = await queryAll(entry.source, query, { signal: entry.layerOpts.signal });
       entry.lastFc = nextFc;
       map.getSource?.(targetSourceId)?.setData?.(nextFc);
     },
@@ -597,5 +510,11 @@ export async function mountMap(
     },
   };
 
-  return mounted;
+  try {
+    await ready;
+    return mounted;
+  } catch (error) {
+    await mounted.dispose();
+    throw error;
+  }
 }

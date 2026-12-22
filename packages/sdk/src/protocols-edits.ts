@@ -72,7 +72,7 @@ function buildRemoteEditPayload<P extends Record<string, unknown>>(
   protocol: SourceProtocol,
   edits: FeatureEdits<P>,
   ctx: { readonly base: string; readonly field: string; readonly id: string; readonly rollbackOnFailure: boolean },
-): { readonly endpoint: string; readonly contentType: string; readonly body: string; readonly prefer?: string } {
+): { readonly endpoint: string; readonly contentType: string; readonly body: string } {
   const { base, id, rollbackOnFailure } = ctx;
   if (protocol === "geoservices") {
     const form = new URLSearchParams({ f: "json", rollbackOnFailure: String(rollbackOnFailure) });
@@ -92,15 +92,10 @@ function buildRemoteEditPayload<P extends Record<string, unknown>>(
     updates: edits.updates ?? [],
     deletes: edits.deletes ?? [],
   };
-  const isOdata = protocol === "odata";
   return {
-    endpoint: operationPath(
-      base,
-      isOdata ? "$batch" : protocol === "grpc" ? "honua.v1.FeatureService/ApplyEdits" : "edits",
-    ),
+    endpoint: operationPath(base, "edits"),
     contentType: "application/json",
-    body: JSON.stringify(isOdata ? { atomic: rollbackOnFailure, ...shared } : shared),
-    ...(isOdata && !rollbackOnFailure ? { prefer: "odata.continue-on-error" } : {}),
+    body: JSON.stringify(shared),
   };
 }
 
@@ -159,7 +154,7 @@ export async function postEdits(edits: FeatureEdits, editOpts: EditOptions, ctx:
   const payload = buildRemoteEditPayload(protocol, edits, { base, id, rollbackOnFailure, field });
   headers["Content-Type"] ??= payload.contentType;
   headers.Accept ??= "application/json";
-  if (payload.prefer) headers.Prefer = payload.prefer;
+
   const init = { method: "POST" as const, signal, retries: 0, headers, body: payload.body };
   const text = await transport.request(payload.endpoint, init, readEditReceipt);
   return parseJsonEdits(text, edits, { rollbackOnFailure });

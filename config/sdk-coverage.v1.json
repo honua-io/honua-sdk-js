@@ -112,10 +112,12 @@
       "status": "partial",
       "sinceVersion": "unreleased",
       "entrypoints": [
-        "createHonua"
+        "createHonua",
+        "queryAll"
       ],
       "evidence": [
-        "packages/sdk/test/wire-protocols.test.ts"
+        "packages/sdk/test/wire-protocols.test.ts",
+        "packages/sdk/test/sdk-contract.test.ts"
       ],
       "note": "FeatureServer layer queries."
     },
@@ -124,24 +126,28 @@
       "status": "partial",
       "sinceVersion": "unreleased",
       "entrypoints": [
-        "callGrpcWebUnary"
+        "callGrpcWebUnary",
+        "queryAll"
       ],
       "evidence": [
-        "packages/sdk/test/analytics-and-transports.test.ts"
+        "packages/sdk/test/analytics-and-transports.test.ts",
+        "packages/sdk/test/grpc-web-source.test.ts"
       ],
-      "note": "Unary gRPC-Web transport only."
+      "note": "Unary gRPC-Web QueryFeatures with paging, count and extent."
     },
     {
       "key": "serve.odata",
       "status": "partial",
       "sinceVersion": "unreleased",
       "entrypoints": [
-        "queryODataCollection"
+        "queryODataCollection",
+        "queryAll"
       ],
       "evidence": [
-        "packages/sdk/test/analytics-and-transports.test.ts"
+        "packages/sdk/test/analytics-and-transports.test.ts",
+        "packages/sdk/test/sdk-contract.test.ts"
       ],
-      "note": "Collection reads."
+      "note": "OData collection reads with composite keys and exact Int64 identifiers."
     },
     {
       "key": "serve.ogc-api-coverages",

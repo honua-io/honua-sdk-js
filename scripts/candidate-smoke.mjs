@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
-import { createHonua, queryAll } from "@honua/sdk";
+import { createHonua } from "@honua/sdk";
 import { createAdminClient } from "@honua/sdk/admin";
+import { queryAll } from "@honua/sdk/query";
 
 const {
   HONUA_BASE_URL: baseUrl,

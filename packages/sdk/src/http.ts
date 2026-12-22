@@ -25,6 +25,7 @@ export interface HttpRequestOptions {
 }
 
 export interface HttpTransport {
+  readonly defaultLayerProtocol: "grpc" | "geoservices";
   readonly baseUrl?: string;
   readonly fetchImpl: typeof globalThis.fetch;
   readonly timeoutMs: number;
@@ -372,6 +373,7 @@ export function createHttpTransport(options: HonuaOptions = {}): HttpTransport {
 
   return {
     baseUrl,
+    defaultLayerProtocol: options.transport === "grpc-web" ? "grpc" : "geoservices",
     fetchImpl,
     timeoutMs,
     retries,

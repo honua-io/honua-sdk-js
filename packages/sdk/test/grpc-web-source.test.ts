@@ -1,0 +1,101 @@
+import { create, fromBinary, toBinary } from "@bufbuild/protobuf";
+import {
+  type QueryFeaturesRequest,
+  QueryFeaturesRequestSchema,
+  QueryFeaturesResponseSchema,
+} from "@honua/geospatial-grpc/geospatial/v1/feature_service_pb.js";
+import { HonuaCapabilityNotSupportedError, HonuaValidationError, createHonua, filter } from "@honua/sdk";
+import { GRPC_WEB_TRAILER_FLAG, decodeGrpcWebFrames, encodeGrpcWebFrame } from "@honua/sdk/grpc-web";
+import { queryAll } from "@honua/sdk/query";
+import { expect, it, vi } from "vitest";
+import fixture from "./fixtures/sdk-contract/behavior.v1.json";
+
+const baseUrl = "https://host.example/test";
+const {
+  extent,
+  odata: { largeId },
+  identity: {
+    services: [service],
+    serviceLayerIndex: layer,
+  },
+} = fixture;
+
+function reply(request: QueryFeaturesRequest) {
+  const first = request.resultOffsetLong === 0n;
+  const payload = create(QueryFeaturesResponseSchema, {
+    count: 2n,
+    extent,
+    exceededTransferLimit: first,
+    features: [
+      {
+        id: first ? BigInt(largeId) : 2n,
+        attributes: { name: { value: { case: "stringValue", value: "Park" } } },
+        geometry: { shape: { case: "point", value: { x: 1, y: 2 } } },
+      },
+    ],
+  });
+  const frame = encodeGrpcWebFrame(toBinary(QueryFeaturesResponseSchema, payload));
+  const trailers = encodeGrpcWebFrame(new TextEncoder().encode("grpc-status: 0\r\n"), GRPC_WEB_TRAILER_FLAG);
+  return new Response(Uint8Array.from([...frame, ...trailers]));
+}
+
+it("uses the generated QueryFeatures wire contract with service-local identity, auth, paging, count and extent", async () => {
+  const requests: QueryFeaturesRequest[] = [];
+  await using client = createHonua({
+    baseUrl,
+    transport: "grpc-web",
+    token: "test",
+    fetch: async (input, init) => {
+      expect(String(input)).toBe(`${baseUrl}/geospatial.v1.FeatureService/QueryFeatures`);
+      expect(init?.method).toBe("POST");
+      const headers = new Headers(init?.headers);
+      expect(headers.get("authorization")).toBe("Bearer test");
+      expect(headers.get("content-type")).toBe("application/grpc-web+proto");
+      const { messages } = decodeGrpcWebFrames(init?.body as Uint8Array);
+      const request = fromBinary(QueryFeaturesRequestSchema, messages[0]);
+      requests.push(request);
+      return reply(request);
+    },
+  });
+  const source = client.layer(service, layer);
+  expect((await client.open({ service, layer })).protocol).toBe("grpc");
+  expect(source.protocol).toBe("grpc");
+  expect(client.layer(service, layer, { protocol: "geoservices" }).protocol).toBe("geoservices");
+  const result = await queryAll(source, { filter: filter.eq("name", "Park"), fields: ["name"], limit: 2 });
+  expect(result.features.map((f) => f.id)).toEqual([largeId, 2]);
+  expect(result.features[0].properties).toEqual({ name: "Park" });
+  expect(result.features[0].geometry).toEqual({ type: "Point", coordinates: [1, 2] });
+  expect(await source.count()).toBe(2);
+  expect(await source.extent()).toEqual([extent.xmin, extent.ymin, extent.xmax, extent.ymax]);
+  expect(requests[0]).toMatchObject({
+    serviceId: service,
+    layerId: layer,
+    outFields: ["name"],
+    resultRecordCountLong: 2n,
+    returnGeometry: true,
+  });
+  expect(requests[0].where).toContain("'Park'");
+  expect(requests[1].resultOffsetLong).toBe(1n);
+  expect(requests[2].returnCountOnly).toBe(true);
+  expect(requests[3].returnExtentOnly).toBe(true);
+});
+
+it("blocks unsupported gRPC operations without dispatch", async () => {
+  const fetch = vi.fn();
+  await using client = createHonua({ baseUrl, transport: "grpc-web", fetch });
+  const source = client.layer(service, layer);
+  expect((await source.inspect()).capabilities).toMatchObject({ edit: false, stream: false, spatialFilter: false });
+  await expect(source.applyEdits({ deletes: [1] })).rejects.toBeInstanceOf(HonuaCapabilityNotSupportedError);
+  await expect(source.query({ bbox: [0, 1, 2, 3] })).rejects.toBeInstanceOf(HonuaCapabilityNotSupportedError);
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it("rejects missing gRPC status, unsupported frame flags and non-terminal trailers", async () => {
+  const data = encodeGrpcWebFrame(new Uint8Array());
+  const fetch = vi.fn().mockResolvedValueOnce(new Response(Uint8Array.from(data)));
+  await using client = createHonua({ baseUrl, transport: "grpc-web", fetch });
+  await expect(client.layer(service, layer).query()).rejects.toThrow(/grpc-status/);
+  const trailers = encodeGrpcWebFrame(new Uint8Array(), GRPC_WEB_TRAILER_FLAG);
+  expect(() => decodeGrpcWebFrames(Uint8Array.from([...trailers, ...data]))).toThrow(HonuaValidationError);
+  expect(() => decodeGrpcWebFrames(encodeGrpcWebFrame(new Uint8Array(), 1))).toThrow(HonuaValidationError);
+});

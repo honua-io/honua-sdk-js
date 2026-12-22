@@ -85,7 +85,7 @@ describe("@honua/sdk core", () => {
       expect(honua.baseUrl).toBe("https://demo.honua.io");
       const layer = honua.layer("maui-parcels", 0);
       expect(layer.id).toBe("maui-parcels:0");
-      expect(layer.protocol).toBe("honua");
+      expect(layer.protocol).toBe("geoservices");
     }
     await expect(clientRef.open("https://demo.honua.io/a.geojson")).rejects.toThrow(/disposed/i);
   });
@@ -193,7 +193,7 @@ describe("@honua/sdk core", () => {
     await expect(honua2.layer("parcels", 0).query()).rejects.toBeInstanceOf(HonuaRateLimitError);
   });
 
-  it("defaults rollbackOnFailure: true across OData, WFS, GeoServices, and gRPC applyEdits", async () => {
+  it("rejects unsupported edits before dispatch and defaults to rollback on supported adapters", async () => {
     const { requests, mockFetch } = createRollbackEditsFetch();
     await using honua = createHonua({ baseUrl: "https://demo.honua.io", fetch: mockFetch as typeof fetch });
     const sampleAdd: Feature = {
@@ -207,21 +207,19 @@ describe("@honua/sdk core", () => {
       honua.open("https://demo.honua.io/rest/services/Maui/FeatureServer/0"),
       honua.open({ url: "https://demo.honua.io/layers/maui/0", protocol: "grpc" }),
     ]);
-    for (const src of [odata, wfs, geoservices, grpc]) {
+    for (const src of [odata, grpc]) {
+      await expect(src.applyEdits({ adds: [sampleAdd] })).rejects.toBeInstanceOf(HonuaCapabilityNotSupportedError);
+    }
+    expect(requests).toHaveLength(0);
+    for (const src of [wfs, geoservices]) {
       const res = await src.applyEdits({ adds: [sampleAdd] });
       expect(res.rollbackOnFailure).toBe(true);
       expect(res.committed).toBe(true);
     }
-    expect(JSON.parse(requests[0].body)).toMatchObject({ rollbackOnFailure: true, atomic: true });
-    expect(requests[0].headers.Prefer).toBeUndefined();
-    expect(requests[1].headers["Content-Type"]).toBe("application/xml");
-    expect(requests[1].body).toContain('<wfs:Transaction service="WFS" version="2.0.0"');
-    expect(requests[2].headers["Content-Type"]).toBe("application/x-www-form-urlencoded");
-    expect(new URLSearchParams(requests[2].body).get("rollbackOnFailure")).toBe("true");
-    expect(JSON.parse(requests[3].body)).toMatchObject({ rollbackOnFailure: true });
-    const r5 = await odata.applyEdits({ adds: [sampleAdd] }, { rollbackOnFailure: false });
-    expect(r5.rollbackOnFailure).toBe(false);
-    expect(requests[4].headers.Prefer).toBe("odata.continue-on-error");
+    expect(requests[0].headers["Content-Type"]).toBe("application/xml");
+    expect(requests[0].body).toContain('<wfs:Transaction service="WFS" version="2.0.0"');
+    expect(requests[1].headers["Content-Type"]).toBe("application/x-www-form-urlencoded");
+    expect(new URLSearchParams(requests[1].body).get("rollbackOnFailure")).toBe("true");
   });
 
   it("compiles protocol-neutral filters to SQL/CQL2 and evaluates in-memory queries + atomic memory edits", async () => {

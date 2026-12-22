@@ -86,6 +86,15 @@ function createFakeMapLibre() {
 }
 
 describe("honua.mount(), unified events, and realtime geofence streams", () => {
+  it("removes the map when its initial source fails to load", async () => {
+    const fake = createFakeMapLibre();
+    await using honua = createHonua();
+    const source = await honua.open({ id: "parcels", features: [] });
+    vi.spyOn(source, "query").mockRejectedValue(new Error("load failed"));
+    await expect(honua.mount({} as HTMLElement, { source, maplibre: fake.peer })).rejects.toThrow("load failed");
+    expect(fake.isRemoved()).toBe(true);
+  });
+
   it("mounts with top-level center/zoom/basemap/visualization/limit, HTML-escaped popup, and mounted.map getter", async () => {
     const fake = createFakeMapLibre();
     const xssFeature: Feature = {
@@ -96,6 +105,10 @@ describe("honua.mount(), unified events, and realtime geofence streams", () => {
     };
 
     await using honua = createHonua();
+    const ready = vi.fn();
+    const selectedByClient = vi.fn();
+    honua.on("map.ready", ready);
+    honua.on("feature.selected", selectedByClient);
     const mounted = await honua.mount({} as HTMLElement, {
       source: { id: "parcels", features: [xssFeature] },
       center: [-156.33, 20.8],
@@ -120,6 +133,11 @@ describe("honua.mount(), unified events, and realtime geofence streams", () => {
 
     mounted.map.emitClick("parcels-choropleth-fill", xssFeature);
     expect(selected).toHaveLength(1);
+    expect(ready).toHaveBeenCalledWith(expect.objectContaining({ sourceId: "parcels" }));
+    expect(selectedByClient).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { feature: xssFeature, sourceId: "parcels" } }),
+    );
+    expect(selectedByClient).toHaveBeenCalledTimes(1);
     expect(fake.getLastPopupHtml()).not.toContain("<script>");
     expect(fake.getLastPopupHtml()).toContain(escapeHtml("<script>alert(1)</script>"));
     expect(fake.getLastPopupHtml()).toContain("R-1");
@@ -207,7 +225,7 @@ describe("honua.mount(), unified events, and realtime geofence streams", () => {
     const exited: string[] = [];
 
     await using honua = createHonua({ baseUrl: "https://ops.honua.io", fetch: mockFetch as typeof fetch });
-    const fleet = honua.layer<{ unitId: string }>("fleet", "vehicles");
+    const fleet = honua.layer<{ unitId: string }>("fleet", "vehicles", { protocol: "honua" });
     const stream = await honua.stream(fleet, { reconnect: false });
 
     const enterSub = stream.onZoneEnter(restrictedZone, (e) => {

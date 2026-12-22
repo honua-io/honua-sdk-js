@@ -39,7 +39,7 @@
     "SubscribeOptions": "9c5265d71086c607f2cadcd05c054ea93c1b8be91fc5a38078401e50492c194a",
     "VisualizationPreset": "9a338765564a89ac5e552602162f2823223a7029197578e298eacf65c42fde11",
     "compileFilter": "161791eff2ecb13b9177201f7a7f9d4c7b0f2afd96d582bca27a7eee78353918",
-    "createEventBus": "0ef2ac220efb2ba902d414e663c30297b2aa1e4ea5060db531223f47eafd3b41",
+    "createEventBus": "c5c81ba5bc466e088fc24a330d3b5164f3dca56c4edb6714c0e8d93c8972fecb",
     "createHonua": "d70460a5c45c6b1d946c5d48603b9b18e81b92a8c0ef77ff3499e090fa8f62b2",
     "createSubscription": "990cf2ab9cd31991d9fc11424180e985f8e5ee0bc8519a518c811b8c86a773c0",
     "escapeHtml": "53afef4e28432fcd2e5822cb9cc10398ba85451851c3d449031f30801862d328",
@@ -48,9 +48,11 @@
     "isHonuaError": "054b06ed8367079486dcd7ba0fe9759c77490d0954112fc2b514ad42b1c23b9a",
     "parseGeoParquetMetadata": "8c49b49ea5c8ce24fbbf73d1721d93e4f5a2524302386223c365601800ff1b80",
     "parseParameterizedGeometryType": "d12ab883e9e059be9ddd3e1388ab4330c502aa4a2a3207575e8f3b8a28cfbf07",
-    "queryAll": "5ad8b36195aed39bcb7482c261f3a13bada9a1e6978628648ce51b8da8b094af",
     "redactHeaders": "f588435eb71a2795fbbba290f5c6ffd6c1126e83b94c283e41d40e71b5208065",
     "redactUrl": "da2b062bf240f2e8bf5aaf6a7fc05ed5b3e604993e6687ac94174cf6fd56771e"
+  },
+  "@honua/sdk/query": {
+    "queryAll": "5ad8b36195aed39bcb7482c261f3a13bada9a1e6978628648ce51b8da8b094af"
   },
   "@honua/sdk/geometry": {
     "OverlayRect": "dc1e5fffe1b240f68e312d2df8c0e5396567d0aea96214cb352d24692fdcb1cf",

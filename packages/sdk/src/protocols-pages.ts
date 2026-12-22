@@ -1,11 +1,14 @@
 import type { BBox, Feature, Geometry } from "geojson";
 import { HonuaValidationError } from "./errors.js";
 import { applyQueryInMemory, computeFeaturesBBox } from "./filter.js";
+import { rowToFeature } from "./odata/codec.js";
 import { extractFeatures, makeQueryResult } from "./protocols-result.js";
 import { type QueryContext, buildQueryUrl } from "./protocols.js";
 import type { HonuaQuery, QueryResult } from "./types.js";
 
 interface PageContext extends QueryContext {
+  readonly geometryProperty?: string;
+  readonly objectIdField?: string;
   readonly getJson: (url: string, signal?: AbortSignal) => Promise<{ payload: Record<string, unknown>; url: string }>;
   readonly signal?: AbortSignal;
 }
@@ -38,6 +41,11 @@ async function pageFeatures<P extends Record<string, unknown>>(
   url: string,
   ctx: PageContext,
 ): Promise<Feature<Geometry, P>[]> {
+  if (ctx.protocol === "odata" && Array.isArray(payload.value)) {
+    return payload.value.map(
+      (row) => rowToFeature<P>(row, ctx.geometryProperty, ctx.objectIdField) as Feature<Geometry, P>,
+    );
+  }
   const raw = extractFeatures<P>(payload);
   if (ctx.protocol !== "stac" || raw.length) return raw;
   const items = await Promise.all(getLinkUrls(payload, "item", url).map((href) => ctx.getJson(href, ctx.signal)));
@@ -118,9 +126,13 @@ export async function readPage<P extends Record<string, unknown>>(
 ): Promise<{ result: QueryResult<P>; total?: number }> {
   const start = performance.now();
   const { url, pushdown } = buildQueryUrl(query, ctx);
+  const meta = { sourceId: ctx.id, protocol: ctx.protocol, start, pushdown };
+  if (query.limit === 0) return { result: makeQueryResult<P>(meta, { features: [], truncated: false }) };
   const { payload, effectiveUrl, seen } = await fetchPage(url, ctx, state);
   const features = await pageFeatures<P>(payload, effectiveUrl, ctx);
-  const meta = { sourceId: ctx.id, protocol: ctx.protocol, start, pushdown };
+  if (ctx.protocol === "odata" && query.includeGeometry === false) {
+    for (const feature of features) feature.geometry = null as unknown as Geometry;
+  }
   if (ctx.isStatic) return { result: makeQueryResult(meta, applyQueryInMemory(features, query)) };
 
   const link = extractNextPageUrl(payload, effectiveUrl);

@@ -1,6 +1,7 @@
 import { HonuaValidationError } from "./errors.js";
 import { createMemorySource, createRemoteFeatureSource } from "./feature-source.js";
 import type { HttpTransport } from "./http.js";
+import { resolveLayer } from "./layer.js";
 import type { HonuaSource, OpenOptions, SourceLocator, SourceProtocol } from "./types.js";
 
 export function detectProtocol(url: string, override?: SourceProtocol): Exclude<SourceProtocol, "auto"> {
@@ -32,14 +33,10 @@ function resolveSourceLocator(
     url = locator.trim();
     if (!url) throw new HonuaValidationError("Source URL must not be empty");
   } else if ("service" in locator) {
-    if (!transport.baseUrl) {
-      throw new HonuaValidationError(
-        `Cannot open layer "${locator.service}/${locator.layer}" without configuring baseUrl/url on createHonua()`,
-      );
-    }
-    url = `${transport.baseUrl}/layers/${encodeURIComponent(locator.service)}/${encodeURIComponent(String(locator.layer))}`;
-    explicitProtocol = locator.protocol ?? explicitProtocol ?? "honua";
-    explicitId = locator.id ?? explicitId ?? `${locator.service}:${locator.layer}`;
+    const layer = resolveLayer(locator, transport, explicitProtocol);
+    url = layer.url;
+    explicitProtocol = layer.protocol;
+    explicitId = locator.id ?? explicitId ?? layer.id;
   } else {
     url = locator.url.trim();
     explicitProtocol = locator.protocol ?? explicitProtocol;

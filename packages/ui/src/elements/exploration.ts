@@ -16,16 +16,10 @@ import type { ExplorationSnapshot, InteractionRule, RegisteredSourceInput } from
 import { BaseHTMLElement } from "./base.js";
 
 function parseSourceLocator(endpoint: string | null, src: string): string | { service: string; layer: string } {
-  if (/^(?:https?:\/\/|\.?\/)/i.test(src)) return src;
-  const cleaned = src.includes(":") ? src.slice(src.indexOf(":") + 1) : src;
-  const i = cleaned.lastIndexOf("/");
-  if (i > 0 && endpoint) return { service: cleaned.slice(0, i), layer: cleaned.slice(i + 1) };
-  if (!endpoint) return src;
-  let end = endpoint.length;
-  while (end > 0 && endpoint.charCodeAt(end - 1) === 47) end -= 1;
-  let start = 0;
-  while (start < src.length && src.charCodeAt(start) === 47) start += 1;
-  return `${endpoint.slice(0, end)}/${src.slice(start)}`;
+  if (!endpoint || /^(?:https?:\/\/|\.?\/)/i.test(src)) return src;
+  const serviceLayer = /^(?:[^/:]+:)?([^/]+)\/(\d+)$/.exec(src);
+  if (serviceLayer) return { service: serviceLayer[1], layer: serviceLayer[2] };
+  return `${endpoint.replace(/\/+$/, "")}/${src}`;
 }
 
 /**
@@ -490,10 +484,7 @@ export class HonuaExplorationElement extends BaseHTMLElement {
     }
     const loc = parseSourceLocator(ep, src);
     try {
-      const source =
-        typeof loc === "string"
-          ? await this.#client.open(loc, { signal: abort.signal })
-          : this.#client.layer(loc.service, loc.layer);
+      const source = await this.#client.open(loc, { signal: abort.signal });
       await this.#context.attachSource(source, {
         colorField: this.getAttribute("color-field") ?? undefined,
         signal: abort.signal,

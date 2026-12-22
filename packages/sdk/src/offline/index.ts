@@ -114,6 +114,9 @@ function makeDrain(queue: QueuedEditBatch[], persist: () => void): OfflineEditQu
       if (batch.needsReconciliation) indeterminateEdit();
       const source = typeof resolveSource === "function" ? await resolveSource(batch.sourceId) : resolveSource;
       if (queue[0] !== batch) break;
+      if (source.id !== batch.sourceId) {
+        throw new HonuaValidationError("Offline source ID mismatch. Reconcile legacy queue entries before replay.");
+      }
       let result: EditResult;
       try {
         result = verifyReceipt(
