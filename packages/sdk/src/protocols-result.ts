@@ -1,4 +1,6 @@
 import type { Feature, Geometry, Position } from "geojson";
+import { CRS84, crsName } from "./crs.js";
+import { pointInRing } from "./filter.js";
 import type { QueryResult, SourceProtocol } from "./types.js";
 
 export function makeQueryResult<P extends Record<string, unknown>>(
@@ -7,6 +9,8 @@ export function makeQueryResult<P extends Record<string, unknown>>(
     readonly protocol: SourceProtocol;
     readonly start: number;
     readonly pushdown: string[];
+    /** Defaults to longitude and latitude. */
+    readonly crs?: string | null;
   },
   applied: {
     readonly features: Feature<Geometry | null, P>[];
@@ -17,6 +21,7 @@ export function makeQueryResult<P extends Record<string, unknown>>(
   return {
     type: "FeatureCollection",
     features: applied.features,
+    crs: meta.crs === null ? null : crsName(meta.crs ?? CRS84),
     truncated: applied.truncated,
     ...(applied.nextOffset !== undefined ? { nextOffset: applied.nextOffset } : {}),
     receipt: {
@@ -34,6 +39,26 @@ export function makeQueryResult<P extends Record<string, unknown>>(
 const isStr = (v: unknown): v is string => typeof v === "string";
 const isObj = (v: unknown): v is Record<string, unknown> => Boolean(v && typeof v === "object");
 const isId = (v: unknown): v is string | number => isStr(v) || typeof v === "number";
+
+/** Twice the area of a ring; negative when it runs clockwise, as the outer rings of GeoServices do. */
+const signedArea = (ring: readonly Position[]): number =>
+  ring.reduce((area, [x, y], i) => {
+    const [nextX, nextY] = ring[(i + 1) % ring.length];
+    return area + x * nextY - nextX * y;
+  }, 0);
+
+function fromRings(rings: Position[][]): Geometry {
+  const outer = rings.filter((ring) => signedArea(ring) < 0);
+  if (outer.length < 2) return { type: "Polygon", coordinates: rings };
+  const bySize = [...outer].sort((a, b) => signedArea(b) - signedArea(a));
+  const parts = new Map(outer.map((ring) => [ring, [ring]]));
+  for (const hole of rings.filter((ring) => !parts.has(ring))) {
+    const shell = bySize.find((ring) => pointInRing(hole[0], ring)) ?? outer[0];
+    parts.get(shell)?.push(hole);
+  }
+  return { type: "MultiPolygon", coordinates: [...parts.values()] };
+}
+
 function fromGsGeom(raw: unknown): Geometry | null {
   if (!isObj(raw)) return null;
   if (isStr(raw.type)) return raw as unknown as Geometry;
@@ -47,13 +72,30 @@ function fromGsGeom(raw: unknown): Geometry | null {
       ? { type: "LineString", coordinates: paths[0] as Position[] }
       : { type: "MultiLineString", coordinates: paths as Position[][] };
   }
-  return Array.isArray(rings) ? { type: "Polygon", coordinates: rings as Position[][] } : null;
+  return Array.isArray(rings) ? fromRings(rings as Position[][]) : null;
+}
+
+/** Write dates as GeoJSON replies do. */
+function withIsoDates(attributes: Record<string, unknown>, dateFields: readonly string[]): Record<string, unknown> {
+  const dates = dateFields.flatMap((name) => {
+    const value = attributes[name];
+    return typeof value === "number" ? [[name, new Date(value).toISOString().replace(".000Z", "Z")]] : [];
+  });
+  return dates.length ? { ...attributes, ...Object.fromEntries(dates) } : attributes;
+}
+
+function dateFieldsOf(fields: unknown): string[] {
+  if (!Array.isArray(fields)) return [];
+  return fields.flatMap((field) =>
+    String(field?.type).endsWith("FieldTypeDate") && isStr(field.name) ? [field.name] : [],
+  );
 }
 
 export function extractFeatures<P extends Record<string, unknown>>(payload: unknown): Feature<Geometry | null, P>[] {
   if (!isObj(payload)) return [];
   if (Array.isArray(payload.features)) {
     const oidField = isStr(payload.objectIdFieldName) ? payload.objectIdFieldName : undefined;
+    const dateFields = dateFieldsOf(payload.fields);
     return (payload.features as Record<string, unknown>[]).map((f) => {
       if (f?.type === "Feature") return f as unknown as Feature<Geometry | null, P>;
       const attrs = (f?.attributes ?? f?.properties ?? {}) as Record<string, unknown>;
@@ -64,7 +106,7 @@ export function extractFeatures<P extends Record<string, unknown>>(payload: unkn
         type: "Feature",
         ...(isId(fid) ? { id: fid } : {}),
         geometry: fromGsGeom(f?.geometry),
-        properties: attrs as P,
+        properties: withIsoDates(attrs, dateFields) as P,
       };
     });
   }

@@ -1,4 +1,5 @@
 import type { FeatureCollection, Geometry } from "geojson";
+import { CRS84, declaredCrs } from "../crs.js";
 import { HonuaValidationError } from "../errors.js";
 import { clientTransport, trimTrailingSlashes } from "../http.js";
 import { moreRowsRemain } from "../page-signals.js";
@@ -24,6 +25,8 @@ export interface ODataQueryOptions {
 
 export interface ODataQueryResult<P extends Record<string, unknown> = Record<string, unknown>>
   extends FeatureCollection<Geometry | null, P> {
+  /** Coordinate system of the geometries. OData returns each layer in its own. */
+  readonly crs: string;
   readonly count?: number;
   readonly nextLink?: string;
   /** More matching rows remain on the server. */
@@ -69,6 +72,7 @@ export async function queryODataCollection<P extends Record<string, unknown> = R
   return {
     type: "FeatureCollection",
     features,
+    crs: declaredCrs(features.find(({ geometry }) => geometry)?.geometry) ?? CRS84,
     ...(count !== undefined ? { count } : {}),
     ...(nextLink ? { nextLink } : {}),
     truncated: moreRowsRemain(raw, { offset: options.skip, received: features.length, limit: options.top }),

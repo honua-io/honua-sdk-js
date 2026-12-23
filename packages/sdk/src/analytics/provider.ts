@@ -5,6 +5,7 @@ import { compileFilter, filter } from "../filter.js";
 import { operationUrl, sourceAccess } from "../http.js";
 import { moreRowsRemain } from "../page-signals.js";
 import { trackPages } from "../page-tracker.js";
+import { readRequest } from "../read-request.js";
 import type { FilterExpr, HonuaQuery, HonuaSource, QueryFeature, QueryResult } from "../types.js";
 
 const DEFAULT_MAX_SAMPLE_ROWS = 10_000;
@@ -204,7 +205,10 @@ async function tryServerStatistics<P extends Props>(
   const url = buildStatsUrl(source.url, request, config);
   if (!url) return null;
   try {
-    const body = await access.transport.json<Props | null>(url, { headers: access.headers, signal: request.signal });
+    const { headers, transport } = access;
+    const { url: address, options } = await readRequest(url, source.protocol);
+    const { retries } = transport;
+    const body = await transport.json<Props | null>(address, { ...options, headers, signal: request.signal, retries });
     return body && typeof body === "object" && !body.error && Array.isArray(body.features) && !moreRowsRemain(body)
       ? parseStatsResponse(body.features, request)
       : null;

@@ -25,6 +25,6 @@ it.each([
   expect(findDirectNetworkCalls(MODULE, code)).toEqual([]);
 });
 
-it.each(["packages/sdk/src/http.ts", "packages/sdk/src/realtime.ts"])("allows network calls in %s", (path) => {
+it.each(["packages/sdk/src/http.ts", "packages/sdk/src/stream-connection.ts"])("allows network calls in %s", (path) => {
   expect(findDirectNetworkCalls(path, "fetch(url); new WebSocket(url)")).toEqual([]);
 });

@@ -1,9 +1,12 @@
 import { HonuaValidationError } from "../errors.js";
 import type { HttpTransport } from "../http.js";
-import { type RequestContext, readBytes, readGrpcStatus } from "../server-reply.js";
+import { type RequestContext, explainReply, parseBody, readGrpcStatus } from "../server-reply.js";
 
 export const GRPC_WEB_DATA_FLAG = 0x00;
 export const GRPC_WEB_TRAILER_FLAG = 0x80;
+/** Compressed frames count too, although they cannot be read. Text never starts with these bytes. */
+const startsFrame = (flags: number) => (flags & 0x7e) === 0;
+const FRAME_FLAGS: ReadonlySet<number> = new Set([GRPC_WEB_DATA_FLAG, GRPC_WEB_TRAILER_FLAG]);
 
 export interface GrpcWebDecodedFrames {
   readonly messages: readonly Uint8Array[];
@@ -45,8 +48,7 @@ export function decodeGrpcWebFrames(buffer: Uint8Array): GrpcWebDecodedFrames {
       throw new HonuaValidationError("Truncated gRPC-Web frame header");
     }
     const flags = buffer[offset];
-    if (flags !== GRPC_WEB_DATA_FLAG && flags !== GRPC_WEB_TRAILER_FLAG)
-      throw new HonuaValidationError("Unsupported gRPC-Web frame flags");
+    if (!FRAME_FLAGS.has(flags)) throw new HonuaValidationError("Unsupported gRPC-Web frame flags");
     const length = view.getUint32(offset + 1, false);
     offset += 5;
     if (offset + length > buffer.byteLength) {
@@ -102,7 +104,11 @@ export function sendUnary(transport: HttpTransport, url: string, request: UnaryR
     url,
     { method: "POST", headers, body, signal: request.signal, retries: request.retries },
     async (response, context) => {
-      const decoded = decodeGrpcWebFrames(new Uint8Array(await readBytes(response, context)));
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      // A proxy may answer with its own error page or object.
+      if (bytes.length && !startsFrame(bytes[0]))
+        throw await explainReply({ status: 200, body: parseBody(new TextDecoder().decode(bytes)) }, context);
+      const decoded = decodeGrpcWebFrames(bytes);
       await assertGrpcStatus(decoded, response, context);
       return { data: decoded.messages[0] ?? new Uint8Array(0), ...decoded, status: 0 };
     },

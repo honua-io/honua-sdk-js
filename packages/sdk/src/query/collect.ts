@@ -1,4 +1,5 @@
 import type { FeatureCollection, Geometry } from "geojson";
+import { crsName, requestedEpsg } from "../crs.js";
 import { HonuaValidationError, assertNotAborted } from "../errors.js";
 import { trackPages } from "../page-tracker.js";
 import type { HonuaQuery, HonuaSource, QueryFeature, QueryResult } from "../types.js";
@@ -6,6 +7,8 @@ import type { HonuaQuery, HonuaSource, QueryFeature, QueryResult } from "../type
 export interface CollectedFeatures<P> extends FeatureCollection<Geometry | null, P> {
   /** True when the limit ended the collection and matching rows may remain unread. */
   readonly truncated: boolean;
+  /** Coordinate system of the geometries; `null` when the file leaves it undefined. */
+  readonly crs: string | null;
 }
 
 /** The page after this one. The last page asks only for the rows that are still wanted. */
@@ -36,18 +39,19 @@ export async function queryAll<P extends Record<string, unknown>>(
   const features: QueryFeature<P>[] = [];
   const collection = { type: "FeatureCollection" as const, features };
   assertNotAborted(options.signal);
-  if (limit === 0) return { ...collection, truncated: true };
+  if (limit === 0) return { ...collection, truncated: true, crs: crsName(requestedEpsg(query)) };
   const track = trackPages(offset);
   let page = await source.query(query, options);
+  const { crs } = page;
   for (;;) {
     assertNotAborted(options.signal);
     track(page);
     const wanted = page.features.slice(0, limit === undefined ? undefined : limit - features.length);
     for (const feature of wanted) features.push(feature);
     if (features.length === limit) {
-      return { ...collection, truncated: page.truncated || wanted.length < page.features.length };
+      return { ...collection, crs, truncated: page.truncated || wanted.length < page.features.length };
     }
-    if (!page.truncated) return { ...collection, truncated: false };
+    if (!page.truncated) return { ...collection, crs, truncated: false };
     const wantedRows = (limit ?? Number.POSITIVE_INFINITY) - features.length;
     page = await readNext(page, wantedRows, (at, rows) => source.query({ ...query, offset: at, limit: rows }, options));
   }

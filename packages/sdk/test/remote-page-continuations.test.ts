@@ -20,6 +20,7 @@ it("uses the effective response URL as the base for the next page", async () => 
   const requests: string[] = [];
   const client = createHonua({
     fetch: async (input) => {
+      if (String(input).endsWith("/conformance")) return Response.json({ conformsTo: [] });
       requests.push(String(input));
       return requests.length === 1 ? redirectedPage() : Response.json({ features: [points[1]] });
     },

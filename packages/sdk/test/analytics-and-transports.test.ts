@@ -1,12 +1,7 @@
 import { HonuaValidationError, createHonua, filter, isHonuaError } from "@honua/sdk";
 import { aggregateCollection, bufferCollection, clusterCollection, spatialJoin } from "@honua/sdk/analytics";
 import { computeRasterStats } from "@honua/sdk/cog";
-import {
-  fetchCoverageSubset,
-  getCoverageDomainSet,
-  getCoverageMetadata,
-  getCoverageRangeType,
-} from "@honua/sdk/coverages";
+import { fetchCoverageSubset, getCoverageMetadata, getCoverageSchema } from "@honua/sdk/coverages";
 import {
   GRPC_WEB_DATA_FLAG,
   GRPC_WEB_TRAILER_FLAG,
@@ -93,7 +88,11 @@ it("translates natural-language prompts and applies results to an ExplorationCon
       selectedFeatureId: "p-1",
     });
   const honua = createHonua({ baseUrl: "https://api.honua.io", fetch: mockFetch });
-  const res = await translateNaturalLanguageQuery(honua, "Show high-value R-1 parcels", { collectionId: "parcels" });
+  const res = await translateNaturalLanguageQuery(honua, "Show high-value R-1 parcels", {
+    endpoint: "/translate",
+    collectionId: "parcels",
+  });
+  await expect(translateNaturalLanguageQuery(honua, "Show parcels")).rejects.toMatchObject({ kind: "capability" });
   const f1: Feature = {
     type: "Feature",
     id: "p-1",
@@ -163,7 +162,7 @@ it("reads Zarr v3 metadata & chunks with both '/' and '.' separators", async () 
   expect(requested.at(-1)).toBe("https://cdn.honua.io/dot.zarr/c.0.1");
 });
 
-it("queries OGC API Coverages metadata, domainset, rangetype, and subsets", async () => {
+it("queries OGC API Coverages metadata, schema and subsets", async () => {
   const covUrls: string[] = [];
   const covClient = createHonua({
     baseUrl: "https://api.honua.io",
@@ -173,15 +172,16 @@ it("queries OGC API Coverages metadata, domainset, rangetype, and subsets", asyn
     },
   });
   await getCoverageMetadata(covClient, "dem");
-  await getCoverageDomainSet(covClient, "dem");
-  await getCoverageRangeType(covClient, "dem");
+  await getCoverageSchema(covClient, "dem");
   const sub = await fetchCoverageSubset(covClient, "dem", {
     bbox: [-156.7, 20.6, -156.0, 21.0],
     subset: { Lat: [20.6, 21.0] },
     properties: ["elevation"],
   });
   expect(sub.json?.type).toBe("Coverage");
-  expect(covUrls[3]).toContain("subset=Lat%2820.6%3A21%29");
+  const coverage = "https://api.honua.io/ogc/coverages/collections/dem";
+  expect(covUrls.map((url) => url.split("?")[0])).toEqual([coverage, `${coverage}/schema`, `${coverage}/coverage`]);
+  expect(covUrls[2]).toContain("subset=Lat%2820.6%3A21%29");
   await covClient.dispose();
 });
 

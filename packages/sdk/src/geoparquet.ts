@@ -12,6 +12,7 @@ import {
   toBBox,
 } from "./geoparquet-meta.js";
 import type { HttpTransport } from "./http.js";
+import { makeQueryResult } from "./protocols-result.js";
 import { readBytes } from "./server-reply.js";
 import type {
   FilterExpr,
@@ -314,32 +315,7 @@ function decodeRows<P extends Record<string, unknown>>(
   return out;
 }
 
-function buildGeoParquetResult<P extends Record<string, unknown>>(input: {
-  readonly sourceId: string;
-  readonly features: Feature<Geometry | null, P>[];
-  readonly start: number;
-  readonly pushdown: string[];
-  readonly truncated?: boolean;
-  readonly nextOffset?: number;
-}): QueryResult<P> {
-  const truncated = input.truncated ?? false;
-  return {
-    type: "FeatureCollection",
-    features: input.features,
-    truncated,
-    ...(input.nextOffset !== undefined ? { nextOffset: input.nextOffset } : {}),
-    receipt: {
-      sourceId: input.sourceId,
-      protocol: "geoparquet",
-      durationMs: Math.round(performance.now() - input.start),
-      featureCount: input.features.length,
-      truncated,
-      pushdown: input.pushdown,
-      timestamp: new Date().toISOString(),
-    },
-  };
-}
-
+const NO_ROWS = { features: [], truncated: false };
 const GEOPARQUET_CAPS = {
   query: true,
   filter: true,
@@ -579,26 +555,14 @@ async function loadRowGroupFeatures<P extends Record<string, unknown>>(
 function finalizeGeoParquetQuery<P extends Record<string, unknown>>(
   sourceFeatures: readonly Feature<Geometry, P>[],
   query: HonuaQuery,
-  ctx: {
-    readonly sourceId: string;
-    readonly start: number;
-    readonly pushdown: string[];
-    readonly stoppedEarly: boolean;
-  },
+  { stoppedEarly, ...meta }: Parameters<typeof makeQueryResult>[0] & { readonly stoppedEarly: boolean },
 ): QueryResult<P> {
   const applied = applyQueryInMemory(sourceFeatures, query);
   const truncated =
-    applied.truncated || (ctx.stoppedEarly && query.limit !== undefined && applied.features.length >= query.limit);
+    applied.truncated || (stoppedEarly && query.limit !== undefined && applied.features.length >= query.limit);
   const nextOffset =
     applied.nextOffset ?? (truncated && query.limit !== undefined ? (query.offset ?? 0) + query.limit : undefined);
-  return buildGeoParquetResult({
-    sourceId: ctx.sourceId,
-    features: applied.features,
-    start: ctx.start,
-    pushdown: ctx.pushdown,
-    truncated,
-    nextOffset,
-  });
+  return makeQueryResult(meta, { features: applied.features, truncated, nextOffset });
 }
 
 export function createGeoParquetSource<P extends Record<string, unknown> = Record<string, unknown>>(
@@ -673,13 +637,16 @@ export function createGeoParquetSource<P extends Record<string, unknown> = Recor
       const opSignal = opts?.signal ?? options.signal;
       const header = await getHeader(opSignal);
       const pushdown = [...(header.ranged ? ["http-range"] : [])];
+      const meta = {
+        sourceId: id,
+        protocol: "geoparquet" as const,
+        start,
+        pushdown,
+        crs: header.metadata.geoparquet?.crs,
+      };
       if (query.bbox && header.metadata.bbox && !bboxesIntersect(query.bbox, header.metadata.bbox)) {
-        return buildGeoParquetResult({
-          sourceId: id,
-          features: [],
-          start,
-          pushdown: [...pushdown, "bbox-metadata-prune"],
-        });
+        pushdown.push("bbox-metadata-prune");
+        return makeQueryResult(meta, NO_ROWS);
       }
       const projectedCols = computeProjectedColumns(header, query);
       let sourceFeatures = cachedFeatures;
@@ -687,19 +654,14 @@ export function createGeoParquetSource<P extends Record<string, unknown> = Recor
       if (!sourceFeatures) {
         const file = bindRangeSignal(header.source, opSignal);
         const rgRes = await loadRowGroupFeatures<P>(header, query, { file, projectedCols, pushdown });
-        if (rgRes.prunedAll) return buildGeoParquetResult({ sourceId: id, features: [], start, pushdown });
+        if (rgRes.prunedAll) return makeQueryResult(meta, NO_ROWS);
         sourceFeatures = rgRes.features ?? (await readAllFeatures({ header, file, projectedCols }));
         stoppedEarlyWithMore = rgRes.stoppedEarlyWithMore;
       }
       if (header.metadata.geoparquet?.coveringColumn && !pushdown.includes("bbox-covering")) {
         pushdown.push("bbox-covering");
       }
-      return finalizeGeoParquetQuery(sourceFeatures, query, {
-        sourceId: id,
-        start,
-        pushdown,
-        stoppedEarly: stoppedEarlyWithMore,
-      });
+      return finalizeGeoParquetQuery(sourceFeatures, query, { ...meta, stoppedEarly: stoppedEarlyWithMore });
     },
 
     async count(query, opts) {

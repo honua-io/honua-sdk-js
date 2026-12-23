@@ -45,7 +45,7 @@ function describesFailure(body: unknown): boolean {
 
 /** The error behind a body that describes a failure although it came with a successful status. */
 export async function failureIn(body: unknown, request: RequestContext): Promise<HonuaError | undefined> {
-  return describesFailure(body) ? (await loadErrorReader()).serverError({ status: 200, body }, request) : undefined;
+  return describesFailure(body) ? explainReply({ status: 200, body }, request) : undefined;
 }
 
 /** Reject a failure that the server sent with a successful status. */
@@ -106,6 +106,14 @@ export async function readRefusal(response: Response, request: RequestContext): 
   const { status, statusText } = response;
   const body = parseBody(await response.text().catch(() => ""));
   return (await loadErrorReader()).serverError({ status, statusText, body }, request);
+}
+
+/** Turn a failure found inside a successful reply into an error. */
+export async function explainReply(
+  reply: { readonly status: number; readonly body: unknown },
+  request: RequestContext,
+): Promise<HonuaError> {
+  return (await loadErrorReader()).serverError(reply, request);
 }
 
 export async function readGrpcStatus(status: number, message: string, request: RequestContext): Promise<HonuaError> {

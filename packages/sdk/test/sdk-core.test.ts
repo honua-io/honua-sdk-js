@@ -205,7 +205,7 @@ describe("@honua/sdk core", () => {
       honua.open("https://demo.honua.io/odata/parcels"),
       honua.open("https://demo.honua.io/wfs/parcels"),
       honua.open("https://demo.honua.io/rest/services/Maui/FeatureServer/0"),
-      honua.open({ url: "https://demo.honua.io/layers/maui/0", protocol: "grpc" }),
+      honua.open({ url: "https://demo.honua.io/rest/services/maui/FeatureServer/0", protocol: "grpc" }),
     ]);
     for (const src of [odata, grpc]) {
       await expect(src.applyEdits({ adds: [sampleAdd] })).rejects.toBeInstanceOf(HonuaCapabilityNotSupportedError);

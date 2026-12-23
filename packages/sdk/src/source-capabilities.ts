@@ -1,4 +1,5 @@
 import { HonuaCapabilityNotSupportedError } from "./errors.js";
+import { layerAddress } from "./layer.js";
 import type { FeatureEdits, SourceCapabilities, SourceProtocol } from "./types.js";
 
 export const DEFAULT_CAPS: SourceCapabilities = {
@@ -48,12 +49,11 @@ function geoServicesCapabilities(supported: SourceCapabilities, value: string) {
 /** A server may narrow the adapter's capabilities. Never enable an operation with no adapter. */
 export function remoteCapabilities(protocol: SourceProtocol, base: string, id: string) {
   const gs = protocol === "geoservices";
-  const writable = protocol === "honua" || protocol === "wfs" || (gs && !/\/MapServer\//i.test(base));
+  const writable = protocol === "wfs" || (gs && !/\/MapServer\//i.test(base));
   const supported = {
     ...DEFAULT_CAPS,
-    spatialFilter: protocol !== "odata",
     edit: writable,
-    stream: protocol === "honua" || protocol === "ogc",
+    stream: gs && !!layerAddress(base),
   };
   let state = { caps: supported, allows: (_action: string) => true };
   return {

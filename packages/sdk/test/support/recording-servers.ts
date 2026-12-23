@@ -32,6 +32,12 @@ const place = {
   geometry: { type: "Point", coordinates: [0, 0] },
   properties: { name: "Park" },
 };
+const placeChange = {
+  operation: "update",
+  objectId: place.id,
+  geometry: place.geometry,
+  attributes: place.properties,
+};
 const places = { type: "FeatureCollection", features: [place] };
 
 function pmtilesHeader(): Uint8Array {
@@ -87,16 +93,17 @@ const CONTENT: Readonly<Record<string, Route>> = {
     }),
   "/rest/services/places/FeatureServer/0/applyEdits": () => json({ addResults: [{ objectId: 1, success: true }] }),
   "/rest/services/places/FeatureServer/createReplica": () => json({ replicaID: "r1", serverGen: 1, layers: [] }),
-  "/api/v1/geocode": () => json({ results: [] }),
-  "/api/v1/route": () => json({ distanceMeters: 1 }),
+  "/rest/services/GeocodeServer/findAddressCandidates": () => json({ candidates: [] }),
+  "/api/v1/routing/travel-time-areas": () => json({ areas: [] }),
   "/api/v1/admin/services": () => json({ data: { items: [] } }),
   "/events": () => ({
     headers: { "Content-Type": "text/event-stream" },
-    body: `id: place-1\ndata: ${JSON.stringify(place)}\n\n`,
+    body: `event: feature-change\nid: place-1\ndata: ${JSON.stringify(placeChange)}\n\n`,
   }),
-  "/ogc/features/collections/dem/coverage": () => json({ type: "Coverage" }),
+  "/ogc/coverages/collections/dem": () => json({ id: "dem" }),
+  "/ogc/coverages/collections/dem/coverage": () => json({ type: "Coverage" }),
   "/ogc/features/collections/places/clusters": () => json({ type: "FeatureCollection", features: [] }),
-  "/api/v1/nl/translate": () => json({ summary: "Parks" }),
+  "/translate": () => json({ summary: "Parks" }),
   "/places.Service/Get": () => ({ headers: { "grpc-status": "0" }, body: new Uint8Array(5) }),
 };
 

@@ -1,4 +1,5 @@
 import type { BBox, Geometry } from "geojson";
+import { crsName, requestedEpsg } from "../crs.js";
 import { HonuaCapabilityNotSupportedError, HonuaValidationError } from "../errors.js";
 import { filter } from "../filter.js";
 import type { FilterExpr, HonuaQuery, HonuaSource, LoadMode, LoadedRows, SourceMetadata } from "../types.js";
@@ -97,7 +98,8 @@ async function readVisibleArea<P extends Record<string, unknown>>(
   const { source, query, signal, countRows } = reader;
   const bbox = overlap(withinWorld(area), query.bbox);
   const areaQuery = { ...query, limit: query.limit ?? VISIBLE_AREA_ROW_LIMIT, ...(bbox && { bbox }) };
-  const nothing: CollectedFeatures<P> = { type: "FeatureCollection", features: [], truncated: false };
+  const crs = crsName(requestedEpsg(query));
+  const nothing: CollectedFeatures<P> = { type: "FeatureCollection", features: [], truncated: false, crs };
   const [rows, rowsTotal] = await Promise.all([bbox ? queryAll(source, areaQuery, { signal }) : nothing, countRows()]);
   const isWhole = !rows.truncated && rows.features.length === rowsTotal;
   return describe(rows, rowsTotal, isWhole ? null : rows.truncated ? "limit" : "viewport");

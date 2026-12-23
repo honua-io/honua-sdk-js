@@ -1,5 +1,5 @@
 import { DatabaseSync } from "node:sqlite";
-import { type FilterExpr, compileFilter, evaluateFilter, filter } from "@honua/sdk";
+import { type FilterExpr, type HonuaQuery, compileFilter, createHonua, evaluateFilter, filter } from "@honua/sdk";
 import { compileODataFilter } from "@honua/sdk/odata";
 import { afterAll, beforeAll, expect, it } from "vitest";
 
@@ -220,6 +220,8 @@ const ROWS: readonly Row[] = WORDS.flatMap((zone, i) =>
 let database: DatabaseSync;
 beforeAll(() => {
   database = new DatabaseSync(":memory:");
+  // Servers tell upper from lower case in LIKE, and this database does so only when asked.
+  database.exec("PRAGMA case_sensitive_like = ON");
   database.exec("CREATE TABLE parcels (id INTEGER, zone TEXT, area REAL, sold TEXT, note TEXT)");
   const insert = database.prepare("INSERT INTO parcels VALUES (?, ?, ?, ?, ?)");
   for (const { id, zone, area, sold, note } of ROWS)
@@ -255,4 +257,18 @@ it.fails.each([
   ["not in", filter.not(filter.in("note", ["note 1"]))],
 ])("selects the same rows with missing values for %s", (_name, expr) => {
   expect(idsInMemory(expr)).toEqual(idsInDatabase(compileFilter(expr)));
+});
+
+it("tells upper from lower case in LIKE and not in ILIKE", async () => {
+  await using client = createHonua();
+  const names = ["Road", "road", "ROAD"];
+  const source = await client.open({
+    features: names.map((name) => ({ type: "Feature", geometry: null, properties: { name } })),
+  });
+  const matching = async (query: HonuaQuery) =>
+    (await source.query(query)).features.map(({ properties }) => properties.name);
+  expect(await matching({ filter: filter.like("name", "r%") })).toEqual(["road"]);
+  expect(await matching({ where: "name LIKE 'r%'" })).toEqual(["road"]);
+  expect(await matching({ where: "name NOT LIKE 'R%'" })).toEqual(["road"]);
+  expect(await matching({ where: "name ILIKE 'r%'" })).toEqual(names);
 });

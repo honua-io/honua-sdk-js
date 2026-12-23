@@ -59,7 +59,7 @@ it("emits standard WFS 2.0 GetFeature params and omits cql_filter unless where/f
   expect(sp0.get("typeName")).toBeNull();
   expect(sp0.get("outputFormat")).toBe("application/json");
   expect(sp0.get("srsName")).toBe("EPSG:4326");
-  expect(sp0.get("bbox")).toBe("-156.7,20.6,-156.2,21");
+  expect(sp0.get("bbox")).toBe("-156.7,20.6,-156.2,21,urn:ogc:def:crs:OGC:1.3:CRS84");
   expect(sp0.get("count")).toBe("20");
   expect(sp0.get("startIndex")).toBe("40");
   expect(sp0.get("cql_filter")).toBeNull();
