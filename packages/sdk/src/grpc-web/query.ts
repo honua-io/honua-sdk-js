@@ -11,7 +11,7 @@ import type {
   Geometry as WireGeometry,
 } from "@honua/geospatial-grpc/geospatial/v1/spatial_types_pb.js";
 import type { BBox, Feature, Geometry } from "geojson";
-import { cellValue, instantText } from "../cell-value.js";
+import { cellValue, instantText, utcText } from "../cell-value.js";
 import { crsName, declaredCrs, requestedEpsg, resultCrs } from "../crs.js";
 import { HonuaCapabilityNotSupportedError, HonuaValidationError, isHonuaError } from "../errors.js";
 import { readPartPages, splitLongList, sumParts, unionBBox } from "../list-parts.js";
@@ -62,7 +62,7 @@ function toGeometry(geometry?: WireGeometry): Geometry | null {
 function attribute({ value: { case: kind, value } }: AttributeValue): unknown {
   if (kind === "nullValue") return null;
   if (kind === "datetimeValue") return instantText(Number(value));
-  if (kind === "timestampOffsetValue") return instantText(Date.parse(value)) ?? value;
+  if (kind === "timestampOffsetValue") return utcText(value);
   return cellValue(value);
 }
 

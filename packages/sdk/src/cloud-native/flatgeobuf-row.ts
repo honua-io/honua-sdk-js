@@ -1,5 +1,5 @@
 import type { Geometry, Position } from "geojson";
-import { cellValue, instantText } from "../cell-value.js";
+import { cellValue, utcText } from "../cell-value.js";
 import { HonuaCapabilityNotSupportedError, HonuaValidationError } from "../errors.js";
 import type { QueryFeature } from "../types.js";
 import type { FlatGeobufColumn, FlatGeobufHeader } from "./types.js";
@@ -69,12 +69,6 @@ function readShape(shape: StoredGeometry, declaredType: number): Geometry | null
 }
 
 const utf8 = new TextDecoder();
-const HAS_ZONE = /(?:Z|[+-]\d\d:?\d\d)$/;
-
-function readInstant(text: string): string {
-  return (HAS_ZONE.test(text) && instantText(Date.parse(text))) || text;
-}
-
 /** The size of a value and how to read it, by the number of the column type in the format. */
 const FIXED_CELLS: readonly (readonly [number, (view: DataView, at: number) => unknown])[] = [
   [1, (view, at) => view.getInt8(at)],
@@ -92,7 +86,7 @@ const FIXED_CELLS: readonly (readonly [number, (view: DataView, at: number) => u
 const SIZED_CELLS: Readonly<Record<number, (bytes: Uint8Array) => unknown>> = {
   11: (bytes) => utf8.decode(bytes),
   12: (bytes) => JSON.parse(utf8.decode(bytes)),
-  13: (bytes) => readInstant(utf8.decode(bytes)),
+  13: (bytes) => utcText(utf8.decode(bytes)),
   14: (bytes) => bytes.slice(),
 };
 
@@ -110,6 +104,7 @@ function readCells(bytes: Uint8Array, columns: readonly FlatGeobufColumn[]): Rec
     } else if (sized) {
       const start = at + 4;
       at = start + view.getUint32(at, true);
+      if (at > bytes.length) throw new HonuaValidationError(`A value of the column "${column.name}" is cut off`);
       cells[column.name] = sized(bytes.subarray(start, at));
     } else throw new HonuaValidationError(`Cannot read a value of the column "${column?.name}"`);
   }

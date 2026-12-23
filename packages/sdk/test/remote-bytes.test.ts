@@ -31,7 +31,7 @@ it("reads spans that are close together with one request, in the order that was 
   const spans = [{ start: 90_000 }, { start: 40_000, end: 40_010 }, { start: 41_000, end: 41_010 }];
   const parts = await readSpans(file, spans);
   expect(parts.map((part) => [...part])).toEqual(spans.map(({ start, end }) => [...CONTENT.slice(start, end)]));
-  expect(ranges).toEqual(["bytes=0-16383", "bytes=40000-41009", "bytes=90000-"]);
+  expect(ranges).toEqual(["bytes=0-16383", "bytes=40000-41009", "bytes=90000-99999"]);
 });
 
 it("reads the rest of a file once, also when the server hides its size", async () => {
@@ -47,9 +47,19 @@ it("uses the whole file when the server sends it", async () => {
   expect(ranges).toHaveLength(1);
 });
 
-it("refuses a part that is shorter than the one it asked for", async () => {
-  const { file } = await openWith((first, end) => partOf(first, first ? end - 1 : end));
-  await expect(file.read({ start: 20_000, end: 20_010 })).rejects.toThrow("9 of the 10 bytes");
+it("reads on when the server sends less than it was asked for", async () => {
+  const { file, ranges } = await openWith((first, end) => partOf(first, Math.min(end, first + 4000)));
+  expect(file.isWhole).toBe(false);
+  expect(await file.read({ start: 20_000, end: 25_000 })).toEqual(CONTENT.slice(20_000, 25_000));
+  expect(await readAll(file)).toEqual(CONTENT);
+  expect(ranges.slice(0, 3)).toEqual(["bytes=0-16383", "bytes=20000-24999", "bytes=24000-24999"]);
+});
+
+it("refuses a part that is longer than the one it asked for, or empty", async () => {
+  const { file } = await openWith((first, end) => partOf(first, first ? end + 1 : end));
+  await expect(file.read({ start: 20_000, end: 20_010 })).rejects.toThrow("sent 11 bytes");
+  const { file: silent } = await openWith((first, end) => partOf(first, first ? first : end));
+  await expect(silent.read({ start: 20_000, end: 20_010 })).rejects.toThrow("sent 0 bytes");
 });
 
 it("reads a file that ends with the first part, when the server hides its size", async () => {

@@ -1,5 +1,6 @@
 import { type HonuaQuery, createHonua, evaluateFilter, filter } from "@honua/sdk";
 import { expect, it } from "vitest";
+import { utcText } from "../src/cell-value.js";
 
 const ROWS = [
   { parcel: "small", size: 12, sold: "2026-01-01", note: "9007199254740993", rate: 1.5 },
@@ -46,6 +47,7 @@ it("keeps text and numbers apart, and does not order a truth value with a number
   expect(evaluateFilter({ open: true }, filter.gt("open", 0))).toBe(false);
   expect(evaluateFilter({ open: true }, filter.in("open", [true]))).toBe(true);
   expect(evaluateFilter({ day: "2026-03-02" }, filter.eq("day", "2026-02-30"))).toBe(false);
+  expect(evaluateFilter({ end: "9999-12-31T23:59:59-05:00" }, filter.gt("end", "2026-01-01T00:00:00Z"))).toBe(true);
   expect(evaluateFilter({ code: "100" }, filter.lt("code", 200))).toBe(true);
   expect(evaluateFilter({ code: "9007199254740993" }, filter.gt("code", 9007199254740992))).toBe(true);
 });
@@ -57,4 +59,15 @@ it("finds an edited feature by an id above 2^53", async () => {
   await source.applyEdits({ updates: [{ type: "Feature", id, properties: { name: "new", seen: new Date(0) } }] });
   const [{ properties }] = (await source.query()).features;
   expect(properties).toEqual({ name: "new", seen: "1970-01-01T00:00:00Z" });
+});
+
+it.each([
+  ["2026-01-01T02:00:00+02:00", "2026-01-01T00:00:00Z"],
+  ["2026-01-01T00:00:00.250Z", "2026-01-01T00:00:00.250Z"],
+  ["2026-01-01T00:00:00.123456Z", "2026-01-01T00:00:00.123456Z"],
+  ["2026-02-30T00:00:00Z", "2026-02-30T00:00:00Z"],
+  ["2026-01-01T00:00:00", "2026-01-01T00:00:00"],
+  ["2026-01-01", "2026-01-01"],
+])("writes the instant %s as %s", (text, utc) => {
+  expect(utcText(text)).toBe(utc);
 });

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { headerCrs } from "../src/cloud-native/flatgeobuf-header.js";
+import { headerCrs, headerExtent } from "../src/cloud-native/flatgeobuf-header.js";
 import type { FlatGeobufHeader } from "../src/cloud-native/types.js";
 
 const crsOf = (crs: FlatGeobufHeader["crs"]) => headerCrs({ crs } as FlatGeobufHeader, "places");
@@ -19,4 +19,10 @@ it.each([
 it("does not take the code of a part for the code of the coordinate system", () => {
   const wkt = 'PROJCRS["local",CS[Cartesian,2],LENGTHUNIT["metre",1,ID["EPSG",9001]]]';
   expect(() => crsOf({ wkt })).toThrow("coordinate system without a code");
+});
+
+it("does not take an unset extent for a place", () => {
+  const extentOf = (envelope: number[]) => headerExtent({ envelope } as unknown as FlatGeobufHeader);
+  expect(extentOf([-157, 20, -155, 22])).toEqual([-157, 20, -155, 22]);
+  expect(extentOf([Number.NaN, Number.NaN, Number.NaN, Number.NaN])).toBeUndefined();
 });

@@ -347,4 +347,6 @@ it("joins whole numbers above 2^53 without rounding them", () => {
   });
   const [atTheLimit] = spatialJoinLocal([at(null)], [at(2 ** 53), at(1)], { aggregations: statistics });
   expect(atTheLimit.properties).toMatchObject({ sum: "9007199254740993" });
+  const [lowest] = spatialJoinLocal([at(null)], [at(-(2 ** 63)), at(1)], { aggregations: statistics });
+  expect(lowest.properties).toMatchObject({ sum: "-9223372036854775807" });
 });

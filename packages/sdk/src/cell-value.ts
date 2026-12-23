@@ -38,7 +38,13 @@ function comparableInstant(text: string): string | undefined {
   if (!day || isoText(Date.parse(`${day}T00:00Z`))?.slice(0, 10) !== day) return undefined;
   const offset = zone.replace(/^(.\d\d)(\d\d)$/, "$1:$2");
   const seconds = isoText(Date.parse(`${day}T${time}${offset}`))?.slice(0, -5);
-  return seconds && `${seconds}.${fraction.padEnd(9, "0")}Z`;
+  return seconds && /^\d/.test(seconds) ? `${seconds}.${fraction.padEnd(9, "0")}Z` : undefined;
+}
+
+/** The same instant in UTC, or the text itself when it does not name one. */
+export function utcText(text: string): string {
+  const instant = text.includes("T") ? comparableInstant(text) : undefined;
+  return instant?.replace(/\.?(?:000)+Z$/, "Z") ?? text;
 }
 
 /** One form for equal values, such as the digits of a large whole number and the number itself. */

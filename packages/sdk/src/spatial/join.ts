@@ -31,7 +31,7 @@ function featurePoint(feature: Feature): Position | null {
 const isNumeric = (value: unknown): value is number | string =>
   typeof value === "number" ? Number.isFinite(value) : typeof comparableCell(value) === "bigint";
 
-const isInt64 = (value: number): boolean => Number.isInteger(value) && Math.abs(value) < 2 ** 63;
+const isInt64 = (value: number): boolean => Number.isInteger(value) && value >= -(2 ** 63) && value < 2 ** 63;
 
 function sumOf(values: readonly (number | string)[]): number | string {
   const isExact = values.every((value) => typeof value === "string" || isInt64(value));

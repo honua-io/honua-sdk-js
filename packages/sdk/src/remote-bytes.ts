@@ -36,19 +36,31 @@ function readPart({ url, transport, headers, signal }: RemoteFile, { start, end 
   }));
 }
 
+/** Read a part, asking for the rest of it when the server sends less at a time. */
+async function readUntil(file: RemoteFile, { start, end }: ByteSpan): Promise<Uint8Array> {
+  const parts: Uint8Array[] = [];
+  let at = start;
+  do {
+    const part = await readPart(file, { start: at, end });
+    if (!part.isPart) return part.bytes.subarray(start, end);
+    if (!part.bytes.length || (end !== undefined && at + part.bytes.length > end))
+      throw new HonuaValidationError(`The server sent ${part.bytes.length} bytes for a part from ${at} to ${end}`);
+    parts.push(part.bytes);
+    at += part.bytes.length;
+  } while (end !== undefined && at < end);
+  return parts.length === 1 ? parts[0] : joinBytes(parts);
+}
+
 export async function openRemoteBytes(file: RemoteFile): Promise<RemoteBytes> {
   const { bytes: head, isPart, size } = await readPart(file, { start: 0, end: HEAD_BYTES });
-  const isWhole = !isPart || head.length < HEAD_BYTES || head.length === size;
+  const isWhole = !isPart || head.length >= size || (Number.isNaN(size) && head.length < HEAD_BYTES);
+  const fileEnd = Number.isNaN(size) ? undefined : size;
   return {
     head,
     isWhole,
-    async read({ start, end }) {
+    async read({ start, end = fileEnd }) {
       if (isWhole || (end !== undefined && end <= head.length)) return head.subarray(start, end);
-      const part = await readPart(file, { start, end });
-      const bytes = part.isPart ? part.bytes : part.bytes.subarray(start, end);
-      if (end !== undefined && bytes.length !== end - start)
-        throw new HonuaValidationError(`The server sent ${bytes.length} of the ${end - start} bytes asked for`);
-      return bytes;
+      return readUntil(file, { start, end });
     },
   };
 }

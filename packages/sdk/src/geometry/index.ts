@@ -154,15 +154,19 @@ export function geodesicAreaSqMeters(geometry: Geometry | null | undefined): num
   return 0;
 }
 
+type Reproject = (from: string, to: string, position: [number, number]) => [number, number];
+
 export async function reprojectPoint(
   point: readonly [number, number],
   fromCrs: string,
   toCrs = "EPSG:4326",
 ): Promise<[number, number]> {
   if (fromCrs === toCrs) return [point[0], point[1]];
-  const { default: proj4 } = await loadLibrary<{
-    readonly default: (from: string, to: string, position: [number, number]) => [number, number];
-  }>("proj4", { member: "default", protocol: "geometry", id: `${fromCrs} to ${toCrs}` });
+  const library = await loadLibrary<Reproject & { readonly default?: Reproject }>("proj4", {
+    protocol: "geometry",
+    id: `${fromCrs} to ${toCrs}`,
+  });
+  const proj4 = library.default ?? library;
   const [x, y] = proj4(fromCrs, toCrs, [point[0], point[1]]);
   return [x, y];
 }

@@ -15,7 +15,7 @@ const fieldType = (type: number): SourceField["type"] =>
   NUMBER_COLUMNS.has(type) ? "number" : (OTHER_COLUMNS[type] ?? "unknown");
 
 /** The identifier that closes the text of a coordinate system. */
-const WKT_IDENTIFIER = /\b(?:ID|AUTHORITY)\["(\w+)",\s*"?(\w+)"?\](?:,\s*REMARK\["[^"]*"\])?\s*\]\s*$/;
+const WKT_IDENTIFIER = /\b(?:ID|AUTHORITY)\["(\w+)",\s*"?(\w+)"?\](?:,\s*REMARK\["(?:[^"]|"")*"\])?\s*\]\s*$/;
 
 /** The coordinate system that the file names, or null when it names none. */
 export function headerCrs({ crs }: FlatGeobufHeader, sourceId: string): string | null {
@@ -28,7 +28,7 @@ export function headerCrs({ crs }: FlatGeobufHeader, sourceId: string): string |
 }
 
 export const headerExtent = ({ envelope }: FlatGeobufHeader): BBox | undefined =>
-  envelope?.length === 4 ? (Array.from(envelope) as BBox) : undefined;
+  envelope?.length === 4 && Array.from(envelope).every(Number.isFinite) ? (Array.from(envelope) as BBox) : undefined;
 
 export const headerMetadata = (
   header: FlatGeobufHeader,
