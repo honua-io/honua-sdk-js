@@ -1,3 +1,8 @@
+/**
+ * Read metadata, schema and subsets from an OGC API Coverages service.
+ * @packageDocumentation
+ */
+
 import type { BBox } from "geojson";
 import { HonuaValidationError } from "../errors.js";
 import { clientTransport, trimTrailingSlashes } from "../http.js";

@@ -1,3 +1,8 @@
+/**
+ * Open a local GeoJSON file in Node.js.
+ * @packageDocumentation
+ */
+
 import { readFile } from "node:fs/promises";
 import type { FeatureCollection } from "geojson";
 import { createMemorySource } from "../feature-source.js";

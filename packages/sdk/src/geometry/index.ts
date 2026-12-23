@@ -1,3 +1,9 @@
+/**
+ * Distances, areas, buffers, intersections, centroids and bounding boxes. Only the buffer of a line or an area needs
+ * `@turf/turf`.
+ * @packageDocumentation
+ */
+
 import type { BBox, Feature, Geometry, MultiPolygon, Polygon, Position } from "geojson";
 import {
   computeFeaturesBBox,

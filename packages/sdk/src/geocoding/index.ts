@@ -1,3 +1,8 @@
+/**
+ * Find places, and addresses at a position, with the geocode service of the server.
+ * @packageDocumentation
+ */
+
 import type { BBox } from "geojson";
 import { HonuaHttpError } from "../errors.js";
 import { type HttpRequestOptions, clientTransport } from "../http.js";

@@ -1,3 +1,8 @@
+/**
+ * A queue for edits that wait for a connection, and replicas that synchronise.
+ * @packageDocumentation
+ */
+
 import type { FeatureEdits } from "../types.js";
 import { followEarlierCreates, releaseReusedIds, waitsForCreate } from "./assigned-ids.js";
 import {
