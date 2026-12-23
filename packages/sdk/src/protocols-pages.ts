@@ -57,6 +57,7 @@ async function pageFeatures<P extends Record<string, unknown>>(
 /** Parameters with which a server reports the number of matching rows without sending them. */
 const COUNT_PARAMS: Partial<Record<SourceProtocol, Readonly<Record<string, string>>>> = {
   geoservices: { returnCountOnly: "true", f: "json" },
+  odata: { $count: "true", $top: "0" },
   ogc: { limit: "1" },
   stac: { limit: "1" },
 };
@@ -152,6 +153,8 @@ async function readPage<P extends Record<string, unknown>>(
   if (link && seen?.has(link)) throw new HonuaValidationError("Repeated pagination link");
   const matched = firstCount(matchedRows(payload), ctx.protocol === "wfs" && payload.count, state.matched);
   const total = matched ?? firstCount(payload.count);
+  if (state.countOnly && total !== undefined)
+    return { result: makeQueryResult(meta, { features, truncated: false }), total };
   const received = features.length;
   const { delivered = 0 } = state;
   // An OData limit counts the rows of all linked pages together. Elsewhere it is the size of each page.

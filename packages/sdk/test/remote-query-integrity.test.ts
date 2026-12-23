@@ -109,6 +109,23 @@ it("reports a linked page and follows the opaque link for count, extent, and sta
   await expect(limited.aggregate(sum)).rejects.toBeInstanceOf(HonuaCapabilityNotSupportedError);
 });
 
+it("asks an OData service for the count, and reads the rows only when it has none", async () => {
+  const addresses: string[] = [];
+  let reply: object = { "@odata.count": 50_250, value: [] };
+  await using client = createHonua({
+    fetch: async (input) => {
+      addresses.push(decodeURIComponent(String(input)));
+      return Response.json(reply);
+    },
+  });
+  const source = await client.open(odata);
+  expect(await source.count({ filter: { op: "eq", field: "Kind", value: "road" }, fields: ["Kind"] })).toBe(50_250);
+  expect(addresses).toEqual([`${odata}?$filter=Kind+eq+'road'&$count=true&$top=0`]);
+  reply = { value: [first, last] };
+  expect(await source.count()).toBe(2);
+  expect(addresses[2]).toBe(odata);
+});
+
 it("resolves each OData link relative to its own page", async () => {
   const fetch = vi.fn(async (input: RequestInfo | URL) => {
     const url = new URL(String(input));
