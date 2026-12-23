@@ -1,8 +1,9 @@
-import type { BBox, Feature, Geometry } from "geojson";
+import type { BBox } from "geojson";
 import { HonuaCapabilityNotSupportedError } from "../errors.js";
-import { computeFeaturesBBox, evaluateFilter } from "../filter.js";
-import { type HttpTransport, createSingleAttemptTransport } from "../http.js";
-import type { HonuaQuery, HonuaSource, QueryResult, SourceMetadata } from "../types.js";
+import { applyQueryInMemory, computeFeaturesBBox } from "../filter.js";
+import { type HttpTransport, clientTransport } from "../http.js";
+import { makeQueryResult } from "../protocols-result.js";
+import type { HonuaClient, HonuaQuery, HonuaSource, QueryFeature, SourceMetadata } from "../types.js";
 import type { FlatGeobufDriverLike, FlatGeobufOptions } from "./types.js";
 
 async function loadFlatGeobufDriver(id: string, driver?: FlatGeobufDriverLike): Promise<FlatGeobufDriverLike> {
@@ -19,36 +20,31 @@ interface FlatGeobufFile {
   readonly id: string;
   readonly url: string;
   readonly options: FlatGeobufOptions;
-  readonly transport?: HttpTransport;
+  readonly transport: HttpTransport;
 }
 
-async function resolveFlatGeobufInput(
-  { url, options, transport }: FlatGeobufFile,
+async function readFlatGeobuf<P extends Record<string, unknown>>(
+  { id, url, options, transport }: FlatGeobufFile,
   signal = options.signal,
-): Promise<string | ReadableStream<Uint8Array> | Uint8Array> {
-  const hasHeaders = Boolean(options.headers && Object.keys(options.headers).length > 0);
-  if (!transport && !options.fetch && !hasHeaders && !signal) return url;
-  const requester = transport ?? createSingleAttemptTransport({ fetch: options.fetch });
-  const res = await requester.request(url, { headers: options.headers, signal });
-  return res.body ?? new Uint8Array(await res.arrayBuffer());
+): Promise<QueryFeature<P>[]> {
+  const driver = await loadFlatGeobufDriver(id, options.driver);
+  const bytes = await transport.request(
+    url,
+    { headers: options.headers, signal },
+    async (response) => new Uint8Array(await response.arrayBuffer()),
+  );
+  const features: QueryFeature<P>[] = [];
+  for await (const feature of driver.deserialize(bytes)) features.push(feature as QueryFeature<P>);
+  return features;
 }
 
-async function collectFlatGeobufFeatures<P extends Record<string, unknown>>(
-  source: FlatGeobufFile,
+async function matchingFeatures<P extends Record<string, unknown>>(
+  file: FlatGeobufFile,
   query: HonuaQuery = {},
   signal?: AbortSignal,
-): Promise<Feature<Geometry, P>[]> {
-  const driver = await loadFlatGeobufDriver(source.id, source.options.driver);
-  const input = await resolveFlatGeobufInput(source, signal);
-  const rect = query.bbox
-    ? { minX: query.bbox[0], minY: query.bbox[1], maxX: query.bbox[2], maxY: query.bbox[3] }
-    : undefined;
-  const out: Feature<Geometry, P>[] = [];
-  for await (const feat of driver.deserialize(input, rect)) {
-    if (query.filter && !evaluateFilter(feat, query.filter)) continue;
-    out.push(feat as Feature<Geometry, P>);
-  }
-  return out;
+): Promise<QueryFeature<P>[]> {
+  const everyMatch = { ...query, offset: undefined, limit: undefined };
+  return applyQueryInMemory(await readFlatGeobuf<P>(file, signal), everyMatch).features;
 }
 
 function buildFlatGeobufMetadata(id: string, url: string): SourceMetadata {
@@ -73,46 +69,18 @@ function buildFlatGeobufMetadata(id: string, url: string): SourceMetadata {
   };
 }
 
-async function queryFlatGeobuf<P extends Record<string, unknown>>(
-  ctx: FlatGeobufFile,
-  query: HonuaQuery = {},
-  signal?: AbortSignal,
-): Promise<QueryResult<P>> {
-  const start = Date.now();
-  const all = await collectFlatGeobufFeatures<P>(ctx, query, signal);
-  const offset = query.offset ?? 0;
-  const limit = query.limit ?? all.length;
-  const sliced = all.slice(offset, offset + limit);
-  const truncated = offset + sliced.length < all.length;
-  return {
-    type: "FeatureCollection",
-    features: sliced,
-    truncated,
-    ...(truncated ? { nextOffset: offset + sliced.length } : {}),
-    receipt: {
-      sourceId: ctx.id,
-      protocol: "geojson",
-      durationMs: Date.now() - start,
-      featureCount: sliced.length,
-      truncated,
-      pushdown: query.bbox ? ["bbox"] : [],
-      timestamp: new Date().toISOString(),
-    },
-  };
-}
-
-/** Lightweight `HonuaSource` wrapper for HTTP range-request FlatGeobuf (`.fgb`) files with bbox spatial pushdown. */
+/** `HonuaSource` over a FlatGeobuf (`.fgb`) file; the file is read whole and queried in memory. */
 export function openFlatGeobufSource<P extends Record<string, unknown> = Record<string, unknown>>(
+  client: HonuaClient,
   url: string,
   options: FlatGeobufOptions = {},
 ): HonuaSource<P> {
-  return createFlatGeobufSource<P>(url, undefined, options);
+  return createFlatGeobufSource<P>(url, clientTransport(client), options);
 }
 
-/** Read through `transport`; without one, let the driver make its own range requests when it can. */
 export function createFlatGeobufSource<P extends Record<string, unknown> = Record<string, unknown>>(
   url: string,
-  transport: HttpTransport | undefined,
+  transport: HttpTransport,
   options: FlatGeobufOptions,
 ): HonuaSource<P> {
   const id =
@@ -122,16 +90,19 @@ export function createFlatGeobufSource<P extends Record<string, unknown> = Recor
       .pop()
       ?.replace(/\.fgb$/i, "") ||
       "flatgeobuf");
-  const ctx: FlatGeobufFile = { id, url, options, transport };
+  const file: FlatGeobufFile = { id, url, options, transport };
   return {
     id,
     protocol: "geojson",
     url,
     inspect: async () => buildFlatGeobufMetadata(id, url),
-    query: (query, opts) => queryFlatGeobuf<P>(ctx, query, opts?.signal),
-    count: async (query, opts) => (await collectFlatGeobufFeatures<P>(ctx, query ?? {}, opts?.signal)).length,
+    async query(query, opts) {
+      const meta = { sourceId: id, protocol: "geojson" as const, start: performance.now(), pushdown: [] };
+      return makeQueryResult(meta, applyQueryInMemory(await readFlatGeobuf<P>(file, opts?.signal), query));
+    },
+    count: async (query, opts) => (await matchingFeatures<P>(file, query, opts?.signal)).length,
     extent: async (query, opts): Promise<BBox | null> =>
-      computeFeaturesBBox(await collectFlatGeobufFeatures<P>(ctx, query ?? {}, opts?.signal)),
+      computeFeaturesBBox(await matchingFeatures<P>(file, query, opts?.signal)),
     stream: () => {
       throw new HonuaCapabilityNotSupportedError("stream", "flatgeobuf", id);
     },

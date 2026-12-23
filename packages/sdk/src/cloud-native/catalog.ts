@@ -1,16 +1,8 @@
 import type { BBox } from "geojson";
-import { headersWithinOrigin } from "../credential-scope.js";
 import { HonuaValidationError } from "../errors.js";
-import type { HttpRequestOptions, HttpTransport } from "../http.js";
-import type { HonuaClient, HonuaOptions } from "../types.js";
-import {
-  type LayerBundleAccess,
-  normalizeAssetList,
-  openClassifiedAsset,
-  openLayerBundleWithAccess,
-  resolveCloudNativeTransport,
-  resolveLayerBundle,
-} from "./bundle.js";
+import { type HttpTransport, clientTransport } from "../http.js";
+import type { HonuaClient } from "../types.js";
+import { normalizeAssetList, openClassifiedAsset, openLayerBundleOver, resolveLayerBundle } from "./bundle.js";
 import type {
   ClassifiedCloudNativeAsset,
   CloudNativeLayerBundle,
@@ -54,10 +46,10 @@ function extractNodeBBox(doc: Record<string, unknown>): BBox | undefined {
 async function fetchOptionalText(
   transport: HttpTransport,
   url: string,
-  options: HttpRequestOptions,
+  signal?: AbortSignal,
 ): Promise<string | undefined> {
   try {
-    return await transport.request(url, options, (response) => response.text());
+    return await transport.request(url, { signal }, (response) => response.text());
   } catch {
     return undefined;
   }
@@ -65,8 +57,6 @@ async function fetchOptionalText(
 
 interface CatalogWalkState {
   readonly transport: HttpTransport;
-  /** Address the caller opened; the catalogue headers belong to its origin. */
-  readonly catalogUrl: string;
   readonly options: StaticCatalogOptions;
   readonly maxDepth: number;
   readonly maxItems: number;
@@ -77,15 +67,10 @@ interface CatalogWalkState {
 }
 
 async function fetchStacNode(
-  state: CatalogWalkState,
+  { transport, options }: Pick<CatalogWalkState, "transport"> & { readonly options: { readonly signal?: AbortSignal } },
   url: string,
 ): Promise<{ doc: Record<string, unknown>; finalUrl: string }> {
-  const { transport, catalogUrl, options } = state;
-  const request = {
-    headers: { Accept: "application/json", ...options.headers },
-    headersFor: catalogUrl,
-    signal: options.signal,
-  };
+  const request = { headers: { Accept: "application/json" }, signal: options.signal };
   return transport.request(url, request, async (response) => ({
     doc: (await response.json()) as Record<string, unknown>,
     finalUrl: response.url || url,
@@ -151,15 +136,14 @@ async function walkStacCatalog(
 }
 
 async function loadCompanionDocs(
-  { transport, catalogUrl, options }: CatalogWalkState,
+  { transport, options }: CatalogWalkState,
   rootUrl: string,
 ): Promise<{ readonly readme?: string; readonly agents?: string; readonly versions?: unknown }> {
   if (options.includeDocs === false) return {};
-  const reqOpts = { headers: options.headers, headersFor: catalogUrl, signal: options.signal };
   const [readme, agents, vTxt] = await Promise.all([
-    fetchOptionalText(transport, new URL("README.md", rootUrl).href, reqOpts),
-    fetchOptionalText(transport, new URL("AGENTS.md", rootUrl).href, reqOpts),
-    fetchOptionalText(transport, new URL("versions.json", rootUrl).href, reqOpts),
+    fetchOptionalText(transport, new URL("README.md", rootUrl).href, options.signal),
+    fetchOptionalText(transport, new URL("AGENTS.md", rootUrl).href, options.signal),
+    fetchOptionalText(transport, new URL("versions.json", rootUrl).href, options.signal),
   ]);
   let versions: unknown;
   if (vTxt) {
@@ -177,30 +161,13 @@ interface CatalogDocuments {
   readonly docs: { readonly readme?: string; readonly agents?: string; readonly versions?: unknown };
 }
 
-function catalogBundleOpener(
-  { rootUrl, docs }: CatalogDocuments,
-  fetchImpl: StaticCatalogOptions["fetch"],
-  catalogHeaders: LayerBundleAccess["headersFor"],
-): StaticCatalogHandle["openBundle"] {
-  return (itemOrCollection, client, bundleOpts) => {
-    const baseUrl = "url" in itemOrCollection ? itemOrCollection.url : rootUrl;
-    const options = { ...bundleOpts, baseUrl, fetch: fetchImpl, ...docs };
-    const headersFor = (href: string) => ({
-      ...catalogHeaders(href),
-      ...headersWithinOrigin(bundleOpts?.headers, baseUrl, href),
-    });
-    return openLayerBundleWithAccess(itemOrCollection, options, { client, headersFor });
-  };
-}
-
 function buildStaticCatalogHandle(
   root: StacNodeSummary | null,
   state: CatalogWalkState,
   meta: CatalogDocuments,
 ): StaticCatalogHandle {
   const { rootUrl, docs } = meta;
-  const { catalogUrl, options } = state;
-  const catalogHeaders = (href: string) => headersWithinOrigin(options.headers, catalogUrl, href);
+  const { transport } = state;
   return {
     url: rootUrl,
     id: root?.id ?? "catalog",
@@ -212,26 +179,24 @@ function buildStaticCatalogHandle(
     collections: state.collections,
     items: state.items,
     assets: state.allAssets,
-    openAsset: (asset, client, openOpts) =>
-      openClassifiedAsset(asset, client, {
-        ...openOpts,
-        fetch: options.fetch,
-        headers: { ...catalogHeaders(asset.href), ...openOpts?.headers },
-      }),
-    openBundle: catalogBundleOpener(meta, options.fetch, catalogHeaders),
+    openAsset: (asset, openOpts) => openClassifiedAsset(asset, transport, openOpts),
+    openBundle: (itemOrCollection, bundleOpts) => {
+      const baseUrl = "url" in itemOrCollection ? itemOrCollection.url : rootUrl;
+      return openLayerBundleOver(transport, itemOrCollection, { ...bundleOpts, baseUrl, ...docs });
+    },
   };
 }
 
 /** Traverse a static STAC `catalog.json` / `collection.json` directly over HTTP with bbox pruning and companion docs. */
 export async function openStaticCatalog(
+  client: HonuaClient,
   catalogUrl: string,
   options: StaticCatalogOptions = {},
 ): Promise<StaticCatalogHandle> {
   const cleanUrl = catalogUrl.trim();
   if (!cleanUrl) throw new HonuaValidationError("catalogUrl must not be empty");
   const state: CatalogWalkState = {
-    transport: resolveCloudNativeTransport(undefined, options.fetch),
-    catalogUrl: cleanUrl,
+    transport: clientTransport(client),
     options,
     maxDepth: options.maxDepth ?? 3,
     maxItems: options.maxItems ?? 200,
@@ -249,52 +214,42 @@ export async function openStaticCatalog(
 async function fetchExportDocs(
   transport: HttpTransport,
   finalUrl: string,
-  {
-    includeDocs,
-    ...request
-  }: Pick<HttpRequestOptions, "headers" | "headersFor" | "signal"> & {
-    readonly includeDocs?: boolean;
-  },
+  { includeDocs, signal }: OpenHonuaExportOptions,
 ): Promise<{ readonly readme?: string; readonly agents?: string }> {
   if (includeDocs === false) return {};
   const [readme, agents] = await Promise.all([
-    fetchOptionalText(transport, new URL("README.md", finalUrl).href, request),
-    fetchOptionalText(transport, new URL("AGENTS.md", finalUrl).href, request),
+    fetchOptionalText(transport, new URL("README.md", finalUrl).href, signal),
+    fetchOptionalText(transport, new URL("AGENTS.md", finalUrl).href, signal),
   ]);
   return { readme, agents };
 }
 
 /**
  * Open a Honua Server cloud-native export bundle via `/api/v1/exports/{exportId}/current.json`
- * (or pinned `/{version}/collection.json`), following redirects and forwarding client auth headers.
+ * (or pinned `/{version}/collection.json`), following redirects through the client.
  */
 export async function openHonuaExport<P extends Record<string, unknown> = Record<string, unknown>>(
-  client: HonuaClient | HonuaOptions,
+  client: HonuaClient,
   exportId: string,
   options: OpenHonuaExportOptions = {},
 ): Promise<CloudNativeLayerBundle<P>> {
   const cleanId = exportId.trim();
   if (!cleanId) throw new HonuaValidationError("exportId must be a non-empty string");
-  const transport = resolveCloudNativeTransport(client);
+  const transport = clientTransport(client);
   const path = options.version
     ? `/api/v1/exports/${encodeURIComponent(cleanId)}/${encodeURIComponent(options.version)}/collection.json`
     : `/api/v1/exports/${encodeURIComponent(cleanId)}/current.json`;
-  const exportUrl = transport.resolveUrl(path);
-  const { headers, signal, includeDocs, drivers } = options;
-  const response = await transport.request(path, { headers: { Accept: "application/json", ...headers }, signal });
-  const finalUrl = response.url || exportUrl;
-  const doc = (await response.json()) as Record<string, unknown>;
+  const { signal, drivers } = options;
+  const { doc, finalUrl } = await fetchStacNode({ transport, options }, transport.resolveUrl(path));
   const rawAssets = (doc.assets && typeof doc.assets === "object" ? doc.assets : {}) as Record<string, RawStacAsset>;
-  const { readme, agents } = await fetchExportDocs(transport, finalUrl, {
-    headers,
-    headersFor: exportUrl,
-    signal,
-    includeDocs,
-  });
+  const { readme, agents } = await fetchExportDocs(transport, finalUrl, options);
   const id = typeof doc.id === "string" ? doc.id : cleanId;
-  return openLayerBundleWithAccess<P>(
-    resolveLayerBundle(rawAssets, finalUrl),
-    { id, baseUrl: finalUrl, signal, readme, agents, drivers },
-    { client, headersFor: (href) => headersWithinOrigin(headers, exportUrl, href) },
-  );
+  return openLayerBundleOver<P>(transport, resolveLayerBundle(rawAssets, finalUrl), {
+    id,
+    baseUrl: finalUrl,
+    signal,
+    readme,
+    agents,
+    drivers,
+  });
 }

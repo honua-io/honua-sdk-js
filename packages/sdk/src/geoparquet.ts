@@ -268,12 +268,11 @@ function createRangeFetcher(
       const s = Math.max(0, Math.floor(start));
       const e = Math.min(byteLength, Math.floor(end ?? byteLength));
       if (e <= s) return new ArrayBuffer(0);
-      const res = await transport.request(url, {
-        headers: { ...headers, Range: `bytes=${s}-${e - 1}` },
-        signal,
+      const range = { ...headers, Range: `bytes=${s}-${e - 1}` };
+      return transport.request(url, { headers: range, signal }, async (response) => {
+        const bytes = await response.arrayBuffer();
+        return response.status === 206 ? bytes : bytes.slice(s, e);
       });
-      const buf = await res.arrayBuffer();
-      return res.status === 206 ? buf : buf.slice(s, e);
     },
   };
 }
@@ -298,20 +297,25 @@ async function openParquetFile(
     // HEAD unsupported; try Range probe.
   }
   try {
-    const probe = await transport.request(url, { headers: { ...headers, Range: "bytes=0-0" }, signal, retries: 0 });
+    const range = { ...headers, Range: "bytes=0-0" };
+    const probe = await transport.request(url, { headers: range, signal, retries: 0 }, async (response) => ({
+      status: response.status,
+      contentRange: response.headers.get("content-range") ?? "",
+      buffer: await response.arrayBuffer(),
+    }));
     if (probe.status === 206) {
-      const len = Number(CONTENT_RANGE_TOTAL_RE.exec((probe.headers.get("content-range") ?? "").trim())?.[1]);
+      const len = Number(CONTENT_RANGE_TOTAL_RE.exec(probe.contentRange.trim())?.[1]);
       if (len > 0 && Number.isFinite(len)) {
         return { source: createRangeFetcher(url, transport, { byteLength: len, headers }), ranged: true };
       }
     } else if (probe.status === 200) {
-      return { source: { kind: "buffer", buffer: await probe.arrayBuffer() }, ranged: false };
+      return { source: { kind: "buffer", buffer: probe.buffer }, ranged: false };
     }
   } catch (err) {
     if (signal?.aborted) throw err;
     // Range rejected; fall back to full GET.
   }
-  const buffer = await (await transport.request(url, { headers, signal })).arrayBuffer();
+  const buffer = await transport.request(url, { headers, signal }, (response) => response.arrayBuffer());
   return { source: { kind: "buffer", buffer }, ranged: false };
 }
 

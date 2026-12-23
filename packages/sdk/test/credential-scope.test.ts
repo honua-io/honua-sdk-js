@@ -3,7 +3,7 @@ import { openLayerBundle, openStaticCatalog } from "@honua/sdk/cloud-native";
 import { queryAll } from "@honua/sdk/query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type RecordingServer, startRecordingServer } from "./support/recording-servers.js";
-import { REQUEST_KINDS, type RequestKindName, kindNames, sendRequestKind } from "./support/request-kinds.js";
+import { type RequestKindName, kindNames, sendRequestKind } from "./support/request-kinds.js";
 import { SIGN_IN, SOURCE_HEADERS, carriesSecret, isSignedIn } from "./support/sign-in.js";
 
 let configured: RecordingServer;
@@ -17,14 +17,12 @@ beforeEach(async () => {
 afterEach(() => Promise.all([configured.close(), other.close()]));
 
 const addresses = kindNames(({ target }) => target === "address");
-const clientReads = kindNames(({ target, writes }) => target !== "standalone" && !writes);
-const clientKinds = kindNames(({ target }) => target !== "standalone");
-const clientLinks = kindNames(({ target, followsLinks }) => target !== "standalone" && Boolean(followsLinks));
+const everyKind = kindNames(() => true);
+const reads = kindNames(({ writes }) => !writes);
+const links = kindNames(({ followsLinks }) => Boolean(followsLinks));
 const writes = kindNames((kind) => Boolean(kind.writes));
-const sourceHeaderReads = kindNames(
-  (kind) => !kind.writes && ![REQUEST_KINDS.geocoding, REQUEST_KINDS.administration].includes(kind as never),
-);
-const sourceHeaderLinks = sourceHeaderReads.filter((name) => "followsLinks" in REQUEST_KINDS[name]);
+const sourceHeaderReads = kindNames(({ ownHeaders }) => Boolean(ownHeaders));
+const sourceHeaderLinks = sourceHeaderReads.filter((name) => links.includes(name));
 
 const signIn = (name: RequestKindName, root: string, baseUrl = root) =>
   sendRequestKind(name, { root, options: { ...SIGN_IN, baseUrl } });
@@ -45,7 +43,7 @@ const expectSourceHeaders = (server: RecordingServer) => {
 };
 
 describe("sign-in details", () => {
-  it.each(clientKinds)("sign in %s on the configured server", async (name) => {
+  it.each(everyKind)("sign in %s on the configured server", async (name) => {
     await signIn(name, configured.origin);
     expectSignedIn(configured);
   });
@@ -55,19 +53,19 @@ describe("sign-in details", () => {
     expectNoSecrets(other);
   });
 
-  it.each(clientLinks)("stay off links to another host in %s", async (name) => {
+  it.each(links)("stay off links to another host in %s", async (name) => {
     await signIn(name, `${configured.origin}/linked`);
     expectSignedIn(configured);
     expectNoSecrets(other);
   });
 
-  it.each(clientReads)("stay off a redirect of %s to another host", async (name) => {
+  it.each(reads)("stay off a redirect of %s to another host", async (name) => {
     await signIn(name, `${configured.origin}/moved`);
     expectSignedIn(configured);
     expectNoSecrets(other);
   });
 
-  it.each(clientReads)("follow a redirect of %s within the configured server", async (name) => {
+  it.each(reads)("follow a redirect of %s within the configured server", async (name) => {
     await signIn(name, `${configured.origin}/stay`);
     expectSignedIn(configured);
     expect(configured.requests.some(({ path }) => !path.startsWith("/stay"))).toBe(true);
@@ -148,36 +146,26 @@ describe("headers set on one source", () => {
   });
 });
 
-describe("headers set on a catalogue or bundle", () => {
-  it("reach an asset on another host when they are set on that asset", async () => {
-    const catalog = await openStaticCatalog(`${configured.origin}/linked/catalog.json`, { includeDocs: false });
-    const source = await catalog.openAsset(catalog.assets[0], undefined, { headers: SOURCE_HEADERS });
+describe("a catalogue or bundle", () => {
+  it("sends the headers set on one asset to that asset on another host", async () => {
+    await using client = createHonua({ ...SIGN_IN, baseUrl: configured.origin });
+    const catalog = await openStaticCatalog(client, `${configured.origin}/linked/catalog.json`, { includeDocs: false });
+    const source = await catalog.openAsset(catalog.assets[0], { headers: SOURCE_HEADERS });
     other.requests.length = 0;
     if ("query" in source) await source.query();
     expectSourceHeaders(other);
+    expect(other.requests.filter(isSignedIn)).toEqual([]);
   });
 
-  it("reach only the data origin of a bundle without a document address", async () => {
+  it("signs in to the configured server and not to an asset on another host", async () => {
     const assets = {
       grid: { href: `${other.origin}/grid.zarr` },
       data: { href: `${configured.origin}/places.geojson` },
     };
-    await (await openLayerBundle({ assets }, undefined, { headers: SOURCE_HEADERS })).query();
-    expectSourceHeaders(configured);
-    expectNoSecrets(other);
-  });
-
-  it("stay separate from the client that opens a catalogue entry", async () => {
-    const catalog = await openStaticCatalog(`${other.origin}/linked/catalog.json`, {
-      headers: SOURCE_HEADERS,
-      includeDocs: false,
-    });
     await using client = createHonua({ ...SIGN_IN, baseUrl: configured.origin });
-    configured.requests.length = 0;
-    const source = await catalog.openAsset(catalog.assets[0], client);
-    if ("query" in source) await source.query();
+    await (await openLayerBundle(client, { assets })).query();
     expectSignedIn(configured);
-    expect(configured.requests.some(({ headers }) => "x-source-key" in headers)).toBe(false);
+    expectNoSecrets(other);
   });
 });
 

@@ -20,7 +20,7 @@ interface Parcel { [key: string]: unknown; tmk: string; zone: string; assessed_v
 interface RawGeoParquet { version: string; primary_column: string; columns: Record<string, { crs?: string }>; }
 export async function screenDatasets(parcels: readonly Feature<Polygon, Parcel>[], rawMeta: RawGeoParquet, maplibregl?: MapLibreProtocolHost): Promise<void> {
   const honua = createHonua({ baseUrl: "https://demo.honua.io" }); // `apiKey`, `token` and `headers` go only to the `baseUrl` origin; for another host pass `headers` to `open()`
-  const stopCog = maplibregl ? await registerCogProtocol(maplibregl, { colormap: "viridis" }) : undefined;
+  const stopCog = maplibregl ? await registerCogProtocol(honua, maplibregl, { colormap: "viridis" }) : undefined;
   try {
     const local = await honua.open({ id: "parcels", features: parcels });
     const origin = [-156.45, 20.88] as const; const ring = bufferPoint(origin, 500);
@@ -61,10 +61,10 @@ import { createOfflineQueue } from "@honua/sdk/offline";
 import { createRouter } from "@honua/sdk/routing";
 import type { Feature, Point } from "geojson";
 export async function planFieldWork(draft: Feature<Point, { siteId: string; notes: string }>): Promise<void> {
+  const honua = createHonua({ baseUrl: "https://demo.honua.io" }); // every helper takes this client and shares its sign-in, timeout and errors
   // Routes come from the server; without a routing service the call rejects with HonuaCapabilityNotSupportedError. Never draw a substitute.
-  const { geometry, distanceMeters, durationSeconds } = await createRouter({ baseUrl: "https://demo.honua.io" }).route([[-156.45, 20.88], [-156.42, 20.91]], { profile: "driving" });
-  const places = await createGeocoder({ baseUrl: "https://demo.honua.io" }).forward("Wailuku", { limit: 3 });
-  const honua = createHonua({ baseUrl: "https://demo.honua.io" });
+  const { geometry, distanceMeters, durationSeconds } = await createRouter(honua).route([[-156.45, 20.88], [-156.42, 20.91]], { profile: "driving" });
+  const places = await createGeocoder(honua).forward("Wailuku", { limit: 3 });
   const queue = createOfflineQueue({ storageKey: "honua:field-queue" }); // localStorage + in-memory fallback
   queue.enqueue("inspections", { adds: [draft] }); const pending = queue.pending();
   try { if (pending.length > 0) await queue.flush(() => honua.layer("field", 0)); console.log(geometry.type, distanceMeters, durationSeconds, pending[0]?.id, places.length); }

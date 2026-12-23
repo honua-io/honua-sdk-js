@@ -1,7 +1,7 @@
 import type { BBox, FeatureCollection, Geometry } from "geojson";
 import { HonuaHttpError, HonuaValidationError } from "./errors.js";
 import { applyQueryInMemory, computeFeaturesBBox } from "./filter.js";
-import { type HttpTransport, operationPath } from "./http.js";
+import { type HttpTransport, operationPath, withSourceAccess } from "./http.js";
 import { extractFeatures, makeQueryResult } from "./protocols-result.js";
 import { createFeatureStream } from "./realtime.js";
 import type {
@@ -355,7 +355,7 @@ export function createRemoteFeatureSource<P extends Props = Props>(
   const ctx = remoteContext(url, transport, options);
   const { id, protocol, base } = ctx;
   const reads = remoteReads<P>(ctx);
-  return {
+  const source: HonuaSource<P> = {
     id,
     protocol,
     url: base,
@@ -384,4 +384,5 @@ export function createRemoteFeatureSource<P extends Props = Props>(
       });
     },
   };
+  return withSourceAccess(source, { transport, headers: options.headers });
 }

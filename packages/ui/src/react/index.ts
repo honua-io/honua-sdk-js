@@ -368,7 +368,6 @@ export interface HonuaIntrinsicElements {
     HonuaCouplingProps & {
       fields?: string;
       placeholder?: string;
-      "geocode-url"?: string;
     }
   >;
   "honua-export": HonuaElementBaseProps<

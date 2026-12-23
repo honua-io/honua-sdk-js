@@ -1,28 +1,43 @@
 import { type HonuaClient, type HonuaOptions, createHonua } from "@honua/sdk";
 import { createAdminClient } from "@honua/sdk/admin";
-import { createSourceAggregationProvider } from "@honua/sdk/analytics";
-import { inspectCopcHeader, openHonuaExport, openLayerBundle, openStaticCatalog } from "@honua/sdk/cloud-native";
+import { clusterCollection, createSourceAggregationProvider } from "@honua/sdk/analytics";
+import {
+  inspectCopcHeader,
+  openFlatGeobufSource,
+  openHonuaExport,
+  openLayerBundle,
+  openStaticCatalog,
+} from "@honua/sdk/cloud-native";
+import { fetchCoverageSubset, getCoverageMetadata } from "@honua/sdk/coverages";
 import { createGeocoder } from "@honua/sdk/geocoding";
 import { callGrpcWebUnary } from "@honua/sdk/grpc-web";
+import { translateNaturalLanguageQuery } from "@honua/sdk/nl";
+import { queryODataCollection } from "@honua/sdk/odata";
 import { createReplica } from "@honua/sdk/offline";
 import { queryAll } from "@honua/sdk/query";
 import { createRouter } from "@honua/sdk/routing";
-import { openZarrStore } from "@honua/sdk/zarr";
+import { openZarrStore, readZarrChunk } from "@honua/sdk/zarr";
 
 interface RequestContext {
   /** Address the fixture content hangs from; it may redirect or link elsewhere. */
   readonly root: string;
   readonly client: HonuaClient;
-  readonly options: HonuaOptions;
   /** Headers set for this one source instead of on the client. */
   readonly headers?: Readonly<Record<string, string>>;
+  readonly signal?: AbortSignal;
 }
 
 interface RequestKind {
-  /** `address`: opens a URL. `service`: a path on the client's server. `standalone`: takes no client. */
-  readonly target: "address" | "service" | "standalone";
+  /** `address`: opens a URL. `service`: a path on the client's server. */
+  readonly target: "address" | "service";
   readonly writes?: boolean;
   readonly followsLinks?: boolean;
+  /** Opens one source, which may have headers of its own. */
+  readonly ownHeaders?: boolean;
+  /** Stays open until it is closed, so no deadline applies and cancelling ends it without an error. */
+  readonly live?: boolean;
+  /** Changes data, so a lost reply leaves the outcome unknown and is reported as such. */
+  readonly unknownWhenLost?: boolean;
   run(context: RequestContext): Promise<unknown>;
 }
 
@@ -33,8 +48,7 @@ const parquetDriver = {
   },
 };
 const flatGeobufDriver = {
-  async *deserialize(input: unknown) {
-    await new Response(input as BodyInit).arrayBuffer();
+  async *deserialize() {
     yield* [];
   },
 };
@@ -44,64 +58,116 @@ const placesLayer = ({ client, root, headers }: RequestContext) =>
 export const REQUEST_KINDS = {
   geojson: {
     target: "address",
-    run: async ({ client, root, headers }) => (await client.open(`${root}/places.geojson`, { headers })).query(),
+    ownHeaders: true,
+    run: async ({ client, root, headers, signal }) =>
+      (await client.open(`${root}/places.geojson`, { headers })).query({}, { signal }),
   },
   "OGC pages": {
     target: "address",
     followsLinks: true,
-    run: async ({ client, root, headers }) =>
-      queryAll(await client.open(`${root}/collections/places/items`, { headers })),
+    ownHeaders: true,
+    run: async ({ client, root, headers, signal }) =>
+      queryAll(await client.open(`${root}/collections/places/items`, { headers }), {}, { signal }),
   },
   "OData pages": {
     target: "address",
     followsLinks: true,
-    run: async ({ client, root, headers }) => queryAll(await client.open(`${root}/odata/Places`, { headers })),
+    ownHeaders: true,
+    run: async ({ client, root, headers, signal }) =>
+      queryAll(await client.open(`${root}/odata/Places`, { headers }), {}, { signal }),
   },
   "STAC items": {
     target: "address",
     followsLinks: true,
-    run: async ({ client, root, headers }) => (await client.open(`${root}/stac`, { headers })).query(),
+    ownHeaders: true,
+    run: async ({ client, root, headers, signal }) =>
+      (await client.open(`${root}/stac`, { headers })).query({}, { signal }),
   },
-  "GeoServices query": { target: "address", run: async (context) => (await placesLayer(context)).query() },
+  "GeoServices query": {
+    target: "address",
+    ownHeaders: true,
+    run: async (context) => (await placesLayer(context)).query({}, { signal: context.signal }),
+  },
   "GeoParquet ranges": {
     target: "address",
-    run: async ({ client, root, headers }) =>
-      (await client.geoparquet(`${root}/places.parquet`, { headers, driver: parquetDriver })).inspect(),
+    ownHeaders: true,
+    run: async ({ client, root, headers, signal }) =>
+      (await client.geoparquet(`${root}/places.parquet`, { headers, signal, driver: parquetDriver })).inspect({
+        signal,
+      }),
   },
   "PMTiles header": {
     target: "address",
-    run: async ({ client, root, headers }) => (await client.pmtiles(`${root}/tiles.pmtiles`, { headers })).inspect(),
+    ownHeaders: true,
+    run: async ({ client, root, headers, signal }) =>
+      (await client.pmtiles(`${root}/tiles.pmtiles`, { headers })).inspect({ signal }),
   },
   "COG header": {
     target: "address",
-    run: async ({ client, root, headers }) =>
-      (await client.cog(`${root}/image.tif`, { headers, driver: {} })).inspect(),
+    ownHeaders: true,
+    run: async ({ client, root, headers, signal }) =>
+      (await client.cog(`${root}/image.tif`, { headers, driver: {} })).inspect({ signal }),
   },
-  "FlatGeobuf asset": {
+  "FlatGeobuf file": {
     target: "address",
-    run: async ({ client, root, headers }) =>
-      (
-        await openLayerBundle({ assets: { data: { href: `${root}/places.fgb` } } }, client, {
-          headers,
-          drivers: { flatgeobuf: flatGeobufDriver },
-        })
-      ).query(),
+    ownHeaders: true,
+    run: ({ client, root, headers, signal }) =>
+      openFlatGeobufSource(client, `${root}/places.fgb`, { headers, driver: flatGeobufDriver }).query({}, { signal }),
   },
-  "Zarr asset": {
+  "layer bundle": {
     target: "address",
-    run: async ({ client, root, headers }) => {
-      const { visualSource } = await openLayerBundle({ assets: { grid: { href: `${root}/grid.zarr` } } }, client, {
-        headers,
-      });
+    run: async ({ client, root, signal }) => {
+      const assets = { grid: { href: `${root}/grid.zarr` }, data: { href: `${root}/places.geojson` } };
+      const { visualSource, query } = await openLayerBundle(client, { assets }, { signal });
       if (!visualSource || !("readChunk" in visualSource)) throw new Error("Expected a Zarr store");
-      return visualSource.readChunk("", [0]);
+      return Promise.all([visualSource.readChunk("", [0], { signal }), query({}, { signal })]);
     },
+  },
+  "Zarr store": {
+    target: "address",
+    run: async ({ client, root, signal }) =>
+      (await openZarrStore(client, `${root}/grid.zarr`, { signal })).readChunk("", [0]),
+  },
+  "Zarr chunk": {
+    target: "address",
+    run: ({ client, root, signal }) => readZarrChunk(client, `${root}/grid.zarr`, { coords: [0], format: 3, signal }),
+  },
+  "COPC header": {
+    target: "address",
+    run: ({ client, root, signal }) => inspectCopcHeader(client, `${root}/points.copc.laz`, { signal }),
+  },
+  "static catalogue": {
+    target: "address",
+    followsLinks: true,
+    run: async ({ client, root, signal }) => {
+      const catalog = await openStaticCatalog(client, `${root}/catalog.json`, { includeDocs: false, signal });
+      const source = await catalog.openAsset(catalog.assets[0]);
+      return "query" in source ? source.query({}, { signal }) : undefined;
+    },
+  },
+  "server statistics": {
+    target: "address",
+    ownHeaders: true,
+    run: async (context) =>
+      createSourceAggregationProvider(await placesLayer(context)).aggregate({
+        kind: "sum",
+        field: "area",
+        signal: context.signal,
+      }),
   },
   "event stream": {
     target: "address",
-    run: async ({ client, root, headers }) => {
+    ownHeaders: true,
+    live: true,
+    run: async ({ client, root, headers, signal }) => {
       const url = `${root}/events`;
-      const stream = await client.stream(`${root}/places`, { url, headers, transport: "sse", reconnect: false });
+      const stream = await client.stream(`${root}/places`, {
+        url,
+        headers,
+        signal,
+        transport: "sse",
+        reconnect: false,
+      });
       try {
         return await new Promise((resolve, reject) => {
           stream.on("error", (event) => reject(event.data.error));
@@ -115,73 +181,66 @@ export const REQUEST_KINDS = {
   "feature edit": {
     target: "address",
     writes: true,
+    unknownWhenLost: true,
     run: async (context) =>
-      (await placesLayer(context)).applyEdits({ adds: [{ type: "Feature", geometry: null, properties: {} }] }),
+      (await placesLayer(context)).applyEdits(
+        { adds: [{ type: "Feature", geometry: null, properties: {} }] },
+        { signal: context.signal },
+      ),
   },
   export: {
     target: "service",
     followsLinks: true,
-    run: async ({ client, headers }) => (await openHonuaExport(client, "places", { headers })).query(),
+    run: async ({ client, signal }) => (await openHonuaExport(client, "places", { signal })).query({}, { signal }),
   },
-  geocoding: { target: "service", run: ({ options }) => createGeocoder(options).forward("park") },
+  geocoding: { target: "service", run: ({ client, signal }) => createGeocoder(client).forward("park", { signal }) },
   routing: {
     target: "service",
     writes: true,
-    run: ({ options }) =>
-      createRouter(options).route([
-        [0, 0],
-        [1, 1],
-      ]),
+    run: ({ client, signal }) =>
+      createRouter(client).route(
+        [
+          [0, 0],
+          [1, 1],
+        ],
+        { signal },
+      ),
   },
-  administration: { target: "service", run: ({ options }) => createAdminClient(options).listServices() },
+  administration: {
+    target: "service",
+    run: ({ client, signal }) => createAdminClient(client).listServices({ signal }),
+  },
+  "OData collection": {
+    target: "service",
+    run: ({ client, signal }) => queryODataCollection(client, "Places", { signal }),
+  },
+  "coverage metadata": {
+    target: "service",
+    run: ({ client, signal }) => getCoverageMetadata(client, "dem", { signal }),
+  },
+  "coverage subset": {
+    target: "service",
+    run: ({ client, signal }) => fetchCoverageSubset(client, "dem", { signal }),
+  },
+  "spatial analytics": {
+    target: "service",
+    writes: true,
+    run: ({ client, signal }) => clusterCollection(client, "places", { algorithm: "kmeans", k: 2, signal }),
+  },
+  "language translation": {
+    target: "service",
+    writes: true,
+    run: ({ client, signal }) => translateNaturalLanguageQuery(client, "parks", { signal }),
+  },
   "gRPC-Web call": {
     target: "service",
     writes: true,
-    run: ({ client, headers }) => callGrpcWebUnary(client, "/places.Service/Get", { data: new Uint8Array(), headers }),
+    run: ({ client, signal }) => callGrpcWebUnary(client, "/places.Service/Get", { data: new Uint8Array(), signal }),
   },
   "replica registration": {
     target: "service",
     writes: true,
-    run: ({ client, headers }) => createReplica(client, "places", { replicaName: "field", layers: [0], headers }),
-  },
-  "custom client": {
-    target: "service",
-    writes: true,
-    run: async ({ options: { baseUrl, headers: clientHeaders, apiKey, token }, headers }) => {
-      const bearer = typeof token === "function" ? await token() : token;
-      const signIn = { ...(apiKey && { "X-API-Key": apiKey }), ...(bearer && { Authorization: `Bearer ${bearer}` }) };
-      const customClient = {
-        baseUrl,
-        headers: { ...clientHeaders, ...signIn },
-        request: (url: string, init?: RequestInit) => fetch(url, init),
-      };
-      return callGrpcWebUnary(customClient, "/places.Service/Get", { data: new Uint8Array(), headers });
-    },
-  },
-  "static catalogue": {
-    target: "standalone",
-    followsLinks: true,
-    run: async ({ root, headers }) => {
-      const catalog = await openStaticCatalog(`${root}/catalog.json`, { headers, includeDocs: false });
-      const source = await catalog.openAsset(catalog.assets[0]);
-      return "query" in source ? source.query() : undefined;
-    },
-  },
-  "COPC header": {
-    target: "standalone",
-    run: ({ root, headers }) => inspectCopcHeader(`${root}/points.copc.laz`, { headers }),
-  },
-  "Zarr store": {
-    target: "standalone",
-    run: async ({ root, headers }) => (await openZarrStore(`${root}/grid.zarr`, { headers })).readChunk("", [0]),
-  },
-  "server statistics": {
-    target: "standalone",
-    run: async (context) =>
-      createSourceAggregationProvider(await placesLayer(context), { headers: context.headers }).aggregate({
-        kind: "sum",
-        field: "area",
-      }),
+    run: ({ client, signal }) => createReplica(client, "places", { replicaName: "field", layers: [0], signal }),
   },
 } satisfies Record<string, RequestKind>;
 
@@ -192,7 +251,7 @@ export const kindNames = (matches: (kind: RequestKind) => boolean): RequestKindN
 
 export async function sendRequestKind(
   name: RequestKindName,
-  request: { readonly root: string; readonly options: HonuaOptions; readonly headers?: Record<string, string> },
+  request: Omit<RequestContext, "client"> & { readonly options: HonuaOptions },
 ): Promise<void> {
   await using client = createHonua(request.options);
   await REQUEST_KINDS[name].run({ ...request, client });

@@ -56,11 +56,11 @@ async function send(pageServer: RecordingServer, request: Omit<PageRequest, "bas
 }
 
 const addresses = kindNames(({ target }) => target === "address");
-const clientKinds = kindNames(({ target }) => target !== "standalone");
-const clientLinks = kindNames(({ target, followsLinks }) => target !== "standalone" && Boolean(followsLinks));
-const clientReads = kindNames(({ target, writes }) => target !== "standalone" && !writes);
+const everyKind = kindNames(() => true);
+const links = kindNames(({ followsLinks }) => Boolean(followsLinks));
+const reads = kindNames(({ writes }) => !writes);
 const writes = kindNames((kind) => Boolean(kind.writes));
-const standalone = kindNames(({ target }) => target === "standalone");
+const ownHeaders = kindNames((kind) => Boolean(kind.ownHeaders));
 
 const expectSignedIn = () => {
   expect(configured.requests).not.toHaveLength(0);
@@ -77,7 +77,7 @@ const PAGE_SERVERS: [string, () => RecordingServer][] = [
 ];
 
 describe.each(PAGE_SERVERS)("a page served from %s", (_label, pageServer) => {
-  it.each(clientKinds)("signs in %s", async (name) => {
+  it.each(everyKind)("signs in %s", async (name) => {
     expect(await send(pageServer(), { name, root: configured.origin, credentials: "all" })).toBeNull();
     expectSignedIn();
   });
@@ -88,7 +88,7 @@ describe.each(PAGE_SERVERS)("a page served from %s", (_label, pageServer) => {
     expectNoSecrets();
   });
 
-  it.each(clientLinks)("keeps sign-in details off links to another host in %s", async (name) => {
+  it.each(links)("keeps sign-in details off links to another host in %s", async (name) => {
     expect(await send(pageServer(), { name, root: `${configured.origin}/linked`, credentials: "all" })).toBeNull();
     expectSignedIn();
     expectNoSecrets();
@@ -96,13 +96,13 @@ describe.each(PAGE_SERVERS)("a page served from %s", (_label, pageServer) => {
 });
 
 describe.each(PAGE_SERVERS)("a redirect to another host on a page served from %s", (_label, pageServer) => {
-  it.each(clientReads)("does not follow a redirect of %s to another host with an API key", async (name) => {
+  it.each(reads)("does not follow a redirect of %s to another host with an API key", async (name) => {
     const error = await send(pageServer(), { name, root: `${configured.origin}/moved`, credentials: "all" });
     expect(error).toMatch(/redirect/i);
     expect(other.requests).toEqual([]);
   });
 
-  it.each(clientReads)("follows a redirect of %s to another host without the bearer token", async (name) => {
+  it.each(reads)("follows a redirect of %s to another host without the bearer token", async (name) => {
     expect(await send(pageServer(), { name, root: `${configured.origin}/moved`, credentials: "bearer" })).toBeNull();
     expect(configured.requests.every(carriesSecret)).toBe(true);
     expectNoSecrets();
@@ -115,7 +115,7 @@ describe.each(PAGE_SERVERS)("a redirect to another host on a page served from %s
     expect(other.requests).toEqual([]);
   });
 
-  it.each(standalone)("keeps the headers of one source off a redirect of %s to another host", async (name) => {
+  it.each(ownHeaders)("keeps the headers of one source off a redirect of %s to another host", async (name) => {
     await send(pageServer(), { name, root: `${configured.origin}/moved`, credentials: "source" });
     expect(configured.requests).not.toHaveLength(0);
     expect(configured.requests.every(carriesSecret)).toBe(true);
@@ -152,13 +152,13 @@ describe("a redirect within the configured server", () => {
   });
   const reachedFinalAddress = () => configured.requests.some(({ path }) => !path.startsWith("/stay"));
 
-  it.each(clientReads)("stays signed in for %s on a page from the same origin", async (name) => {
+  it.each(reads)("stays signed in for %s on a page from the same origin", async (name) => {
     expect(await send(configured, redirected(name, "all"))).toBeNull();
     expectSignedIn();
     expect(reachedFinalAddress()).toBe(true);
   });
 
-  it.each(clientReads)("keeps the bearer token for %s on a page from another origin", async (name) => {
+  it.each(reads)("keeps the bearer token for %s on a page from another origin", async (name) => {
     expect(await send(app, redirected(name, "bearer"))).toBeNull();
     expect(configured.requests.every(carriesSecret)).toBe(true);
     expect(reachedFinalAddress()).toBe(true);

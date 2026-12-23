@@ -1,7 +1,9 @@
 import {
   HonuaAbortError,
+  HonuaAuthError,
   HonuaCapabilityNotSupportedError,
   type HonuaQuery,
+  HonuaRateLimitError,
   type HonuaSource,
   type QueryResult,
   createHonua,
@@ -84,6 +86,7 @@ function createSpySource(
     readonly url?: string;
     readonly features?: Feature<Geometry, SampleProps>[];
     readonly countValue?: number;
+    readonly fetch?: typeof globalThis.fetch;
   } = {},
 ) {
   const protocol = config.protocol ?? "geoservices";
@@ -94,17 +97,10 @@ function createSpySource(
   const count = vi.fn(
     async (_q?: HonuaQuery, _opts?: { readonly signal?: AbortSignal }) => config.countValue ?? features.length,
   );
-  const source: HonuaSource<SampleProps> = {
-    id: "test-layer",
-    protocol,
-    url: config.url ?? "https://api.honua.io/rest/services/parcels/FeatureServer/0",
-    inspect: vi.fn(),
-    query,
-    count,
-    extent: vi.fn(),
-    stream: vi.fn(),
-    applyEdits: vi.fn(),
-  };
+  const url = config.url ?? "https://api.honua.io/rest/services/parcels/FeatureServer/0";
+  const client = createHonua({ baseUrl: "https://api.honua.io", retries: 0, fetch: config.fetch });
+  const opened = client.layer<SampleProps>("parcels", 0, { protocol: "geoservices" });
+  const source: HonuaSource<SampleProps> = Object.assign(opened, { id: "test-layer", protocol, url, query, count });
   return { source, query, count };
 }
 
@@ -138,13 +134,13 @@ it("pushes count aggregations directly to source.count() with composed filters, 
 });
 
 it("pushes scalar GeoServices statistics via outStatistics with 0 feature transfer", async () => {
-  const { source, query } = createSpySource({ protocol: "geoservices" });
   const urls: string[] = [];
   const mockFetch: typeof globalThis.fetch = async (input) => {
     urls.push(String(input));
     return makeJsonResponse({ features: [{ attributes: { STAT_VALUE: 1_250_000, STAT_COUNT: 50_000 } }] });
   };
-  const provider = createSourceAggregationProvider(source, { fetch: mockFetch });
+  const { source, query } = createSpySource({ fetch: mockFetch });
+  const provider = createSourceAggregationProvider(source);
   const result = await provider.aggregate({
     kind: "sum",
     field: "value",
@@ -165,7 +161,6 @@ it("pushes scalar GeoServices statistics via outStatistics with 0 feature transf
 });
 
 it("pushes GeoServices groupBy statistics via groupByFieldsForStatistics and sorts descending", async () => {
-  const { source, query } = createSpySource({ protocol: "geoservices" });
   const urls: string[] = [];
   const mockFetch: typeof globalThis.fetch = async (input) => {
     urls.push(String(input));
@@ -177,7 +172,8 @@ it("pushes GeoServices groupBy statistics via groupByFieldsForStatistics and sor
       ],
     });
   };
-  const provider = createSourceAggregationProvider(source, { fetch: mockFetch });
+  const { source, query } = createSpySource({ fetch: mockFetch });
+  const provider = createSourceAggregationProvider(source);
   const result = await provider.aggregate({ kind: "groupBy", field: "zone", stat: "sum", valueField: "value" });
   expect(query).not.toHaveBeenCalled();
   const params = new URL(urls[0]).searchParams;
@@ -194,15 +190,15 @@ it("pushes GeoServices groupBy statistics via groupByFieldsForStatistics and sor
 });
 
 it("falls back cleanly to source.query with projected fields when GeoServices statistics fail", async () => {
-  const { source, query } = createSpySource({ protocol: "geoservices" });
   const failingFetch: typeof globalThis.fetch = async () =>
     makeJsonResponse({ error: { code: 400, message: "unsupported" } });
-  const provider = createSourceAggregationProvider(source, { fetch: failingFetch, maxSampleRows: 500 });
+  const { source, query } = createSpySource({ fetch: failingFetch });
+  const provider = createSourceAggregationProvider(source, { maxSampleRows: 500 });
   const avgResult = await provider.aggregate({ kind: "avg", field: "value" });
   expect(avgResult).toEqual({ value: 30, count: 5, totalCount: 5 });
   expect(query).toHaveBeenCalledWith({ fields: ["value"], limit: 500, includeGeometry: false }, undefined);
   const ignoredFetch: typeof globalThis.fetch = async () => makeJsonResponse({ features: [{ attributes: { id: 1 } }] });
-  const fallbackProvider = createSourceAggregationProvider(source, { fetch: ignoredFetch });
+  const fallbackProvider = createSourceAggregationProvider(createSpySource({ fetch: ignoredFetch }).source);
   const groupResult = await fallbackProvider.aggregate({
     kind: "groupBy",
     field: "zone",
@@ -213,9 +209,9 @@ it("falls back cleanly to source.query with projected fields when GeoServices st
 });
 
 it("respects enableServerStatistics: false and uses source.query directly", async () => {
-  const { source, query } = createSpySource({ protocol: "geoservices" });
   const mockFetch = vi.fn();
-  const provider = createSourceAggregationProvider(source, { enableServerStatistics: false, fetch: mockFetch });
+  const { source, query } = createSpySource({ fetch: mockFetch });
+  const provider = createSourceAggregationProvider(source, { enableServerStatistics: false });
   const result = await provider.aggregate({ kind: "max", field: "value" });
   expect(mockFetch).not.toHaveBeenCalled();
   expect(query).toHaveBeenCalledTimes(1);
@@ -312,13 +308,13 @@ it("supports searchText in queryPage via server searchFields and client-side sea
 
 it("forwards AbortSignal to count, query, and GeoServices fetch without swallowing aborts", async () => {
   const controller = new AbortController();
-  const { source, query, count } = createSpySource({ protocol: "geoservices" });
   const abortFetch: typeof globalThis.fetch = async (_url, init) => {
-    expect(init?.signal).toBe(controller.signal);
     controller.abort();
+    expect(init?.signal?.aborted).toBe(true);
     throw Object.assign(new Error("Aborted"), { name: "AbortError" });
   };
-  const provider = createSourceAggregationProvider(source, { fetch: abortFetch });
+  const { source, query, count } = createSpySource({ fetch: abortFetch });
+  const provider = createSourceAggregationProvider(source);
   await expect(provider.aggregate({ kind: "sum", field: "value", signal: controller.signal })).rejects.toThrow(
     HonuaAbortError,
   );
@@ -346,7 +342,6 @@ it("returns clean empty results across all aggregation kinds and queryPage", asy
 });
 
 it("counts rows with * or configured objectIdField in GeoServices groupBy so null buckets are counted", async () => {
-  const { source } = createSpySource({ protocol: "geoservices" });
   const statsRequests: unknown[] = [];
   const mockFetch: typeof globalThis.fetch = async (input) => {
     statsRequests.push(JSON.parse(new URL(String(input)).searchParams.get("outStatistics") ?? "[]"));
@@ -354,7 +349,8 @@ it("counts rows with * or configured objectIdField in GeoServices groupBy so nul
       features: [{ attributes: { zone: "North", stat_count: 10 } }, { attributes: { zone: null, stat_count: 4 } }],
     });
   };
-  const defaultProvider = createSourceAggregationProvider(source, { fetch: mockFetch });
+  const { source } = createSpySource({ fetch: mockFetch });
+  const defaultProvider = createSourceAggregationProvider(source);
   const defaultResult = await defaultProvider.aggregate({ kind: "groupBy", field: "zone" });
   expect(statsRequests[0]).toEqual([
     { statisticType: "count", onStatisticField: "*", outStatisticFieldName: "stat_count" },
@@ -364,7 +360,7 @@ it("counts rows with * or configured objectIdField in GeoServices groupBy so nul
     { category: "Unknown", value: 4, count: 4 },
   ]);
 
-  const oidProvider = createSourceAggregationProvider(source, { fetch: mockFetch, objectIdField: "OBJECTID" });
+  const oidProvider = createSourceAggregationProvider(source, { objectIdField: "OBJECTID" });
   await oidProvider.aggregate({ kind: "groupBy", field: "zone", stat: "sum", valueField: "value" });
   expect(statsRequests[1]).toEqual([
     { statisticType: "sum", onStatisticField: "value", outStatisticFieldName: "stat_value" },
@@ -415,4 +411,14 @@ it("paginates multi-page fallback queries up to maxSampleRows and throws on trun
   await expect(cappedProvider.aggregate({ kind: "sum", field: "value" })).rejects.toThrow(
     HonuaCapabilityNotSupportedError,
   );
+});
+
+it.each([
+  [401, HonuaAuthError],
+  [429, HonuaRateLimitError],
+])("reports status %i for server statistics instead of reading every row", async (status, expected) => {
+  const { source, query } = createSpySource({ fetch: async () => makeJsonResponse({ message: "No" }, status) });
+  const provider = createSourceAggregationProvider(source);
+  await expect(provider.aggregate({ kind: "sum", field: "value" })).rejects.toBeInstanceOf(expected);
+  expect(query).not.toHaveBeenCalled();
 });

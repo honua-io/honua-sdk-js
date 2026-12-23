@@ -17,7 +17,7 @@ import {
 import { applyNaturalLanguageResult, translateNaturalLanguageQuery } from "@honua/sdk/nl";
 import { compileODataFilter, queryODataCollection } from "@honua/sdk/odata";
 import { createReplica, createReplicaStore, syncReplica, unregisterReplica } from "@honua/sdk/offline";
-import { openZarrStore, readZarrChunk } from "@honua/sdk/zarr";
+import { openZarrStore } from "@honua/sdk/zarr";
 import type { Feature } from "geojson";
 import { expect, it, vi } from "vitest";
 
@@ -161,11 +161,11 @@ it("reads Zarr v3 metadata & chunks with both '/' and '.' separators", async () 
       return new Response("Not Found", { status: 404 });
     };
 
-  const slashStore = await openZarrStore("https://cdn.honua.io/sst.zarr", { fetch: makeFetch("/") });
-  expect([...(await readZarrChunk(slashStore, { coords: [0, 1] }))]).toEqual([1, 2, 3, 4]);
+  const slashStore = await openZarrStore(createHonua({ fetch: makeFetch("/") }), "https://cdn.honua.io/sst.zarr");
+  expect([...(await slashStore.readChunk("", [0, 1]))]).toEqual([1, 2, 3, 4]);
   expect(requested.at(-1)).toBe("https://cdn.honua.io/sst.zarr/c/0/1");
 
-  const dotStore = await openZarrStore("https://cdn.honua.io/dot.zarr", { fetch: makeFetch(".") });
+  const dotStore = await openZarrStore(createHonua({ fetch: makeFetch(".") }), "https://cdn.honua.io/dot.zarr");
   expect([...(await dotStore.readChunk("", [0, 1]))]).toEqual([1, 2, 3, 4]);
   expect(requested.at(-1)).toBe("https://cdn.honua.io/dot.zarr/c.0.1");
 });

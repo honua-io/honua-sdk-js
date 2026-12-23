@@ -1,6 +1,6 @@
 import type { BBox } from "geojson";
 import { HonuaCapabilityNotSupportedError, HonuaValidationError } from "./errors.js";
-import type { HttpTransport } from "./http.js";
+import { type HttpTransport, type SourceAccess, withSourceAccess } from "./http.js";
 import type { HonuaSource, OpenOptions, SourceMetadata } from "./types.js";
 
 const PMTILES_MAGIC = "PMTiles";
@@ -61,20 +61,76 @@ export function parsePMTilesHeader(buffer: ArrayBuffer): PMTilesHeaderInfo {
   };
 }
 
-const registeredMaplibreInstances = new WeakSet<object>();
-
-export async function ensurePMTilesProtocol(maplibre: {
+interface ProtocolHost {
   addProtocol?: (scheme: string, handler: unknown) => void;
-}): Promise<boolean> {
-  if (typeof maplibre.addProtocol !== "function") return false;
-  if (registeredMaplibreInstances.has(maplibre)) return true;
+}
+
+const registeredProtocols = new WeakMap<ProtocolHost, { readonly protocol: any; readonly peer: any }>();
+
+export async function ensurePMTilesProtocol(maplibre: ProtocolHost) {
+  if (typeof maplibre.addProtocol !== "function") return undefined;
   const pmtilesPkg = "pmtiles";
-  const pmtilesMod: any = await import(/* @vite-ignore */ pmtilesPkg).catch(() => null);
-  if (!pmtilesMod?.Protocol) return false;
-  const protocol = new pmtilesMod.Protocol();
+  const peer: any = await import(/* @vite-ignore */ pmtilesPkg).catch(() => null);
+  if (!peer?.Protocol) return undefined;
+  const existing = registeredProtocols.get(maplibre);
+  if (existing) return existing;
+  const protocol = new peer.Protocol();
   maplibre.addProtocol("pmtiles", protocol.tile.bind(protocol));
-  registeredMaplibreInstances.add(maplibre);
-  return true;
+  const registered = { protocol, peer };
+  registeredProtocols.set(maplibre, registered);
+  return registered;
+}
+
+/** Chrome on Windows fails to read partial replies back from its HTTP cache. */
+const cannotCacheRanges = () =>
+  /Windows/.test(globalThis.navigator?.userAgent ?? "") && /Chrom|Edg|OPR|Brave/.test(navigator.userAgent);
+
+/** Archive reads for the `pmtiles` peer, sent through the transport that opened the source. */
+function archiveReader(
+  { url, key }: { readonly url: string; readonly key: string },
+  { transport, headers }: SourceAccess,
+  peer: { readonly EtagMismatch: new (message: string) => Error },
+) {
+  let changed = false;
+  return {
+    getKey: () => key,
+    async getBytes(offset: number, length: number, signal?: AbortSignal, etag?: string) {
+      const cache = changed ? "reload" : cannotCacheRanges() ? "no-store" : undefined;
+      const range = { ...headers, Range: `bytes=${offset}-${offset + length - 1}` };
+      const bytes = await transport.request(url, { headers: range, signal, cache }, async (response) => {
+        const size = Number(response.headers.get("content-length") ?? Number.NaN);
+        if (response.status !== 206 && !(size <= length)) {
+          await response.body?.cancel();
+          throw new HonuaCapabilityNotSupportedError("range requests", "pmtiles", url);
+        }
+        const tag = response.headers.get("etag");
+        return {
+          data: await response.arrayBuffer(),
+          etag: tag?.startsWith("W/") ? undefined : (tag ?? undefined),
+          cacheControl: response.headers.get("cache-control") ?? undefined,
+          expires: response.headers.get("expires") ?? undefined,
+        };
+      });
+      changed = Boolean(etag && bytes.etag && etag !== bytes.etag);
+      if (changed) throw new peer.EtagMismatch("The archive changed while it was being read");
+      return bytes;
+    },
+  };
+}
+
+/** Serve one opened archive under a key of its own, so two sources on one map library never share a sign-in. */
+export async function openArchiveTiles(
+  maplibre: ProtocolHost,
+  url: string,
+  access: SourceAccess,
+): Promise<{ readonly url: string; close(): void }> {
+  const registered = await ensurePMTilesProtocol(maplibre);
+  if (!registered) return { url: `pmtiles://${url}`, close() {} };
+  const { protocol, peer } = registered;
+  let key = url;
+  for (let n = 2; protocol.get(key); n += 1) key = `${url}#${n}`;
+  protocol.add(new peer.PMTiles(archiveReader({ url, key }, access, peer)));
+  return { url: `pmtiles://${key}`, close: () => protocol.tiles.delete(key) };
 }
 
 export function createPMTilesSource<P extends Record<string, unknown> = Record<string, unknown>>(
@@ -91,19 +147,18 @@ export function createPMTilesSource<P extends Record<string, unknown> = Record<s
       "pmtiles");
   let cached: SourceMetadata | undefined;
 
-  return {
+  const source: HonuaSource<P> = {
     id,
     protocol: "pmtiles",
     url,
 
     async inspect(opts) {
       if (!opts?.refresh && cached) return cached;
-      const response = await transport.request(url, {
-        headers: { Range: "bytes=0-126", ...options.headers },
-        signal: opts?.signal ?? options.signal,
-      });
-      const buf = await response.arrayBuffer();
-      const header = parsePMTilesHeader(buf);
+      const header = await transport.request(
+        url,
+        { headers: { Range: "bytes=0-126", ...options.headers }, signal: opts?.signal ?? options.signal },
+        async (response) => parsePMTilesHeader(await response.arrayBuffer()),
+      );
       cached = {
         id,
         protocol: "pmtiles",
@@ -149,4 +204,5 @@ export function createPMTilesSource<P extends Record<string, unknown> = Record<s
       throw new HonuaCapabilityNotSupportedError("edit", "pmtiles", id);
     },
   };
+  return withSourceAccess(source, { transport, headers: options.headers });
 }

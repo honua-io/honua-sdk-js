@@ -1,7 +1,7 @@
 import type { LineString } from "geojson";
 import { HonuaCapabilityNotSupportedError, HonuaHttpError } from "../errors.js";
-import { createHttpTransport } from "../http.js";
-import type { HonuaOptions } from "../types.js";
+import { clientTransport } from "../http.js";
+import type { HonuaClient } from "../types.js";
 
 export type RouteProfile = "driving" | "walking" | "cycling";
 
@@ -27,8 +27,8 @@ function routingUnavailable(cause?: HonuaHttpError): HonuaCapabilityNotSupported
   return error;
 }
 
-export function createRouter(options: HonuaOptions): HonuaRouter {
-  const transport = createHttpTransport(options);
+export function createRouter(client: HonuaClient): HonuaRouter {
+  const transport = clientTransport(client);
 
   return {
     async route(waypoints, opts) {

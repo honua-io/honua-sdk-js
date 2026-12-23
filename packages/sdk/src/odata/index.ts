@@ -1,16 +1,11 @@
 import type { FeatureCollection, Geometry } from "geojson";
-import { type RequestClientLike, sendClientJson } from "../client-request.js";
 import { HonuaValidationError } from "../errors.js";
-import { trimTrailingSlashes } from "../http.js";
-import type { FilterExpr, HonuaClient, HonuaOptions } from "../types.js";
+import { clientTransport, trimTrailingSlashes } from "../http.js";
+import type { FilterExpr, HonuaClient } from "../types.js";
 
 import { readFeatureJson } from "../feature-json.js";
 import { compileODataFilter, rowToFeature } from "./codec.js";
 export { compileODataFilter } from "./codec.js";
-
-export type ODataClientLike = RequestClientLike;
-
-export type ODataClientInput = string | HonuaClient | HonuaOptions | ODataClientLike;
 
 export interface ODataQueryOptions {
   readonly basePath?: string;
@@ -23,7 +18,6 @@ export interface ODataQueryOptions {
   readonly geometryField?: string;
   readonly idField?: string;
   readonly signal?: AbortSignal;
-  readonly headers?: Readonly<Record<string, string>>;
 }
 
 export interface ODataQueryResult<P extends Record<string, unknown> = Record<string, unknown>>
@@ -52,16 +46,16 @@ function buildODataPath(collectionName: string, options: ODataQueryOptions): str
 
 /** Query an OData v4 spatial collection (`$filter`, `$select`, `$top`, `$skip`, `$count`) and return GeoJSON. */
 export async function queryODataCollection<P extends Record<string, unknown> = Record<string, unknown>>(
-  clientOrUrl: ODataClientInput,
+  client: HonuaClient,
   collectionName: string,
   options: ODataQueryOptions = {},
 ): Promise<ODataQueryResult<P>> {
   const path = buildODataPath(collectionName, options);
-  const raw = await sendClientJson(clientOrUrl, path, {
-    headers: options.headers,
-    signal: options.signal,
-    consume: readFeatureJson,
-  });
+  const raw = await clientTransport(client).request(
+    path,
+    { headers: { Accept: "application/json" }, signal: options.signal },
+    readFeatureJson,
+  );
 
   const rows = Array.isArray(raw.value) ? (raw.value as Record<string, unknown>[]) : [];
   const features = rows.map((row) => rowToFeature<P>(row, options.geometryField, options.idField));

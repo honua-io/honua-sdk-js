@@ -1,5 +1,5 @@
-import { createHttpTransport } from "../http.js";
-import type { HonuaOptions } from "../types.js";
+import { clientTransport } from "../http.js";
+import type { HonuaClient } from "../types.js";
 
 export interface AdminServiceSummary {
   readonly id: string;
@@ -96,8 +96,8 @@ function extractCompatibility(payload: RawCapabilitiesEnvelope): AdminCompatibil
   };
 }
 
-export function createAdminClient(options: HonuaOptions): HonuaAdminClient {
-  const transport = createHttpTransport(options);
+export function createAdminClient(client: HonuaClient): HonuaAdminClient {
+  const transport = clientTransport(client);
 
   return {
     async listServices(reqOpts) {

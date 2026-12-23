@@ -15,7 +15,7 @@ Capture these six concrete requirements from the legacy app:
 1. **Data sources:** Service URLs — Honua REST, native GeoServices REST (`protocol: "geoservices"` / `/featureserver/{layer}` query + form-encoded `applyEdits`), OGC API Features & WFS 2.0 / lazy WFS-T 2.0 XML (`protocol: "wfs"`), static STAC catalogs, PMTiles/COG/GeoParquet bundles (all native with zero compatibility shims) — plus refresh cadence and auth headers.
 2. **Symbology & palettes:** Thematic encoding (choropleth, categorical, proportional symbol, 3D extrusion, heatmap, cluster, or GPU arcs/hexagons) and domain palette (`ink-vermilion`, `parchment-ochre`, `marine-phosphor`, `alpine-slate`, `blue-neutral-rust`).
 3. **Filters & queries:** Attribute filters (`filter.and`, `filter.in`, `filter.gte`/`lte`), numeric range brushes, spatial intersections, and viewport scoping (`follow-extent`).
-4. **Interactions & editing:** Feature click/hover inspection, popups, tooltips, draw/measure, `terrain`/`sky` + `registerCustomLayers()`, remote `geocode-url`, `type="timeseries"` / `source-mode="raster"` widgets, `<honua-swipe>`, or opt-in `@honua/ui/editor` (`registerHonuaEditor`, `VertexEditSession`).
+4. **Interactions & editing:** Feature click/hover inspection, popups, tooltips, draw/measure, `terrain`/`sky` + `registerCustomLayers()`, place search (`<honua-search>` with its `client` property), `type="timeseries"` / `source-mode="raster"` widgets, `<honua-swipe>`, or opt-in `@honua/ui/editor` (`registerHonuaEditor`, `VertexEditSession`).
 5. **Layout & widgets:** Full-bleed `layout="canvas"` with floating `slot="top|left|right|bottom"` docks or `layout="workbench"`, plus opt-in `widget-controls`, `drawer-toggle`, `visibility-toggle`, and `share-toggle`.
 6. **Export & sharing:** CSV/GeoJSON/PNG snapshot exports (`<honua-export formats="csv,geojson,png">`) and deep-link state persistence (`sync-url`).
 
@@ -43,7 +43,7 @@ export async function connectModernizedData(
       honua.open("https://gis.example.org/wfs?typeNames=topp:parcels", { protocol: "wfs" }),
     ]);
     context.setFeatures(result.features, { sourceId: bundle.id });
-    const catalog = await openStaticCatalog("https://cdn.honua.io/stac/catalog.json");
+    const catalog = await openStaticCatalog(honua, "https://cdn.honua.io/stac/catalog.json");
     console.log(escapeHtml(catalog.title ?? catalog.id), bundle.mode, bundle.renderProtocol, legacyGs.protocol, wfsLayer.protocol);
     const deck = await bindDeckToContext(mapEl, context, {
       Overlay: deckKit.Overlay,

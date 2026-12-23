@@ -224,7 +224,7 @@
     "syncOverlayAndPrimaryOrder": "6d8fdb7f3e76195bb2b27d5492eefa978888cf0c99ba34ef0318dd1e071c2c31"
   },
   "@honua/sdk/offline": {
-    "CreateReplicaOptions": "7b039cf67048527690569c1f4d86a1c04b9586080ceb2b18866288abf8406dc7",
+    "CreateReplicaOptions": "e89e0e09e00e7508ebe6433af81cbf11340b9ac628a1b8a418db122cccf2fcd2",
     "CreateReplicaResult": "df2c8c43e0dfe27ae2325f799696d0761e9b701c8069d04fa2249167bf4bb6b3",
     "OfflineEditQueue": "e2b53de6dcee7860549dd0404bd553c6ff64dea699bd760c9362191d0453ca0b",
     "OfflineQueue": "b1c41e8588e24c3c7883a88e63dab87003db8b694e7992a7fa05bb8678853bae",
@@ -233,8 +233,6 @@
     "OfflineStorageLike": "5178cd2cf4d91a88a985fc5303e7f618a7ee903d66a10ece184de1b64bcc3589",
     "QueuedEditBatch": "ffb84d9b48e027464a50869ef4e88dec9c1c9a48f52a2cf3d51c2bf521a37136",
     "ReplicaCheckpoint": "7d9806e0f610fc64ff701c102d2da586334eb6a675fa7913d4e7b9b1fda09b3f",
-    "ReplicaClientInput": "16fbb87a3288f67785835cd0f819b54de04c155b3cff28a4163d388ecaba12a0",
-    "ReplicaClientLike": "089849ac64e0ac20e4f2bdb3c9799f0cdb68b2f8d3ea6b42a574b9ea0a5461d0",
     "ReplicaLayerEdits": "3c2ccb29e889ee6cb672266f6d14aa0aba6d5c3c5d0b7c6a1977251500264d3a",
     "ReplicaLayerGeneration": "5f87cb2ac843d608ee5da4746b4262935d6d9dd0a21f7a42846c0d77b80782a1",
     "ReplicaLayerSnapshot": "c2270de1eecf23f23a7a4b9c80c5a8fbf2e9dd4ed5118e2aa78e5408ac1953b6",
@@ -243,33 +241,33 @@
     "ReplicaStoreOptions": "e01b85b25a158ca5d98972e6b4d5e7ac8f5c11095ca9d5eee8afcabcb9efa7f2",
     "ReplicaSyncDirection": "3481aedeb9a3d7eaa4cda2bcfbd17c55386b9237c055cf031939171743da0e14",
     "ReplicaSyncModel": "ffd9c1517255f01067a01607da0a759d1a708daf7b7837fa3e5a201bb76e23c0",
-    "SyncReplicaOptions": "9cb7a7b1d9beffec3d5d289de918a28fd06b4afa78d9bedc35143c51b3f74681",
+    "SyncReplicaOptions": "6efd15ea06f0bdb4afbf960be527324581bee4791a845131ad8d189ca8356f80",
     "SyncReplicaResult": "382f6342fcd1834e60753a61cf85eea9869ee26115055ef6885967f44b2ff335",
-    "UnregisterReplicaOptions": "57219e1f8393d9e93955fb4bd7c87364b2fd1ebbb1bda960eb04e77d6a861299",
+    "UnregisterReplicaOptions": "fd7436867d7c5b856cdbc18e776a13dd14400cf4917c2cee0bbea063581fe116",
     "createOfflineEditQueue": "9885c2c63684ec200e6416470672539e0d73f126957cc63ad649dfdd22965cda",
     "createOfflineQueue": "7269913a255aacf7d8039bef3c802c62d6df34f485368c2e4b94f93cf7b7f12e",
-    "createReplica": "9bd77ebf691c4a15cff291d948575d43322d2aa9aa2a52210078aa2731e865cc",
+    "createReplica": "d5d7bbfe4a81966949b5041327033d3ac8fa10fc5fa8fb4e30c9b9167cf16c0b",
     "createReplicaStore": "b949242a41716e230b0de9b6dd470291957663f7de7e5a4e6676eedb55756021",
-    "syncReplica": "bd64e2d23decb5bbec03da27d4861d521de9687e3eab0f51bacfdd3cc97f03c0",
-    "unregisterReplica": "843fb3646f4f705b4f1a90adb526bf2fc90f2ac602d4ccd046a466cfe4c61998"
+    "syncReplica": "3d1b6649832aab09a4cedc0a8bacf7207069cc800c4df8bb7329c5900faa86a6",
+    "unregisterReplica": "6da45e510e431c07aa38b1ce750f49fe65430f26bd876c354a961fb8a7635a82"
   },
   "@honua/sdk/admin": {
     "AdminCompatibilityInfo": "d943ef4fcaaa41150639b1662a79a987f943e7e5f927eda1a9f0ca7fb83f653b",
     "AdminHealthStatus": "da6a75083f681967311a74413786ae8acaeb13c141d2dda28681ecdac7ee26b9",
     "AdminServiceSummary": "133fdd26233860555a33844f1223e6036f17cd88b1236c18b4cd7af71f9c4fb6",
     "HonuaAdminClient": "83970bae69319bb71ffdff6c1cee26d44db7b7c02e190f5aea6dad5353a62dec",
-    "createAdminClient": "a7b5ad672599efda4a0b2289a403c00270ecedc7ce88f63951a25a0e703ccc61"
+    "createAdminClient": "25356ee2a68ec9fe77375643989d58891de947adcd3f86b4301a7bf7589d5643"
   },
   "@honua/sdk/geocoding": {
     "GeocodeResult": "013b9c6f408ce56ab8cf89601505b50d198a414118acf46b312199f99307d6d4",
     "HonuaGeocoder": "a57038f47b88687f1395b945f17169bc0fbf3ca70282c8436b43a6809e7e9902",
-    "createGeocoder": "84c7f8c10be340793284000b101f8817ae9238d0826ac016fc77d62df32a09a3"
+    "createGeocoder": "ede7582f4f0b3c5e49b6deb09b4732e54b11c71b5ad71da2aaf38ab74477ba46"
   },
   "@honua/sdk/routing": {
     "HonuaRouter": "7c53b5dc9e5e7de4b3fe26decf20da0ff44c31da278c9193e1ab1d68362a166c",
     "RouteProfile": "56dce0ae56b39bcd29e4cb9256a40bdb813493ba5601a25c7654591c1ee12228",
     "RouteResult": "1a59a967d0ac5dbb0309846c10ed9410973cd63d3dd5d79d03ad66d788d321f7",
-    "createRouter": "511f4ad8876b3ea02fa3f6e280c477b6b7edb48bab4f8f2932e0532781138291"
+    "createRouter": "49cbc3b2ff7f730ee86a80c516a3e82f5a8a8c95ec25f0a32998ff8984250d5a"
   },
   "@honua/sdk/deck": {
     "ArcLayerOptions": "747b77f860a1e8c2618d282b279dd2137c5b690c1a4cc5d5d2598e24069ffe6f",
@@ -348,9 +346,7 @@
   "@honua/sdk/analytics": {
     "AggregateCollectionOptions": "00e79574ef4563aa8372841c42a6fcafbd43d6cecdc57b627bcaf98fc2e68be2",
     "AggregateGridMode": "f1d66169d0994f4f7c81f8428afb738899b2dcc3ca2fcd476a64b2c1d4b7abf5",
-    "AnalyticsClientInput": "0aec982b5358be9b540b67741bd6d5d87dc0b5e5c2866487ca5e89afdf36d92e",
-    "AnalyticsFilterOptions": "1a5537c7900994ec6ab81ee7084725ddf97422a33cdeb87ff36168e28841c72f",
-    "AnalyticsRequestClient": "0de983ec7758ed759340ef272e79116e3a93104471b8ed14813e1203f1b1d3e8",
+    "AnalyticsFilterOptions": "a57035dd699c11165533c07b95a4510b95102652d483b7821d5f5ff0c20ee7f6",
     "AnalyticsStatType": "e4fd61a4a69a126d071ad1c962e5a38baf1a2711fd17c137e3cf11bd5d964f21",
     "AnalyticsStatistic": "385bc2714664d271b4110f56b20d77656789577494d2447edeceaae9ae585444",
     "BufferCollectionOptions": "368b9629800f7be15e00ba561d6a0de1468f4efe154466fcc52fec39aeba5f47",
@@ -359,7 +355,7 @@
     "DistanceUnit": "45d6c740b9ac69cd2978e0f9747faa250c6af2b23171338de032bab998d52258",
     "SourceAggregationKind": "0de8044b660952dd3c86914015ccfffae47aa7a04ec6f9c14ee88d48d2e1c53b",
     "SourceAggregationProvider": "de4db4e4b22b80cf9c692f620d046ff111650937902e5ed3a05fa9550dfbdd93",
-    "SourceAggregationProviderOptions": "c12282f249a5c2dfeab586f5b50487ab6bb429fb282c9b75e4b25191b50c5491",
+    "SourceAggregationProviderOptions": "5db2a9408e0f2ab84b5f31588f1c6291c03412f8603334dfeaaa8a404508c9ba",
     "SourceAggregationRequest": "010758d303f60b497d86b71c9b7f01af679c179e452a6388c066e83d61ed69b1",
     "SourceAggregationResult": "92544bcc10ec98f9ba1fc3b477caa80dc4d6aa6b8fd7b78d0c1477190435e3f9",
     "SourceAggregationStat": "495f9b5c3112050bc0d60a996fdfc1f994491cbc5beeed1a4fed563fbc955562",
@@ -369,11 +365,11 @@
     "SpatialAnalyticsResult": "c3fa29dac8e2dbcb07d03212eab337fcb3f8b42a5534938a7a26b6d142318b17",
     "SpatialJoinOptions": "56af45b99f584ef91361ff2356c053e54bd9fd2a72f57ba3655a7499121dbfed",
     "SpatialJoinPredicate": "df5d2fed6fecf299789e37c3e36a16137ecd2990f33b5487e345c3d6ef21c4f8",
-    "aggregateCollection": "93a42102ac0c4d494f4250c5277a2e270e77487cb43ddaa7cfcf97bb2859cc6c",
-    "bufferCollection": "822c9c3d070255bb68d52377075d30c99220249a54b373a833f34d6f2b7df112",
-    "clusterCollection": "54ca64aef4aeaf3aa57f4cc6aa5eff7c2d9be088756c60192e272a9dac760579",
+    "aggregateCollection": "4cab94c458a070aa28faa81e9561c726ea169d3e94dbb90dba993f3ab3ae8345",
+    "bufferCollection": "3dffdbb948642c1a986ba3d0c2889a8e220cdabb8d2beac1c7497c84c6344daf",
+    "clusterCollection": "8f98a33461f59b3a8b68f20de0ea0aee6a96b86d8a26b6b220e70f70c0d17637",
     "createSourceAggregationProvider": "5a8bbbde7be53f32ecb1b7ca8c1295dc6474146b0950db8d4f0cacec3370488c",
-    "spatialJoin": "743c41ab9c3d4b6010abe6d845bc9bbdedf82cfe9be9d49feb8f7dfc786ee762"
+    "spatialJoin": "e1c72416c4b0bff101eafc8afb6ca42718217ec0a7109a0039360560046dd3b3"
   },
   "@honua/sdk/cog": {
     "CogColorMapName": "fe908f84dc6b0593abafb17910bfe11f2983cf6e0c1815a1736832d8de7b1455",
@@ -387,7 +383,7 @@
     "RenderRasterOptions": "d188eaf4e1ea426202540ba8b41172a1dded18621ab14faac87da6ca4e0a9697",
     "computeRasterStats": "c26bc1e06309f7050828e46a5bc07d2397b272cff7d2a4093e398746732de44c",
     "createCogSource": "8eb6f95381e2884c57c6e2e8cd5924cbd96125372b01572bb9eef605c69df805",
-    "registerCogProtocol": "d77a3bd423a8d37004f69f9e0c30cb73689c7cb06a50dc0c3538fd223a19035e",
+    "registerCogProtocol": "c688a777a70a6fbc00e2b0988541627a4e93cc90e25732bd216eee7eb5dd0b93",
     "renderRasterToRgba": "f8d58a716e10d3167e9f2c47dcc8fd13807f44ee1391b4d46cc0b24bf5d47611",
     "tileToMercatorBBox": "b3abdbf70461623f706ad32b3c78c0d58a6e46d1c42b69cf143ff868b27b6614",
     "validateTiffHeader": "2d34a21117ceb224eb64bd101f2a267a5dad6482e371930084d5d5bfbcc0d9b3"
@@ -397,49 +393,41 @@
     "ApplyNaturalLanguageSummary": "fe8be9a6e1dc5d546d476ff7abbdd0603f73072c10bdaa2816cf03110146beef",
     "NaturalLanguageCamera": "c1fb7baee6875a141abe68353959d43307125d0ec72d28fd6b271e532e2233a8",
     "NaturalLanguageResult": "605bbe3941052c7f65b3c87d5048eaa7db882763d1ec707ec2afc1124035f71a",
-    "NlClientInput": "c5ed2276b46f4d8de5c2a8c45e56946eeb4f1e6c659b34f89dc83c3c1e398fe2",
     "NlContextLike": "8ccf0acd76056c0ae25178664da9e98e7d3ede624c64ec771b6b788c184c8537",
-    "NlRequestClient": "57cbee5695bccde15e8ff05b42b5af6126cb51adfa84c35827698728596ba9a0",
-    "TranslateNaturalLanguageOptions": "76157a193a0d05dd0a51f7c102b157b2644518841fb9925dbd2bf6c56667cd3e",
+    "TranslateNaturalLanguageOptions": "dfba4190063f295ab187a182946d2da248763a552e6812bdf4f9e0f1e2e2b6a1",
     "applyNaturalLanguageResult": "54501f169098578ba5cb2973b3015897b76c81a1799a45d2bbb46f4f15e631f2",
-    "translateNaturalLanguageQuery": "dbe2c93d6fa1bb420d9c9be7de32d563337b84588c382aa5afbcf83c9384dfc1"
+    "translateNaturalLanguageQuery": "e77dab4bfaff87e8f1024fa4d0fa1599806428be9a6854d8a165ae37133cdb19"
   },
   "@honua/sdk/zarr": {
     "ReadZarrChunkRequest": "169096ae95051152217ba89e5ea6a6654f2185f61a1d70806dce83865761ab48",
     "ZarrArrayMetadata": "fda50c021d123055cd00586b8725d06929cbefcf23ff284b1a243b16fa32411d",
-    "ZarrOpenOptions": "4d6d341cb594d245ea923bf267912155092258b12d0de985eb4fcfe8097213af",
-    "ZarrStore": "b733db50bd595a85c601bc8f99cad1dcd00f8a432154df27b0a544d1380885a1",
-    "openZarrStore": "6f5c9eb342c261a3a13483e24a4c7f2bc0638a496cc70c3cdecd1adab5d7f554",
-    "readZarrChunk": "d4c9b634a0c25d6592aa9cc6afe43e7a304e48fef7baf4b323e9849f685f47c3"
+    "ZarrOpenOptions": "90f3682f7d5a2080f84ba780c9e1fafc5c2d961369b9413d4360690f599d1fba",
+    "ZarrStore": "16c470945945352295647f5301e531c118a076ede1cf691e87293afdb48e385b",
+    "openZarrStore": "c4c07da7d62b2832b38e04a36526223876b3411645150851b454516dfbe218fe",
+    "readZarrChunk": "9d4294290d72bc32d3c21d89407bf6efd5553ae1822cff8db97f6e2e3fbd3531"
   },
   "@honua/sdk/coverages": {
-    "CoverageRequestOptions": "574a5b0d3af706d9588e703000e26841e2c992455f56a52c3370536e08f3b5f1",
+    "CoverageRequestOptions": "32b2bd99cac33d057328ff5ba250cbe88942682439974dafd5a72959fc9bae10",
     "CoverageSubsetOptions": "a6c7cb927308c1025256bcfc971935fac1e708c61538c7f2f9ddda7deb4b1acb",
     "CoverageSubsetResponse": "9f9c6eb88260ff79d172f48d3ee1f1d76390f1014c334f6057e1a31e1d3a6374",
-    "CoveragesClientInput": "840a5d10c3f9635a00cc48ab9a12e4f45fa5a1b54f967999a9170784135f037c",
-    "CoveragesClientLike": "9987cf147a4a731a5a84b6a6acbb5c46c4e2dd969db1f0499556e331d9472a46",
-    "fetchCoverageSubset": "03577788a2b8c03952b1a24741c890b4c1cc37c3e5e86e2ee2ee8bb2bb459ff2",
-    "getCoverageDomainSet": "117026c7d2c71b42c412415a90bc3a26ff5eac97650ad69f04ff9bf1d123a81f",
-    "getCoverageMetadata": "7bd7ff421ea89a673ade84bed4273bb70aff816c273df135209f976706b4c7fc",
-    "getCoverageRangeType": "1101feeb478f712e90c0d7ddd6dde2be2317bda82da27ae126c488e211cb0b81"
+    "fetchCoverageSubset": "f295de7ab8eb19aed19b3d64bb88f803ccd083aa5eec4cde82f73b71efebdb87",
+    "getCoverageDomainSet": "4f1f39451ddf82c4663f6972c03fca38c8d3f7dcf13284ef40b0844d7921a74d",
+    "getCoverageMetadata": "8c26ce787946219dfc4e17d9b3d79f60a71b076b3c59632b5a792c06de23005b",
+    "getCoverageRangeType": "b58f4f6559137aa076452d2da628253b3b17f12ee87e2f6f60e275a5274fed02"
   },
   "@honua/sdk/odata": {
-    "ODataClientInput": "40fa60e148506e4800f44d15266875ea3896b25d0d55ae3bd5e7ac213e953b6b",
-    "ODataClientLike": "0ca861cc8d985b708bc047600b7e9e14fb7b7c6f581837fd8091cea1f3089bff",
-    "ODataQueryOptions": "50dfd4a10c4541365fddb37b87212120d6b1900a4c16645efbb52595705a80c1",
+    "ODataQueryOptions": "b3004b081b4b7e46e429db1857e8cc357b37ad6682a12e14ebf8c48178a6e009",
     "ODataQueryResult": "a157adcec5d2fd3210f8cb82ec90b0f6db364ff396b9ccbe9116baf79c380822",
     "compileODataFilter": "c8bb741e783dcf2d1a27cadaf204d5bf3ab6d2041826632c12f29a824730eaa2",
-    "queryODataCollection": "e4fd030d2fa9eb8caa314e1236bea8c2f3eff27e3fbac67ab60d053e2b3b3424"
+    "queryODataCollection": "11eae3c8b9c158de56b7164e55ce4b81464ff91ba7a38a7c534b13d26048463e"
   },
   "@honua/sdk/grpc-web": {
     "GRPC_WEB_DATA_FLAG": "7d41d2614dd6c2492003446872c33cfd73d169f1a0339daac8a65abcb89fd3f3",
     "GRPC_WEB_TRAILER_FLAG": "3cdd5dedced487fea0dd751b13dca25ea7a8b4c50aaee8c598f378fb74424ea5",
-    "GrpcWebClientInput": "d7ebae48c3e8e9a9d5cd89a4bec45eee5aae410a71cb4ef1dcf4b8283d69dd30",
-    "GrpcWebClientLike": "b9eff6c347edc6f664586c0fc44e9c70326097115f83bc67f358e7431d0e10b4",
     "GrpcWebDecodedFrames": "be369620080f281a7f85ba307839c452f8b9cf3af2af75aed7ab842fe3280e94",
-    "GrpcWebUnaryOptions": "c38d5d744738497b84fc36aeb084775731d001b4e0dce0fec4d32465512c6c5d",
+    "GrpcWebUnaryOptions": "658a68f1489dbf7958b0d390dd8402703ce6e1110c8e730476ed93845eddb808",
     "GrpcWebUnaryResult": "c440fd5300d6470626a5495c05b8fcf78a13b9c02dc089b2fd06f60b8711096f",
-    "callGrpcWebUnary": "5267b12e68a47909c4780affb203507cfd37b922534cb08ac2bb2f45c9d14057",
+    "callGrpcWebUnary": "6fc7b99757608d8a1baef7733a574f89f27a86038d3d37de560314b1a6333181",
     "decodeGrpcWebFrames": "3728e5f026959ac953e9eef872fc7f8c15a348e76b6bbe0c64fc5ac09b55ae8c",
     "encodeGrpcWebFrame": "6ef16b57b22539be3e6eec5c273e0af01a985d8f77a2f0e5bd0ae2749194ea98"
   },
@@ -449,22 +437,22 @@
     "CloudNativeLayerBundle": "5c68e3681c467fb51d875a71655a9a799844c6d5b747e493ee968d18bf52c0d5",
     "CopcHeaderInfo": "fe20ffb75c14a9ad7c07f227362ce4fae84e31abf250c516ea382f1794417162",
     "CopcVlrInfo": "082abb9a34b4ab8df1ebb01f694ebc85ada17a4cb865a974a967a60b851b55da",
-    "FlatGeobufDriverLike": "547b199c928176aabea65a37e98f586df407b00fc1ca02c38b9b466dc3fc44ac",
-    "FlatGeobufOptions": "6f7b06fc844736f12cc977e733bf17985a23e76c2b8631a5c9fc15bbfa0e899b",
+    "FlatGeobufDriverLike": "b30ab6468f6dc4d46acf3f427244569903760430789c4c6bb07b3f9ac5dfe81c",
+    "FlatGeobufOptions": "ee46c99beb53a2d65071c8818a1b7cee7da75ae0f0af95268fc64f72a960f319",
     "LayerBundleMode": "5ef4b33579edf56be3c6f7cbe7093035ee0dbae11abfcdee08db074b81ba232a",
-    "OpenHonuaExportOptions": "1fdf020b52eb8b65792aef508e35e20dd166cfec5e9ecb48cf6ea9ff50dfceb7",
-    "OpenLayerBundleOptions": "d297fcee68c3bb2f8e23faf429c6e17bf8e0313838343076416c0cd6a4d446cb",
+    "OpenHonuaExportOptions": "f52aa3c87ec7d2691e00f209c5167363f3d16df3b189fc24f19996bd4930226e",
+    "OpenLayerBundleOptions": "459c9136618fc09ecd3cf4c2cf6d0c5bb773d0c13ecae451b054074a4a51275e",
     "RawStacAsset": "6c83c994255346a7d1cd1cf50e1abc60e167c956d0191650707863a69b0edea3",
     "ResolvedLayerBundle": "8c1f9d77d53326109b7d2991f59089e2632475c719e7db1f706c91821df1c858",
     "StacNodeSummary": "473f04d60a7eef7de0fd5b332ba406c951af4211afea1667205b03addb7b17a9",
-    "StaticCatalogHandle": "899b187955cd747f6056c5c0596f96965041f30fdb46fe038ff6e7fe17494ef9",
-    "StaticCatalogOptions": "f523b2a90d0d31d6ba4949d4ba496ee81b988054b5daf0930d8a12fc0fefc134",
+    "StaticCatalogHandle": "fc5346e872c274398bee0fcf49dff461ca645beede019996abd74aae810113a5",
+    "StaticCatalogOptions": "e5d10332a100e3911962fe61e04fb02f3ae27c3b50379563ac40e731fc03ff48",
     "classifyCloudNativeAsset": "c06059d844cbde026956c71f020388355e173870e5c7dd037e6f42f0f3417e2f",
-    "inspectCopcHeader": "e779ba864c3df8cd339f44e43d5c538540ed3ef7fc9b990571b4a253f891dc0d",
-    "openFlatGeobufSource": "f068ccd535fed749b5852d2f818993484a601e37fa4e4437eaef6e27a675570e",
-    "openHonuaExport": "01eaea19ee57188481fb672e9918c236d592831d994cf5e1cb770654827bef2f",
-    "openLayerBundle": "00c563e9f956e63e555554dc63b5c7139f18f84e2c203ae213e48053ba34e0a2",
-    "openStaticCatalog": "c9a339a15105fa0eac0650c374a4b48f6b1c0776cce1deb19b841a29f89b3a9e",
+    "inspectCopcHeader": "7cf1f0956eddaaa80cb296183f2f3e2728bb8f118d1f5f238b34dcc2606edbd9",
+    "openFlatGeobufSource": "5873ded979e8430599aad8e036c0b78c6b6ebf584ea28c1e90db8e4d09c523c0",
+    "openHonuaExport": "4a6b537987022ef3a815e0c8ecbe9f3741f79e9560134f1cd9303d45b8af350a",
+    "openLayerBundle": "c61f3e013069d96450c7532db5285b08c96797c381f52426ee5df5a8c609701a",
+    "openStaticCatalog": "f72979dec1253ab5977c10e6e0fd5430d25dbe5b08bb5c7fc53302f44dee3174",
     "resolveLayerBundle": "35fc35f062954176548b5cdb99d7f1ec308a3c0a741093437a786d7545002b6f"
   },
   "@honua/sdk/node": {
@@ -501,13 +489,13 @@
     "HonuaFeatureTableElement": "f4ce757adccee3682679e1a0a6c92fd4b4a4be4ebc482899d63a5d8c287f534d",
     "HonuaFilterBuilderElement": "90b402ec506e03285f74a87ed1a4f68bed45e5c3034c140e333463500d1067b4",
     "HonuaGeocodeResult": "7cc0d526a6e3e9ea3c69549377804423e074377c3abf8134f5e8b8ab33f85dcb",
-    "HonuaGeocoder": "433770ff3b3fce35e910b0fa5a499c90bfee8aeced93fb1b537242bb4563b599",
+    "HonuaGeocoder": "e55d91967160e5e10e1cbc04d89261cc7177a61022e19503c543e5cc70bf6fb1",
     "HonuaIndicatorElement": "310c125e1653c7e29c0004c9ed998a2f4e4d527c2f2f2569723ae9fc11d0e127",
     "HonuaLayerListElement": "c6cf8fc6af90a7eaa8ca015e4dd890bb0aa8294b9aeee643b7d389e8f8ce85fa",
     "HonuaLegendElement": "0610b285d0e65972a5adfab5b4fc95293303fee5074a030297ed45134a6c16bc",
     "HonuaMapElement": "27b751ecfea2599ae4b8c8f1b405a94f03e5cf33bbbcc32e66de87f714178e30",
     "HonuaScaleBarElement": "ba1652c6757a08c1ba4316c8a47e37cb1cf41043cf2a698f236b5def8ac22bdd",
-    "HonuaSearchElement": "466b834398cccbbe22d8c95b0dbbf86fd430428861c0fdf80618f2557ad0ca5e",
+    "HonuaSearchElement": "268a9753036bb6b78316ea916a9d0cf57ef0ac882599806a40e895a2c41b1555",
     "HonuaStoryElement": "f498cc3b14c62d2200d2246420efd5a979bdfedfa227a69f76dc29a542130a16",
     "HonuaStoryStepElement": "28b5bf790fa0063025da837e3e4e7a6cc7e2254840dd3fbcf0c3252b52022393",
     "HonuaSwipeElement": "f46352e624876241d3b51b8f4dd20c1cb6879f5cde871f88459b07225e0362bf",
@@ -563,7 +551,7 @@
   "@honua/ui/react": {
     "ExplorationProvider": "1bfa86ed4ec806848fe50db2790f11e2c3fb34969cfe5ab85a0d228cfbd3a942",
     "ExplorationProviderProps": "cff6b3459c1a9503b3a6cd5b9e7285311077f9069a4b94e9a0f6ab11c833c6da",
-    "HonuaIntrinsicElements": "423c2e777db8534899b0256e0e79f10f61e95385207fcfc0c0430b1f56defaf6",
+    "HonuaIntrinsicElements": "4877e25a13b944080585f54644eeb960202a1ec8186b886e5ac0c73bc7252e5a",
     "UseFiltersResult": "d9d3ad987aa4e51778719ca001f93a49b14f3985895b9f675110cc49aa744482",
     "UseSelectionResult": "7315d24cdcdfcb25b6fb3e29f1334e5b2b5666510c048429f21f7d22049b24c1",
     "useExploration": "65fd2f8c9f15a37a2686300b6fcf3e37945d82c6b1f91c4870cec2c114ca671d",

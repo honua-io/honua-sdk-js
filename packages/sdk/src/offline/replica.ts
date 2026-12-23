@@ -1,7 +1,6 @@
-import { type RequestClientLike, sendClientJson } from "../client-request.js";
 import { HonuaValidationError } from "../errors.js";
-import { trimTrailingSlashes } from "../http.js";
-import type { HonuaClient, HonuaOptions } from "../types.js";
+import { clientTransport, trimTrailingSlashes } from "../http.js";
+import type { HonuaClient } from "../types.js";
 import {
   type ReplicaLayerGeneration,
   type ReplicaLayerSnapshot,
@@ -52,10 +51,6 @@ export interface ReplicaStoreOptions {
   readonly storage?: ReplicaStorageLike | null;
 }
 
-export type ReplicaClientLike = RequestClientLike;
-
-export type ReplicaClientInput = HonuaClient | HonuaOptions | ReplicaClientLike;
-
 export interface CreateReplicaOptions {
   /** Apply the initial features before the checkpoint is saved. */
   readonly onDownload?: (result: CreateReplicaResult) => void | Promise<void>;
@@ -65,7 +60,6 @@ export interface CreateReplicaOptions {
   readonly restBasePath?: string;
   readonly store?: ReplicaStore;
   readonly signal?: AbortSignal;
-  readonly headers?: Readonly<Record<string, string>>;
 }
 
 export interface ReplicaLayerEdits {
@@ -86,7 +80,6 @@ export interface SyncReplicaOptions {
   readonly restBasePath?: string;
   readonly store?: ReplicaStore;
   readonly signal?: AbortSignal;
-  readonly headers?: Readonly<Record<string, string>>;
 }
 
 export interface SyncReplicaResult {
@@ -106,7 +99,6 @@ export interface UnregisterReplicaOptions {
   readonly restBasePath?: string;
   readonly store?: ReplicaStore;
   readonly signal?: AbortSignal;
-  readonly headers?: Readonly<Record<string, string>>;
 }
 
 function hydrateReplicaMap(storage: ReplicaStorageLike | null, storageKey: string): Map<string, ReplicaCheckpoint> {
@@ -188,17 +180,16 @@ export function createReplicaStore(options: ReplicaStoreOptions = {}): ReplicaSt
 }
 
 async function postReplicaJson<T extends Record<string, unknown>>(
-  client: ReplicaClientInput,
+  client: HonuaClient,
   path: string,
   request: {
     readonly payload: Record<string, unknown>;
     readonly signal?: AbortSignal;
-    readonly headers?: Readonly<Record<string, string>>;
   },
 ): Promise<T> {
-  return sendClientJson<T>(client, path, {
+  return clientTransport(client).json<T>(path, {
     method: "POST",
-    headers: { Accept: "application/json", "Content-Type": "application/json", ...request.headers },
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ ...request.payload, f: "json" }),
     signal: request.signal,
   });
@@ -213,7 +204,7 @@ function replicaPath(serviceId: string, op: string, restBasePath = "/rest"): str
 
 /** Register a disconnected replica on Honua Server (`POST .../FeatureServer/createReplica`) and save its checkpoint. */
 export async function createReplica(
-  client: ReplicaClientInput,
+  client: HonuaClient,
   serviceId: string,
   options: CreateReplicaOptions,
 ): Promise<CreateReplicaResult> {
@@ -229,7 +220,6 @@ export async function createReplica(
     {
       payload: { replicaName, layers: layers.join(","), syncModel },
       signal: options.signal,
-      headers: options.headers,
     },
   );
 
@@ -288,7 +278,7 @@ function buildSyncPayload(
 
 /** Exchange delta edits with Honua Server (`POST .../FeatureServer/synchronizeReplica`) and advance the checkpoint cursor. */
 export async function syncReplica(
-  client: ReplicaClientInput,
+  client: HonuaClient,
   serviceId: string,
   options: SyncReplicaOptions,
 ): Promise<SyncReplicaResult> {
@@ -303,7 +293,6 @@ export async function syncReplica(
     {
       payload: buildSyncPayload(replicaId, direction, { cursor, options }),
       signal: options.signal,
-      headers: options.headers,
     },
   );
   if (body.success !== true) throw new HonuaValidationError("synchronizeReplica did not report success=true");
@@ -328,7 +317,7 @@ export async function syncReplica(
 
 /** Unregister a replica on Honua Server (`POST .../FeatureServer/unRegisterReplica`) and remove its local checkpoint. */
 export async function unregisterReplica(
-  client: ReplicaClientInput,
+  client: HonuaClient,
   serviceId: string,
   replicaOrOptions: string | (UnregisterReplicaOptions & { readonly replicaId: string }),
 ): Promise<{ readonly replicaId: string; readonly unregistered: boolean }> {
@@ -339,7 +328,7 @@ export async function unregisterReplica(
   const body = await postReplicaJson<Record<string, unknown>>(
     client,
     replicaPath(serviceId, "unRegisterReplica", options.restBasePath),
-    { payload: { replicaID: cleanId }, signal: options.signal, headers: options.headers },
+    { payload: { replicaID: cleanId }, signal: options.signal },
   );
   if (body.success !== true) throw new HonuaValidationError("unRegisterReplica did not report success=true");
   options.store?.remove(cleanId);

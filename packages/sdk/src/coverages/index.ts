@@ -1,17 +1,11 @@
 import type { BBox } from "geojson";
-import { type RequestClientLike, sendClientRequest } from "../client-request.js";
 import { HonuaValidationError } from "../errors.js";
-import { trimTrailingSlashes } from "../http.js";
-import type { HonuaClient, HonuaOptions } from "../types.js";
-
-export type CoveragesClientLike = RequestClientLike;
-
-export type CoveragesClientInput = HonuaClient | HonuaOptions | CoveragesClientLike;
+import { clientTransport, trimTrailingSlashes } from "../http.js";
+import type { HonuaClient } from "../types.js";
 
 export interface CoverageRequestOptions {
   readonly basePath?: string;
   readonly signal?: AbortSignal;
-  readonly headers?: Readonly<Record<string, string>>;
 }
 
 export interface CoverageSubsetOptions extends CoverageRequestOptions {
@@ -39,55 +33,40 @@ function coveragePath(collectionId: string, suffix: string, basePath = DEFAULT_B
   return `${trimTrailingSlashes(basePath)}/${encodeURIComponent(clean)}/coverage${suffix}`;
 }
 
-async function requestCoverage(
-  client: CoveragesClientInput,
-  path: string,
-  options: CoverageRequestOptions & { readonly accept?: string },
-): Promise<Response> {
-  const headers: Record<string, string> = {
-    ...(options.accept ? { Accept: options.accept } : {}),
-    ...options.headers,
-  };
-  return sendClientRequest(client, path, { method: "GET", headers, signal: options.signal });
-}
+const COVERAGE_JSON = "application/prs.coverage+json, application/json";
 
 /** Fetch OGC API Coverages metadata document for a collection. */
 export async function getCoverageMetadata(
-  client: CoveragesClientInput,
+  client: HonuaClient,
   collectionId: string,
   options: CoverageRequestOptions = {},
 ): Promise<Record<string, unknown>> {
-  const res = await requestCoverage(client, coveragePath(collectionId, "", options.basePath), {
-    ...options,
-    accept: "application/prs.coverage+json, application/json",
+  return clientTransport(client).json(coveragePath(collectionId, "", options.basePath), {
+    headers: { Accept: COVERAGE_JSON },
+    signal: options.signal,
   });
-  return (await res.json()) as Record<string, unknown>;
 }
 
 /** Fetch OGC API Coverages `domainset` (spatial/temporal axes and grid bounds). */
 export async function getCoverageDomainSet(
-  client: CoveragesClientInput,
+  client: HonuaClient,
   collectionId: string,
   options: CoverageRequestOptions = {},
 ): Promise<Record<string, unknown>> {
-  const res = await requestCoverage(client, coveragePath(collectionId, "/domainset", options.basePath), {
-    ...options,
-    accept: "application/json",
+  return clientTransport(client).json(coveragePath(collectionId, "/domainset", options.basePath), {
+    signal: options.signal,
   });
-  return (await res.json()) as Record<string, unknown>;
 }
 
 /** Fetch OGC API Coverages `rangetype` (band definitions, units, and data types). */
 export async function getCoverageRangeType(
-  client: CoveragesClientInput,
+  client: HonuaClient,
   collectionId: string,
   options: CoverageRequestOptions = {},
 ): Promise<Record<string, unknown>> {
-  const res = await requestCoverage(client, coveragePath(collectionId, "/rangetype", options.basePath), {
-    ...options,
-    accept: "application/json",
+  return clientTransport(client).json(coveragePath(collectionId, "/rangetype", options.basePath), {
+    signal: options.signal,
   });
-  return (await res.json()) as Record<string, unknown>;
 }
 
 function serializeSubsets(subset: CoverageSubsetOptions["subset"]): string | undefined {
@@ -101,7 +80,7 @@ function serializeSubsets(subset: CoverageSubsetOptions["subset"]): string | und
 
 /** Fetch a spatial/band subset from an OGC API Coverages endpoint (CoverageJSON, GeoTIFF, or PNG). */
 export async function fetchCoverageSubset(
-  client: CoveragesClientInput,
+  client: HonuaClient,
   collectionId: string,
   options: CoverageSubsetOptions = {},
 ): Promise<CoverageSubsetResponse> {
@@ -119,10 +98,16 @@ export async function fetchCoverageSubset(
       ? "image/tiff; application=geotiff"
       : options.format === "png"
         ? "image/png"
-        : "application/prs.coverage+json, application/json";
-  const res = await requestCoverage(client, path, { ...options, accept });
-  const contentType = res.headers.get("content-type") ?? "";
-  const data = await res.arrayBuffer();
+        : COVERAGE_JSON;
+  const { url, contentType, data } = await clientTransport(client).request(
+    path,
+    { headers: { Accept: accept }, signal: options.signal },
+    async (response) => ({
+      url: response.url || path,
+      contentType: response.headers.get("content-type") ?? "",
+      data: await response.arrayBuffer(),
+    }),
+  );
   let json: Record<string, unknown> | undefined;
   if (contentType.includes("json")) {
     try {
@@ -131,5 +116,5 @@ export async function fetchCoverageSubset(
       // Preserve raw bytes if server sent non-JSON content with a JSON header.
     }
   }
-  return { url: res.url || path, contentType, data, ...(json ? { json } : {}) };
+  return { url, contentType, data, ...(json ? { json } : {}) };
 }

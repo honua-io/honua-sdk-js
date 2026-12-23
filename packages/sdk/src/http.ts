@@ -7,11 +7,12 @@ import {
   HonuaNetworkError,
   HonuaRateLimitError,
   HonuaTimeoutError,
+  HonuaValidationError,
   createFailureReceipt,
   parseRetryAfterMs,
 } from "./errors.js";
 import { fetchWithinScope } from "./redirects.js";
-import type { HonuaFieldFailure, HonuaOptions } from "./types.js";
+import type { HonuaClient, HonuaFieldFailure, HonuaOptions, HonuaSource } from "./types.js";
 
 const RETRYABLE_STATUSES = new Set([408, 429, 502, 503, 504]);
 const DEFAULT_TIMEOUT_MS = 30_000;
@@ -24,6 +25,7 @@ export interface HttpRequestOptions {
   readonly headersFor?: string;
   readonly body?: BodyInit | null;
   readonly signal?: AbortSignal;
+  readonly cache?: RequestCache;
   readonly timeoutMs?: number;
   readonly retries?: number;
 }
@@ -170,7 +172,36 @@ function trimLeadingSlashes(value: string): string {
   return start === 0 ? value : value.slice(start);
 }
 
-export const CLIENT_TRANSPORTS = new WeakMap<object, HttpTransport>();
+export function trimSlashes(value: string): string {
+  return trimLeadingSlashes(trimTrailingSlashes(value));
+}
+
+const CLIENT_TRANSPORTS = new WeakMap<object, HttpTransport>();
+
+export function bindClientTransport(client: HonuaClient, transport: HttpTransport): void {
+  CLIENT_TRANSPORTS.set(client, transport);
+}
+
+export function clientTransport(client: HonuaClient): HttpTransport {
+  const transport = CLIENT_TRANSPORTS.get(client);
+  if (!transport) throw new HonuaValidationError("Expected the client returned by createHonua()");
+  return transport;
+}
+
+/** How a source reaches its address, for tiles and statistics requested on its behalf. */
+export interface SourceAccess {
+  readonly transport: HttpTransport;
+  readonly headers?: Readonly<Record<string, string>>;
+}
+
+const SOURCE_ACCESS = new WeakMap<object, SourceAccess>();
+
+export function withSourceAccess<S extends HonuaSource<any>>(source: S, access: SourceAccess): S {
+  SOURCE_ACCESS.set(source, access);
+  return source;
+}
+
+export const sourceAccess = (source: HonuaSource<any>): SourceAccess | undefined => SOURCE_ACCESS.get(source);
 
 export function createHttpTransport(options: HonuaOptions = {}): HttpTransport {
   const rawBase = options.baseUrl ?? options.url;
@@ -255,7 +286,7 @@ export function createHttpTransport(options: HonuaOptions = {}): HttpTransport {
         const response = await fetchWithinScope({
           url,
           headers,
-          init: { method, body: req.body, signal: fetchSignal },
+          init: { method, body: req.body, signal: fetchSignal, ...(req.cache ? { cache: req.cache } : {}) },
           fetchImpl,
           headersFor: async (target) => {
             headers = await buildHeaders(target, requestedUrl, req);
@@ -388,9 +419,4 @@ export function createHttpTransport(options: HonuaOptions = {}): HttpTransport {
     request: executeRequest,
     json,
   };
-}
-
-/** Transport for helpers that take no client: one attempt, bounded only by the caller's signal. */
-export function createSingleAttemptTransport(options: HonuaOptions = {}): HttpTransport {
-  return createHttpTransport({ ...options, retries: 0, timeoutMs: 0 });
 }

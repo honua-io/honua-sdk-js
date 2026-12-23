@@ -1,8 +1,8 @@
 import type { BBox, Geometry } from "geojson";
 import { aggregateMetric, filterFeaturesBySearch } from "../cartography/format.js";
-import { HonuaCapabilityNotSupportedError } from "../errors.js";
+import { HonuaCapabilityNotSupportedError, isHonuaError } from "../errors.js";
 import { compileFilter, filter } from "../filter.js";
-import { type HttpTransport, createSingleAttemptTransport, operationUrl } from "../http.js";
+import { operationUrl, sourceAccess } from "../http.js";
 import { trackPages } from "../page-tracker.js";
 import type { FilterExpr, HonuaQuery, HonuaSource, QueryFeature, QueryResult } from "../types.js";
 
@@ -65,8 +65,6 @@ export interface SourcePageResult<P extends Record<string, unknown> = Record<str
 export interface SourceAggregationProviderOptions {
   readonly enableServerStatistics?: boolean;
   readonly maxSampleRows?: number;
-  readonly fetch?: typeof globalThis.fetch;
-  readonly headers?: Readonly<Record<string, string>>;
   readonly searchFields?: readonly string[];
   readonly objectIdField?: string;
   readonly countField?: string;
@@ -82,7 +80,6 @@ type AggRes = SourceAggregationResult;
 type ProviderConfig = SourceAggregationProviderOptions & {
   readonly enableServerStatistics: boolean;
   readonly maxSampleRows: number;
-  readonly transport?: HttpTransport;
 };
 
 type ScopeQuery = Pick<HonuaQuery, "filter" | "bbox" | "intersects">;
@@ -90,8 +87,9 @@ const getFeatureId = (feature: QueryFeature): string => (feature.id != null ? St
 const searchFeatures = <P extends Props>(rows: readonly QueryFeature<P>[], text: string) =>
   filterFeaturesBySearch(rows, text, getFeatureId);
 const propOf = (feature: QueryFeature, field: string): unknown => (feature.properties as Props | null)?.[field];
-const isAbortError = (error: unknown, signal?: AbortSignal): boolean =>
-  Boolean(signal?.aborted || (error instanceof Error && /AbortError$/.test(error.name)));
+const REPORTED_FAILURES: ReadonlySet<string> = new Set(["aborted", "auth", "network", "rate_limit", "timeout"]);
+/** Reading every row instead would meet the same failure, or hide it. */
+const isReported = (error: unknown): boolean => isHonuaError(error) && REPORTED_FAILURES.has(error.kind);
 const findAttrKey = (attrs: Props, target: string): string | undefined =>
   target in attrs ? target : Object.keys(attrs).find((key) => key.toLowerCase() === target.toLowerCase());
 const parseTimeValue = (raw: unknown): number =>
@@ -200,17 +198,17 @@ async function tryServerStatistics<P extends Props>(
   request: AggReq,
   config: ProviderConfig,
 ): Promise<AggRes | null> {
-  if (!config.enableServerStatistics || !config.transport || source.protocol !== "geoservices" || !source.url)
-    return null;
+  const access = sourceAccess(source);
+  if (!config.enableServerStatistics || !access || source.protocol !== "geoservices" || !source.url) return null;
   const url = buildStatsUrl(source.url, request, config);
   if (!url) return null;
   try {
-    const body = await config.transport.json<Props | null>(url, { headers: config.headers, signal: request.signal });
+    const body = await access.transport.json<Props | null>(url, { headers: access.headers, signal: request.signal });
     return body && typeof body === "object" && !body.error && Array.isArray(body.features)
       ? parseStatsResponse(body.features, request)
       : null;
   } catch (error) {
-    if (isAbortError(error, request.signal)) throw error;
+    if (isReported(error)) throw error;
     return null;
   }
 }
@@ -384,12 +382,10 @@ export function createSourceAggregationProvider<P extends Props = Props>(
   source: HonuaSource<P>,
   options: SourceAggregationProviderOptions = {},
 ): SourceAggregationProvider<P> {
-  const canFetch = typeof (options.fetch ?? globalThis.fetch) === "function";
   const config: ProviderConfig = {
     ...options,
     enableServerStatistics: options.enableServerStatistics ?? true,
     maxSampleRows: Math.max(1, Math.floor(options.maxSampleRows ?? DEFAULT_MAX_SAMPLE_ROWS)),
-    transport: canFetch ? createSingleAttemptTransport({ fetch: options.fetch }) : undefined,
   };
   return {
     aggregate: (req) => executeAggregate(source, req, config),

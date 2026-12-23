@@ -22,10 +22,9 @@ const report = {
   sdk: { name: "@honua/sdk", version: SDK_VERSION, revision: GITHUB_SHA, digest: SDK_DIGEST },
   server: { image: SERVER_IMAGE, revision: SERVER_REVISION, cutAt: CANDIDATE_CUT_AT },
 };
-const options = { baseUrl, apiKey: "ci-admin-password" };
-const honua = createHonua(options);
+const honua = createHonua({ baseUrl, apiKey: "ci-admin-password" });
 try {
-  const admin = createAdminClient(options);
+  const admin = createAdminClient(honua);
   assert.ok((await admin.health()).status);
   report.server.version = (await admin.compatibility()).serverVersion;
   assert.ok(report.server.version);

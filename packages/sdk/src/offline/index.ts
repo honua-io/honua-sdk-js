@@ -254,8 +254,6 @@ export type {
   CreateReplicaOptions,
   CreateReplicaResult,
   ReplicaCheckpoint,
-  ReplicaClientInput,
-  ReplicaClientLike,
   ReplicaLayerEdits,
   ReplicaLayerGeneration,
   ReplicaLayerSnapshot,

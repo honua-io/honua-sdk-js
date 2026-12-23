@@ -1,4 +1,4 @@
-import { HonuaCapabilityNotSupportedError, HonuaHttpError } from "@honua/sdk";
+import { HonuaCapabilityNotSupportedError, HonuaHttpError, createHonua } from "@honua/sdk";
 import * as routing from "@honua/sdk/routing";
 import { expect, it, vi } from "vitest";
 
@@ -14,7 +14,7 @@ it("offers no way to get a route or travel area that no server computed", () => 
 it("rejects with a not-supported error, and sends nothing, when no server is configured", async () => {
   const fetch = vi.fn<typeof globalThis.fetch>();
   const rejection = await routing
-    .createRouter({ fetch })
+    .createRouter(createHonua({ fetch }))
     .route(WAILUKU_TO_PAIA)
     .catch((error: unknown) => error);
 
@@ -26,7 +26,7 @@ it("rejects with a not-supported error, and sends nothing, when no server is con
 it.each([404, 405, 501])("rejects with a not-supported error when the server answers %i", async (status) => {
   const fetch = async () => Response.json({ message: "No such endpoint" }, { status });
   const rejection = await routing
-    .createRouter({ baseUrl: "https://gis.example.org", fetch })
+    .createRouter(createHonua({ baseUrl: "https://gis.example.org", fetch }))
     .route(WAILUKU_TO_PAIA)
     .catch((error: unknown) => error);
 
@@ -37,7 +37,7 @@ it.each([404, 405, 501])("rejects with a not-supported error when the server ans
 it("passes other server failures through", async () => {
   const fetch = async () => Response.json({ message: "Waypoint is outside the network" }, { status: 422 });
   await expect(
-    routing.createRouter({ baseUrl: "https://gis.example.org", fetch }).route(WAILUKU_TO_PAIA),
+    routing.createRouter(createHonua({ baseUrl: "https://gis.example.org", fetch })).route(WAILUKU_TO_PAIA),
   ).rejects.toBeInstanceOf(HonuaHttpError);
 });
 
@@ -52,7 +52,7 @@ it("returns the server's route for the requested profile", async () => {
     sent.push(JSON.parse(String(init?.body)));
     return Response.json(served);
   };
-  const router = routing.createRouter({ baseUrl: "https://gis.example.org", fetch });
+  const router = routing.createRouter(createHonua({ baseUrl: "https://gis.example.org", fetch }));
 
   expect(await router.route(WAILUKU_TO_PAIA, { profile: "cycling" })).toEqual(served);
   expect(sent).toEqual([{ waypoints: WAILUKU_TO_PAIA, profile: "cycling" }]);

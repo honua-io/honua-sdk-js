@@ -1,7 +1,7 @@
 import type { BBox, Feature } from "geojson";
-import { type RequestClientLike, sendClientJson } from "../client-request.js";
 import { HonuaValidationError } from "../errors.js";
-import type { FilterExpr, HonuaClient, HonuaOptions, VisualizationPreset } from "../types.js";
+import { clientTransport } from "../http.js";
+import type { FilterExpr, HonuaClient, VisualizationPreset } from "../types.js";
 
 export interface NaturalLanguageCamera {
   readonly center?: readonly [number, number];
@@ -27,10 +27,6 @@ export interface NaturalLanguageResult {
   readonly raw?: unknown;
 }
 
-export type NlRequestClient = RequestClientLike;
-
-export type NlClientInput = HonuaClient | HonuaOptions | NlRequestClient;
-
 export interface TranslateNaturalLanguageOptions {
   readonly endpoint?: string;
   readonly collectionId?: string;
@@ -42,7 +38,6 @@ export interface TranslateNaturalLanguageOptions {
     meta: { readonly collectionId?: string; readonly fields?: readonly string[]; readonly bbox?: BBox },
   ) => Promise<Partial<NaturalLanguageResult>> | Partial<NaturalLanguageResult>;
   readonly signal?: AbortSignal;
-  readonly headers?: Readonly<Record<string, string>>;
 }
 
 export interface NlContextLike {
@@ -86,7 +81,7 @@ function buildNlPayload(prompt: string, options: TranslateNaturalLanguageOptions
  * visualization, and layer visibility cues via Honua Server or a caller-provided translator.
  */
 export async function translateNaturalLanguageQuery(
-  client: NlClientInput,
+  client: HonuaClient,
   prompt: string,
   options: TranslateNaturalLanguageOptions = {},
 ): Promise<NaturalLanguageResult> {
@@ -102,12 +97,15 @@ export async function translateNaturalLanguageQuery(
     return { ...out, prompt: trimmed, raw: out.raw ?? out };
   }
 
-  const data = await sendClientJson<Partial<NaturalLanguageResult>>(client, options.endpoint ?? DEFAULT_NL_ENDPOINT, {
-    method: "POST",
-    headers: { Accept: "application/json", "Content-Type": "application/json", ...options.headers },
-    body: JSON.stringify(buildNlPayload(trimmed, options)),
-    signal: options.signal,
-  });
+  const data = await clientTransport(client).json<Partial<NaturalLanguageResult>>(
+    options.endpoint ?? DEFAULT_NL_ENDPOINT,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(buildNlPayload(trimmed, options)),
+      signal: options.signal,
+    },
+  );
   return { ...data, prompt: trimmed, raw: data };
 }
 

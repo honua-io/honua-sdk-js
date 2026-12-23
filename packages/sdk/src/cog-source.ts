@@ -1,6 +1,6 @@
 import type { BBox } from "geojson";
 import { HonuaCapabilityNotSupportedError, HonuaValidationError } from "./errors.js";
-import type { HttpTransport } from "./http.js";
+import { type HttpTransport, type SourceAccess, withSourceAccess } from "./http.js";
 import type { HonuaSource, OpenOptions, SourceCapabilities, SourceMetadata } from "./types.js";
 
 export interface CogHeaderInfo {
@@ -12,6 +12,43 @@ export interface CogHeaderInfo {
 }
 
 type CogLoadOpts = OpenOptions & { readonly id: string };
+
+interface GeoTiffClientRequest {
+  readonly headers?: Readonly<Record<string, string>>;
+  readonly signal?: AbortSignal;
+}
+
+/** The part of the optional `geotiff` peer that reads a file through a caller's own requests. */
+export interface GeoTiffDriver<Tiff> {
+  fromCustomClient(client: unknown, options?: unknown, signal?: AbortSignal): Promise<Tiff>;
+}
+
+export function openGeoTiff<Tiff>(
+  driver: GeoTiffDriver<Tiff>,
+  url: string,
+  { transport, headers }: SourceAccess,
+): Promise<Tiff> {
+  const client = {
+    url,
+    request: (range: GeoTiffClientRequest) =>
+      transport.request(
+        url,
+        { headers: { ...headers, ...range.headers }, signal: range.signal },
+        async (response: Response) => {
+          const partial = response.status === 206;
+          if (!partial) await response.body?.cancel();
+          const data = partial ? await response.arrayBuffer() : new ArrayBuffer(0);
+          return {
+            ok: true,
+            status: response.status,
+            getHeader: (name: string) => response.headers.get(name) ?? undefined,
+            getData: async () => data,
+          };
+        },
+      ),
+  };
+  return driver.fromCustomClient(client);
+}
 
 export function validateTiffHeader(buffer: ArrayBuffer): CogHeaderInfo {
   if (buffer.byteLength < 8) throw new HonuaValidationError("COG header truncated");
@@ -40,16 +77,16 @@ function cogCaps(bbox?: BBox): SourceCapabilities {
 }
 
 async function loadCogMeta(url: string, transport: HttpTransport, opts: CogLoadOpts): Promise<SourceMetadata> {
-  const res = await transport.request(url, {
-    headers: { Range: "bytes=0-16383", ...opts.headers },
-    signal: opts.signal,
-  });
-  let h = validateTiffHeader(await res.arrayBuffer());
+  let h = await transport.request(
+    url,
+    { headers: { Range: "bytes=0-16383", ...opts.headers }, signal: opts.signal },
+    async (response) => validateTiffHeader(await response.arrayBuffer()),
+  );
   const pkg = "geotiff";
   const mod: any = opts.driver ?? (await import(/* @vite-ignore */ pkg).catch(() => null));
-  if (mod?.fromUrl) {
+  if (mod?.fromCustomClient) {
     try {
-      const img = await (await mod.fromUrl(url)).getImage();
+      const img = await (await openGeoTiff<any>(mod, url, { transport, headers: opts.headers })).getImage();
       const b = img.getBoundingBox();
       h = {
         ...h,
@@ -93,7 +130,7 @@ export function createCogSource(
     cached = await loadCogMeta(url, transport, { ...options, id, signal: opts?.signal ?? options.signal });
     return cached;
   };
-  return {
+  const source: HonuaSource<Record<string, unknown>> = {
     id,
     protocol: "cog",
     url,
@@ -106,4 +143,5 @@ export function createCogSource(
     },
     applyEdits: no("edit"),
   };
+  return withSourceAccess(source, { transport, headers: options.headers });
 }
