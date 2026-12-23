@@ -11,6 +11,8 @@ const rows = [2, 5, 11].map((value, i) => ({
   geometry: { type: "Point" as const, coordinates: [i * 10, i * 20] },
 }));
 const odataRows = rows.map(({ id, properties, geometry }) => ({ id, ...properties, Geometry: geometry }));
+const odataRowsFrom = (start: number, end: number) =>
+  Array.from({ length: Math.max(0, end - start) }, (_, i) => ({ id: start + i + 1 }));
 const pageSize = 2;
 
 const addresses = {
@@ -106,6 +108,33 @@ it.each(Object.keys(addresses) as Protocol[])(
     expect(await first.nextPage?.()).toMatchObject({ truncated: false, features: [{ id: 3 }] });
   },
 );
+
+it("reads on when the server splits the requested OData rows over linked pages", async () => {
+  const [serverPage, requested, total] = [2, 3, 7];
+  const fetch = async (input: RequestInfo | URL) => {
+    const url = new URL(String(input));
+    const start = Number(url.searchParams.get("$skip") ?? 0);
+    const wanted = Number(url.searchParams.get("$top"));
+    const value = odataRowsFrom(start, Math.min(start + Math.min(wanted, serverPage), total));
+    url.searchParams.set("$skip", String(start + serverPage));
+    url.searchParams.set("$top", String(wanted - serverPage));
+    return Response.json({ value, ...(wanted > serverPage && value.length ? { "@odata.nextLink": url.href } : {}) });
+  };
+  await using client = createHonua({ fetch });
+  const source = await client.open(addresses.odata, { protocol: "odata" });
+  const limited = await queryAll(source, { limit: requested });
+  expect(limited).toMatchObject({ truncated: true, features: [{ id: 1 }, { id: 2 }, { id: 3 }] });
+
+  const ids: unknown[] = [];
+  let page = await source.query({ limit: requested });
+  ids.push(...page.features.map(({ id }) => id));
+  while (page.nextPage) {
+    page = await page.nextPage();
+    ids.push(...page.features.map(({ id }) => id));
+  }
+  expect(ids).toEqual([1, 2, 3, 4, 5, 6, 7]);
+  expect(page.truncated).toBe(false);
+});
 
 it("treats a full page as complete when the server says nothing remains", async () => {
   await using client = createHonua({

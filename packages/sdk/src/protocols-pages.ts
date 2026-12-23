@@ -21,6 +21,8 @@ interface PageState {
   readonly seen?: Set<string>;
   readonly track?: ReturnType<typeof trackPages>;
   readonly matched?: number;
+  /** Rows that earlier linked pages delivered towards the requested limit. */
+  readonly delivered?: number;
 }
 
 async function pageFeatures<P extends Record<string, unknown>>(
@@ -98,14 +100,20 @@ export async function readPage<P extends Record<string, unknown>>(
   if (link && seen?.has(link)) throw new HonuaValidationError("Repeated pagination link");
   const matched = firstCount(matchedRows(payload), ctx.protocol === "wfs" && payload.count, state.matched);
   const total = matched ?? firstCount(payload.count);
-  const { offset, truncated, nextOffset } = continuation(payload, query, { link, received: features.length, matched });
+  const received = features.length;
+  const { delivered = 0 } = state;
+  // An OData limit counts the rows of all linked pages together. Elsewhere it is the size of each page.
+  const isSharedLimit = ctx.protocol === "odata" && query.limit !== undefined;
+  const wanted = isSharedLimit ? { ...query, limit: Math.max(0, query.limit - delivered) } : query;
+  const { offset, truncated, nextOffset } = continuation(payload, wanted, { link, received, matched });
   const result = makeQueryResult(meta, { features, truncated, nextOffset });
   const track = state.track ?? trackPages(offset);
   track(result);
   if (!truncated) return { result, total };
 
-  const next = { ...query, offset: nextOffset ?? offset + features.length };
-  const nextPage = loadOnce(async () => (await readPage<P>(next, ctx, { link, seen, track, matched })).result);
+  const next = { ...query, offset: nextOffset ?? offset + received };
+  const nextState = { link, seen, track, matched, delivered: link ? delivered + received : 0 };
+  const nextPage = loadOnce(async () => (await readPage<P>(next, ctx, nextState)).result);
   return { result: { ...result, nextPage }, total };
 }
 

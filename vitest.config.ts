@@ -1,5 +1,5 @@
 import { resolve } from "node:path";
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 
 const ROOT = import.meta.dirname;
 
@@ -31,6 +31,7 @@ export default defineConfig({
   },
   test: {
     include: ["packages/*/test/**/*.test.{ts,tsx}"],
+    exclude: [...configDefaults.exclude, "packages/*/test/live/**"],
     environment: "node",
     // Bound concurrent jsdom instances on large CI hosts.
     maxWorkers: 4,

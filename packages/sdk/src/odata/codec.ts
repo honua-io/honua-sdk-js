@@ -55,7 +55,8 @@ export function compileODataFilter(expr: FilterExpr): string {
       return `not (${compileODataFilter(expr.expr)})`;
     case "and":
     case "or":
-      return expr.exprs.length ? `(${expr.exprs.map(compileODataFilter).join(` ${expr.op} `)})` : "true";
+      if (!expr.exprs.length) return expr.op === "and" ? "1 eq 1" : "1 eq 0";
+      return `(${expr.exprs.map(compileODataFilter).join(` ${expr.op} `)})`;
   }
 }
 

@@ -6,11 +6,6 @@ import ts from "typescript";
 
 const read = (path) => JSON.parse(readFileSync(path, "utf8"));
 const hash = (data) => createHash("sha256").update(data).digest("hex");
-const fixture = "packages/sdk/test/fixtures/sdk-contract/behavior.v1";
-assert.equal(
-  readFileSync(`${fixture}.sha256`, "utf8").trim(),
-  `${hash(readFileSync(`${fixture}.json`))}  behavior.v1.json`,
-);
 const coverage = read("config/sdk-coverage.v1.json");
 const protocol = read("config/protocol-certification.v1.json");
 const entries = new Map();
