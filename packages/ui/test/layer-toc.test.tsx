@@ -227,18 +227,30 @@ it("reorders layers via up/down buttons and drag-and-drop and syncs MapLibre z-o
   const dstItem = toc.querySelector<HTMLElement>('[data-toc-layer="flood-zones"]')!;
   srcItem.dispatchEvent(new Event("dragstart", { bubbles: true }));
   dstItem.dispatchEvent(new Event("dragover", { bubbles: true, cancelable: true }));
-  const marked = () => [srcItem.matches(".is-dragging"), dstItem.matches(".is-drag-over")];
-  expect(marked()).toEqual([true, true]);
-  exp.context.setLayerOpacity("tsunami-zones", 0.5);
-  await flush();
-  expect(marked()).toEqual([true, true]);
-  dstItem.dispatchEvent(new Event("dragleave", { bubbles: true }));
-  expect(marked()).toEqual([true, false]);
-  dstItem.dispatchEvent(new Event("dragover", { bubbles: true, cancelable: true }));
   dstItem.dispatchEvent(new Event("drop", { bubbles: true, cancelable: true }));
   await flush();
-  expect(marked()).toEqual([false, false]);
   expect(exp.context.getSnapshot().layers[0].id).toBe("shelters");
+});
+
+it("marks a dragged layer and the one below it, also after new data", async () => {
+  document.body.innerHTML = `<honua-exploration source="toc-sites"><honua-layer-list></honua-layer-list></honua-exploration>`;
+  await flush();
+  const { context } = document.querySelector<HonuaExplorationElement>("honua-exploration")!;
+  const row = (id: string) => document.querySelector<HTMLElement>(`[data-toc-layer="${id}"]`)!;
+  const drag = (id: string, type: string) =>
+    row(id).dispatchEvent(new Event(type, { bubbles: true, cancelable: true }));
+  const marked = () => [row("shelters").matches(".is-dragging"), row("flood-zones").matches(".is-drag-over")];
+  drag("shelters", "dragstart");
+  drag("flood-zones", "dragover");
+  expect(marked()).toEqual([true, true]);
+  context.setLayerOpacity("tsunami-zones", 0.5);
+  await flush();
+  expect(marked()).toEqual([true, true]);
+  drag("flood-zones", "dragleave");
+  expect(marked()).toEqual([true, false]);
+  drag("flood-zones", "dragover");
+  drag("shelters", "dragend");
+  expect(marked()).toEqual([false, false]);
 });
 
 it("zooms camera bounds to overlay and primary layer extents via zoomToLayer", async () => {

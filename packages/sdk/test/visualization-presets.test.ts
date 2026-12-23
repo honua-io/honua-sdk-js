@@ -469,7 +469,9 @@ describe("style of a mounted map", () => {
     expect(color()).toContain('"B","#222","C","#333"');
     await mounted.dispose();
   });
+});
 
+describe("handlers of a mounted map", () => {
   it.each<[string, (map: MountedMap) => unknown]>([
     ["features of the app", (map) => map.setFeatures(SAMPLE_POINTS)],
     ["a filter", (map) => map.setFilter(null)],
