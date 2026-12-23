@@ -96,7 +96,10 @@ it.each([
   { kind: "choropleth", field: "value", normalizeBy: "floors" },
   { kind: "choropleth", field: "unknown" },
   { kind: "categorical", field: "unknown" },
-  { kind: "extrusion", heightField: "floors", colorField: "unknown" },
+  { kind: "choropleth", field: "value", classification: "manual" },
+  { kind: "choropleth", field: "unknown", values: [] },
+  { kind: "extrusion", heightField: "floors", colorField: "unknown", categories: {} },
+  { kind: "extrusion", heightField: "unknown", palette: "viridis" },
 ] as const)("asks for the classes that the archive does not tell: %o", async (visualization) => {
   await expect(mountArchive({ metadata: METADATA }, { visualization })).rejects.toThrow("without `breaks`");
   const classes = visualization.kind === "categorical" ? { categories: { home: "#ff0000" } } : { breaks: [1, 2] };

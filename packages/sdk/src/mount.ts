@@ -220,11 +220,16 @@ interface MountedSource {
 const presetForTiles = (preset: VisualizationPreset | undefined, { listed, spread }: ArchiveLayer) =>
   hydratePresetFromFeatures(preset, preset?.kind === "categorical" ? listed : spread);
 
-/** Whether the classes of the colors have to come from the values of the source. */
-function needsValues(preset: VisualizationPreset): boolean {
-  if (preset.kind === "categorical") return !Object.keys(preset.categories ?? {}).length;
-  if (preset.kind === "extrusion" && (!preset.colorField || preset.categories)) return false;
-  return (preset.kind === "choropleth" || preset.kind === "extrusion") && !preset.breaks?.length && !preset.values;
+/** Whether the preset colors by the values of a field and nothing tells its classes. */
+function lacksClasses(preset: VisualizationPreset | undefined): boolean {
+  if (preset?.kind === "categorical") return !Object.keys(preset.categories ?? {}).length;
+  if (preset?.kind !== "choropleth" && preset?.kind !== "extrusion") return false;
+  if (preset.kind === "extrusion") {
+    if (!preset.colorField && !preset.palette) return false;
+    if (Object.keys(preset.categories ?? {}).length) return false;
+  }
+  const classifiesValues = preset.classification !== "manual" && preset.values?.length;
+  return !preset.breaks?.length && !classifiesValues;
 }
 
 /** Tiles have no rows to group, images have none to color, and an archive can leave out which values it has. */
@@ -233,7 +238,7 @@ function requireDrawable({ source: { protocol, id }, tileLayers }: MountedSource
   const visualization = `visualization "${preset.kind}"`;
   if (!tileLayers.length || preset.kind === "cluster")
     throw new HonuaCapabilityNotSupportedError(visualization, protocol, id);
-  if (needsValues(preset) && tileLayers.every((layer) => presetForTiles(preset, layer) === preset))
+  if (tileLayers.every((layer) => lacksClasses(presetForTiles(preset, layer))))
     throw new HonuaCapabilityNotSupportedError(`${visualization} without \`breaks\` or \`categories\``, protocol, id);
 }
 
