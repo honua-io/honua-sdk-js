@@ -109,7 +109,7 @@ export async function readPage<P extends Record<string, unknown>>(
   const result = makeQueryResult(meta, { features, truncated, nextOffset });
   const track = state.track ?? trackPages(offset);
   track(result);
-  if (!truncated || result) return { result, total };
+  if (!truncated) return { result, total };
 
   const next = { ...query, offset: nextOffset ?? offset + received };
   const nextState = { link, seen, track, matched, delivered: link ? delivered + received : 0 };
