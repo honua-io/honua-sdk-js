@@ -1,6 +1,7 @@
 import { writeFileSync } from "node:fs";
 import { environment, readSuiteFile, resetData } from "../environment.js";
 import { clearFaults, clearLogs } from "../fault-proxy.js";
+import { buildDashboard, driveMap, saveOnce } from "./browser.js";
 import { explainFailures, keepCredentials } from "./failures.js";
 import { resolveConflict, roundTrip } from "./offline.js";
 import {
@@ -44,11 +45,14 @@ const SCENARIOS: Readonly<Record<string, Scenario>> = {
   W05: roundTrip,
   W08: resolveConflict,
   W09: transferAttachments,
+  U01: buildDashboard,
+  U02: driveMap,
+  U03: saveOnce,
 };
 /** These only read and set no faults, so they may share the server. Paging in fives takes minutes. */
 const ONLY_READS = new Set(["R01", "R02", "R04", "R06", "R07", "R08", "R10", "R12", "R15"]);
 const CONCURRENT_READS = 4;
-const CHANGES_DATA = new Set(["R05", "R09", "W01", "W02", "W03", "W04", "W05", "W08", "W09"]);
+const CHANGES_DATA = new Set(["R05", "R09", "W01", "W02", "W03", "W04", "W05", "W08", "W09", "U03"]);
 
 interface ListedScenario {
   readonly id: string;
@@ -120,7 +124,7 @@ async function runCase(scenarioCase: ScenarioCase) {
   const run = new ScenarioRun(scenarioCase);
   const isWritten = scenario in SCENARIOS;
   if (isWritten) await play(run);
-  else run.problems.push("This runner has no browser and no code for the scenario");
+  else run.problems.push("This runner has no code for the scenario");
   const message = [...run.problems, ...run.notes].join(" | ");
   const result = {
     scenario,

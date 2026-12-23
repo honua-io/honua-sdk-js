@@ -17,7 +17,7 @@
     "check": "biome check packages scripts",
     "check:fix": "biome check --write packages scripts",
     "test": "vitest run",
-    "test:browser": "vitest run --config packages/sdk/test/browser/vitest.config.ts",
+    "test:browser": "npm run build && vitest run --config packages/sdk/test/browser/vitest.config.ts",
     "test:live": "vitest run --config packages/sdk/test/live/vitest.config.ts",
     "verify:bundles": "node scripts/measure-bundles.mjs",
     "verify:cycles": "node scripts/check-cycles.mjs",

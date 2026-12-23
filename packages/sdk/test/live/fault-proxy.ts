@@ -8,12 +8,14 @@ interface RequestMatch {
 }
 
 export interface Fault {
-  readonly kind: "drop-response" | "respond" | "refuse" | "next-link" | "redirect" | "delay";
+  readonly kind: "drop-response" | "respond" | "refuse" | "next-link" | "redirect" | "delay" | "hold";
   readonly times?: number | "until-cleared";
   readonly match?: RequestMatch;
   readonly status?: number;
   readonly body?: unknown;
   readonly milliseconds?: number;
+  /** A held reply goes out after the reply to a later request that matches. */
+  readonly releaseAfter?: RequestMatch;
 }
 
 export interface LoggedRequest {
