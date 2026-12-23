@@ -97,8 +97,7 @@ export async function readPage<P extends Record<string, unknown>>(
   const nextHref = nextPageHref(payload);
   const link = nextHref && new URL(nextHref, effectiveUrl).toString();
   if (link && seen?.has(link)) throw new HonuaValidationError("Repeated pagination link");
-  const wfsMatches = ctx.protocol === "wfs" ? firstCount(payload.count) : undefined;
-  const matched = matchedRows(payload) ?? wfsMatches ?? state.matched;
+  const matched = firstCount(matchedRows(payload), ctx.protocol === "wfs" && payload.count, state.matched);
   const total = matched ?? firstCount(payload.count);
   const { offset, truncated, nextOffset } = continuation(payload, query, { link, received: features.length, matched });
   const result = makeQueryResult(meta, { features, truncated, nextOffset });
