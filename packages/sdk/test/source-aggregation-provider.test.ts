@@ -189,6 +189,18 @@ it("pushes GeoServices groupBy statistics via groupByFieldsForStatistics and sor
   });
 });
 
+it("groups a date of a server by the text that its rows have", async () => {
+  const answer = {
+    fields: [{ name: "Seen", type: "esriFieldTypeDate" }],
+    features: [{ attributes: { Seen: Date.UTC(2026, 0, 5), stat_count: 2 } }],
+  };
+  const { source } = createSpySource({ fetch: async () => makeJsonResponse(answer) });
+  const result = await createSourceAggregationProvider(source).aggregate({ kind: "groupBy", field: "seen" });
+  expect(result?.groups).toEqual([
+    { category: "2026-01-05T00:00:00Z", storedValues: ["2026-01-05T00:00:00Z"], value: 2, count: 2 },
+  ]);
+});
+
 it("falls back cleanly to source.query with projected fields when GeoServices statistics fail", async () => {
   const failingFetch: typeof globalThis.fetch = async () =>
     makeJsonResponse({ error: { code: 400, message: "unsupported" } });

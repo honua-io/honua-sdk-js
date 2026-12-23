@@ -14,7 +14,7 @@ import {
   samplePalette,
 } from "../style.js";
 import type { QueryFeature, VisualizationPreset } from "../types.js";
-import { type StoredValueGroup, isUnknownGroup, summarizeGroups } from "./stored-values.js";
+import { type StoredValue, type StoredValueGroup, isUnknownGroup, summarizeGroups } from "./stored-values.js";
 
 export type MapTheme = "light" | "dark";
 
@@ -231,17 +231,28 @@ export function resolveProportionalRadius(
 /** What a palette and the features call a category. Its label can differ. */
 const colorKey = ({ storedValues }: StoredValueGroup): string => `${storedValues[0]}`;
 
+/** A configured category is a text. Its stored value has the type that the other values of the field have. */
+function configuredValue(key: string, [other]: readonly CategoryCount[]): StoredValue {
+  const type = typeof other?.storedValues[0];
+  if (type === "boolean" && (key === "true" || key === "false")) return key === "true";
+  return type === "number" && Number.isFinite(Number(key)) ? Number(key) : key;
+}
+
 /** The categories that a map has a color for, in the order of the legend, with the rows in scope of each. */
 function listCategories(
   explicit: readonly string[],
   layer: readonly CategoryCount[],
   scope: readonly CategoryCount[],
 ): Map<string, CategoryCount> {
-  const listed = new Map(explicit.map((key) => [key, { category: key, storedValues: [], count: 0 } as CategoryCount]));
+  const listed = new Map<string, CategoryCount>(
+    explicit.map((key) => [key, { category: key, storedValues: [configuredValue(key, layer)], count: 0 }]),
+  );
+  const counted = new Set<string>();
   const uncounted = layer.map((group) => ({ ...group, count: 0 }));
   for (const { category, storedValues, count } of [...uncounted, ...scope]) {
     const key = colorKey({ category, storedValues });
-    const earlier = listed.get(key);
+    const earlier = counted.has(key) ? listed.get(key) : undefined;
+    counted.add(key);
     listed.set(key, {
       category,
       storedValues: [...new Set([...(earlier?.storedValues ?? []), ...storedValues])],

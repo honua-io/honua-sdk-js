@@ -1,11 +1,13 @@
 import type { BBox, Geometry } from "geojson";
 import { aggregateMetric, filterFeaturesBySearch } from "../cartography/format.js";
 import { type GroupSummary, mergeAnswers, summarizeGroups } from "../cartography/stored-values.js";
+import { instantText } from "../cell-value.js";
 import { HonuaCapabilityNotSupportedError, isHonuaError } from "../errors.js";
 import { filter } from "../filter.js";
 import { sourceAccess } from "../http.js";
 import { moreRowsRemain } from "../page-signals.js";
 import { trackPages } from "../page-tracker.js";
+import { dateFieldsOf } from "../protocols-result.js";
 import { readRequest } from "../read-request.js";
 import type { FilterExpr, HonuaQuery, HonuaSource, QueryFeature, QueryResult } from "../types.js";
 
@@ -154,7 +156,8 @@ async function buildStatsUrl(source: HonuaSource<any>, request: AggReq, config: 
   return url.toString();
 }
 
-function parseStatsResponse(rawRows: readonly unknown[], request: AggReq): AggRes | null {
+function parseStatsResponse(body: Props, request: AggReq): AggRes | null {
+  const rawRows = body.features as readonly unknown[];
   if (!rawRows.length)
     return request.kind === "groupBy" ? { groups: [], count: 0, totalCount: 0 } : { value: 0, count: 0, totalCount: 0 };
   const first = readRowAttrs(rawRows[0]);
@@ -168,11 +171,13 @@ function parseStatsResponse(rawRows: readonly unknown[], request: AggReq): AggRe
   }
   if (!findAttrKey(first, STAT_COUNT)) return null;
   const stat = request.stat ?? "count";
+  const isDate = dateFieldsOf(body.fields).some((name) => name.toLowerCase() === request.field?.toLowerCase());
   const answers = rawRows
     .map(readRowAttrs)
     .filter((attrs) => attrs !== null)
     .map((attrs) => {
-      const stored = attrs[findAttrKey(attrs, request.field ?? "") ?? ""];
+      const raw = attrs[findAttrKey(attrs, request.field ?? "") ?? ""];
+      const stored = isDate && typeof raw === "number" ? instantText(raw) : raw;
       const count = numOf(attrs, findAttrKey(attrs, STAT_COUNT));
       const value = stat === "count" ? count : request.valueField ? numOf(attrs, findAttrKey(attrs, STAT_VALUE)) : 0;
       return { stored, count, value };
@@ -196,7 +201,7 @@ async function tryServerStatistics<P extends Props>(
     const { retries } = transport;
     const body = await transport.json<Props | null>(address, { ...options, headers, signal: request.signal, retries });
     return body && typeof body === "object" && !body.error && Array.isArray(body.features) && !moreRowsRemain(body)
-      ? parseStatsResponse(body.features, request)
+      ? parseStatsResponse(body, request)
       : null;
   } catch (error) {
     if (isReported(error)) throw error;

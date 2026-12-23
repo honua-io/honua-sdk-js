@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { filter } from "@honua/sdk";
 import { createSourceAggregationProvider } from "@honua/sdk/analytics";
+import { storedValueFilter } from "@honua/sdk/cartography";
 import { type HonuaExplorationElement, defineHonuaElements } from "@honua/ui";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { expected, storedCount, storedRows } from "../../../sdk/test/live/environment.js";
@@ -50,4 +51,18 @@ it("counts no dates where no row matches, which tells an empty layer from one of
   const filters = filter.eq("rank", 99);
   const answer = await createSourceAggregationProvider(source).aggregate({ kind: "min", field: FIELD, filters });
   expect(answer).toMatchObject({ count: 0 });
+});
+
+it("finds the rows of a date by the value that their group has", async () => {
+  const source = await openLayer({ transport: "geoservices-rest", layer: "points_50k", client });
+  const firstRows = filter.lt("objectid", expected.layers.points_50k.firstId + 3);
+  const provider = createSourceAggregationProvider(source);
+  const answer = await provider.aggregate({ kind: "groupBy", field: FIELD, where: firstRows });
+  const { features } = await source.query({ filter: firstRows });
+  const dates = new Set(features.map(({ properties }) => properties?.[FIELD]));
+  expect(new Set(answer?.groups?.flatMap(({ storedValues }) => storedValues))).toEqual(dates);
+  for (const { storedValues, count } of answer?.groups ?? []) {
+    const ofGroup = await source.query({ filter: filter.and(firstRows, storedValueFilter(FIELD, storedValues)) });
+    expect(ofGroup.features).toHaveLength(count);
+  }
 });

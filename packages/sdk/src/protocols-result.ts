@@ -85,7 +85,7 @@ function withIsoDates(attributes: Record<string, unknown>, dateFields: readonly 
   return dates.length ? { ...attributes, ...Object.fromEntries(dates) } : attributes;
 }
 
-function dateFieldsOf(fields: unknown): string[] {
+export function dateFieldsOf(fields: unknown): string[] {
   if (!Array.isArray(fields)) return [];
   return fields.flatMap((field) =>
     String(field?.type).endsWith("FieldTypeDate") && isStr(field.name) ? [field.name] : [],

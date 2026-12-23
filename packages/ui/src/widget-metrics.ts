@@ -2,10 +2,9 @@ import { type FilterExpr, evaluateFilter } from "@honua/sdk";
 import {
   type GroupSummary,
   aggregateMetric,
-  isSameFilter,
+  choosesStoredValues,
   isUnknownGroup,
   largestFirst,
-  storedValueFilter,
 } from "@honua/sdk/cartography";
 import type { QueryFeature } from "@honua/sdk/query";
 import { type WidgetAggregationResult, makeMetric } from "./context-aggregation.js";
@@ -49,6 +48,6 @@ export function describeGroups(groups: readonly GroupSummary[], style: GroupStyl
     ...group,
     share: total > 0 ? group.value / total : 0,
     color: isUnknownGroup(group) ? UNKNOWN_COLOR : style.colorOf(`${group.storedValues[0]}`, index),
-    active: isSameFilter(style.activeFilter, storedValueFilter(style.field, group.storedValues)),
+    active: choosesStoredValues(style.activeFilter, style.field, group.storedValues),
   }));
 }

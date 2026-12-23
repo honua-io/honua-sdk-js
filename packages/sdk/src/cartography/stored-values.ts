@@ -1,5 +1,5 @@
 import { cellValue, comparableCell } from "../cell-value.js";
-import { filter } from "../filter.js";
+import { evaluateFilter, filter } from "../filter.js";
 import type { FilterExpr, QueryFeature } from "../types.js";
 import { aggregateMetric } from "./format.js";
 
@@ -102,9 +102,13 @@ export function storedValueFilter(field: string, storedValues: readonly StoredVa
   return present.length ? filter.or(filter.isNull(field), hasValue) : filter.isNull(field);
 }
 
-/** A text for JSON keeps no endless number, so numbers are compared by their own text. */
-const filterText = (expr: FilterExpr | null | undefined): string | undefined =>
-  JSON.stringify(expr, (_key, value) => (typeof value === "number" ? [`${value}`] : value));
-
-export const isSameFilter = (left: FilterExpr | null | undefined, right: FilterExpr): boolean =>
-  filterText(left) === filterText(right);
+/** Whether a filter chooses these values. Rows of a group come and go, so its values need not be those of the filter. */
+export function choosesStoredValues(
+  expr: FilterExpr | null | undefined,
+  field: string,
+  storedValues: readonly StoredValue[],
+): boolean {
+  if (!expr) return false;
+  const isAboutField = !evaluateFilter({}, expr);
+  return storedValues.some((value) => (isAboutField || isMissing(value)) && evaluateFilter({ [field]: value }, expr));
+}
