@@ -161,13 +161,15 @@ async function readPage<P extends Record<string, unknown>>(
   const start = performance.now();
   const { url, pushdown } = await buildRequest(query, ctx, state);
   const meta = { sourceId: ctx.id, protocol: ctx.protocol, start, pushdown };
-  if (query.limit === 0)
+  if (query.limit === 0 && !ctx.isStatic)
     return { result: makeQueryResult<P>({ ...meta, crs: requestedCrs(query) }, { features: [], truncated: false }) };
   const { payload, effectiveUrl, contentCrs, seen, requested } = await fetchPage(url, ctx, state);
   const rows = await pageFeatures<P>(payload, effectiveUrl, ctx);
   seen?.add(requested).add(effectiveUrl);
-  if (ctx.isStatic)
-    return { result: makeQueryResult(meta, answerInMemory({ id: ctx.id, protocol: ctx.protocol, rows }, query)) };
+  if (ctx.isStatic) {
+    const answer = answerInMemory({ id: ctx.id, protocol: ctx.protocol, rows, crs: declaredCrs(payload) }, query);
+    return { result: makeQueryResult({ ...meta, crs: answer.crs }, answer) };
+  }
   const fields = pushdown.includes("fields") ? undefined : query.fields;
   const features = rows.map((row) => trimFeature(row, { fields, includeGeometry: query.includeGeometry }));
 

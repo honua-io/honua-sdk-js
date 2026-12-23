@@ -283,8 +283,10 @@ export function computeFeaturesBBox(features: readonly Feature<Geometry | null>[
   return seen ? [minX, minY, maxX, maxY] : null;
 }
 
+/** Whether the sides of two boxes meet. Either can also have heights, which are not compared. */
 export function bboxesIntersect(a: BBox, b: BBox): boolean {
-  return a[0] <= b[2] && a[2] >= b[0] && a[1] <= b[3] && a[3] >= b[1];
+  const [upperA, upperB] = [a.length / 2, b.length / 2];
+  return a[0] <= b[upperB] && a[upperA] >= b[0] && a[1] <= b[upperB + 1] && a[upperA + 1] >= b[1];
 }
 
 export function pointInRing(point: readonly number[], ring: readonly (readonly number[])[]): boolean {

@@ -1,4 +1,5 @@
 import type { BBox } from "geojson";
+import { flatBBox } from "./bbox-geometry.js";
 import { HonuaValidationError } from "./errors.js";
 import type { GeoParquetColumnMetadata, GeoParquetMetadata } from "./types.js";
 
@@ -78,7 +79,7 @@ function extractCoveringColumn(covering: unknown): string | undefined {
 export function toBBox(raw: unknown): BBox | undefined {
   if (!Array.isArray(raw) || (raw.length !== 4 && raw.length !== 6)) return undefined;
   if (!raw.every((n) => typeof n === "number" && Number.isFinite(n))) return undefined;
-  return raw.length === 4 ? [raw[0], raw[1], raw[2], raw[3]] : [raw[0], raw[1], raw[2], raw[3], raw[4], raw[5]];
+  return flatBBox(raw as BBox);
 }
 
 function isStringArray(v: unknown): v is string[] {

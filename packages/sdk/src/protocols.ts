@@ -1,4 +1,5 @@
 import type { Geometry } from "geojson";
+import { flatBBox } from "./bbox-geometry.js";
 import { bboxToGeometry } from "./bbox-geometry.js";
 import { requestedEpsg } from "./crs.js";
 import { HonuaCapabilityNotSupportedError } from "./errors.js";
@@ -112,7 +113,7 @@ function setGeoServicesSpatial(query: HonuaQuery, id: string, set: SetParam): vo
   if (code !== 4326) set("f", "json");
   const shape = query.intersects ?? query.within ?? query.contains;
   if (!shape && !query.bbox) return;
-  const [xmin, ymin, xmax, ymax] = query.bbox ?? [];
+  const [xmin, ymin, xmax, ymax] = query.bbox ? flatBBox(query.bbox) : [];
   const [gt, geom] = shape ? toGsGeom(shape, id) : (["esriGeometryEnvelope", { xmin, ymin, xmax, ymax }] as const);
   const tag = query.within ? "within" : query.contains ? "contains" : shape ? "intersects" : "bbox";
   set("geometry", JSON.stringify(geom), tag);

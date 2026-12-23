@@ -728,5 +728,35 @@
       "file": "packages/sdk/test/visualization-presets.test.ts",
       "name": "colors new rows in the layer that got another id because its own was taken"
     }
+  },
+  {
+    "name": "Rows in memory are named longitude and latitude whatever the query asks for",
+    "file": "packages/sdk/src/memory-query.ts",
+    "search": "  requireRowsCrs(query, source, crs);\n",
+    "replacement": "",
+    "test": {
+      "file": "packages/sdk/test/local-crs.test.ts",
+      "name": "the coordinate system of rows from memory is longitude and latitude, in any spelling, and no other can be asked for"
+    }
+  },
+  {
+    "name": "An area in degrees over a projected file matches nothing without a word",
+    "file": "packages/sdk/src/query/area-units.ts",
+    "search": "  if (!area || !bbox || fitsDegrees(bbox)) return;",
+    "replacement": "  return;",
+    "test": {
+      "file": "packages/sdk/test/local-crs.test.ts",
+      "name": "an area in degrees over a projected file: GeoParquet with a declared area is refused, because it would match no row"
+    }
+  },
+  {
+    "name": "The lowest height of a box is read as its east side",
+    "file": "packages/sdk/src/filter.ts",
+    "search": "const [upperA, upperB] = [a.length / 2, b.length / 2];",
+    "replacement": "const [upperA, upperB] = [2, 2];",
+    "test": {
+      "file": "packages/sdk/test/local-crs.test.ts",
+      "name": "a box with heights selects by its sides: GeoParquet"
+    }
   }
 ]

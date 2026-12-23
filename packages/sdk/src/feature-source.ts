@@ -1,6 +1,6 @@
 import type { BBox, FeatureCollection, Geometry } from "geojson";
 import { cellValue, cellValues } from "./cell-value.js";
-import { CRS84 } from "./crs.js";
+import { CRS84, declaredCrs } from "./crs.js";
 import { HonuaValidationError } from "./errors.js";
 import { computeFeaturesBBox } from "./filter.js";
 import { type HttpTransport, withSourceAccess } from "./http.js";
@@ -143,16 +143,16 @@ interface MemoryInput {
 
 function memoryReads<P extends Props>(
   store: QueryFeature<P>[],
-  ctx: { id: string; protocol: "memory"; caps: SourceCapabilities },
+  ctx: { id: string; protocol: "memory"; caps: SourceCapabilities; crs?: string },
   fields?: readonly SourceField[],
 ): Pick<HonuaSource<P>, "inspect" | "query" | "count" | "extent"> {
-  const { id, protocol, caps } = ctx;
+  const { id, protocol, caps, crs = CRS84 } = ctx;
   return {
     async inspect() {
       return {
         id,
         protocol,
-        crs: CRS84,
+        crs,
         bbox: computeFeaturesBBox(store) ?? undefined,
         featureCount: store.length,
         fields: fields ?? inferFields(store),
@@ -163,8 +163,8 @@ function memoryReads<P extends Props>(
       requireCap("query", ctx);
       const start = performance.now();
       const { answerInMemory } = await loadMemoryQuery();
-      const page = answerInMemory({ id, protocol, fields, rows: store }, query);
-      return makeQueryResult({ sourceId: id, protocol, start, pushdown: [] }, page);
+      const page = answerInMemory({ id, protocol, fields, rows: store, crs }, query);
+      return makeQueryResult({ sourceId: id, protocol, start, pushdown: [], crs }, page);
     },
     async count(query) {
       return (await this.query(everyMatch(query))).features.length;
@@ -182,7 +182,12 @@ export function createMemorySource<P extends Props = Props>(
   const id = input.id ?? "memory";
   const list = "features" in input.features ? input.features.features : input.features;
   const store = (list as readonly QueryFeature<P>[]).map(plainFeature);
-  const ctx = { caps: { ...DEFAULT_CAPS, ...input.capabilities }, protocol: "memory" as const, id };
+  const ctx = {
+    caps: { ...DEFAULT_CAPS, ...input.capabilities },
+    protocol: "memory" as const,
+    id,
+    crs: declaredCrs(input.features),
+  };
   const apply = memoryEditor(store);
   return {
     id,
@@ -339,9 +344,10 @@ function remoteInspection<P extends Props>(
       // An entity set is a data endpoint. Honua Features requires a LayerId filter.
       cachedMetadata = { ...baseMeta, name: id, fields: [] };
     } else if (protocol === "geojson") {
-      const { features } = await query({}, { signal: opts?.signal });
+      const { features, crs } = await query({}, { signal: opts?.signal });
       cachedMetadata = {
         ...baseMeta,
+        crs: crs ?? CRS84,
         bbox: computeFeaturesBBox(features) ?? undefined,
         featureCount: features.length,
         fields: inferFields(features),
@@ -355,7 +361,7 @@ function remoteInspection<P extends Props>(
         ...baseMeta,
         capabilities: ctx.capabilities.inspect(p.capabilities),
         name: isStr(p.name) ? p.name : isStr(p.title) ? p.title : id,
-        crs: isStr(p.crs) ? p.crs : (!hasBBox && extMeta.crs) || CRS84,
+        crs: isStr(p.crs) ? p.crs : (ctx.isStatic && declaredCrs(p)) || (!hasBBox && extMeta.crs) || CRS84,
         bbox: hasBBox ? (p.bbox as unknown as BBox) : extMeta.bbox,
         fields,
       };
@@ -371,9 +377,11 @@ function remoteReads<P extends Props>(ctx: RemoteContext): Pick<HonuaSource<P>, 
       requireCap("query", ctx);
       if (protocol === "geojson") {
         const meta = { sourceId: id, protocol, start: performance.now(), pushdown: [] };
-        const features = extractFeatures<P>((await getJson(base, opts?.signal)).payload);
+        const { payload } = await getJson(base, opts?.signal);
+        const rows = extractFeatures<P>(payload);
         const { answerInMemory } = await loadMemoryQuery();
-        return makeQueryResult(meta, answerInMemory({ id, protocol, rows: features }, query ?? {}));
+        const answer = answerInMemory({ id, protocol, rows, crs: declaredCrs(payload) }, query ?? {});
+        return makeQueryResult({ ...meta, crs: answer.crs }, answer);
       }
       const { readQuery } = await import("./protocols-pages.js");
       return readQuery<P>(query ?? {}, { ...ctx, signal: opts?.signal });

@@ -1,11 +1,11 @@
-import type { BBox } from "geojson";
 import { CRS84, requireRowsCrs } from "../crs.js";
 import { HonuaCapabilityNotSupportedError } from "../errors.js";
-import { computeFeaturesBBox, computeGeometryBBox } from "../filter.js";
+import { computeFeaturesBBox } from "../filter.js";
 import { type HttpTransport, clientTransport } from "../http.js";
 import { applyQueryInMemory, matchesEveryRow } from "../memory-query.js";
 import { loadLibrary } from "../optional-peer.js";
 import { makeQueryResult } from "../protocols-result.js";
+import { asksInDegrees, queryBox, requireAreaInRowUnits } from "../query/area-units.js";
 import { everyMatch, requirePageBounds } from "../query/page-bounds.js";
 import { openRemoteBytes } from "../remote-bytes.js";
 import { timeAsFilter } from "../time-filter.js";
@@ -34,10 +34,6 @@ async function openFile(
   });
   return openFlatGeobufFile(driver, await openRemoteBytes({ url, transport, headers, signal }));
 }
-
-/** The box around everything that can match, or null when the query looks everywhere. */
-const queryBox = ({ bbox, intersects, within, contains }: HonuaQuery): BBox | null =>
-  bbox ?? computeGeometryBBox(intersects ?? within ?? contains);
 
 /** Every row that matches, wherever the query starts or stops. */
 async function readMatches(file: FlatGeobufFile, wanted: HonuaQuery) {
@@ -75,14 +71,21 @@ const CAPABILITIES = {
   rasterTiles: false,
 };
 
+/** Where the rows are. Without an extent in the header, the first row tells. */
+const areaOf = async (file: FlatGeobufFile) =>
+  (file.header && headerExtent(file.header)) ?? computeFeaturesBBox(await file.readRows({ first: 0, end: 1 }));
+
 /** The file, and what to look for in it once the file can answer that. */
 async function openFor(source: FlatGeobufSource, query: HonuaQuery, signal?: AbortSignal) {
   const file = await openFile(source, signal);
   const { header } = file;
   const crs = header && headerCrs(header, source.id);
-  requireRowsCrs(query, { protocol: "flatgeobuf", id: source.id }, crs);
+  const identity = { protocol: "flatgeobuf", id: source.id } as const;
+  requireRowsCrs(query, identity, crs);
+  const area = asksInDegrees(query, crs) ? await areaOf(file) : null;
+  requireAreaInRowUnits(query, identity, { crs, locate: () => area });
   const fields = header && headerFields(header);
-  return { file, crs, wanted: timeAsFilter(query, { id: source.id, protocol: "flatgeobuf", fields }) };
+  return { file, crs, wanted: timeAsFilter(query, { ...identity, fields }) };
 }
 
 function flatGeobufReads<P extends Record<string, unknown>>(
