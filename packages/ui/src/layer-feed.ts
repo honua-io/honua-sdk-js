@@ -49,15 +49,10 @@ function searchedBy(text: string, fields: readonly SourceField[]): FilterExpr | 
 }
 
 type Aggregate = ReturnType<typeof createSourceAggregationProvider>["aggregate"];
+type Question = Parameters<Aggregate>[0];
 
 /** Server statistics have no answer for these. A chart draws them from the loaded rows. */
 const isDistribution = ({ kind }: WidgetAggregationRequest) => kind === "histogram" || kind === "timeseries";
-
-const withBaseline = (answer: SourceAggregationResult, whole: SourceAggregationResult | null) => ({
-  ...answer,
-  baseline: whole?.value,
-  totalCount: whole?.count,
-});
 
 const allOf = (exprs: readonly (FilterExpr | null | undefined)[]): FilterExpr | null => {
   const present = exprs.filter((expr) => expr != null);
@@ -204,21 +199,29 @@ export class LayerFeed {
     );
   }
 
-  /** Runs until the source is left. An answer to an earlier filter is small, and its reader drops it. */
+  /**
+   * A value compares with that of the whole Layer, and a condition of the widget with the rows that the filters leave.
+   * It runs until the source is left. An answer to an earlier filter is small, and its reader drops it.
+   */
   async #summarize(aggregate: Aggregate, request: WidgetAggregationRequest): Promise<SourceAggregationResult | null> {
     const { kind, field, valueField, stat, where, extent, spatialFilters = [], searchText = "" } = request;
     this.#refuseTwoAreas(spatialFilters.length, extent);
     const expr = allOf([request.filter, searchedBy(searchText, this.#fields)]);
-    const question = { kind, field, valueField, stat, where, signal: this.#signal };
-    const askWhole = () => this.#summarizeUnfiltered(aggregate, question);
     const isNarrowed = Boolean(expr || extent || spatialFilters.length);
-    const askScope = () => aggregate({ ...question, filter: expr, extent, spatialFilters });
-    if (kind === "groupBy") return isNarrowed ? askScope() : askWhole();
-    const [answer, whole] = await Promise.all([isNarrowed ? askScope() : askWhole(), askWhole()]);
-    return answer && withBaseline(answer, whole);
+    const askWhole = (question: Question) => this.#summarizeUnfiltered(aggregate, question);
+    const askScope = (question: Question) =>
+      isNarrowed ? aggregate({ ...question, filter: expr, extent, spatialFilters }) : askWhole(question);
+    const question = { kind, field, valueField, stat, where, signal: this.#signal };
+    if (kind === "groupBy") return askScope(question);
+    const [answer, whole, rows] = await Promise.all([
+      askScope(question),
+      askWhole(question),
+      where ? askScope({ kind: "count", signal: this.#signal }) : null,
+    ]);
+    return answer && { ...answer, baseline: whole?.value, totalCount: rows ? rows.value : whole?.count };
   }
 
-  #summarizeUnfiltered(aggregate: Aggregate, question: Parameters<Aggregate>[0]): ReturnType<Aggregate> {
+  #summarizeUnfiltered(aggregate: Aggregate, question: Question): ReturnType<Aggregate> {
     const key = JSON.stringify(question);
     const known = this.#unfiltered.get(key);
     if (known) return known;
