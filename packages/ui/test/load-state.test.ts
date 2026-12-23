@@ -10,7 +10,10 @@ import { afterEach, beforeAll, expect, it, vi } from "vitest";
 import { openPointLayer } from "../../sdk/test/support/point-layer.js";
 
 beforeAll(() => defineHonuaElements());
-afterEach(() => document.body.replaceChildren());
+afterEach(() => {
+  document.body.replaceChildren();
+  vi.unstubAllGlobals();
+});
 
 const LARGE = 12_000;
 const settle = () => new Promise((done) => setTimeout(done, 30));
@@ -116,13 +119,12 @@ it("shows no number while the source of an attribute opens, and an error when it
   expect(document.querySelector("honua-indicator [aria-busy=true]")).not.toBeNull();
   refuse();
   await vi.waitFor(() => expect(document.querySelectorAll("honua-indicator .honua-error")).toHaveLength(1), 9_000);
-  vi.unstubAllGlobals();
 }, 10_000);
 
 it("takes the server statistics where the provider of the app has no answer", async () => {
   const dashboard = show(NUMBERS, { aggregate: ({ kind }) => (kind === "count" ? { value: 77 } : null) });
   await dashboard.context.attachSource(openPointLayer(LARGE).source);
-  await vi.waitFor(() => expect(textOf("honua-chart")).toContain("zone-4"));
+  await vi.waitFor(() => expect(textOf("honua-chart")).toContain("3,000"));
   expect(textOf("honua-indicator .honua-kpi-value")).toBe("77");
 });
 
@@ -241,4 +243,40 @@ it("stops the requests of a source that another one replaces", async () => {
   await settle();
   context.setFeatures([]);
   expect(signals.map((signal) => signal?.aborted)).toEqual([true]);
+});
+
+it("does not let the failure of an overtaken load replace the rows of the newer one", async () => {
+  const { source } = openPointLayer(LARGE);
+  const context = new ExplorationContext();
+  let failFirst = () => {};
+  vi.spyOn(source, "count")
+    .mockRejectedValueOnce(new HonuaNetworkError("connection lost"))
+    .mockImplementationOnce(
+      () =>
+        new Promise((_, reject) => {
+          failFirst = () => reject(new HonuaNetworkError("late failure"));
+        }),
+    );
+  await context.attachSource(source);
+  context.setFilter("rank", filter.eq("rank", 1));
+  await settle();
+  context.setFilter("rank", filter.eq("rank", 2));
+  await vi.waitFor(() => expect(context.getSnapshot().features.length).toBeGreaterThan(0));
+  failFirst();
+  await settle();
+  expect(context.getSnapshot().error).toBeNull();
+});
+
+it("never shows the numbers of the source before as those of the next one", async () => {
+  let isAnswering = true;
+  const { context } = show("<honua-indicator></honua-indicator>", {
+    aggregate: () => (isAnswering ? { value: 4321 } : new Promise<never>(() => {})),
+  });
+  await context.attachSource(openPointLayer(LARGE).source);
+  await vi.waitFor(() => expect(textOf("honua-indicator")).toContain("4,321"));
+  isAnswering = false;
+  await context.attachSource(openPointLayer(LARGE + 500).source);
+  await settle();
+  expect(textOf("honua-indicator")).not.toContain("4,321");
+  expect(document.querySelector("honua-indicator [aria-busy=true]")).not.toBeNull();
 });

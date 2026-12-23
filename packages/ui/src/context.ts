@@ -276,6 +276,7 @@ export class ExplorationContext implements Disposable {
     this.#feed?.stop();
     this.#attached = this.#feed = this.#window = this.#opening = null;
     this.#aggregation[0] = this.#ownProvider;
+    this.#resetAggregation("clear");
   }
 
   /** Attach a source that must be opened first. Until then the dashboard is loading, and a failure is its error. */
@@ -415,7 +416,7 @@ export class ExplorationContext implements Disposable {
     },
   ): void {
     if (this.#disposed) return;
-    this.#leaveSource();
+    if (this.#attached || this.#opening) this.#leaveSource();
     if (options?.sourceId !== undefined) this.#sourceId = options.sourceId;
     if (options?.capabilities) this.#capabilities = { ...this.#capabilities, ...options.capabilities };
     if (options?.colorField !== undefined && options.colorField !== this.#colorField) {

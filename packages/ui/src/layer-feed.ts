@@ -78,6 +78,7 @@ export class LayerFeed {
   readonly #signal: AbortSignal;
   readonly #unfiltered = new Map<string, Promise<SourceAggregationResult | null>>();
   #completed: { readonly own: WidgetAggregationProvider; readonly provider: WidgetAggregationProvider } | null = null;
+  #newestLoad = 0;
   #metadata: SourceMetadata | null = null;
   #described: Promise<SourceMetadata | null> | null = null;
 
@@ -110,7 +111,8 @@ export class LayerFeed {
     return {
       aggregate: async (request) => {
         const answer = await own.aggregate?.(request);
-        return answer ?? (isDistribution(request) ? null : (aggregate?.(request) ?? null));
+        if (answer || isDistribution(request) || request.signal?.aborted) return answer ?? null;
+        return aggregate?.(request) ?? null;
       },
       queryPage: own.queryPage?.bind(own) ?? queryPage,
     };
@@ -130,8 +132,24 @@ export class LayerFeed {
   }
 
   /** Resolves to null when a newer load has taken over. */
-  async load({ readScope, expectsVisibleArea }: FeedReader): Promise<FedLayer | null> {
-    const [metadata, mode] = await Promise.all([this.#describe(), this.#loader.settleMode(this.#signal)]);
+  async load(reader: FeedReader): Promise<FedLayer | null> {
+    this.#newestLoad += 1;
+    const load = this.#newestLoad;
+    const isOvertaken = () => load !== this.#newestLoad;
+    try {
+      const [metadata, mode] = await Promise.all([this.#describe(), this.#loader.settleMode(this.#signal)]);
+      return isOvertaken() ? null : await this.#read(reader, metadata, mode);
+    } catch (error) {
+      if (isOvertaken()) return null;
+      throw error;
+    }
+  }
+
+  async #read(
+    { readScope, expectsVisibleArea }: FeedReader,
+    metadata: SourceMetadata | null,
+    mode: LoadMode,
+  ): Promise<FedLayer | null> {
     const scope = readScope();
     if (mode === "viewport" && !scope.visibleArea && this.extent && expectsVisibleArea()) {
       const loadedRows = { rowsLoaded: 0, rowsTotal: null, partialReason: "viewport" } as const;
