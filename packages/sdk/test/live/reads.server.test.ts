@@ -165,7 +165,7 @@ it("finds a layer among the OGC collections", async () => {
 
 it("orders rows and starts at an offset", async () => {
   const lastId = points.firstId + points.count - 1;
-  for (const transport of ["geoservices-rest", "odata", "grpc", "wfs"] as const) {
+  for (const transport of ["geoservices-rest", "ogc-features", "odata", "grpc", "wfs"] as const) {
     const orderBy = [{ field: objectIdField(transport), dir: "desc" as const }];
     const { features } = await (await open(transport)).query({ orderBy, offset: 5, limit: 3 });
     expect(features.map((row) => Number(objectIdOf(row)))).toEqual([lastId - 5, lastId - 6, lastId - 7]);

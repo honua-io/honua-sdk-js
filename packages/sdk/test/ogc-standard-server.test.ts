@@ -59,6 +59,8 @@ describe("a server that has only the core of OGC API Features", () => {
     ["filter", { where: "name = 'Beretania'" }],
     ["intersects", { intersects: NEAR }],
     ["within", { within: NEAR }],
+    ["orderBy", { orderBy: [{ field: "name" }] }],
+    ["offset", { offset: 1 }],
   ])("says that it has no %s", async (capability, query) => {
     const { source, itemRequests } = await openStrict();
     const refusal = source.query(query);
@@ -97,4 +99,13 @@ describe("a server that says it filters", () => {
     const { source } = await openStrict(server);
     await expect(source.query({ within: NEAR })).rejects.toBeInstanceOf(HonuaCapabilityNotSupportedError);
   });
+});
+
+it("orders the rows and starts at an offset where the server can", async () => {
+  const classes = ["http://honua.dev/spec/ogcapi-features/1.0/conf/properties-parameter"];
+  const { source, itemRequests } = await openStrict({ classes, extensions: ["sortby", "offset", "properties"] });
+  const orderBy = [{ field: "lanes", dir: "desc" }, { field: "name" }] as const;
+  const { receipt } = await source.query({ orderBy, offset: 1, limit: 1, fields: ["name"] });
+  expect(decodeURIComponent(itemRequests()[0].search)).toBe("?limit=1&offset=1&sortby=-lanes,name&properties=name");
+  expect(receipt.pushdown).toEqual(["limit", "offset", "orderBy", "fields"]);
 });
