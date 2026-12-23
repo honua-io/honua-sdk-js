@@ -61,7 +61,7 @@ export function partialNotice(mounted: MountedMap): string | null {
 }
 
 /** `null` shows the rows of the mount options again. */
-export const showCategory = (mounted: MountedMap, categoryField: string, category: string | null) =>
+export const showCategory = (mounted: MountedMap, categoryField: string, category: string | number | boolean | null) =>
   mounted.setFilter(category === null ? null : filter.eq(categoryField, category));
 
 export const presetsFor = (categoryField: string, numberField: string): readonly VisualizationPreset[] => [

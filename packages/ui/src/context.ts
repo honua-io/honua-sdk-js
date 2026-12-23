@@ -107,7 +107,7 @@ export class ExplorationContext implements Disposable {
 
   #sourceId: string | null;
   #fields: SourceField[];
-  #allFeatures: QueryFeature[];
+  #allFeatures: QueryFeature[] = [];
   #filterClauses = new Map<string, FilterClause>();
   #searchText = "";
   #selectedFeature: QueryFeature | null = null;
@@ -163,7 +163,7 @@ export class ExplorationContext implements Disposable {
       (followExtent) => ((followExtent ?? this.#viewportFilter) ? JSON.stringify(this.#extent) : ""),
     ];
     this.#sourceId = options.sourceId ?? null;
-    this.#allFeatures = [...(options.features ?? [])];
+    this.#keepRows(options.features ?? []);
     this.#fields = options.fields ? [...options.fields] : inferFields(this.#allFeatures);
     this.#capabilities = { ...DEFAULT_CAPABILITIES, ...options.capabilities };
     this.#layers = (options.layers ?? []).map(normalizeLayerEntry);
@@ -234,11 +234,15 @@ export class ExplorationContext implements Disposable {
     return color;
   }
 
-  #applyFeatures(features: readonly QueryFeature[], fields: readonly SourceField[] | undefined, label?: string): void {
+  #keepRows(features: readonly QueryFeature[]): void {
     this.#allFeatures = features.map((row, index) => (getFeatureId(row) ? row : { ...row, id: `feature-${index}` }));
     this.#rowsWithoutId = new Set(
       this.#allFeatures.filter((row, index) => row !== features[index]).map(({ id }) => id),
     );
+  }
+
+  #applyFeatures(features: readonly QueryFeature[], fields: readonly SourceField[] | undefined, label?: string): void {
+    this.#keepRows(features);
     this.#fields = fields?.length ? [...fields] : inferFields(this.#allFeatures);
     this.#hasData = true;
     Object.assign(this.#state, { loading: false, refreshing: false, error: null });
@@ -327,6 +331,7 @@ export class ExplorationContext implements Disposable {
       capabilities: previous.#capabilities,
       colorField: previous.#colorField ?? undefined,
     });
+    this.#rowsWithoutId = previous.#rowsWithoutId;
   }
 
   setFeatures(

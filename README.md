@@ -73,7 +73,7 @@ One `<honua-exploration>` owns a single `ExplorationContext` store. Controls dis
   </div>
   <div slot="right">
     <honua-indicator stat="count" follow-extent label="In View"></honua-indicator>
-    <honua-chart group-by="zone" stat="avg" value-field="assessed_value" follow-extent cross-filter="true"></honua-chart>
+    <honua-chart group-by="zone" stat="avg" value-field="assessed_value" format="currency" follow-extent cross-filter="true"></honua-chart>
     <honua-legend title="Assessed Value" interactive follow-extent></honua-legend>
   </div>
   <honua-feature-inspection title="Parcel {tmk}" fields="zone,assessed_value"></honua-feature-inspection>

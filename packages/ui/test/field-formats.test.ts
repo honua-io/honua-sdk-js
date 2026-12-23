@@ -121,10 +121,23 @@ it("knows a feature by its id only", () => {
   expect(getFeatureId({ type: "Feature", geometry: null, properties: { ...properties, id: 9 } }, 3)).toBe("9");
 });
 
-it("leaves the ids that it made up out of an export", () => {
+it("leaves the ids that it made up out of an export, also after the element moves", async () => {
+  document.body.innerHTML = "<honua-exploration></honua-exploration><section></section>";
+  const exploration = document.querySelector<HonuaExplorationElement>("honua-exploration")!;
   const row = { type: "Feature" as const, geometry: null, properties: { name: "Pier" } };
-  const context = createExplorationContext();
-  context.setFeatures([row, { ...row, id: "p-1" }]);
-  expect(JSON.parse(context.exportGeoJson()).features).toEqual([row, { ...row, id: "p-1" }]);
+  const exported = () => JSON.parse(exploration.context.exportGeoJson()).features;
+  exploration.context.setFeatures([row, { ...row, id: "p-1" }]);
+  expect(exported()).toEqual([row, { ...row, id: "p-1" }]);
+  const before = exploration.context;
+  document.querySelector("section")!.append(exploration);
+  await vi.waitFor(() => expect(exploration.context).not.toBe(before));
+  expect(exported()).toEqual([row, { ...row, id: "p-1" }]);
+});
+
+it("tells the rows apart that a context starts with", () => {
+  const row = { type: "Feature" as const, geometry: null, properties: { name: "Pier" } };
+  const context = createExplorationContext({ features: [row, row] });
+  context.selectFeature(context.getSnapshot().allFeatures[1]);
+  expect(context.getSnapshot().selectedFeatureId).toBe("feature-1");
   context.dispose();
 });

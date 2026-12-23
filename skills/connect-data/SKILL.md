@@ -42,12 +42,12 @@ export async function readEveryRow(layer: HonuaSource, where?: FilterExpr) {
   if (truncated || features.length !== expected) throw new Error(`Read ${features.length} of ${expected} rows`);
   return features;
 }
-export const inCategoryFrom = (categoryField: string, category: string, numberField: string, minimum: number): FilterExpr =>
+export const inCategoryFrom = (categoryField: string, category: string | number | boolean, numberField: string, minimum: number): FilterExpr =>
   filter.and(filter.eq(categoryField, category), filter.gte(numberField, minimum));
 export async function sumByCategory(layer: HonuaSource, categoryField: string, numberField: string) {
   const answer = await createSourceAggregationProvider(layer).aggregate({ kind: "groupBy", field: categoryField, stat: "sum", valueField: numberField });
   if (!answer?.groups) throw new Error("The server gave no statistics");
-  return answer.groups; // { category, value, count }
+  return answer.groups; // { category, storedValues, value, count }: filter by a stored value, because the category is a text to show
 }
 ```
 
