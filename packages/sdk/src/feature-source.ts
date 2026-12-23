@@ -19,6 +19,7 @@ import type {
 import { parseFeatureJson } from "./feature-json.js";
 import { createGrpcSource } from "./grpc-web/source.js";
 import { layerAddress } from "./layer.js";
+import { loadOnce } from "./page-tracker.js";
 import { readReply } from "./server-reply.js";
 import { DEFAULT_CAPS, remoteCapabilities, requireCap } from "./source-capabilities.js";
 
@@ -189,6 +190,11 @@ function withParams(rawUrl: string, params: Record<string, string>): string {
 
 function parseExtentMetadata(raw: unknown): { readonly bbox?: BBox; readonly crs?: string } {
   if (!isObj(raw)) return {};
+  const [bounds] = isObj(raw.spatial) && Array.isArray(raw.spatial.bbox) ? raw.spatial.bbox : [];
+  if (Array.isArray(bounds) && bounds.every(Number.isFinite)) {
+    if (bounds.length === 4) return { bbox: bounds as BBox };
+    if (bounds.length === 6) return { bbox: [bounds[0], bounds[1], bounds[3], bounds[4]] };
+  }
   const coords = [raw.xmin, raw.ymin, raw.xmax, raw.ymax];
   if (!coords.every(Number.isFinite)) return {};
   const sr = raw.spatialReference as { latestWkid?: unknown; wkid?: unknown } | undefined;
@@ -226,12 +232,14 @@ const isStaticFile = (protocol: SourceProtocol, url: string): boolean =>
 function remoteReader(base: string, transport: HttpTransport, options: RemoteOptions) {
   const isFile = isStaticFile(options.protocol, base);
   const isGs = options.protocol === "geoservices";
+  const isItems = options.protocol === "ogc" || options.protocol === "stac";
+  const accept = isItems ? "application/geo+json, application/json;q=0.9" : "application/json";
   let objectIdField = options.objectIdField ?? "OBJECTID";
   const getJson = async (u: string, signal?: AbortSignal) => {
     const { payload: p, url } = await transport.request(
       u,
       {
-        headers: { Accept: "application/json", ...options.headers },
+        headers: { Accept: accept, ...options.headers },
         headersFor: base,
         signal: signal ?? options.signal,
       },
@@ -257,13 +265,15 @@ function remoteContext(url: string, transport: HttpTransport, options: RemoteOpt
     options.id ?? layerAddress(base)?.id ?? (base.split(/[?#]/)[0].split("/").filter(Boolean).pop() || protocol);
   const capabilities = remoteCapabilities(protocol, base, id);
   const wfsTypeName = resolveWfsTypeName(base, id, options.typeName);
+  const reader = remoteReader(base, transport, options);
   return {
     base,
     protocol,
     id,
     wfsTypeName,
     isStatic: isStaticFile(protocol, base),
-    ...remoteReader(base, transport, options),
+    ...reader,
+    conformance: loadOnce(async () => (await import("./ogc-items.js")).readConformance(base, reader.getJson)),
     capabilities,
     get caps() {
       return capabilities.caps;

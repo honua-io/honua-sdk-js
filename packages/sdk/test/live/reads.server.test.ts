@@ -10,6 +10,7 @@ import { type Transport, connect, idsHash, objectIdField, objectIdOf, openLayer 
 const TRANSPORTS = ["geoservices-rest", "ogc-features", "odata", "grpc", "wfs", "stac"] as const;
 const points = expected.layers.points_50k;
 const { group3, group3InView } = expected.queries;
+const UNSUPPORTED = { code: "honua.capability.unsupported" };
 const GROUP_3 = filter.eq("category", "group-3");
 /** STAC serves ten rows a page, so it reads a small layer. */
 const layerToReadIn = (transport: Transport) => (transport === "stac" ? "edge" : "points_50k");
@@ -72,13 +73,15 @@ each("reads on past a limit that is larger than a page of the server", ["grpc"],
   expect(ids.size).toBe(expected.layers[layer].count);
 });
 
-each("counts every row", ["ogc-features", "stac"], async (transport) => {
+each("counts every row", [], async (transport) => {
   const layer = layerToReadIn(transport);
   expect(await (await open(transport, layer)).count()).toBe(expected.layers[layer].count);
 });
 
-each("counts filtered rows", ["ogc-features", "stac"], async (transport) => {
-  expect(await (await open(transport)).count({ filter: GROUP_3 })).toBe(group3.count);
+each("counts filtered rows or says that it cannot", [], async (transport) => {
+  const count = (await open(transport)).count({ filter: GROUP_3 });
+  if (transport === "stac") await expect(count).rejects.toMatchObject(UNSUPPORTED);
+  else expect(await count).toBe(group3.count);
 });
 
 each("finds the extent", [], async (transport) => {
@@ -88,7 +91,13 @@ each("finds the extent", [], async (transport) => {
   for (const [i, bound] of stored.entries()) expect(extent?.[i]).toBeCloseTo(bound, 6);
 });
 
-each("returns only the selected fields", ["ogc-features", "stac"], async (transport) => {
+it("reports the extent of an OGC collection from its description", async () => {
+  const { bbox } = await (await open("ogc-features")).inspect();
+  expect(bbox).toHaveLength(4);
+  for (const bound of bbox ?? []) expect(bound).toEqual(expect.any(Number));
+});
+
+each("returns only the selected fields", [], async (transport) => {
   const { features } = await (await open(transport)).query({ fields: ["name", "amount"], limit: 3 });
   expect(features).toHaveLength(3);
   for (const { properties } of features) {
@@ -97,11 +106,11 @@ each("returns only the selected fields", ["ogc-features", "stac"], async (transp
   }
 });
 
-const REFUSED_IN_VIEW: readonly Transport[] = ["odata", "grpc"];
-each("selects rows in a view exactly or says that it cannot", ["wfs", "stac"], async (transport) => {
+const REFUSED_IN_VIEW: readonly Transport[] = ["odata", "grpc", "stac"];
+each("selects rows in a view exactly or says that it cannot", ["wfs"], async (transport) => {
   const inView = queryAll(await open(transport), { filter: GROUP_3, bbox: group3InView.bbox });
   if (REFUSED_IN_VIEW.includes(transport)) {
-    await expect(inView).rejects.toMatchObject({ code: "honua.capability.unsupported" });
+    await expect(inView).rejects.toMatchObject(UNSUPPORTED);
     return;
   }
   const { features } = await inView;

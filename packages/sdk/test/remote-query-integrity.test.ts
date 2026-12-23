@@ -57,10 +57,11 @@ it("rejects unsupported spatial filters before dispatch and pushes OData sort or
   const orderBy = [{ field: "value", dir: "desc" }] as const;
   await expect(source.query({ bbox: [0, 0, 1, 1], orderBy })).rejects.toBeInstanceOf(HonuaCapabilityNotSupportedError);
   await expect(source.query({ intersects: polygon })).rejects.toBeInstanceOf(HonuaCapabilityNotSupportedError);
+  expect(fetch).not.toHaveBeenCalled();
   await expect((await client.open(ogc)).query({ within: polygon })).rejects.toBeInstanceOf(
     HonuaCapabilityNotSupportedError,
   );
-  expect(fetch).not.toHaveBeenCalled();
+  expect(fetch.mock.calls.map(([input]) => String(input))).toEqual(["https://example.org/conformance"]);
   const result = await source.query({ orderBy });
   expect(result.features.map((f) => f.id)).toEqual([2, 1]);
   expect(result.receipt.pushdown).toContain("orderBy");
@@ -122,13 +123,17 @@ it("resolves each OData link relative to its own page", async () => {
 });
 
 it("detects a cyclic cursor before count, extent, or analytics can double-count a page", async () => {
-  const fetch = vi.fn(async () => Response.json({ features: [first], links: [{ rel: "next", href: "?cursor=b" }] }));
+  const fetch = vi.fn(async (_input: RequestInfo | URL) =>
+    Response.json({ features: [first], links: [{ rel: "next", href: "?cursor=b" }] }),
+  );
   await using client = createHonua({ fetch });
   const source = await client.open(ogc);
   await expect(source.count()).rejects.toThrow("Repeated pagination link");
   await expect(source.extent()).rejects.toThrow("Repeated pagination link");
   await expect(createSourceAggregationProvider(source).aggregate(sum)).rejects.toThrow("Repeated pagination link");
-  expect(fetch).toHaveBeenCalledTimes(6);
+  const reads = fetch.mock.calls.filter(([input]) => !String(input).endsWith("/conformance"));
+  // The count asks for the number of matches first, and reads the rows because this server does not report it.
+  expect(reads).toHaveLength(7);
 });
 
 it("uses advancing offsets when no continuation link is supplied", async () => {

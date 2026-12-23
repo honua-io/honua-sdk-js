@@ -53,7 +53,7 @@ export function remoteCapabilities(protocol: SourceProtocol, base: string, id: s
     ...DEFAULT_CAPS,
     spatialFilter: protocol !== "odata",
     edit: writable,
-    stream: protocol === "honua" || protocol === "ogc",
+    stream: protocol === "honua",
   };
   let state = { caps: supported, allows: (_action: string) => true };
   return {

@@ -25,6 +25,9 @@ export interface QueryContext {
   readonly id: string;
   readonly wfsTypeName: string;
   readonly isStatic: boolean;
+  readonly geometryProperty?: string;
+  /** Conformance classes that an OGC API server declares, read once. */
+  readonly conformance: () => Promise<readonly string[]>;
 }
 
 function requireSupportedQuery(query: HonuaQuery, { protocol, id }: QueryContext): void {
@@ -50,8 +53,7 @@ type SetParam = (key: string, value: string, tag?: string) => void;
 
 function setFilters(query: HonuaQuery, protocol: SourceProtocol, set: SetParam): void {
   const gs = protocol === "geoservices";
-  const cql = protocol === "wfs" || protocol === "ogc" || protocol === "stac";
-  const where = buildWhereClause(query, protocol === "odata" ? "odata" : cql ? "cql2" : "sql");
+  const where = buildWhereClause(query, protocol === "odata" ? "odata" : protocol === "wfs" ? "cql2" : "sql");
   const fields = query.fields?.join(",");
   const [wKey, fKey, lKey, oKey] =
     protocol === "odata"
@@ -60,7 +62,7 @@ function setFilters(query: HonuaQuery, protocol: SourceProtocol, set: SetParam):
         ? ["cql_filter", "propertyName", "count", "startIndex"]
         : gs
           ? ["where", "outFields", "resultRecordCount", "resultOffset"]
-          : [cql ? "filter" : "where", "fields", "limit", "offset"];
+          : ["where", "fields", "limit", "offset"];
   if (where) set(wKey, where, "filter");
   else if (gs) set(wKey, "1=1");
   if (fields) set(fKey, fields, "fields");
@@ -132,12 +134,7 @@ export function buildQueryUrl(
   const { protocol, base, wfsTypeName, isStatic } = context;
   if (isStatic) return { url: base, pushdown: [] };
   requireSupportedQuery(query, context);
-  const suffix =
-    protocol === "ogc" || protocol === "stac"
-      ? "items"
-      : protocol === "honua" || protocol === "geoservices"
-        ? "query"
-        : "";
+  const suffix = protocol === "honua" || protocol === "geoservices" ? "query" : "";
   const parsed = operationUrl(base, suffix);
   const pushdown: string[] = [];
   const set: SetParam = (k, v, tag) => {

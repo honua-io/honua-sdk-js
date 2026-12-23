@@ -2,14 +2,14 @@ import type { BBox, Feature, Geometry } from "geojson";
 import { HonuaValidationError } from "./errors.js";
 import { applyQueryInMemory, computeFeaturesBBox } from "./filter.js";
 import { rowToFeature } from "./odata/codec.js";
+import { buildItemsRequest } from "./ogc-items.js";
 import { firstCount, linkHrefs, matchedRows, moreRowsRemain, nextPageHref } from "./page-signals.js";
 import { loadOnce, trackPages } from "./page-tracker.js";
 import { extractFeatures, makeQueryResult } from "./protocols-result.js";
 import { type QueryContext, buildQueryUrl } from "./protocols.js";
-import type { HonuaQuery, QueryResult } from "./types.js";
+import type { HonuaQuery, QueryResult, SourceProtocol } from "./types.js";
 
 interface PageContext extends QueryContext {
-  readonly geometryProperty?: string;
   readonly objectIdField?: string;
   readonly getJson: (url: string, signal?: AbortSignal) => Promise<{ payload: Record<string, unknown>; url: string }>;
   readonly signal?: AbortSignal;
@@ -43,12 +43,17 @@ async function pageFeatures<P extends Record<string, unknown>>(
   );
 }
 
+/** Parameters with which a server reports the number of matching rows without sending them. */
+const COUNT_PARAMS: Partial<Record<SourceProtocol, Readonly<Record<string, string>>>> = {
+  geoservices: { returnCountOnly: "true", f: "json" },
+  ogc: { limit: "1" },
+  stac: { limit: "1" },
+};
+
 function pageTarget(url: string, ctx: PageContext, state: PageState) {
   const target = new URL(state.link ?? url);
-  if (state.countOnly && ctx.protocol === "geoservices") {
-    target.searchParams.set("returnCountOnly", "true");
-    target.searchParams.set("f", "json");
-  }
+  const params = state.countOnly && COUNT_PARAMS[ctx.protocol];
+  for (const [name, value] of Object.entries(params || {})) target.searchParams.set(name, value);
   const seen = state.seen ?? new Set<string>();
   if (seen.has(target.href)) throw new HonuaValidationError("Repeated pagination link");
   return { target, seen };
@@ -78,22 +83,40 @@ function continuation(
   return { offset, truncated, nextOffset };
 }
 
+function buildRequest(query: HonuaQuery, ctx: PageContext, state: PageState) {
+  const isItems = !ctx.isStatic && (ctx.protocol === "ogc" || ctx.protocol === "stac");
+  if (!isItems) return buildQueryUrl(query, ctx);
+  return buildItemsRequest(state.link ? { ...query, offset: undefined } : query, ctx);
+}
+
+/** Leave out what the caller did not ask for, where the server sent it all the same. */
+function trimFeature<P extends Record<string, unknown>>(
+  feature: Feature<Geometry | null, P>,
+  { fields, includeGeometry }: Pick<HonuaQuery, "fields" | "includeGeometry">,
+): Feature<Geometry | null, P> {
+  const kept = fields && Object.entries(feature.properties ?? {}).filter(([name]) => fields.includes(name));
+  return {
+    ...feature,
+    ...(includeGeometry === false && { geometry: null }),
+    ...(kept && { properties: Object.fromEntries(kept) as P }),
+  };
+}
+
 export async function readPage<P extends Record<string, unknown>>(
   query: HonuaQuery,
   ctx: PageContext,
   state: PageState = {},
 ): Promise<{ result: QueryResult<P>; total?: number }> {
   const start = performance.now();
-  const { url, pushdown } = buildQueryUrl(query, ctx);
+  const { url, pushdown } = await buildRequest(query, ctx, state);
   const meta = { sourceId: ctx.id, protocol: ctx.protocol, start, pushdown };
   if (query.limit === 0) return { result: makeQueryResult<P>(meta, { features: [], truncated: false }) };
   const { payload, effectiveUrl, seen, requested } = await fetchPage(url, ctx, state);
-  const features = await pageFeatures<P>(payload, effectiveUrl, ctx);
+  const rows = await pageFeatures<P>(payload, effectiveUrl, ctx);
   seen?.add(requested).add(effectiveUrl);
-  if (ctx.protocol === "odata" && query.includeGeometry === false) {
-    for (const feature of features) feature.geometry = null;
-  }
-  if (ctx.isStatic) return { result: makeQueryResult(meta, applyQueryInMemory(features, query)) };
+  if (ctx.isStatic) return { result: makeQueryResult(meta, applyQueryInMemory(rows, query)) };
+  const fields = pushdown.includes("fields") ? undefined : query.fields;
+  const features = rows.map((row) => trimFeature(row, { fields, includeGeometry: query.includeGeometry }));
 
   const nextHref = nextPageHref(payload);
   const link = nextHref && new URL(nextHref, effectiveUrl).toString();
@@ -118,10 +141,12 @@ export async function readPage<P extends Record<string, unknown>>(
 }
 
 export async function readCount(query: HonuaQuery, ctx: PageContext): Promise<number> {
-  const { result, total } = await readPage({ ...query, includeGeometry: false }, ctx, { countOnly: true });
+  const counted = { ...query, fields: undefined, orderBy: undefined, includeGeometry: false };
+  const { result, total } = await readPage(counted, ctx, { countOnly: true });
   if (total !== undefined) return total;
+  const isProbe = !ctx.isStatic && ctx.protocol in COUNT_PARAMS;
+  let page = isProbe ? (await readPage(counted, ctx)).result : result;
   let count = 0;
-  let page = result;
   for (;;) {
     count += page.features.length;
     if (!page.nextPage) return count;
