@@ -58,6 +58,7 @@ export { buildLegendModel, legendCategoryField } from "./legend-model.js";
 export type { LegendInteractiveItem, LegendModel, LegendModelInput, LegendModelOptions } from "./legend-model.js";
 export {
   groupByStoredValue,
+  isSameFilter,
   isUnknownGroup,
   largestFirst,
   storedValueFilter,

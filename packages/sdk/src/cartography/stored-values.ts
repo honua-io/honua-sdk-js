@@ -100,3 +100,10 @@ export function storedValueFilter(field: string, storedValues: readonly StoredVa
   if (present.length === storedValues.length) return hasValue;
   return present.length ? filter.or(filter.isNull(field), hasValue) : filter.isNull(field);
 }
+
+/** A text for JSON keeps no endless number, so numbers are compared by their own text. */
+const filterText = (expr: FilterExpr | null | undefined): string | undefined =>
+  JSON.stringify(expr, (_key, value) => (typeof value === "number" ? [`${value}`] : value));
+
+export const isSameFilter = (left: FilterExpr | null | undefined, right: FilterExpr): boolean =>
+  filterText(left) === filterText(right);

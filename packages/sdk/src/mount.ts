@@ -334,7 +334,7 @@ export async function mountMap(
 
   /** Work out the classes and sizes again for the rows that the source has now. */
   function repaint(sourceId: string, { preset, lastFc }: MountedSource): void {
-    if (!preset) return;
+    if (!preset || !map.getSource?.(sourceId)) return;
     for (const { id, paint } of buildVisualizationLayers(sourceId, hydratePresetFromFeatures(preset, lastFc?.features)))
       for (const [name, value] of Object.entries(paint ?? {})) map.setPaintProperty?.(String(id), name, value);
   }

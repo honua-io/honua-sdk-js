@@ -149,6 +149,17 @@ describe("@honua/sdk cartographic visualization presets", () => {
     await mounted.dispose();
   });
 
+  it("takes rows for a layer that is still being added", async () => {
+    const mock = createMockMapLibre();
+    await using honua = createHonua();
+    const mounted = await honua.mount({} as HTMLElement, { source: { id: "gauges", features: [] }, maplibre: mock });
+    const wells = await honua.open({ id: "wells", features: SAMPLE_POINTS });
+    const adding = mounted.addLayer(wells, { visualization: { kind: "choropleth", field: "rainfall" } });
+    expect(() => mounted.setFeatures(SAMPLE_POINTS, "wells")).not.toThrow();
+    await adding;
+    await mounted.dispose();
+  });
+
   it("switches mounted maps cleanly across all 5 presets via setVisualization()", async () => {
     const mock = createMockMapLibre();
     const honua = createHonua();

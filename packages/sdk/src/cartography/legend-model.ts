@@ -15,7 +15,7 @@ import {
   resolveValueRange,
 } from "./color.js";
 import { formatLabel, formatTick } from "./format.js";
-import { storedValueFilter } from "./stored-values.js";
+import { isSameFilter, storedValueFilter } from "./stored-values.js";
 
 export interface LegendInteractiveItem {
   readonly key: string;
@@ -190,7 +190,6 @@ function buildCategoricalItems(ctx: LegendBuildCtx): { subtitle: string; items: 
     otherLabel: cat?.otherLabel,
     otherColor: cat?.otherColor,
   });
-  const active = JSON.stringify(ctx.opts.activeClause?.expr);
   const fl = formatLabel(field);
   const items: LegendInteractiveItem[] = g.primaryEntries.map(({ category, storedValues, color, count }) => {
     const expr = storedValueFilter(field, storedValues);
@@ -199,7 +198,7 @@ function buildCategoricalItems(ctx: LegendBuildCtx): { subtitle: string; items: 
       label: category,
       color,
       count,
-      active: active === JSON.stringify(expr),
+      active: isSameFilter(ctx.opts.activeClause?.expr, expr),
       expr,
       filterLabel: `${fl}: ${category}`,
     };

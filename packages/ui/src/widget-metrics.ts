@@ -2,6 +2,7 @@ import { type FilterExpr, evaluateFilter } from "@honua/sdk";
 import {
   type GroupSummary,
   aggregateMetric,
+  isSameFilter,
   isUnknownGroup,
   largestFirst,
   storedValueFilter,
@@ -44,11 +45,10 @@ interface GroupStyle {
 export function describeGroups(groups: readonly GroupSummary[], style: GroupStyle): ChartGroupDatum[] {
   const sorted = [...groups].sort(largestFirst);
   const total = sorted.reduce((sum, { value }) => sum + Math.max(0, value), 0);
-  const active = JSON.stringify(style.activeFilter);
   return sorted.map((group, index) => ({
     ...group,
     share: total > 0 ? group.value / total : 0,
     color: isUnknownGroup(group) ? UNKNOWN_COLOR : style.colorOf(`${group.storedValues[0]}`, index),
-    active: active === JSON.stringify(storedValueFilter(style.field, group.storedValues)),
+    active: isSameFilter(style.activeFilter, storedValueFilter(style.field, group.storedValues)),
   }));
 }

@@ -90,7 +90,7 @@ it("keeps the column of the table filter when a column is added before it", asyn
 it("filters by an endless number, and not by the rows without a number", async () => {
   document.body.innerHTML = '<honua-exploration><honua-chart group-by="ratio"></honua-chart></honua-exploration>';
   const { context } = document.querySelector<HonuaExplorationElement>("honua-exploration")!;
-  const rows = [null, null, Number.POSITIVE_INFINITY].map((ratio, id) => ({
+  const rows = [null, null, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY].map((ratio, id) => ({
     type: "Feature" as const,
     id,
     geometry: null,
@@ -100,6 +100,7 @@ it("filters by an endless number, and not by the rows without a number", async (
   await vi.waitFor(() => expect(document.querySelector('[data-category="Infinity"]')).not.toBeNull());
   document.querySelector<HTMLElement>('[data-category="Infinity"]')!.click();
   expect(context.getSnapshot().features.map(({ id }) => id)).toEqual([2]);
+  await vi.waitFor(() => expect(textsOf('[data-stored][aria-pressed="true"] .honua-chart-cat')).toEqual(["Infinity"]));
 });
 
 it("tells rows without an id apart and shows nothing special for their status", async () => {
