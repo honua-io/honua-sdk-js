@@ -1,13 +1,13 @@
 ---
 name: connect-data
-description: Connect to Honua REST, GeoServices REST, OGC API / WFS-T 2.0, STAC v1.1, GeoParquet 2.0 (Range bbox pruning), DuckDB-WASM virtual tables, server aggregation pushdown, COG, routing, geocoding, and offline queues with @honua/sdk.
+description: Connect to GeoServices REST, OGC API / WFS-T 2.0, STAC v1.1, GeoParquet 2.0 (Range bbox pruning), DuckDB-WASM virtual tables, server aggregation pushdown, COG, travel areas, geocoding, and offline queues with @honua/sdk.
 status: verified-offline
 sdk: "@honua/sdk@1.0.0-alpha.0"
 ---
 
 # Connect Data with @honua/sdk
 
-Use one client (`createHonua()`) across Honua REST (`/layers/{service}/{layer}[/query|/edits]`), GeoServices REST (`/featureserver/{layer}` or `protocol: "geoservices"` — query + form-encoded `applyEdits`), OGC API Features & WFS 2.0 / lazy WFS-T 2.0 XML (`protocol: "wfs"`), local FeatureCollections, STAC v1.1 `catalog.json`, GeoParquet v1/v2 (HTTP `Range` row-group bbox pruning), DuckDB-WASM virtual tables (`@honua/sdk/duckdb`), PMTiles, and COG. Use extensionless relative TS imports (`./data/parcels`).
+Use one client (`createHonua()`) across GeoServices REST (`/featureserver/{layer}` or `protocol: "geoservices"` — query + form-encoded `applyEdits`), OGC API Features & WFS 2.0 / lazy WFS-T 2.0 XML (`protocol: "wfs"`), local FeatureCollections, STAC v1.1 `catalog.json`, GeoParquet v1/v2 (HTTP `Range` row-group bbox pruning), DuckDB-WASM virtual tables (`@honua/sdk/duckdb`), PMTiles, and COG. Use extensionless relative TS imports (`./data/parcels`).
 
 ## 1. Local, GeoServices REST, WFS 2.0, STAC, GeoParquet & COG
 ```ts
@@ -53,7 +53,7 @@ export async function runScalePushdown(conn: DuckDbConnectionLike): Promise<void
 }
 ```
 
-## 3. Routing, geocoding & offline edit queue
+## 3. Travel areas, geocoding & offline edit queue
 ```ts
 import { createHonua } from "@honua/sdk";
 import { createGeocoder } from "@honua/sdk/geocoding";
@@ -62,17 +62,18 @@ import { createRouter } from "@honua/sdk/routing";
 import type { Feature, Point } from "geojson";
 export async function planFieldWork(draft: Feature<Point, { siteId: string; notes: string }>): Promise<void> {
   const honua = createHonua({ baseUrl: "https://demo.honua.io" }); // every helper takes this client and shares its sign-in, timeout and errors
-  // Routes come from the server; without a routing service the call rejects with HonuaCapabilityNotSupportedError. Never draw a substitute.
-  const { geometry, distanceMeters, durationSeconds } = await createRouter(honua).route([[-156.45, 20.88], [-156.42, 20.91]], { profile: "driving" });
-  const places = await createGeocoder(honua).forward("Wailuku", { limit: 3 });
+  // Travel areas come from the server; without a road network the call rejects with HonuaCapabilityNotSupportedError. Never draw a substitute. There is no point-to-point routing.
+  const { areas } = await createRouter(honua).travelAreas({ origin: [-156.45, 20.88], minutes: [5, 10] });
+  const geocoder = createGeocoder(honua); // also suggest() while typing and batch() for a list
+  const places = await geocoder.forward("Wailuku", { limit: 3 }); const here = await geocoder.reverse([-156.45, 20.88]);
   const queue = createOfflineQueue({ storageKey: "honua:field-queue" }); // localStorage; full or blocked storage throws HonuaOfflineStorageError; { storage: null } = memory only
   queue.enqueue("inspections", { adds: [draft] }); const pending = queue.pending();
-  try { if (pending.length > 0) await queue.flush(() => honua.layer("field", 0)); console.log(geometry.type, distanceMeters, durationSeconds, pending[0]?.id, places.length); }
+  try { if (pending.length > 0) await queue.flush(() => honua.layer("field", 0)); console.log(areas[0]?.geometry?.type, pending[0]?.id, places.length, here?.label); }
   finally { await honua.dispose(); }
 }
 ```
 
-## 4. Atomic edits (Honua, GeoServices REST, WFS-T 2.0), 409 conflicts & capability errors
+## 4. Atomic edits (GeoServices REST, WFS-T 2.0), 409 conflicts & capability errors
 ```ts
 import { HonuaCapabilityNotSupportedError, HonuaHttpError, createHonua, isHonuaError, type HonuaFieldFailure } from "@honua/sdk";
 import type { Feature, Point } from "geojson";

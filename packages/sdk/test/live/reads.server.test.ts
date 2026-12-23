@@ -3,13 +3,16 @@ import { HonuaError, filter } from "@honua/sdk";
 import { createAdminClient } from "@honua/sdk/admin";
 import { queryODataCollection } from "@honua/sdk/odata";
 import { queryAll } from "@honua/sdk/query";
+import type { Polygon } from "geojson";
 import { afterAll, beforeAll, expect, it } from "vitest";
+import { bboxToGeometry } from "../../src/bbox-geometry.js";
 import { LAYERS, environment, expected, storedExtent } from "./environment.js";
 import { type Transport, connect, idsHash, objectIdField, objectIdOf, openLayer } from "./sources.js";
 
 const TRANSPORTS = ["geoservices-rest", "ogc-features", "odata", "grpc", "wfs", "stac"] as const;
 const points = expected.layers.points_50k;
 const { group3, group3InView } = expected.queries;
+const UNSUPPORTED = { code: "honua.capability.unsupported" };
 const GROUP_3 = filter.eq("category", "group-3");
 /** STAC serves ten rows a page, so it reads a small layer. */
 const layerToReadIn = (transport: Transport) => (transport === "stac" ? "edge" : "points_50k");
@@ -59,7 +62,7 @@ each("says that a limited collection is partial", [], async (transport) => {
   expect(truncated).toBe(true);
 });
 
-each("reads on past a limit that is larger than a page of the server", ["grpc"], async (transport) => {
+each("reads on past a limit that is larger than a page of the server", [], async (transport) => {
   const limit = transport === "stac" ? 100 : 5_000;
   const layer = layerToReadIn(transport);
   const ids = new Set<string>();
@@ -72,13 +75,15 @@ each("reads on past a limit that is larger than a page of the server", ["grpc"],
   expect(ids.size).toBe(expected.layers[layer].count);
 });
 
-each("counts every row", ["ogc-features", "stac"], async (transport) => {
+each("counts every row", [], async (transport) => {
   const layer = layerToReadIn(transport);
   expect(await (await open(transport, layer)).count()).toBe(expected.layers[layer].count);
 });
 
-each("counts filtered rows", ["ogc-features", "stac"], async (transport) => {
-  expect(await (await open(transport)).count({ filter: GROUP_3 })).toBe(group3.count);
+each("counts filtered rows or says that it cannot", [], async (transport) => {
+  const count = (await open(transport)).count({ filter: GROUP_3 });
+  if (transport === "stac") await expect(count).rejects.toMatchObject(UNSUPPORTED);
+  else expect(await count).toBe(group3.count);
 });
 
 each("finds the extent", [], async (transport) => {
@@ -88,7 +93,13 @@ each("finds the extent", [], async (transport) => {
   for (const [i, bound] of stored.entries()) expect(extent?.[i]).toBeCloseTo(bound, 6);
 });
 
-each("returns only the selected fields", ["ogc-features", "stac"], async (transport) => {
+it("reports the extent of an OGC collection from its description", async () => {
+  const { bbox } = await (await open("ogc-features")).inspect();
+  expect(bbox).toHaveLength(4);
+  for (const bound of bbox ?? []) expect(bound).toEqual(expect.any(Number));
+});
+
+each("returns only the selected fields", [], async (transport) => {
   const { features } = await (await open(transport)).query({ fields: ["name", "amount"], limit: 3 });
   expect(features).toHaveLength(3);
   for (const { properties } of features) {
@@ -97,16 +108,33 @@ each("returns only the selected fields", ["ogc-features", "stac"], async (transp
   }
 });
 
-const REFUSED_IN_VIEW: readonly Transport[] = ["odata", "grpc"];
-each("selects rows in a view exactly or says that it cannot", ["wfs", "stac"], async (transport) => {
+const REFUSED_IN_VIEW: readonly Transport[] = ["stac"];
+each("selects rows in a view exactly or says that it cannot", [], async (transport) => {
   const inView = queryAll(await open(transport), { filter: GROUP_3, bbox: group3InView.bbox });
   if (REFUSED_IN_VIEW.includes(transport)) {
-    await expect(inView).rejects.toMatchObject({ code: "honua.capability.unsupported" });
+    await expect(inView).rejects.toMatchObject(UNSUPPORTED);
     return;
   }
   const { features } = await inView;
   expect(features).toHaveLength(group3InView.count);
   expect(idsHash(features)).toBe(group3InView.idsSha256);
+});
+
+const RELATED: readonly Transport[] = ["geoservices-rest", "grpc"];
+it.each(RELATED)("selects the rows within a shape over %s", async (transport) => {
+  const within = bboxToGeometry(group3InView.bbox);
+  const { features } = await queryAll(await open(transport), { filter: GROUP_3, within });
+  expect(idsHash(features)).toBe(group3InView.idsSha256);
+});
+
+it.each(RELATED)("selects the zone that contains a place over %s", async (transport) => {
+  const zones = await open(transport, "zones_utm");
+  const [zone] = (await zones.query({ limit: 1 })).features;
+  const [corner, , opposite] = (zone.geometry as Polygon).coordinates[0];
+  const middle = [(corner[0] + opposite[0]) / 2, (corner[1] + opposite[1]) / 2];
+  const { features } = await zones.query({ contains: { type: "Point", coordinates: middle } });
+  expect(features.map(objectIdOf)).toContain(objectIdOf(zone));
+  expect(features.length).toBeLessThan(expected.layers.zones_utm.count);
 });
 
 each("explains that a layer is missing", [], async (transport) => {
@@ -156,7 +184,7 @@ it("finds a layer among the OGC collections", async () => {
 
 it("orders rows and starts at an offset", async () => {
   const lastId = points.firstId + points.count - 1;
-  for (const transport of ["geoservices-rest", "odata", "grpc", "wfs"] as const) {
+  for (const transport of ["geoservices-rest", "ogc-features", "odata", "grpc", "wfs"] as const) {
     const orderBy = [{ field: objectIdField(transport), dir: "desc" as const }];
     const { features } = await (await open(transport)).query({ orderBy, offset: 5, limit: 3 });
     expect(features.map((row) => Number(objectIdOf(row)))).toEqual([lastId - 5, lastId - 6, lastId - 7]);

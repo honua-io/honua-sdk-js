@@ -9,6 +9,12 @@ const FORBIDDEN_TRADEMARK_PATTERN = /\bcarto\b|cartocdn/gi;
 const FORBIDDEN_DOC_VENDORS_PATTERN = /\b(?:esri|arcgis|carto|cartocdn|mapbox)\b/gi;
 const FORBIDDEN_SKILL_VENDORS_PATTERN = /\b(?:esri|arcgis|carto|cartocdn)\b/gi;
 const FORBIDDEN_V0_REFS_PATTERN = /@honua\/sdk-js|\bclient-compat\b|\bhonua-migrate\b|@honua\/mcp-server/g;
+/** Names that a protocol defines, each allowed only in the module that writes or reads them. */
+const WIRE_NAMES = new Map([
+  ["packages/sdk/src/grpc-web/query.ts", ["outFields", "outSr", "objectIds"]],
+  ["packages/sdk/src/geocoding/index.ts", ["outFields", "outSR"]],
+  ["packages/sdk/src/layer-description.ts", ["maxRecordCount"]],
+]);
 const WIRE_ADAPTER_EXEMPT = new Set(["packages/sdk/src/protocols.ts"]);
 
 function walk(dir, filterFn) {
@@ -55,10 +61,7 @@ for (const file of sdkFiles) {
   const rel = relative(process.cwd(), file).replaceAll("\\", "/");
   if (WIRE_ADAPTER_EXEMPT.has(rel)) continue;
   const text = readFileSync(file, "utf8");
-  const matches = text.match(FORBIDDEN_CORE_PATTERN)?.filter(
-    // Names from the generated QueryFeaturesRequest schema, confined to its encoder.
-    (term) => rel !== "packages/sdk/src/grpc-web/query.ts" || !["outFields", "outSr"].includes(term),
-  );
+  const matches = text.match(FORBIDDEN_CORE_PATTERN)?.filter((term) => !WIRE_NAMES.get(rel)?.includes(term));
   if (matches && matches.length > 0) {
     console.error(`[FAIL] Forbidden term(s) in ${rel}: ${[...new Set(matches)].join(", ")}`);
     failed = true;

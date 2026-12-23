@@ -109,16 +109,16 @@ export const readCoordinateSystem: Scenario = async (run) => {
   };
   const crs = String(run.parameters.spelling).replace("{srid}", String(run.parameters.srid));
   await run.step("read the samples", async () => {
-    const { features } = await queryAll(source, { ...query, crs });
+    const { features, crs: resultCrs } = await queryAll(source, { ...query, crs });
     const vertices = samples.map(({ id }) => {
       const row = features.find((feature) => objectIdOf(feature) === String(id));
       return polygonsOf(row?.geometry ?? null)[0]?.[0]
         .slice(0, -1)
         .map(([x, y]) => [x, y]);
     });
-    return { sample0Vertices: vertices[0], sample1Vertices: vertices[1], sample2Vertices: vertices[2] };
+    const resultSrid = resultCrs === "OGC:CRS84" ? 4326 : Number(resultCrs?.match(/\d+$/)?.[0]);
+    return { resultSrid, sample0Vertices: vertices[0], sample1Vertices: vertices[1], sample2Vertices: vertices[2] };
   });
-  run.problems.push("result coordinate system: a query result does not say which one its coordinates use");
   run.observe({
     unknownCrsTypedError: await raisesTypedError(() => queryAll(source, { ...query, crs: "EPSG:999999" })),
   });

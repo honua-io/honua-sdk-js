@@ -12,7 +12,7 @@ export interface ExplainedError {
 
 export interface ErrorReply {
   /** Address or service path whose reader receives the reply. */
-  readonly from: "geoservices" | "honua" | "ogc" | "wfs" | "odata" | "coverage" | "json";
+  readonly from: "geoservices" | "ogc" | "wfs" | "odata" | "coverage" | "json";
   readonly httpStatus: number;
   readonly contentType: string;
   readonly body: unknown;
@@ -73,7 +73,7 @@ export const ERROR_REPLIES: Readonly<Record<string, ErrorReply>> = {
     expected: { kind: "not_found", status: 404, serverCode: "404", message: "Service not found" },
   },
   "problem details": {
-    from: "honua",
+    from: "ogc",
     httpStatus: 404,
     contentType: problem,
     body: {

@@ -79,9 +79,11 @@ it("blocks unsupported gRPC operations without dispatch", async () => {
   const fetch = vi.fn();
   await using client = createHonua({ baseUrl, transport: "grpc-web", fetch });
   const source = client.layer(service, layer);
-  expect((await source.inspect()).capabilities).toMatchObject({ edit: false, stream: false, spatialFilter: false });
+  expect((await source.inspect()).capabilities).toMatchObject({ edit: false, stream: true, spatialFilter: true });
   await expect(source.applyEdits({ deletes: [1] })).rejects.toBeInstanceOf(HonuaCapabilityNotSupportedError);
-  await expect(source.query({ bbox: [0, 1, 2, 3] })).rejects.toBeInstanceOf(HonuaCapabilityNotSupportedError);
+  await expect(source.query({ time: ["2026-01-01", "2026-02-01"] })).rejects.toBeInstanceOf(
+    HonuaCapabilityNotSupportedError,
+  );
   expect(fetch).not.toHaveBeenCalled();
 });
 
@@ -92,7 +94,10 @@ it("rejects missing gRPC status, unsupported frame flags and non-terminal traile
   await expect(client.layer(service, layer).query()).rejects.toThrow(/grpc-status/);
   const trailers = encodeGrpcWebFrame(new Uint8Array(), GRPC_WEB_TRAILER_FLAG);
   expect(() => decodeGrpcWebFrames(Uint8Array.from([...trailers, ...data]))).toThrow(HonuaValidationError);
-  expect(() => decodeGrpcWebFrames(encodeGrpcWebFrame(new Uint8Array(), 1))).toThrow(HonuaValidationError);
+  const compressed = encodeGrpcWebFrame(new Uint8Array(), 1);
+  expect(() => decodeGrpcWebFrames(compressed)).toThrow(HonuaValidationError);
+  fetch.mockResolvedValueOnce(new Response(Uint8Array.from(compressed)));
+  await expect(client.layer(service, layer).query()).rejects.toThrow(/frame flags/);
 });
 
 it("repeats a query while the service is unavailable, and lets the caller ask again for a failed page", async () => {

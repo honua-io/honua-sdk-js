@@ -1,6 +1,7 @@
 import { HonuaCapabilityNotSupportedError, createEventBus, createHonua, escapeHtml, filter } from "@honua/sdk";
 import type { Feature, FeatureCollection, Polygon } from "geojson";
 import { describe, expect, it, vi } from "vitest";
+import { streamReply, upsert } from "./support/event-stream.js";
 
 function createFakeMapLibre() {
   const sources = new Map<string, any>();
@@ -220,15 +221,14 @@ describe("honua.mount() and realtime geofence streams", () => {
   });
 
   it("streams SSE deltas and fires onZoneEnter / onZoneExit spatial geofence triggers", async () => {
-    const sseBody = [
-      `id: c1\ndata: ${JSON.stringify({ type: "Feature", id: "unit-7", geometry: { type: "Point", coordinates: [-156.5, 20.8] }, properties: { unitId: "U7" } })}\n\n`,
-      `id: c2\ndata: ${JSON.stringify({ type: "Feature", id: "unit-7", geometry: { type: "Point", coordinates: [-156.33, 20.85] }, properties: { unitId: "U7" } })}\n\n`,
-      `id: c3\ndata: ${JSON.stringify({ type: "Feature", id: "unit-7", geometry: { type: "Point", coordinates: [-156.1, 20.85] }, properties: { unitId: "U7" } })}\n\n`,
-    ].join("");
+    const unitAt = (coordinates: [number, number], position: number) =>
+      upsert(
+        { type: "Feature", id: "unit-7", geometry: { type: "Point", coordinates }, properties: { unitId: "U7" } },
+        position,
+      );
+    const sseBody = [unitAt([-156.5, 20.8], 1), unitAt([-156.33, 20.85], 2), unitAt([-156.1, 20.85], 3)].join("");
 
-    const mockFetch = vi.fn(
-      async () => new Response(sseBody, { status: 200, headers: { "content-type": "text/event-stream" } }),
-    );
+    const mockFetch = vi.fn(async () => streamReply(sseBody));
 
     const restrictedZone: Feature<Polygon, { name: string }> = {
       type: "Feature",
@@ -252,7 +252,7 @@ describe("honua.mount() and realtime geofence streams", () => {
     const exited: string[] = [];
 
     await using honua = createHonua({ baseUrl: "https://ops.honua.io", fetch: mockFetch as typeof fetch });
-    const fleet = honua.layer<{ unitId: string }>("fleet", "vehicles", { protocol: "honua" });
+    const fleet = honua.layer<{ unitId: string }>("fleet", 0);
     const stream = await honua.stream(fleet, { reconnect: false });
 
     const enterSub = stream.onZoneEnter(restrictedZone, (e) => {

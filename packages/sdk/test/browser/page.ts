@@ -29,7 +29,7 @@ async function send({ name, root, baseUrl, credentials }: PageRequest): Promise<
 async function readTwice({ root, credentials }: Omit<PageRequest, "name">): Promise<unknown[] | string> {
   await using client = createHonua({ ...CREDENTIALS[credentials], baseUrl: root });
   const url = `${root}/events`;
-  const stream = await client.stream(url, { url, transport: "sse", reconnect: true, maxReconnectAttempts: 0 });
+  const stream = await client.stream(client.layer("places", 0), { url, transport: "sse", reconnectBaseMs: 1 });
   const events = stream[Symbol.asyncIterator]();
   try {
     return [(await events.next()).value.cursor, (await events.next()).value.cursor];

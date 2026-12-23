@@ -7,7 +7,7 @@
 
 Honua JS SDK v1 is a lean, Apache-2.0 TypeScript monorepo built around two composable packages:
 
-- **[`@honua/sdk`](./packages/sdk/package.json)** (`<= 25 KB gz` root) — Protocol-neutral geospatial client (`createHonua`) for Honua REST, OGC API Features, WFS / WFS-T 2.0, GeoServices REST, OData v4, STAC v1.1, GeoParquet v1/v2 (HTTP Range + row-group bbox pruning), PMTiles, COG (`registerCogProtocol`), FlatGeobuf, Zarr, and native `fetch` gRPC-Web, plus one-call `honua.mount()`, live geofenced streams, receipt-based `applyEdits`, and focused tree-shakeable subpaths.
+- **[`@honua/sdk`](./packages/sdk/package.json)** (`<= 25 KB gz` root) — Protocol-neutral geospatial client (`createHonua`) for OGC API Features, WFS / WFS-T 2.0, GeoServices REST, OData v4, STAC v1.1, GeoParquet v1/v2 (HTTP Range + row-group bbox pruning), PMTiles, COG (`registerCogProtocol`), FlatGeobuf, Zarr, and native `fetch` gRPC-Web, plus one-call `honua.mount()`, live geofenced streams, receipt-based `applyEdits`, and focused tree-shakeable subpaths.
 - **[`@honua/ui`](./packages/ui/package.json)** (`<= 45 KB gz` root) — 18 framework-free `<honua-*>` Web Components (3D `terrain`/`sky` + `registerCustomLayers()`, time-series & COG raster BI widgets, pluggable `WidgetAggregationProvider`, place search through a client, nested TOC groups, raster/vector-tile curtain swipe) backed by one reactive `ExplorationContext` store, React 18/19 hooks & built-in JSX types (`@honua/ui/react`), and an opt-in spatial editor (`@honua/ui/editor`) tree-shaken out of the root bundle.
 
 ---
@@ -113,12 +113,12 @@ Register `honua.on("map.ready", handler)` before mounting. The client receives e
 
 ### Migrating service layers and edits
 
-- `honua.layer("parks", 0)`, `await honua.open({ service: "parks", layer: 0 })`, and `<honua-exploration endpoint="https://demo.honua.io" source="parks/0">` now resolve to `/rest/services/parks/FeatureServer/0`. Use the service layer index here. Storage IDs belong to the catalog and may differ. For a custom proxy that still serves `/layers/parks/0`, use `honua.layer("parks", 0, { protocol: "honua" })`.
+- `honua.layer("parks", 0)`, `await honua.open({ service: "parks", layer: 0 })`, and `<honua-exploration endpoint="https://demo.honua.io" source="parks/0">` now resolve to `/rest/services/parks/FeatureServer/0`. Use the service layer index here. Storage IDs belong to the catalog and may differ. The `honua` protocol is gone, and an address that names no layer, collection or data file is an error.
 - Default source IDs include the service name, e.g. `parks:0`. Reconcile any queued edits whose IDs are still `0` against their original services before replaying. If an old queue belongs to one verified service, open that source with `{ id: "0" }` until the queue is empty. A resolver returning a different ID cannot replay the batch. Give sources explicit, unique IDs when mixing servers.
 - Use `const { capabilities } = await source.inspect()` before enabling editing. A GeoServices layer advertising only query support is read-only. OData and gRPC-Web sources reject `applyEdits` locally. Open the corresponding writable FeatureServer layer to submit edits using its object IDs.
 - Honua’s `/odata/Features` requires a `LayerId` filter. Use the storage ID, for example `await source.query({ filter: filter.eq("LayerId", 37) })`. Import `filter` from `@honua/sdk`. OData `inspect()` reports adapter capabilities and an empty field list without fetching rows.
 - OData rows with `LayerId` and `ObjectId` get the composite feature ID `LayerId:ObjectId`. Preserve both columns when projecting fields. The stock geometry column is `Geometry`. Integer identifiers outside JavaScript’s safe range are preserved as strings.
-- `createHonua({ baseUrl, transport: "grpc-web" }).layer("parks", 0)` uses the binary `QueryFeatures` RPC for queries, counts, and extents. It supports filters, projections, sorting, offsets, and limits. Spatial predicates, custom output CRS, time filters, streams and edits are unsupported. Use `@honua/sdk/grpc-web` for low-level binary framing.
+- `createHonua({ baseUrl, transport: "grpc-web" }).layer("parks", 0)` uses the binary `QueryFeatures` RPC for queries, counts, and extents. It supports filters, spatial predicates, projections, sorting, offsets, limits and an output `crs`. Time filters and edits are unsupported. Use `@honua/sdk/grpc-web` for low-level binary framing.
 
 ### Sign-in details and other hosts
 
@@ -151,9 +151,27 @@ A cancelled call always rejects with `HonuaAbortError`.
 - When the server refuses a token (401, 498 or 499), a `token` callback is called once more with `{ rejectedToken }`. If it returns another token, the request is sent once more: `token: (refused) => (refused ? refreshToken() : currentToken())`.
 - A `nextPage()` call that failed can be made again.
 
-### When a stream ends
+### Live changes
 
-`for await (const event of stream)` finishes when you call `stream.close()` or the server ends the stream. With `reconnect: true` a stream that the server ended is opened again instead. It throws the error when the stream fails and will not reconnect: `reconnect` is `false`, the attempts are used up, or it is a WebSocket. Events that arrived before the failure are delivered first. A connection that is lost is opened again up to `maxReconnectAttempts` times (5 by default), and `stream.on("reconnecting", handler)` reports each attempt. A new connection resumes after the last event, also when the server redirects the stream to another origin; sign-in details still stay behind. In a browser that origin has to allow the `Last-Event-ID` header.
+`layer.stream()` follows a feature layer at its own server, for `geoservices` and `grpc` layers. The server must have streaming turned on; when it does not, the error says so.
+
+```ts
+import { createHonua } from "@honua/sdk";
+
+await using client = createHonua({ baseUrl: "https://demo.honua.io" });
+const stream = client.layer("maui-parcels", 0).stream();
+for await (const { data, cursor } of stream) {
+  if (data.kind === "reset") console.log("Changes were missed: read the features again");
+  else console.log(data.kind, data.id, cursor);
+}
+```
+
+- **Messages.** `upsert` and `delete` carry one feature, and `operation` says whether it was inserted, updated or deleted. With `snapshot: true` the stream starts with a `snapshot` of the whole layer. `reset` means that the server no longer has some of the changes you missed. A message the SDK does not know ends the stream with an error.
+- **State.** `stream.state` is `connecting`, `live`, `retrying` or `closed`, and `stream.on("state", handler)` reports each step with the error behind it.
+- **Lost connections.** The stream connects again after 500 ms, and waits twice as long after each attempt that brings no event, up to 30 seconds. A longer wait asked for by the server is honoured. It resumes after the last event, and an event that the server repeats is delivered once. After 10 attempts in a row without an event, or a refusal such as 401 or 404, the stream closes. `reconnect: false` closes it with the first connection.
+- **The end.** `for await` finishes when you call `stream.close()`, and throws the error when the stream closes because of one. Events that arrived before are delivered first.
+- **Slow readers.** At most 1,000 events wait for a `for await` loop. When more arrive, the loop gets those 1,000 and then an error, and the stream closes. A stream without a loop is not limited: handlers added with `stream.on` see every event. A handler that throws ends the stream with its error.
+- **Resuming later.** Keep the `cursor` of the last event and pass it as `stream({ cursor })`. A redirect to another origin keeps the cursor and leaves sign-in details behind. In a browser that origin has to allow the `Last-Event-ID` header.
 
 ### Remote queries and offline edits
 
@@ -230,11 +248,11 @@ All 18 built-in custom elements register automatically when importing `@honua/ui
 | `@honua/sdk/coverages` | OGC API Coverages client |
 | `@honua/sdk/deck` | deck.gl GPU overlay & layer helpers (`arcLayer`, `tripsLayer`, `h3Layer`, `quadbinLayer`, `hexbinLayer`, `bindDeckToContext`) |
 | `@honua/sdk/analytics` | Feature collection clustering, buffering, aggregation, and spatial joins |
-| `@honua/sdk/geocoding` | Forward & reverse geocoding client |
-| `@honua/sdk/routing` | Driving, walking and cycling routes from a Honua Server that offers routing; rejects with a "not supported" error otherwise |
+| `@honua/sdk/geocoding` | Search, suggest, reverse and batch geocoding with the server's geocode service |
+| `@honua/sdk/routing` | Travel-time and travel-distance areas from a Honua Server that offers routing; rejects with a "not supported" error otherwise |
 | `@honua/sdk/offline` | Offline edit queue (`localStorage`, or memory with `storage: null`) & replica sync |
 | `@honua/sdk/admin` | Honua Server admin REST client |
-| `@honua/sdk/nl` | Natural-language filter/query translator |
+| `@honua/sdk/nl` | Applies filters translated from natural language by your own translator or endpoint |
 | `@honua/sdk/odata` | OData v4 protocol helpers |
 | `@honua/sdk/grpc-web` | Zero-dependency binary gRPC-Web framing (`fetch` + `Uint8Array`) |
 | `@honua/sdk/node` | Node.js runtime helpers |

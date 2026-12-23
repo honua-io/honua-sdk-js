@@ -13,7 +13,7 @@ const serverCap = 2;
 const baseUrl = "https://api.example.org/prefix";
 const layerUrl = `${baseUrl}/rest/services/${parks}/FeatureServer/${index}`;
 
-it("resolves stock service indexes consistently across layer and open and requires explicit legacy routing", async () => {
+it("resolves stock service indexes consistently across layer and open", async () => {
   await using client = createHonua({ baseUrl });
   const sources = [
     client.layer(parks, index),
@@ -27,10 +27,23 @@ it("resolves stock service indexes consistently across layer and open and requir
   }
   expect(client.layer(roads, index).id).not.toBe(sources[0].id);
   expect(client.layer("trail maps", index).url).toContain("trail%20maps");
-  expect(client.layer(parks, "named", { protocol: "honua" }).url).toEqual(`${baseUrl}/layers/${parks}/named`);
   expect(() => client.layer(parks, "named")).toThrow(/index/);
   expect(() => client.layer(parks, -1)).toThrow(/index/);
 });
+
+it.each([`${baseUrl}/layers/roads/0`, `${baseUrl}/parcels`, "parcels", `${baseUrl}/rest/services/roads/FeatureServer`])(
+  "does not guess what %s is",
+  async (url) => {
+    const fetch = vi.fn<typeof globalThis.fetch>();
+    await using client = createHonua({ baseUrl, fetch });
+    await expect(client.open(url)).rejects.toMatchObject({
+      kind: "validation",
+      message: expect.stringContaining("protocol"),
+    });
+    await expect(client.open(url, { protocol: "honua" as never })).rejects.toThrow('Unknown protocol "honua"');
+    expect(fetch).not.toHaveBeenCalled();
+  },
+);
 
 it.each(["inspect", "query", "count", "extent"] as const)(
   "rejects GeoServices error envelopes returned with HTTP 200 on %s",

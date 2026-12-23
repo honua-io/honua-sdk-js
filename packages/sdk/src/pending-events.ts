@@ -1,24 +1,29 @@
+import { HonuaError } from "./errors.js";
+
 interface Waiter<T> {
   readonly resolve: (result: IteratorResult<T, undefined>) => void;
   readonly reject: (error: Error) => void;
 }
+
+const MAX_WAITING_EVENTS = 1_000;
 
 /** Events between a stream and the iterators that read it. */
 export class PendingEvents<T> {
   readonly #queue: T[] = [];
   readonly #waiters: Waiter<T>[] = [];
   #ended = false;
-  /** Why the events ended, until an iterator has reported it. */
+  /** Raised once, after the events that arrived before it. */
   #failure: Error | undefined;
-
-  get ended(): boolean {
-    return this.#ended;
-  }
 
   push(event: T): void {
     const waiter = this.#waiters.shift();
     if (waiter) waiter.resolve({ value: event, done: false });
-    else this.#queue.push(event);
+    else if (this.#queue.length < MAX_WAITING_EVENTS && !this.#failure) this.#queue.push(event);
+    else
+      this.#failure ??= new HonuaError(
+        `More than ${MAX_WAITING_EVENTS} events waited to be read. Open the stream again from the cursor of the last one read`,
+        { code: "honua.stream.reader_behind" },
+      );
   }
 
   /** Queued events are still delivered, then the error once. */
@@ -26,7 +31,7 @@ export class PendingEvents<T> {
     if (this.#ended) return;
     const waiter = error && this.#waiters.shift();
     if (waiter) waiter.reject(error);
-    else this.#failure = error;
+    else this.#failure ??= error;
     this.#finish();
   }
 

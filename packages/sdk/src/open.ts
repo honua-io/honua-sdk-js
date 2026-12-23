@@ -4,8 +4,13 @@ import type { HttpTransport } from "./http.js";
 import { resolveLayer } from "./layer.js";
 import type { HonuaSource, OpenOptions, SourceLocator, SourceProtocol } from "./types.js";
 
+const PROTOCOLS = new Set("grpc ogc wfs odata geoservices geoparquet pmtiles cog stac geojson memory".split(" "));
+
 export function detectProtocol(url: string, override?: SourceProtocol): Exclude<SourceProtocol, "auto"> {
-  if (override && override !== "auto") return override;
+  if (override && override !== "auto") {
+    if (PROTOCOLS.has(override)) return override;
+    throw new HonuaValidationError(`Unknown protocol "${override}"`);
+  }
   const clean = url.split(/[?#]/)[0].toLowerCase();
   if (clean.endsWith(".parquet") || clean.endsWith(".geoparquet")) return "geoparquet";
   if (clean.endsWith(".pmtiles")) return "pmtiles";
@@ -16,7 +21,9 @@ export function detectProtocol(url: string, override?: SourceProtocol): Exclude<
   if (/\/wfs\b/i.test(clean) || /[?&]service=wfs\b/i.test(url)) return "wfs";
   if (/\/collections\//i.test(clean)) return "ogc";
   if (/\/featureserver\/\d+/i.test(clean) || /\/mapserver\/\d+/i.test(clean)) return "geoservices";
-  return "honua";
+  throw new HonuaValidationError(
+    `Cannot tell what "${clean}" is. Expected the address of a layer, a collection or a data file, or a "protocol"`,
+  );
 }
 
 function resolveSourceLocator(

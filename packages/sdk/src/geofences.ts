@@ -1,4 +1,5 @@
 import type { BBox, Feature, Geometry } from "geojson";
+import { bboxToGeometry } from "./bbox-geometry.js";
 import { type HonuaEventBus, createSubscription } from "./events.js";
 import { geometryIntersects, hasGeometry } from "./filter.js";
 import { queryAll } from "./query/index.js";
@@ -12,23 +13,6 @@ import type {
   SubscribeOptions,
 } from "./types.js";
 
-function bboxToPolygon(bbox: BBox): Geometry {
-  const [minX, minY] = bbox;
-  const [maxX, maxY] = bbox.slice(bbox.length / 2);
-  return {
-    type: "Polygon",
-    coordinates: [
-      [
-        [minX, minY],
-        [maxX, minY],
-        [maxX, maxY],
-        [minX, maxY],
-        [minX, minY],
-      ],
-    ],
-  };
-}
-
 function isHonuaSource(input: unknown): input is HonuaSource<any> {
   return typeof input === "object" && input !== null && typeof (input as HonuaSource<any>).query === "function";
 }
@@ -39,7 +23,7 @@ function isBBox(input: unknown): input is BBox {
 
 function normalizeStaticZones(input: GeofenceZoneInput): Feature<Geometry, Record<string, unknown>>[] {
   if (isBBox(input)) {
-    return [{ type: "Feature", id: "bbox-zone", geometry: bboxToPolygon(input), properties: { id: "bbox-zone" } }];
+    return [{ type: "Feature", id: "bbox-zone", geometry: bboxToGeometry(input), properties: { id: "bbox-zone" } }];
   }
   if (Array.isArray(input)) {
     return input as Feature<Geometry, Record<string, unknown>>[];

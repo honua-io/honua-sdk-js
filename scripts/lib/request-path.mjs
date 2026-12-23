@@ -8,7 +8,7 @@ const DIRECT_NETWORK_CALLS = [
   /\.fromUrl\s*\(/g,
 ];
 
-const NETWORK_MODULES = new Set(["packages/sdk/src/http.ts", "packages/sdk/src/realtime.ts"]);
+const NETWORK_MODULES = new Set(["packages/sdk/src/http.ts", "packages/sdk/src/stream-connection.ts"]);
 
 /** Requests that would miss the client's sign-in, timeout, retries and typed errors. */
 export function findDirectNetworkCalls(path, source) {

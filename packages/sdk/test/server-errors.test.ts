@@ -25,7 +25,6 @@ const baseUrl = "https://gis.example.org";
 
 const READERS: Readonly<Record<ErrorReply["from"], (client: HonuaClient) => Promise<unknown>>> = {
   geoservices: (client) => client.layer("parks", 0).query(),
-  honua: (client) => client.layer("parks", 0, { protocol: "honua" }).query(),
   ogc: async (client) => (await client.open(`${baseUrl}/ogc/features/collections/parks/items`)).query(),
   wfs: async (client) => (await client.open({ url: `${baseUrl}/wfs?typeNames=parks`, protocol: "wfs" })).query(),
   odata: (client) => queryODataCollection(client, "Parks"),
@@ -218,7 +217,7 @@ const FILE_READERS: Readonly<Record<string, (client: HonuaClient) => Promise<unk
   "a gRPC-Web call": (client) => callGrpcWebUnary(client, "/s/M", new Uint8Array()),
   "an event stream": async (client) => {
     const url = `${baseUrl}/events`;
-    return (await client.stream(url, { url, reconnect: false }))[Symbol.asyncIterator]().next();
+    return (await client.stream(client.layer("parks", 0), { url, reconnect: false }))[Symbol.asyncIterator]().next();
   },
 };
 it.each(Object.keys(FILE_READERS))("rejects an error sent with 200 in place of %s", async (name) => {
@@ -269,10 +268,8 @@ it.each([undefined, "exact"])("explains an error sent in place of a map tile (co
 
 it("gives the server's explanation as the cause when an edit is answered with an error", async () => {
   const client = createHonua({ baseUrl, fetch: async () => Response.json(bareRefusal) });
-  for (const protocol of ["geoservices", "honua"] as const) {
-    const error = await rejection(client.layer("parks", 0, { protocol }).applyEdits({ deletes: [1] }));
-    expect(error).toMatchObject({ code: "honua.edit.indeterminate", cause: { message: bareRefusal.error } });
-  }
+  const error = await rejection(client.layer("parks", 0).applyEdits({ deletes: [1] }));
+  expect(error).toMatchObject({ code: "honua.edit.indeterminate", cause: { message: bareRefusal.error } });
 });
 
 it("removes credentials from the server's text", async () => {

@@ -1,6 +1,7 @@
 import { create, fromBinary, toBinary } from "@bufbuild/protobuf";
 import {
   QueryFeaturesRequestSchema,
+  type QueryFeaturesResponse,
   QueryFeaturesResponseSchema,
 } from "@honua/geospatial-grpc/geospatial/v1/feature_service_pb.js";
 import type {
@@ -9,14 +10,20 @@ import type {
   Geometry as WireGeometry,
 } from "@honua/geospatial-grpc/geospatial/v1/spatial_types_pb.js";
 import type { BBox, Feature, Geometry } from "geojson";
-import { HonuaCapabilityNotSupportedError, HonuaValidationError } from "../errors.js";
+import { crsName, declaredCrs, requestedEpsg, resultCrs } from "../crs.js";
+import { HonuaCapabilityNotSupportedError, HonuaValidationError, isHonuaError } from "../errors.js";
+import { readPartPages, splitLongList, sumParts, unionBBox } from "../list-parts.js";
+import { splitObjectIds } from "../object-id-list.js";
 import { moreRowsRemain } from "../page-signals.js";
 import { loadOnce } from "../page-tracker.js";
 import { makeQueryResult } from "../protocols-result.js";
 import { buildWhereClause } from "../protocols.js";
 import type { HonuaQuery, QueryResult } from "../types.js";
 import type { GrpcContext } from "./source.js";
+import { spatialFilter } from "./spatial-filter.js";
 import { sendUnary } from "./unary.js";
+
+const INVALID_ARGUMENT = "honua.grpc.3";
 
 function position({ x, y, z }: { x: number; y: number; z?: number }) {
   return z === undefined ? [x, y] : [x, y, z];
@@ -78,10 +85,32 @@ function pageNumber(value = 0) {
   return BigInt(value);
 }
 
-async function execute(query: HonuaQuery, ctx: GrpcContext, mode: "query" | "count" | "extent") {
-  for (const key of ["time", "bbox", "intersects", "within", "contains", "crs"] as const) {
-    if (query[key] !== undefined) throw new HonuaCapabilityNotSupportedError(key, "grpc", ctx.id);
+type Mode = "query" | "count" | "extent";
+
+/** Learn the largest page after the server refused a larger one. */
+async function exceedsPageLimit(limit: number, error: unknown, { describe, pageLimit }: GrpcContext) {
+  if (!isHonuaError(error) || error.code !== INVALID_ARGUMENT || pageLimit.maximum !== undefined) return false;
+  const { rowLimit = 0 } = (await describe().catch(() => undefined)) ?? {};
+  if (rowLimit > 0) pageLimit.maximum = rowLimit;
+  return rowLimit > 0 && limit > rowLimit;
+}
+
+async function execute(query: HonuaQuery, ctx: GrpcContext, mode: Mode): Promise<QueryFeaturesResponse> {
+  const { limit } = query;
+  const { maximum = limit } = ctx.pageLimit;
+  if (limit === undefined || maximum === undefined) return send(query, ctx, mode);
+  try {
+    return await send({ ...query, limit: Math.min(limit, maximum) }, ctx, mode);
+  } catch (error) {
+    if (await exceedsPageLimit(limit, error, ctx)) return execute(query, ctx, mode);
+    throw error;
   }
+}
+
+async function send(query: HonuaQuery, ctx: GrpcContext, mode: Mode) {
+  if (query.time) throw new HonuaCapabilityNotSupportedError("time", "grpc", ctx.id);
+  const readField = async () => ctx.options.objectIdField ?? (await ctx.describe()).objectIdField;
+  const { query: conditions, ids } = await splitObjectIds(query, readField);
   const {
     layer: { serviceId, layerId, baseUrl },
     transport,
@@ -90,10 +119,12 @@ async function execute(query: HonuaQuery, ctx: GrpcContext, mode: "query" | "cou
   const request = create(QueryFeaturesRequestSchema, {
     serviceId,
     layerId,
-    where: buildWhereClause(query, "sql") ?? "",
+    where: buildWhereClause(conditions, "sql") ?? "",
+    objectIds: ids.map(BigInt),
+    spatialFilter: spatialFilter(query, ctx.id),
     orderBy: query.orderBy?.map(({ field, dir = "asc" }) => `${field} ${dir.toUpperCase()}`).join(","),
     outFields: [...(query.fields ?? [])],
-    outSr: { wkid: 4326 },
+    outSr: { wkid: requestedEpsg(query) },
     returnGeometry: mode === "query" && query.includeGeometry !== false,
     resultOffsetLong: pageNumber(query.offset),
     resultRecordCountLong: pageNumber(query.limit),
@@ -110,24 +141,32 @@ async function execute(query: HonuaQuery, ctx: GrpcContext, mode: "query" | "cou
   return fromBinary(QueryFeaturesResponseSchema, response.data);
 }
 
-export async function queryFeatures<P extends Record<string, unknown>>(
+export const queryFeatures = <P extends Record<string, unknown>>(query: HonuaQuery, ctx: GrpcContext) =>
+  readPartPages<P>(splitLongList(query, "grpc"), (part) => readFeatures<P>(part, ctx));
+
+async function readFeatures<P extends Record<string, unknown>>(
   query: HonuaQuery,
   ctx: GrpcContext,
 ): Promise<QueryResult<P>> {
   const pushdown = Object.keys(query).filter((k) => query[k as keyof HonuaQuery] !== undefined);
   const meta = { sourceId: ctx.id, protocol: "grpc" as const, start: performance.now(), pushdown };
-  if (query.limit === 0) return makeQueryResult<P>(meta, { features: [], truncated: false });
+  if (query.limit === 0)
+    return makeQueryResult<P>({ ...meta, crs: crsName(requestedEpsg(query)) }, { features: [], truncated: false });
   const response = await execute(query, ctx, "query");
+  const crs = resultCrs(query, { protocol: "grpc", id: ctx.id }, declaredCrs(response));
   const features = response.features.map(toFeature<P>);
   const truncated = moreRowsRemain({ exceededTransferLimit: response.exceededTransferLimit });
   if (truncated && !features.length) throw new HonuaValidationError("Pagination did not advance");
   const nextOffset = truncated ? (query.offset ?? 0) + features.length : undefined;
-  const page = makeQueryResult(meta, { features, truncated, nextOffset });
+  const page = makeQueryResult({ ...meta, crs }, { features, truncated, nextOffset });
   if (!truncated) return page;
-  return { ...page, nextPage: loadOnce(() => queryFeatures<P>({ ...query, offset: nextOffset }, ctx)) };
+  return { ...page, nextPage: loadOnce(() => readFeatures<P>({ ...query, offset: nextOffset }, ctx)) };
 }
 
-export async function countFeatures(query: HonuaQuery, ctx: GrpcContext) {
+export const countFeatures = (query: HonuaQuery, ctx: GrpcContext): Promise<number> =>
+  sumParts(splitLongList(query, "grpc"), (part) => countRows(part, ctx));
+
+async function countRows(query: HonuaQuery, ctx: GrpcContext) {
   const { count } = await execute(query, ctx, "count");
   if (count < 0n || !Number.isSafeInteger(Number(count)))
     throw new HonuaValidationError("gRPC count outside safe integer range");
@@ -135,6 +174,10 @@ export async function countFeatures(query: HonuaQuery, ctx: GrpcContext) {
 }
 
 export async function featureExtent(query: HonuaQuery, ctx: GrpcContext): Promise<BBox | null> {
-  const { extent } = await execute(query, ctx, "extent");
-  return extent ? [extent.xmin, extent.ymin, extent.xmax, extent.ymax] : null;
+  let bbox: BBox | null = null;
+  for (const part of splitLongList(query, "grpc")) {
+    const { extent } = await execute(part, ctx, "extent");
+    bbox = unionBBox(bbox, extent ? [extent.xmin, extent.ymin, extent.xmax, extent.ymax] : null);
+  }
+  return bbox;
 }

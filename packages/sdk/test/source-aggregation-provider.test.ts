@@ -298,7 +298,7 @@ it("supports searchText in queryPage via server searchFields and client-side sea
   const serverPage = await serverSearchProvider.queryPage({
     offset: 0,
     limit: 10,
-    searchText: "gam",
+    searchText: "Gam",
     sortBy: "value",
   });
   expect(serverPage.totalCount).toBe(1);

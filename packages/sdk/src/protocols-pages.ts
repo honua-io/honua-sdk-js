@@ -1,17 +1,28 @@
 import type { BBox, Feature, Geometry } from "geojson";
+import { crsName, declaredCrs, requestedEpsg, resultCrs } from "./crs.js";
 import { HonuaValidationError } from "./errors.js";
 import { applyQueryInMemory, computeFeaturesBBox } from "./filter.js";
+import { readPartPages, splitLongList, sumParts, unionBBox } from "./list-parts.js";
+import { splitObjectIds } from "./object-id-list.js";
 import { rowToFeature } from "./odata/codec.js";
+import { buildItemsRequest } from "./ogc-items.js";
 import { firstCount, linkHrefs, matchedRows, moreRowsRemain, nextPageHref } from "./page-signals.js";
 import { loadOnce, trackPages } from "./page-tracker.js";
 import { extractFeatures, makeQueryResult } from "./protocols-result.js";
 import { type QueryContext, buildQueryUrl } from "./protocols.js";
-import type { HonuaQuery, QueryResult } from "./types.js";
+import type { HonuaQuery, QueryResult, SourceProtocol } from "./types.js";
+
+interface Reply {
+  readonly payload: Record<string, unknown>;
+  readonly url: string;
+  /** Coordinate system that the reply names in its headers. */
+  readonly contentCrs?: string | null;
+}
 
 interface PageContext extends QueryContext {
-  readonly geometryProperty?: string;
   readonly objectIdField?: string;
-  readonly getJson: (url: string, signal?: AbortSignal) => Promise<{ payload: Record<string, unknown>; url: string }>;
+  readonly readObjectIdField: () => Promise<string | undefined>;
+  readonly getJson: (url: string, signal?: AbortSignal) => Promise<Reply>;
   readonly signal?: AbortSignal;
 }
 
@@ -43,12 +54,18 @@ async function pageFeatures<P extends Record<string, unknown>>(
   );
 }
 
+/** Parameters with which a server reports the number of matching rows without sending them. */
+const COUNT_PARAMS: Partial<Record<SourceProtocol, Readonly<Record<string, string>>>> = {
+  geoservices: { returnCountOnly: "true", f: "json" },
+  odata: { $count: "true", $top: "0" },
+  ogc: { limit: "1" },
+  stac: { limit: "1" },
+};
+
 function pageTarget(url: string, ctx: PageContext, state: PageState) {
   const target = new URL(state.link ?? url);
-  if (state.countOnly && ctx.protocol === "geoservices") {
-    target.searchParams.set("returnCountOnly", "true");
-    target.searchParams.set("f", "json");
-  }
+  const params = state.countOnly && COUNT_PARAMS[ctx.protocol];
+  for (const [name, value] of Object.entries(params || {})) target.searchParams.set(name, value);
   const seen = state.seen ?? new Set<string>();
   if (seen.has(target.href)) throw new HonuaValidationError("Repeated pagination link");
   return { target, seen };
@@ -57,13 +74,13 @@ function pageTarget(url: string, ctx: PageContext, state: PageState) {
 async function fetchPage(url: string, ctx: PageContext, state: PageState) {
   if (ctx.isStatic) {
     const { payload, url: effectiveUrl } = await ctx.getJson(url, ctx.signal);
-    return { payload, effectiveUrl, seen: undefined, requested: url };
+    return { payload, effectiveUrl, contentCrs: null, seen: undefined, requested: url };
   }
   const { target, seen } = pageTarget(url, ctx, state);
-  const { payload, url: effectiveUrl } = await ctx.getJson(target.href, ctx.signal);
+  const { payload, url: effectiveUrl, contentCrs } = await ctx.getJson(target.href, ctx.signal);
   if (effectiveUrl !== target.href && seen.has(effectiveUrl))
     throw new HonuaValidationError("Repeated pagination link");
-  return { payload, effectiveUrl, seen, requested: target.href };
+  return { payload, effectiveUrl, contentCrs, seen, requested: target.href };
 }
 
 function continuation(
@@ -78,35 +95,80 @@ function continuation(
   return { offset, truncated, nextOffset };
 }
 
-export async function readPage<P extends Record<string, unknown>>(
+async function buildLayerRequest(query: HonuaQuery, ctx: PageContext) {
+  const { query: conditions, ids } = await splitObjectIds(query, ctx.readObjectIdField);
+  return buildQueryUrl(conditions, { ...ctx, ids });
+}
+
+function buildRequest(query: HonuaQuery, ctx: PageContext, state: PageState) {
+  if (ctx.isStatic) return buildQueryUrl(query, ctx);
+  if (ctx.protocol === "geoservices") return buildLayerRequest(query, ctx);
+  if (ctx.protocol !== "ogc" && ctx.protocol !== "stac") return buildQueryUrl(query, ctx);
+  return buildItemsRequest(state.link ? { ...query, offset: undefined } : query, { ...ctx, isNextPage: !!state.track });
+}
+
+/** Leave out what the caller did not ask for, where the server sent it all the same. */
+function trimFeature<P extends Record<string, unknown>>(
+  feature: Feature<Geometry | null, P>,
+  { fields, includeGeometry }: Pick<HonuaQuery, "fields" | "includeGeometry">,
+): Feature<Geometry | null, P> {
+  const kept = fields && Object.entries(feature.properties ?? {}).filter(([name]) => fields.includes(name));
+  return {
+    ...feature,
+    ...(includeGeometry === false && { geometry: null }),
+    ...(kept && { properties: Object.fromEntries(kept) as P }),
+  };
+}
+
+const requestedCrs = (query: HonuaQuery) => crsName(requestedEpsg(query));
+
+interface NamedPage extends Pick<Reply, "payload" | "contentCrs"> {
+  readonly rows: readonly Feature<Geometry | null>[];
+}
+
+/** The system that the server names in its payload, its headers or its first shape. */
+function namedCrs({ payload, contentCrs, rows }: NamedPage): string | undefined {
+  const inHeader = contentCrs ? crsName(contentCrs) : undefined;
+  return declaredCrs(payload) ?? inHeader ?? declaredCrs(rows.find(({ geometry }) => geometry)?.geometry);
+}
+
+function nextLink(payload: Record<string, unknown>, base: string, seen?: ReadonlySet<string>): string | undefined {
+  const href = nextPageHref(payload);
+  const link = href && new URL(href, base).toString();
+  if (link && seen?.has(link)) throw new HonuaValidationError("Repeated pagination link");
+  return link || undefined;
+}
+
+async function readPage<P extends Record<string, unknown>>(
   query: HonuaQuery,
   ctx: PageContext,
   state: PageState = {},
 ): Promise<{ result: QueryResult<P>; total?: number }> {
   const start = performance.now();
-  const { url, pushdown } = buildQueryUrl(query, ctx);
+  const { url, pushdown } = await buildRequest(query, ctx, state);
   const meta = { sourceId: ctx.id, protocol: ctx.protocol, start, pushdown };
-  if (query.limit === 0) return { result: makeQueryResult<P>(meta, { features: [], truncated: false }) };
-  const { payload, effectiveUrl, seen, requested } = await fetchPage(url, ctx, state);
-  const features = await pageFeatures<P>(payload, effectiveUrl, ctx);
+  if (query.limit === 0)
+    return { result: makeQueryResult<P>({ ...meta, crs: requestedCrs(query) }, { features: [], truncated: false }) };
+  const { payload, effectiveUrl, contentCrs, seen, requested } = await fetchPage(url, ctx, state);
+  const rows = await pageFeatures<P>(payload, effectiveUrl, ctx);
   seen?.add(requested).add(effectiveUrl);
-  if (ctx.protocol === "odata" && query.includeGeometry === false) {
-    for (const feature of features) feature.geometry = null;
-  }
-  if (ctx.isStatic) return { result: makeQueryResult(meta, applyQueryInMemory(features, query)) };
+  if (ctx.isStatic) return { result: makeQueryResult(meta, applyQueryInMemory(rows, query)) };
+  const fields = pushdown.includes("fields") ? undefined : query.fields;
+  const features = rows.map((row) => trimFeature(row, { fields, includeGeometry: query.includeGeometry }));
 
-  const nextHref = nextPageHref(payload);
-  const link = nextHref && new URL(nextHref, effectiveUrl).toString();
-  if (link && seen?.has(link)) throw new HonuaValidationError("Repeated pagination link");
+  const link = nextLink(payload, effectiveUrl, seen);
   const matched = firstCount(matchedRows(payload), ctx.protocol === "wfs" && payload.count, state.matched);
   const total = matched ?? firstCount(payload.count);
+  if (state.countOnly && total !== undefined)
+    return { result: makeQueryResult(meta, { features, truncated: false }), total };
   const received = features.length;
   const { delivered = 0 } = state;
   // An OData limit counts the rows of all linked pages together. Elsewhere it is the size of each page.
   const isSharedLimit = ctx.protocol === "odata" && query.limit !== undefined;
   const wanted = isSharedLimit ? { ...query, limit: Math.max(0, query.limit - delivered) } : query;
   const { offset, truncated, nextOffset } = continuation(payload, wanted, { link, received, matched });
-  const result = makeQueryResult(meta, { features, truncated, nextOffset });
+  const crs = resultCrs(query, { protocol: ctx.protocol, id: ctx.id }, namedCrs({ payload, contentCrs, rows }));
+  const result = makeQueryResult({ ...meta, crs }, { features, truncated, nextOffset });
   const track = state.track ?? trackPages(offset);
   track(result);
   if (!truncated) return { result, total };
@@ -117,11 +179,19 @@ export async function readPage<P extends Record<string, unknown>>(
   return { result: { ...result, nextPage }, total };
 }
 
-export async function readCount(query: HonuaQuery, ctx: PageContext): Promise<number> {
-  const { result, total } = await readPage({ ...query, includeGeometry: false }, ctx, { countOnly: true });
+export const readQuery = <P extends Record<string, unknown>>(query: HonuaQuery, ctx: PageContext) =>
+  readPartPages<P>(splitLongList(query, ctx.protocol), async (part) => (await readPage<P>(part, ctx)).result);
+
+export const readCount = (query: HonuaQuery, ctx: PageContext): Promise<number> =>
+  sumParts(splitLongList(query, ctx.protocol), (part) => countRows(part, ctx));
+
+async function countRows(query: HonuaQuery, ctx: PageContext): Promise<number> {
+  const counted = { ...query, fields: undefined, orderBy: undefined, limit: undefined, includeGeometry: false };
+  const { result, total } = await readPage(counted, ctx, { countOnly: true });
   if (total !== undefined) return total;
+  const isProbe = !ctx.isStatic && ctx.protocol in COUNT_PARAMS;
+  let page = isProbe ? (await readPage(counted, ctx)).result : result;
   let count = 0;
-  let page = result;
   for (;;) {
     count += page.features.length;
     if (!page.nextPage) return count;
@@ -131,13 +201,9 @@ export async function readCount(query: HonuaQuery, ctx: PageContext): Promise<nu
 
 export async function readExtent(query: HonuaQuery, ctx: PageContext): Promise<BBox | null> {
   let bbox: BBox | null = null;
-  let { result: page } = await readPage(query, ctx);
+  let page = await readQuery(query, ctx);
   for (;;) {
-    const b = computeFeaturesBBox(page.features);
-    if (b)
-      bbox = bbox
-        ? [Math.min(bbox[0], b[0]), Math.min(bbox[1], b[1]), Math.max(bbox[2], b[2]), Math.max(bbox[3], b[3])]
-        : b;
+    bbox = unionBBox(bbox, computeFeaturesBBox(page.features));
     if (!page.nextPage) return bbox;
     page = await page.nextPage();
   }

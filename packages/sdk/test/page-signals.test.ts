@@ -17,7 +17,6 @@ const pageSize = 2;
 
 const addresses = {
   geoservices: "https://example.test/rest/services/Roads/FeatureServer/0",
-  honua: "https://example.test/layers/roads/0",
   ogc: "https://example.test/collections/roads",
   stac: "https://example.test/collections/scenes",
   wfs: "https://example.test/wfs?typeNames=roads",
@@ -44,15 +43,13 @@ const signals = {
   "OData count": () => ({ "@odata.count": rows.length }),
 };
 const cases: { protocol: Protocol; signal: keyof typeof signals }[] = [
-  ...(["geoservices", "honua"] as const).flatMap((protocol) =>
-    (
-      [
-        "top-level transfer limit",
-        "transfer limit under properties",
-        "transfer limit beside a false truncated flag",
-      ] as const
-    ).map((signal) => ({ protocol, signal })),
-  ),
+  ...(
+    [
+      "top-level transfer limit",
+      "transfer limit under properties",
+      "transfer limit beside a false truncated flag",
+    ] as const
+  ).map((signal) => ({ protocol: "geoservices" as const, signal })),
   ...(["ogc", "stac"] as const).flatMap((protocol) =>
     (["next link", "matched count"] as const).map((signal) => ({ protocol, signal })),
   ),

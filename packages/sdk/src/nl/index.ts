@@ -1,5 +1,5 @@
 import type { BBox, Feature } from "geojson";
-import { HonuaValidationError } from "../errors.js";
+import { HonuaCapabilityNotSupportedError, HonuaValidationError } from "../errors.js";
 import { clientTransport } from "../http.js";
 import type { FilterExpr, HonuaClient, VisualizationPreset } from "../types.js";
 
@@ -28,6 +28,7 @@ export interface NaturalLanguageResult {
 }
 
 export interface TranslateNaturalLanguageOptions {
+  /** Address of your translation service. No Honua server has one. */
   readonly endpoint?: string;
   readonly collectionId?: string;
   readonly fields?: readonly string[];
@@ -64,8 +65,6 @@ export interface ApplyNaturalLanguageSummary {
   readonly applied: readonly string[];
 }
 
-const DEFAULT_NL_ENDPOINT = "/api/v1/nl/translate";
-
 function buildNlPayload(prompt: string, options: TranslateNaturalLanguageOptions): Record<string, unknown> {
   return {
     prompt,
@@ -78,7 +77,7 @@ function buildNlPayload(prompt: string, options: TranslateNaturalLanguageOptions
 
 /**
  * Translate a natural-language geospatial prompt into structured filters, camera,
- * visualization, and layer visibility cues via Honua Server or a caller-provided translator.
+ * visualization, and layer visibility cues with the `translator` or the `endpoint` that the caller provides.
  */
 export async function translateNaturalLanguageQuery(
   client: HonuaClient,
@@ -97,15 +96,13 @@ export async function translateNaturalLanguageQuery(
     return { ...out, prompt: trimmed, raw: out.raw ?? out };
   }
 
-  const data = await clientTransport(client).json<Partial<NaturalLanguageResult>>(
-    options.endpoint ?? DEFAULT_NL_ENDPOINT,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(buildNlPayload(trimmed, options)),
-      signal: options.signal,
-    },
-  );
+  if (!options.endpoint) throw new HonuaCapabilityNotSupportedError("language translation", "honua");
+  const data = await clientTransport(client).json<Partial<NaturalLanguageResult>>(options.endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(buildNlPayload(trimmed, options)),
+    signal: options.signal,
+  });
   return { ...data, prompt: trimmed, raw: data };
 }
 

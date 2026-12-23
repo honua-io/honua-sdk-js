@@ -1,9 +1,10 @@
 import type { BBox, FeatureCollection, Geometry } from "geojson";
+import { CRS84 } from "./crs.js";
 import { HonuaValidationError } from "./errors.js";
 import { applyQueryInMemory, computeFeaturesBBox } from "./filter.js";
-import { type HttpTransport, operationPath, withSourceAccess } from "./http.js";
+import { type HttpTransport, withSourceAccess } from "./http.js";
 import { extractFeatures, makeQueryResult } from "./protocols-result.js";
-import { createFeatureStream } from "./realtime.js";
+import { createFeatureStream, createLayerStream } from "./realtime.js";
 import type {
   EditItemResult,
   FeatureEdits,
@@ -18,11 +19,13 @@ import type {
 
 import { parseFeatureJson } from "./feature-json.js";
 import { createGrpcSource } from "./grpc-web/source.js";
+import { layerDescription } from "./layer-description.js";
 import { layerAddress } from "./layer.js";
+import { loadOnce } from "./page-tracker.js";
+import { type ReadRequest, readRequest } from "./read-request.js";
 import { type RequestContext, isExceptionReport, readReply, rejectFailure } from "./server-reply.js";
 import { DEFAULT_CAPS, remoteCapabilities, requireCap } from "./source-capabilities.js";
 
-const CRS84 = "OGC:CRS84";
 const isStr = (v: unknown): v is string => typeof v === "string";
 const isObj = (v: unknown): v is Record<string, unknown> => Boolean(v && typeof v === "object");
 
@@ -189,6 +192,11 @@ function withParams(rawUrl: string, params: Record<string, string>): string {
 
 function parseExtentMetadata(raw: unknown): { readonly bbox?: BBox; readonly crs?: string } {
   if (!isObj(raw)) return {};
+  const [bounds] = isObj(raw.spatial) && Array.isArray(raw.spatial.bbox) ? raw.spatial.bbox : [];
+  if (Array.isArray(bounds) && bounds.every(Number.isFinite)) {
+    if (bounds.length === 4) return { bbox: bounds as BBox };
+    if (bounds.length === 6) return { bbox: [bounds[0], bounds[1], bounds[3], bounds[4]] };
+  }
   const coords = [raw.xmin, raw.ymin, raw.xmax, raw.ymax];
   if (!coords.every(Number.isFinite)) return {};
   const sr = raw.spatialReference as { latestWkid?: unknown; wkid?: unknown } | undefined;
@@ -235,26 +243,33 @@ async function readFile(response: Response, request: RequestContext): Promise<Re
 function remoteReader(base: string, transport: HttpTransport, options: RemoteOptions) {
   const isFile = isStaticFile(options.protocol, base);
   const isGs = options.protocol === "geoservices";
+  const isItems = options.protocol === "ogc" || options.protocol === "stac";
+  const accept = isItems ? "application/geo+json, application/json;q=0.9" : "application/json";
   let objectIdField = options.objectIdField ?? "OBJECTID";
   const getJson = async (u: string, signal?: AbortSignal) => {
-    const { payload: p, url } = await transport.request(
-      u,
+    const read: ReadRequest = isFile ? { url: u, options: {} } : await readRequest(u, options.protocol);
+    const { payload: p, ...reply } = await transport.request(
+      read.url,
       {
-        headers: { Accept: "application/json", ...options.headers },
+        ...read.options,
+        headers: { Accept: accept, ...read.options.headers, ...options.headers },
         headersFor: base,
         signal: signal ?? options.signal,
+        retries: transport.retries,
       },
       async (response, request) => {
-        const payload = isFile
+        const body = isFile
           ? await readFile(response, request)
           : await readReply<Record<string, unknown>>(response, request, parseFeatureJson);
-        return { payload, url: response.url || u };
+        const payload = read.unwrap ? await read.unwrap(body, request) : body;
+        const url = read.url === u && response.url ? response.url : u;
+        return { payload, url, contentCrs: response.headers.get("Content-Crs") };
       },
     );
     const field = p.objectIdFieldName ?? p.objectIdField;
     if (isGs && !options.objectIdField && isStr(field) && field) objectIdField = field;
     const payload = isGs && Array.isArray(p.features) ? { ...p, objectIdFieldName: objectIdField } : p;
-    return { payload, url };
+    return { ...reply, payload };
   };
   return { getJson, isGs, field: () => objectIdField };
 }
@@ -266,13 +281,17 @@ function remoteContext(url: string, transport: HttpTransport, options: RemoteOpt
     options.id ?? layerAddress(base)?.id ?? (base.split(/[?#]/)[0].split("/").filter(Boolean).pop() || protocol);
   const capabilities = remoteCapabilities(protocol, base, id);
   const wfsTypeName = resolveWfsTypeName(base, id, options.typeName);
+  const reader = remoteReader(base, transport, options);
+  const describe = layerDescription(base, transport, options);
   return {
     base,
     protocol,
     id,
     wfsTypeName,
     isStatic: isStaticFile(protocol, base),
-    ...remoteReader(base, transport, options),
+    ...reader,
+    readObjectIdField: async () => options.objectIdField ?? (await describe()).objectIdField,
+    conformance: loadOnce(async () => (await import("./ogc-items.js")).readConformance(base, reader.getJson)),
     capabilities,
     get caps() {
       return capabilities.caps;
@@ -340,8 +359,8 @@ function remoteReads<P extends Props>(ctx: RemoteContext): Pick<HonuaSource<P>, 
         const features = extractFeatures<P>((await getJson(base, opts?.signal)).payload);
         return makeQueryResult(meta, applyQueryInMemory(features, query ?? {}));
       }
-      const { readPage } = await import("./protocols-pages.js");
-      return (await readPage<P>(query ?? {}, { ...ctx, signal: opts?.signal })).result;
+      const { readQuery } = await import("./protocols-pages.js");
+      return readQuery<P>(query ?? {}, { ...ctx, signal: opts?.signal });
     },
     async count(query, opts) {
       requireCap("count", ctx);
@@ -373,10 +392,7 @@ export function createRemoteFeatureSource<P extends Props = Props>(
     inspect: remoteInspection(ctx, reads.query),
     stream(streamOpts) {
       requireCap("stream", ctx);
-      return createFeatureStream<P>(id, transport, {
-        ...streamOpts,
-        url: streamOpts?.url ?? (protocol === "honua" ? operationPath(base, "stream") : base),
-      });
+      return createLayerStream<P>({ id, url: base, headers: options.headers }, transport, streamOpts);
     },
     async applyEdits(input, editOpts = {}) {
       ctx.capabilities.requireEdits(input);
