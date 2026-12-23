@@ -1,5 +1,6 @@
-import { HonuaHttpError, HonuaValidationError } from "../errors.js";
+import { HonuaValidationError } from "../errors.js";
 import type { HttpTransport } from "../http.js";
+import { type RequestContext, readGrpcStatus } from "../server-reply.js";
 
 export const GRPC_WEB_DATA_FLAG = 0x00;
 export const GRPC_WEB_TRAILER_FLAG = 0x80;
@@ -72,18 +73,13 @@ export function decodeGrpcWebFrames(buffer: Uint8Array): GrpcWebDecodedFrames {
   return { messages, trailers };
 }
 
-function assertGrpcStatus(decoded: GrpcWebDecodedFrames, res: Response, cleanPath: string): void {
+async function assertGrpcStatus(decoded: GrpcWebDecodedFrames, res: Response, request: RequestContext) {
   const statusStr = decoded.trailers["grpc-status"] ?? res.headers.get("grpc-status");
   if (!statusStr || !/^\d+$/.test(statusStr)) throw new HonuaValidationError("Missing or malformed grpc-status");
   const grpcStatus = Number.parseInt(statusStr, 10);
-  if (Number.isFinite(grpcStatus) && grpcStatus !== 0) {
-    const msg = decoded.trailers["grpc-message"] ?? res.headers.get("grpc-message") ?? `gRPC status ${grpcStatus}`;
-    throw new HonuaHttpError(502, decodeURIComponent(msg), {
-      code: `honua.grpc.${grpcStatus}`,
-      url: res.url || cleanPath,
-      method: "POST",
-    });
-  }
+  if (grpcStatus === 0) return;
+  const message = decoded.trailers["grpc-message"] ?? res.headers.get("grpc-message") ?? "";
+  throw await readGrpcStatus(grpcStatus, message, request);
 }
 
 interface UnaryRequest {
@@ -100,9 +96,13 @@ export function sendUnary(transport: HttpTransport, url: string, request: UnaryR
     ...request.headers,
   };
   const body = new Uint8Array(encodeGrpcWebFrame(request.data));
-  return transport.request(url, { method: "POST", headers, body, signal: request.signal }, async (response) => {
-    const decoded = decodeGrpcWebFrames(new Uint8Array(await response.arrayBuffer()));
-    assertGrpcStatus(decoded, response, url);
-    return { data: decoded.messages[0] ?? new Uint8Array(0), ...decoded, status: 0 };
-  });
+  return transport.request(
+    url,
+    { method: "POST", headers, body, signal: request.signal },
+    async (response, context) => {
+      const decoded = decodeGrpcWebFrames(new Uint8Array(await response.arrayBuffer()));
+      await assertGrpcStatus(decoded, response, context);
+      return { data: decoded.messages[0] ?? new Uint8Array(0), ...decoded, status: 0 };
+    },
+  );
 }

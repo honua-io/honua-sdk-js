@@ -1,5 +1,5 @@
 import type { Feature, Geometry } from "geojson";
-import { HonuaValidationError } from "../errors.js";
+import { HonuaValidationError, assertNotAborted } from "../errors.js";
 import {
   type DuckDbAggregationKind,
   type DuckDbAggregationRequest,
@@ -120,11 +120,6 @@ const GEOJSON_TYPES = new Set([
   "MultiPolygon",
   "GeometryCollection",
 ]);
-
-function assertNotAborted(signal?: AbortSignal): void {
-  if (!signal?.aborted) return;
-  throw signal.reason instanceof Error ? signal.reason : new DOMException("The operation was aborted.", "AbortError");
-}
 
 function normalizeCellValue(value: unknown): unknown {
   if (typeof value !== "bigint") return value;

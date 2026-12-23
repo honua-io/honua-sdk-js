@@ -1,0 +1,154 @@
+import {
+  HonuaAbortError,
+  HonuaAuthError,
+  type HonuaClient,
+  HonuaError,
+  HonuaRateLimitError,
+  createHonua,
+  isHonuaError,
+} from "@honua/sdk";
+import { createAdminClient } from "@honua/sdk/admin";
+import { fetchCoverageSubset } from "@honua/sdk/coverages";
+import { callGrpcWebUnary } from "@honua/sdk/grpc-web";
+import { queryODataCollection } from "@honua/sdk/odata";
+import { queryAll } from "@honua/sdk/query";
+import { expect, it } from "vitest";
+import { findUnreadHttpErrors } from "../../../scripts/lib/request-path.mjs";
+import { createDuckDbAggregationProvider } from "../src/duckdb/index.js";
+import { ERROR_REPLIES, type ErrorReply, GRPC_ERRORS, grpcReply, replyWith } from "./support/error-replies.js";
+
+const baseUrl = "https://gis.example.org";
+
+const READERS: Readonly<Record<ErrorReply["from"], (client: HonuaClient) => Promise<unknown>>> = {
+  geoservices: (client) => client.layer("parks", 0).query(),
+  honua: (client) => client.layer("parks", 0, { protocol: "honua" }).query(),
+  ogc: async (client) => (await client.open(`${baseUrl}/ogc/features/collections/parks/items`)).query(),
+  wfs: async (client) => (await client.open({ url: `${baseUrl}/wfs?typeNames=parks`, protocol: "wfs" })).query(),
+  odata: (client) => queryODataCollection(client, "Parks"),
+  coverage: (client) => fetchCoverageSubset(client, "dem"),
+  json: (client) => createAdminClient(client).listServices(),
+};
+
+async function rejection(work: Promise<unknown>): Promise<any> {
+  const error = await work.then(
+    () => undefined,
+    (reason: unknown) => reason,
+  );
+  expect(isHonuaError(error)).toBe(true);
+  return error;
+}
+
+it.each(Object.keys(ERROR_REPLIES))("explains a %s", async (name) => {
+  const reply = ERROR_REPLIES[name];
+  const client = createHonua({ baseUrl, retries: 0, fetch: async () => replyWith(reply) });
+  const error = await rejection(READERS[reply.from](client));
+  const { serverCode, serverDetails = [], ...expected } = reply.expected;
+  expect(error).toMatchObject(expected);
+  expect(error.serverCode).toBe(serverCode);
+  expect(error.serverDetails).toEqual(serverDetails);
+  expect(error.receipt).toMatchObject({ kind: expected.kind, status: expected.status, method: "GET" });
+  expect(error.receipt.url).toContain(baseUrl);
+  expect(error instanceof HonuaAuthError).toBe(expected.kind === "auth");
+  expect(JSON.stringify(error.receipt)).not.toContain("stacktrace");
+});
+
+it("keeps every field of a Honua failure receipt", async () => {
+  const fieldErrors = [{ code: "range", path: "/limit", field: "limit", itemIndex: 2, message: "Too large" }];
+  const versions = {
+    serverFeature: "edits",
+    serverVersion: "2",
+    clientVersion: "1",
+    expectedVersion: 4,
+    conflict: [7],
+  };
+  const bodies = [
+    { code: "honua.edit.conflict", message: "Stale", requestId: "r-1", correlationId: "c-1", fieldErrors, ...versions },
+    { message: "Stale", receipt: { code: "honua.edit.conflict", requestId: "r-1", correlationId: "c-1", fieldErrors } },
+    { code: "honua.edit.conflict", message: "Stale", requestId: "r-1", details: { layer: 3 } },
+  ];
+  const errors = [];
+  for (const body of bodies) {
+    const client = createHonua({ baseUrl, fetch: async () => Response.json(body, { status: 409 }) });
+    errors.push(await rejection(createAdminClient(client).listServices()));
+  }
+  for (const error of errors)
+    expect(error).toMatchObject({ kind: "conflict", code: "honua.edit.conflict", receipt: { requestId: "r-1" } });
+  for (const error of errors.slice(0, 2)) {
+    expect(error.receipt).toMatchObject({ correlationId: "c-1", fieldErrors });
+    expect(error.message).toBe("Stale: limit: Too large");
+  }
+  expect(errors[0].receipt.details).toMatchObject(versions);
+  expect(errors[2].receipt).toMatchObject({ correlationId: "r-1", details: { layer: 3 } });
+});
+
+it("leaves replies alone that only resemble an error", async () => {
+  const replies = [
+    { services: [], error: null },
+    { services: [], code: 404, message: "3 services" },
+    { services: [], status: "ok", title: "Services" },
+  ];
+  for (const reply of replies) {
+    const client = createHonua({ baseUrl, fetch: async () => Response.json(reply) });
+    expect(await createAdminClient(client).listServices()).toEqual([]);
+  }
+  const file = { type: "FeatureCollection", features: [], error: "measured in metres" };
+  const client = createHonua({ baseUrl, fetch: async () => Response.json(file) });
+  expect((await (await client.open(`${baseUrl}/parks.geojson`)).query()).features).toEqual([]);
+});
+
+it("removes credentials from the server's text", async () => {
+  const secret = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.abcdefgh";
+  const body = { error: { code: 498, message: "Invalid token", details: [`Bearer ${secret}`] } };
+  const client = createHonua({ baseUrl, fetch: async () => Response.json(body) });
+  const error = await rejection(client.layer("parks", 0).query());
+  expect(error.serverDetails).toHaveLength(1);
+  expect(`${error.message} ${error.serverDetails} ${JSON.stringify(error.receipt)}`).not.toContain(secret);
+});
+
+it.each(GRPC_ERRORS)(
+  "gives gRPC status %i (%s) its own kind and retry rule",
+  async (code, name, kind, status, retry) => {
+    const client = createHonua({ baseUrl, fetch: async () => grpcReply(code, `${name}%3A no`) });
+    const error = await rejection(callGrpcWebUnary(client, "/honua.v1.Features/Query", new Uint8Array()));
+    const expected = { code: `honua.grpc.${code}`, serverCode: String(code), message: `${name}: no` };
+    expect(error).toMatchObject({ kind, status, retryable: retry, ...expected });
+    expect(error instanceof HonuaRateLimitError).toBe(kind === "rate_limit");
+  },
+);
+
+it("reads a gRPC message that is not percent-encoded", async () => {
+  const client = createHonua({ baseUrl, fetch: async () => grpcReply(3, "100% wrong") });
+  expect((await rejection(callGrpcWebUnary(client, "/s/M", new Uint8Array()))).message).toBe("100% wrong");
+});
+
+const CANCELLED: Readonly<Record<string, (signal: AbortSignal) => Promise<unknown>>> = {
+  "a request": (signal) => createAdminClient(createHonua({ baseUrl })).listServices({ signal }),
+  "a query of every page": async (signal) =>
+    queryAll(await createHonua().open({ features: [] }), { limit: 1 }, { signal }),
+  "a call the server reports as cancelled": () =>
+    callGrpcWebUnary(createHonua({ baseUrl, fetch: async () => grpcReply(1, "cancelled") }), "/s/M", new Uint8Array()),
+  "a local statistic": async (signal) => {
+    const connection = { query: async () => ({ toArray: () => [] }) };
+    return createDuckDbAggregationProvider({ connection, tableName: "parks" }).aggregate({ kind: "count", signal });
+  },
+};
+
+it.each(Object.keys(CANCELLED))("reports %s that was cancelled as HonuaAbortError", async (name) => {
+  for (const reason of [undefined, new Error("moved on")]) {
+    const error = await rejection(CANCELLED[name](AbortSignal.abort(reason)));
+    expect(error).toBeInstanceOf(HonuaAbortError);
+    expect(error).toMatchObject({ kind: "aborted", retryable: false });
+  }
+});
+
+it("refuses an HTTP error built outside the error reader", () => {
+  const source = "throw new HonuaAuthError(message); throw new HonuaHttpError(502, text);";
+  expect(findUnreadHttpErrors("packages/sdk/src/feature-source.ts", source)).toHaveLength(2);
+  expect(findUnreadHttpErrors("packages/sdk/src/server-error.ts", source)).toEqual([]);
+  expect(findUnreadHttpErrors("packages/sdk/src/routing/index.ts", "error instanceof HonuaHttpError")).toEqual([]);
+});
+
+it("still describes local failures with a complete receipt", () => {
+  const error = new HonuaError("Broken", { kind: "network", code: "honua.custom", retryable: true });
+  expect(error.receipt).toMatchObject({ kind: "network", code: "honua.custom", retryable: true, fieldErrors: [] });
+});

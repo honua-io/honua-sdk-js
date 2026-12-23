@@ -1,5 +1,5 @@
 import type { BBox } from "geojson";
-import { HonuaCapabilityNotSupportedError, HonuaValidationError } from "./errors.js";
+import { HonuaCapabilityNotSupportedError, HonuaValidationError, assertNotAborted } from "./errors.js";
 import { type HttpTransport, type SourceAccess, withSourceAccess } from "./http.js";
 import type { HonuaSource, OpenOptions, SourceCapabilities, SourceMetadata } from "./types.js";
 
@@ -96,6 +96,7 @@ async function loadCogMeta(url: string, transport: HttpTransport, opts: CogLoadO
       };
     } catch {
       // Keep range-validated header when remote GeoTIFF inspection is unavailable.
+      assertNotAborted(opts.signal);
     }
   }
   return {

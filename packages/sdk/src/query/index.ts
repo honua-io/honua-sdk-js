@@ -1,5 +1,5 @@
 import type { FeatureCollection, Geometry } from "geojson";
-import { HonuaValidationError } from "../errors.js";
+import { HonuaValidationError, assertNotAborted } from "../errors.js";
 import { trackPages } from "../page-tracker.js";
 import type { HonuaQuery, HonuaSource, QueryFeature } from "../types.js";
 
@@ -21,12 +21,12 @@ export async function queryAll<P extends Record<string, unknown>>(
   }
   const features: QueryFeature<P>[] = [];
   const collection = { type: "FeatureCollection" as const, features };
-  options.signal?.throwIfAborted();
+  assertNotAborted(options.signal);
   if (limit === 0) return collection;
   const track = trackPages(offset);
   let page = await source.query(query, options);
   for (;;) {
-    options.signal?.throwIfAborted();
+    assertNotAborted(options.signal);
     track(page);
     for (const feature of page.features) {
       features.push(feature);

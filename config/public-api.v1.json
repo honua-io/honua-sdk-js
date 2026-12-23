@@ -2,7 +2,7 @@
   "@honua/sdk": {
     "EditResult": "7a711ca0b8bbae08dc1e5b129c9f655132444dbd4ad8429ac38fb04c14ec04e0",
     "ExecutionReceipt": "33fcf7521da930106cd6600ef67538dda91b6913de94a32fba16ac2f1a4df5e7",
-    "FailureKind": "389dfe0d257ca814564ff7b82e77c884a01e6863ce18634b3cc203e564bdd7ad",
+    "FailureKind": "9a6bf5e1e6bcc00b1bd98bf9ff2900f199ef4f6b61e86d1b13a4c245844313b9",
     "FeatureDelta": "551bbaece1c5a00ced44c9c15469473ae710bb989a6bf1d40214bb6dd8003349",
     "FeatureEdits": "4f11906e10a3fd809bacf50b6dd2ac4f1f9a1e229b8ad3b37f50f940b8d0a1ee",
     "FilterExpr": "68b13a62c97ed12c6c626c584be0a5ebf739bfad8e7a89e462d5bae4ccd9c314",
@@ -17,7 +17,7 @@
     "HonuaEventMap": "bc64bb7f759935faa330e50417c0632be9ff9a895ffd698fe95d5bebcd365a29",
     "HonuaFailureReceipt": "cfe01853f2f22d7a20937418bb0f113d6594a6fe0b1a566c9a7cb8214d43dd65",
     "HonuaFieldFailure": "f05eed1861763939048d84a1eeba9a591be8c7c5ed3ed8a19133283a0f85c9e8",
-    "HonuaHttpError": "3a0697662fc5df4861581248dc7fe84b9735cda74fa2dcf5b3e0a4ab4b6bfc6b",
+    "HonuaHttpError": "372cc63a560f2126ba471ce4fa64e66577f1cd5c155012cfa4b1320b243db2c7",
     "HonuaNetworkError": "dcc964e3b433563be4e2c98ef4d36678cd0a4a2c185a666f47970b679f24cdd8",
     "HonuaOptions": "9a1b045fae6d48a057c5e2ea942ed0ac689b64430e17690852cb4b8746ccdcdb",
     "HonuaQuery": "da50f91c2221194737e78adb1d7df18427a2c3a418ce94e327c46c9deb223f2e",

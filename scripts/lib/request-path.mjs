@@ -16,3 +16,11 @@ export function findDirectNetworkCalls(path, source) {
   const code = source.replace(COMMENTS, "");
   return DIRECT_NETWORK_CALLS.flatMap((pattern) => code.match(pattern) ?? []);
 }
+
+const HTTP_ERROR_MODULES = new Set(["packages/sdk/src/errors.ts", "packages/sdk/src/server-error.ts"]);
+
+/** HTTP errors built without the server's explanation, status rules and receipt. */
+export function findUnreadHttpErrors(path, source) {
+  if (HTTP_ERROR_MODULES.has(path)) return [];
+  return source.replace(COMMENTS, "").match(/\bnew\s+Honua(?:Http|Auth|RateLimit)Error\b/g) ?? [];
+}

@@ -128,6 +128,20 @@ Register `honua.on("map.ready", handler)` before mounting. The client receives e
 - Reads follow redirects. Writes do not: any `POST` that is redirected fails with `honua.http.redirect_refused`, so set `baseUrl` to the final address.
 - Browsers hide redirect addresses from scripts. A redirected read that carries an API key or custom headers is followed only when the page and the server share an origin and the redirect stays there; otherwise it fails with the same code. Bearer tokens are not affected, because the browser removes them when a redirect leaves the origin. `openHonuaExport` avoids the redirect when you pass `version`.
 
+### Errors
+
+Every failed call rejects with a `HonuaError`, whatever protocol the server answered in. A failure sent with a 200 status rejects too.
+
+| Field | Content |
+| --- | --- |
+| `kind` | `auth` (401, 403, 498, 499), `not_found`, `validation`, `conflict`, `rate_limit`, `timeout`, `network`, `capability`, `aborted` or `http` |
+| `message` | The server's own text, followed by its details |
+| `serverCode`, `serverDetails` | The server's error code as text and its details as a list, on errors that came from a server |
+| `retryable` | Whether the same request may succeed later |
+| `receipt` | The above with the address, request ID and headers, without credentials |
+
+A cancelled call always rejects with `HonuaAbortError`.
+
 ### Remote queries and offline edits
 
 Use `queryAll` when a server can cap each page below your requested total. It applies the initial offset once, follows continuation links and returns a GeoJSON collection. It rejects pages that repeat IDs from earlier pages. A zero limit skips network access. Supply an abort signal to cancel between pages or during a request.

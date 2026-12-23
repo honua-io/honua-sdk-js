@@ -1,9 +1,10 @@
 import type { FeatureCollection, Geometry } from "geojson";
 import { HonuaValidationError } from "../errors.js";
 import { clientTransport, trimTrailingSlashes } from "../http.js";
+import { readReply } from "../server-reply.js";
 import type { FilterExpr, HonuaClient } from "../types.js";
 
-import { readFeatureJson } from "../feature-json.js";
+import { parseFeatureJson } from "../feature-json.js";
 import { compileODataFilter, rowToFeature } from "./codec.js";
 export { compileODataFilter } from "./codec.js";
 
@@ -51,10 +52,10 @@ export async function queryODataCollection<P extends Record<string, unknown> = R
   options: ODataQueryOptions = {},
 ): Promise<ODataQueryResult<P>> {
   const path = buildODataPath(collectionName, options);
-  const raw = await clientTransport(client).request(
+  const raw = await clientTransport(client).request<Record<string, unknown>>(
     path,
     { headers: { Accept: "application/json" }, signal: options.signal },
-    readFeatureJson,
+    (response, request) => readReply(response, request, parseFeatureJson),
   );
 
   const rows = Array.isArray(raw.value) ? (raw.value as Record<string, unknown>[]) : [];

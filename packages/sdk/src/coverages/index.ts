@@ -1,6 +1,7 @@
 import type { BBox } from "geojson";
 import { HonuaValidationError } from "../errors.js";
 import { clientTransport, trimTrailingSlashes } from "../http.js";
+import { parseBody, rejectFailure } from "../server-reply.js";
 import type { HonuaClient } from "../types.js";
 
 export interface CoverageRequestOptions {
@@ -99,22 +100,16 @@ export async function fetchCoverageSubset(
       : options.format === "png"
         ? "image/png"
         : COVERAGE_JSON;
-  const { url, contentType, data } = await clientTransport(client).request(
+  return clientTransport(client).request(
     path,
     { headers: { Accept: accept }, signal: options.signal },
-    async (response) => ({
-      url: response.url || path,
-      contentType: response.headers.get("content-type") ?? "",
-      data: await response.arrayBuffer(),
-    }),
+    async (response, request) => {
+      const contentType = response.headers.get("content-type") ?? "";
+      const data = await response.arrayBuffer();
+      const body = /json|xml/.test(contentType) ? parseBody(new TextDecoder().decode(data)) : undefined;
+      await rejectFailure(body, request);
+      const json = body && typeof body === "object" ? { json: body as Record<string, unknown> } : {};
+      return { url: response.url || path, contentType, data, ...json };
+    },
   );
-  let json: Record<string, unknown> | undefined;
-  if (contentType.includes("json")) {
-    try {
-      json = JSON.parse(new TextDecoder().decode(data)) as Record<string, unknown>;
-    } catch {
-      // Preserve raw bytes if server sent non-JSON content with a JSON header.
-    }
-  }
-  return { url, contentType, data, ...(json ? { json } : {}) };
 }

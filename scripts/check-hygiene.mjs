@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
-import { findDirectNetworkCalls } from "./lib/request-path.mjs";
+import { findDirectNetworkCalls, findUnreadHttpErrors } from "./lib/request-path.mjs";
 import { SKILLS_COMMAND, findUnnamedSkillsCommands } from "./lib/skills-command.mjs";
 
 const FORBIDDEN_CORE_PATTERN =
@@ -76,13 +76,18 @@ for (const file of sdkDtsFiles) {
   }
 }
 
-// 2a. Every request goes through the client's transport
+// 2a. Every request goes through the client's transport and one reader explains every refusal
 const shippedSources = ["sdk", "ui"].flatMap((name) =>
   walk(resolve(process.cwd(), `packages/${name}/src`), (f) => /\.tsx?$/.test(f)),
 );
 for (const file of shippedSources) {
   const rel = relative(process.cwd(), file).replaceAll("\\", "/");
-  for (const call of findDirectNetworkCalls(rel, readFileSync(file, "utf8"))) {
+  const source = readFileSync(file, "utf8");
+  for (const built of findUnreadHttpErrors(rel, source)) {
+    console.error(`[FAIL] ${rel} builds an HTTP error with "${built}"; use serverError from server-error.ts`);
+    failed = true;
+  }
+  for (const call of findDirectNetworkCalls(rel, source)) {
     console.error(`[FAIL] ${rel} calls the network directly with "${call}"; use the client's transport`);
     failed = true;
   }

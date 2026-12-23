@@ -42,7 +42,7 @@ it.each(["inspect", "query", "count", "extent"] as const)(
     await expect(client.layer(parks, index)[operation]()).rejects.toMatchObject({
       name: "HonuaHttpError",
       kind: "validation",
-      message: error.message,
+      message: "Invalid request: Unsupported expression",
       body: { error },
       receipt: { status: 400, method: "GET" },
     });

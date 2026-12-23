@@ -9,6 +9,7 @@ export type FailureKind =
   | "http"
   | "validation"
   | "conflict"
+  | "not_found"
   | "aborted";
 
 export interface HonuaFieldFailure {

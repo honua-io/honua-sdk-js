@@ -1,5 +1,5 @@
 import type { BBox, FeatureCollection, Geometry } from "geojson";
-import { HonuaHttpError, HonuaValidationError } from "./errors.js";
+import { HonuaValidationError } from "./errors.js";
 import { applyQueryInMemory, computeFeaturesBBox } from "./filter.js";
 import { type HttpTransport, operationPath, withSourceAccess } from "./http.js";
 import { extractFeatures, makeQueryResult } from "./protocols-result.js";
@@ -16,9 +16,10 @@ import type {
   SourceProtocol,
 } from "./types.js";
 
-import { readFeatureJson } from "./feature-json.js";
+import { parseFeatureJson } from "./feature-json.js";
 import { createGrpcSource } from "./grpc-web/source.js";
 import { layerAddress } from "./layer.js";
+import { readReply } from "./server-reply.js";
 import { DEFAULT_CAPS, remoteCapabilities, requireCap } from "./source-capabilities.js";
 
 const CRS84 = "OGC:CRS84";
@@ -217,7 +218,11 @@ type RemoteOptions = OpenOptions & {
   readonly protocol: Exclude<SourceProtocol, "auto" | "geoparquet" | "pmtiles" | "cog" | "memory">;
 };
 
+const isStaticFile = (protocol: SourceProtocol, url: string): boolean =>
+  protocol === "geojson" || (protocol === "stac" && /\.json(?:[?#].*)?$/i.test(url));
+
 function remoteReader(base: string, transport: HttpTransport, options: RemoteOptions) {
+  const isFile = isStaticFile(options.protocol, base);
   const isGs = options.protocol === "geoservices";
   let objectIdField = options.objectIdField ?? "OBJECTID";
   const getJson = async (u: string, signal?: AbortSignal) => {
@@ -228,18 +233,13 @@ function remoteReader(base: string, transport: HttpTransport, options: RemoteOpt
         headersFor: base,
         signal: signal ?? options.signal,
       },
-      async (response) => ({
-        payload: await readFeatureJson(response),
-        url: response.url || u,
-      }),
+      async (response, request) => {
+        const payload = isFile
+          ? parseFeatureJson(await response.text())
+          : await readReply<Record<string, unknown>>(response, request, parseFeatureJson);
+        return { payload, url: response.url || u };
+      },
     );
-    // GeoServices can return a failure envelope with HTTP 200.
-    if (isGs && p.error != null) {
-      const error = isObj(p.error) ? p.error : {};
-      const status = typeof error.code === "number" ? error.code : 502;
-      const message = isStr(error.message) ? error.message : "GeoServices request failed";
-      throw new HonuaHttpError(status, message, { method: "GET", url, body: p });
-    }
     const field = p.objectIdFieldName ?? p.objectIdField;
     if (isGs && !options.objectIdField && isStr(field) && field) objectIdField = field;
     const payload = isGs && Array.isArray(p.features) ? { ...p, objectIdFieldName: objectIdField } : p;
@@ -253,7 +253,6 @@ function remoteContext(url: string, transport: HttpTransport, options: RemoteOpt
   const base = transport.resolveUrl(url);
   const id =
     options.id ?? layerAddress(base)?.id ?? (base.split(/[?#]/)[0].split("/").filter(Boolean).pop() || protocol);
-  const isStatic = protocol === "geojson" || (protocol === "stac" && /\.json(?:[?#].*)?$/i.test(base));
   const capabilities = remoteCapabilities(protocol, base, id);
   const wfsTypeName = resolveWfsTypeName(base, id, options.typeName);
   return {
@@ -261,7 +260,7 @@ function remoteContext(url: string, transport: HttpTransport, options: RemoteOpt
     protocol,
     id,
     wfsTypeName,
-    isStatic,
+    isStatic: isStaticFile(protocol, base),
     ...remoteReader(base, transport, options),
     capabilities,
     get caps() {

@@ -8,7 +8,3 @@ export function parseFeatureJson(text: string): Record<string, unknown> {
     throw new HonuaValidationError("Cannot represent this integer exactly. Request string-encoded Int64 values.");
   });
 }
-
-export async function readFeatureJson(response: Response): Promise<Record<string, unknown>> {
-  return parseFeatureJson(await response.text());
-}
