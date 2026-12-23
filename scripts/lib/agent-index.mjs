@@ -81,6 +81,7 @@ const INTRODUCTION = [
 export function createAgentIndex({ checker, entries, elements, couplingAttributes, skills }) {
   const root = entries.get("@honua/sdk").exports;
   const ui = entries.get("@honua/ui").exports;
+  const summaryOf = ({ tag, ctor }) => elementSummary(checker, ui.get(ctor.name), tag);
   const lines = [
     ...INTRODUCTION,
     "## Skills",
@@ -107,10 +108,7 @@ export function createAgentIndex({ checker, entries, elements, couplingAttribute
     "",
     `An element with * also has ${codeList(couplingAttributes)}.`,
     "",
-    ...elements.map((element) => {
-      const summary = elementSummary(checker, ui.get(element.ctor.name), element.tag);
-      return elementLine(element, summary, couplingAttributes);
-    }),
+    ...elements.map((element) => elementLine(element, summaryOf(element), couplingAttributes)),
     "",
     "## Guides",
     "",
