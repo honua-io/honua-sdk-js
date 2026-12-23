@@ -16,7 +16,7 @@ npm run test:playwright             # builds first; browser smoke
 npm run verify:split-packages       # after changing exports or package layout
 npm run verify:bundle-budgets       # after growing a shipped entrypoint
 npm run docs:commands:check         # after editing a fenced npx command in docs
-npx honua-skills list               # list bundled compile-gated skills
+npx --package @honua/sdk honua-skills list  # list bundled compile-gated skills
 npm run demo:<name>                 # demo dev server; also :build, :preview, :typecheck, often :mock
 ```
 CI (`.github/workflows/ci.yml`) runs many more gates; run the one named in a failure, not the

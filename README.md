@@ -223,9 +223,9 @@ CI enforces strict gzip budgets via `npm run verify:bundles` (see [`docs/bundle-
 `@honua/sdk` bundles 5 concise (`<= 100` lines each), CI type-checked skills ([`skills/README.md`](./skills/README.md)) accessible with zero MCP setup:
 
 ```bash
-npx honua-skills list                    # list bundled skills
-npx honua-skills print build-a-map-app   # print a skill to stdout
-npx honua-skills install                 # install into .agents/skills/honua-sdk-js/
+npx --package @honua/sdk honua-skills list  # list bundled skills
+npx --package @honua/sdk honua-skills print build-a-map-app  # print a skill to stdout
+npx --package @honua/sdk honua-skills install  # install into .agents/skills/honua-sdk-js/
 ```
 
 For single-file LLM orientation, see [`llms.txt`](./llms.txt).

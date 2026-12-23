@@ -1,8 +1,9 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { SKILLS_COMMAND } from "./lib/skills-command.mjs";
 import { prepareConsumer } from "./prepare-consumer.mjs";
 
 const root = resolve(import.meta.dirname, "..");
@@ -26,6 +27,15 @@ function testConsumer(subpaths, source) {
     { cwd, stdio: "inherit" },
   );
   execFileSync(process.execPath, ["consumer.mjs"], { cwd, stdio: "inherit" });
+}
+
+function testSkillsCommand() {
+  const [runner, ...args] = SKILLS_COMMAND.split(" ");
+  const env = { ...process.env, npm_config_offline: "true" };
+  const listed = execFileSync(runner, [...args, "list"], { cwd, encoding: "utf8", env });
+  for (const entry of readdirSync(join(root, "skills"), { withFileTypes: true })) {
+    if (entry.isDirectory() && !listed.includes(entry.name)) throw new Error(`Installed SDK omits skill ${entry.name}`);
+  }
 }
 
 const sdk = `
@@ -78,8 +88,9 @@ dom.close();
 
 try {
   testConsumer(install(["sdk"]), sdk);
+  testSkillsCommand();
   testConsumer(install(["sdk", "ui"], ["react", "react-dom", "@types/react", "@types/react-dom"]), ui);
-  console.log("Installed SDK and UI passed strict type, subpath import and quickstart checks.");
+  console.log("Installed SDK and UI passed strict type, subpath import, quickstart and skills command checks.");
 } finally {
   rmSync(cwd, { recursive: true, force: true });
 }
