@@ -129,7 +129,7 @@ const GEOJSON_TYPES = new Set([
 const ARROW_DATE = 8;
 const ARROW_TIMESTAMP = 10;
 
-type DateColumns = ReadonlyMap<string, (milliseconds: number) => string>;
+type DateColumns = ReadonlyMap<string, (milliseconds: number) => string | null>;
 
 function dateColumnsOf(result: unknown): DateColumns {
   const { fields = [] } = (result as DuckDbResultTableLike | undefined)?.schema ?? {};

@@ -25,6 +25,11 @@ it.each([
   ["size NOT IN (12, 9007199254740995)", ["large"]],
   ["sold = '2026-01-01'", ["small", "large"]],
   ["sold > '2026-01-01T12:00:00Z'", ["larger"]],
+  ["size = 009007199254740993", ["large"]],
+  ["sold = '2026-01-01T05:30:00+0530'", ["small", "large"]],
+  ["sold < '2026-01-01T00:00:00.000001Z'", ["small", "large"]],
+  ["sold = '2025-12-32'", []],
+  ["note < 5", []],
   ["note < 'B'", ["small", "large"]],
   ["rate >= 1.5", ["small", "large"]],
 ])("where %s", async (where, parcels) => {
@@ -40,6 +45,9 @@ it("keeps text and numbers apart, and does not order a truth value with a number
   expect(evaluateFilter({ code: "3" }, filter.eq("code", 3))).toBe(false);
   expect(evaluateFilter({ open: true }, filter.gt("open", 0))).toBe(false);
   expect(evaluateFilter({ open: true }, filter.in("open", [true]))).toBe(true);
+  expect(evaluateFilter({ day: "2026-03-02" }, filter.eq("day", "2026-02-30"))).toBe(false);
+  expect(evaluateFilter({ code: "100" }, filter.lt("code", 200))).toBe(true);
+  expect(evaluateFilter({ code: "9007199254740993" }, filter.gt("code", 9007199254740992))).toBe(true);
 });
 
 it("finds an edited feature by an id above 2^53", async () => {

@@ -37,16 +37,20 @@ interface NativePosition {
 type NativeShape = NativePosition | readonly NativeShape[];
 type Coordinates = Position | Coordinates[];
 
+const hasPlace = (position: NativePosition | null): position is { x: number; y: number; z?: number | null } =>
+  Number.isFinite(position?.x) && Number.isFinite(position?.y);
+
 function nativeCoordinates(shape: NativeShape): Coordinates {
   if (Array.isArray(shape)) return shape.map(nativeCoordinates);
-  const { x, y, z } = shape as NativePosition;
-  return [x, y, z].filter((ordinate) => ordinate != null) as Position;
+  const position = shape as NativePosition | null;
+  if (!hasPlace(position)) throw new HonuaValidationError("Cannot read a shape with a position that is missing");
+  const { x, y, z } = position;
+  return Number.isFinite(z) ? [x, y, z as number] : [x, y];
 }
 
 function nativeGeometry(shape: NativeShape, encoding: NativeEncoding): Geometry | null {
-  const coordinates = nativeCoordinates(shape);
-  const isEmptyPoint = encoding === "point" && !coordinates.slice(0, 2).every(Number.isFinite);
-  return isEmptyPoint || !coordinates.length ? null : ({ type: NATIVE_TYPES[encoding], coordinates } as Geometry);
+  const isEmpty = encoding === "point" ? !hasPlace(shape as NativePosition) : !(shape as readonly unknown[]).length;
+  return isEmpty ? null : ({ type: NATIVE_TYPES[encoding], coordinates: nativeCoordinates(shape) } as Geometry);
 }
 
 function bytesOf(value: unknown): Uint8Array | undefined {

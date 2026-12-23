@@ -37,3 +37,9 @@ it.each(Object.entries(LIBRARIES))("without %s, the error names the package to i
     vi.doUnmock(module);
   }
 });
+
+it("says that a driver of the caller lacks the function that is needed", async () => {
+  await using honua = createHonua({ fetch: async () => new Response(new Uint8Array(8)) });
+  const source = await honua.open("https://files.test/a.fgb", { driver: {} });
+  await expect(source.query()).rejects.toThrow('it has no "deserialize"');
+});

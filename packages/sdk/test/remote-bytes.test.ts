@@ -51,3 +51,10 @@ it("refuses a part that is shorter than the one it asked for", async () => {
   const { file } = await openWith((first, end) => partOf(first, first ? end - 1 : end));
   await expect(file.read({ start: 20_000, end: 20_010 })).rejects.toThrow("9 of the 10 bytes");
 });
+
+it("reads a file that ends with the first part, when the server hides its size", async () => {
+  const { file } = await openWith((first, end) =>
+    first ? new Response(null, { status: 416 }) : new Response(CONTENT.slice(first, end), { status: 206 }),
+  );
+  expect(await readAll(file)).toEqual(CONTENT.slice(0, 16_384));
+});

@@ -1,7 +1,19 @@
-/** An instant in UTC, as GeoJSON replies write it. */
-export const instantText = (milliseconds: number): string => new Date(milliseconds).toISOString().replace(".000Z", "Z");
+/** The last moment that a date can hold, in milliseconds. */
+const LAST_MOMENT = 8.64e15;
+const isoText = (milliseconds: number): string | null =>
+  Math.abs(milliseconds) <= LAST_MOMENT ? new Date(milliseconds).toISOString() : null;
 
-export const dayText = (milliseconds: number): string => new Date(milliseconds).toISOString().slice(0, 10);
+/** An instant in UTC, as GeoJSON replies write it, or null when there is no such moment. */
+export const instantText = (milliseconds: number): string | null =>
+  isoText(milliseconds)?.replace(".000Z", "Z") ?? null;
+
+export const dayText = (milliseconds: number): string | null => isoText(milliseconds)?.slice(0, -14) ?? null;
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  if (typeof value !== "object" || value === null) return false;
+  const prototype = Object.getPrototypeOf(value);
+  return prototype === null || prototype === Object.prototype;
+}
 
 /**
  * The form in which every source returns a value: a whole number that JavaScript cannot hold exactly as its digits,
@@ -9,16 +21,25 @@ export const dayText = (milliseconds: number): string => new Date(milliseconds).
  */
 export function cellValue(value: unknown): unknown {
   if (typeof value === "bigint") return Number.isSafeInteger(Number(value)) ? Number(value) : String(value);
-  if (value instanceof Date) return Number.isNaN(+value) ? null : instantText(+value);
+  if (value instanceof Date) return instantText(+value);
   if (Array.isArray(value)) return value.map(cellValue);
-  return value?.constructor === Object ? cellValues(value as Record<string, unknown>) : value;
+  return isPlainObject(value) ? cellValues(value) : value;
 }
 
 export const cellValues = (row: Record<string, unknown>): Record<string, unknown> =>
   Object.fromEntries(Object.entries(row).map(([name, value]) => [name, cellValue(value)]));
 
 const LONG_WHOLE_NUMBER = /^-?[1-9]\d{15,}$/;
-const DATE_OR_INSTANT = /^\d{4}-\d\d-\d\d(?:T\d\d:\d\d(?::\d\d(?:\.\d{1,3})?)?(?:Z|[+-]\d\d:\d\d))?$/;
+const DAY_OR_INSTANT = /^(\d{4}-\d\d-\d\d)(?:T(\d\d:\d\d(?::\d\d)?)(?:\.(\d{1,9}))?(Z|[+-]\d\d:?\d\d))?$/;
+
+/** An instant in UTC with every digit of its fraction, or undefined when the text is not a day or an instant. */
+function comparableInstant(text: string): string | undefined {
+  const [, day, time = "00:00", fraction = "", zone = "Z"] = DAY_OR_INSTANT.exec(text) ?? [];
+  if (!day || isoText(Date.parse(`${day}T00:00Z`))?.slice(0, 10) !== day) return undefined;
+  const offset = zone.replace(/^(.\d\d)(\d\d)$/, "$1:$2");
+  const seconds = isoText(Date.parse(`${day}T${time}${offset}`))?.slice(0, -5);
+  return seconds && `${seconds}.${fraction.padEnd(9, "0")}Z`;
+}
 
 /** One form for equal values, such as the digits of a large whole number and the number itself. */
 export function comparableCell(raw: unknown): unknown {
@@ -26,17 +47,18 @@ export function comparableCell(raw: unknown): unknown {
   if (typeof value === "number") return Number.isInteger(value) && !Number.isSafeInteger(value) ? BigInt(value) : value;
   if (typeof value !== "string") return value;
   if (LONG_WHOLE_NUMBER.test(value) && !Number.isSafeInteger(Number(value))) return BigInt(value);
-  const instant = DATE_OR_INSTANT.test(value) ? Date.parse(value) : Number.NaN;
-  return Number.isNaN(instant) ? value : new Date(instant).toISOString();
+  return comparableInstant(value) ?? value;
 }
 
-const isOrdered = (value: unknown): value is string | number | bigint =>
-  /string|number|bigint|boolean/.test(typeof value);
+const isNumber = (value: unknown): value is number | bigint => typeof value === "number" || typeof value === "bigint";
+const orderOf = <T extends string | number | bigint | boolean>(a: T, b: T): number =>
+  a < b ? -1 : a > b ? 1 : a <= b ? 0 : Number.NaN;
 
 /** Negative, zero or positive as `a` comes before, with or after `b`; NaN when they have no order. */
 export function compareCells(a: unknown, b: unknown): number {
-  let [x, y] = [comparableCell(a), comparableCell(b)];
-  if (typeof x !== typeof y && typeof a === "string" && typeof b === "string") [x, y] = [a, b];
-  if (!isOrdered(x) || !isOrdered(y) || (typeof x === "boolean") !== (typeof y === "boolean")) return Number.NaN;
-  return x < y ? -1 : x > y ? 1 : x <= y ? 0 : Number.NaN;
+  const [x, y] = [comparableCell(a), comparableCell(b)];
+  if (isNumber(x) && isNumber(y)) return orderOf(x, y);
+  if (typeof x === "boolean" && typeof y === "boolean") return orderOf(x, y);
+  if (typeof x === "string" && typeof y === "string") return orderOf(x, y);
+  return typeof a === "string" && typeof b === "string" ? orderOf(a, b) : Number.NaN;
 }

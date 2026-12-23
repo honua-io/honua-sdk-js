@@ -160,6 +160,15 @@ const includesCell = (values: readonly unknown[], value: unknown): boolean => {
   return values.some((candidate) => comparableCell(candidate) === wanted);
 };
 
+const isTextOrNumber = (value: unknown): boolean => typeof value === "string" || typeof value === "number";
+
+/** Order a value and a bound. The text of a number has an order with a number. */
+function filterOrder(value: unknown, bound: unknown): number {
+  const order = compareCells(value, bound);
+  if (!Number.isNaN(order) || !isTextOrNumber(value) || !isTextOrNumber(bound)) return order;
+  return compareCells(Number(value), Number(bound));
+}
+
 export function evaluateFilter(feature: Feature<Geometry | null> | Record<string, unknown>, expr: FilterExpr): boolean {
   switch (expr.op) {
     case "eq":
@@ -167,13 +176,13 @@ export function evaluateFilter(feature: Feature<Geometry | null> | Record<string
     case "neq":
       return comparableCell(getProperty(feature, expr.field)) !== comparableCell(expr.value);
     case "gt":
-      return compareCells(getProperty(feature, expr.field), expr.value) > 0;
+      return filterOrder(getProperty(feature, expr.field), expr.value) > 0;
     case "gte":
-      return compareCells(getProperty(feature, expr.field), expr.value) >= 0;
+      return filterOrder(getProperty(feature, expr.field), expr.value) >= 0;
     case "lt":
-      return compareCells(getProperty(feature, expr.field), expr.value) < 0;
+      return filterOrder(getProperty(feature, expr.field), expr.value) < 0;
     case "lte":
-      return compareCells(getProperty(feature, expr.field), expr.value) <= 0;
+      return filterOrder(getProperty(feature, expr.field), expr.value) <= 0;
     case "in":
       return includesCell(expr.values, getProperty(feature, expr.field));
     case "like": {
@@ -185,7 +194,7 @@ export function evaluateFilter(feature: Feature<Geometry | null> | Record<string
     }
     case "between": {
       const v = getProperty(feature, expr.field);
-      return compareCells(v, expr.min) >= 0 && compareCells(v, expr.max) <= 0;
+      return filterOrder(v, expr.min) >= 0 && filterOrder(v, expr.max) <= 0;
     }
     case "isNull": {
       const v = getProperty(feature, expr.field);

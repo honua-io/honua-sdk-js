@@ -54,7 +54,22 @@ it("returns a point without coordinates as a row without a shape", async () => {
   const rows = [
     { id: 1, geometry: { x: Number.NaN, y: Number.NaN } },
     { id: 2, geometry: { x: 1, y: 2, z: 3 } },
+    { id: 3, geometry: { x: 1, y: null, z: 3 } },
+    { id: 4, geometry: { x: 1, y: 2, z: null } },
   ];
   const { features } = await (await openFile({ rows, column: { encoding: "point" } })).query();
-  expect(features.map(({ geometry }) => geometry)).toEqual([null, { type: "Point", coordinates: [1, 2, 3] }]);
+  expect(features.map(({ geometry }) => geometry)).toEqual([
+    null,
+    { type: "Point", coordinates: [1, 2, 3] },
+    null,
+    { type: "Point", coordinates: [1, 2] },
+  ]);
+});
+
+it.each([
+  ["linestring", [{ x: 1, y: 2 }, null]],
+  ["polygon", [null]],
+])("refuses a native %s that lacks a position", async (encoding, geometry) => {
+  const source = await openFile({ rows: [{ id: 1, geometry }], column: { encoding } });
+  await expect(source.query()).rejects.toThrow(HonuaValidationError);
 });

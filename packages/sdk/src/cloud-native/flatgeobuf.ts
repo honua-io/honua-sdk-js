@@ -52,7 +52,8 @@ async function readPage(file: FlatGeobufFile, query: HonuaQuery) {
   const pushdown = (...parts: string[]) => (file.readsParts ? ["http-range", ...parts] : []);
   const box = queryBox(query);
   if (box) return { ...applyQueryInMemory(await file.readRows({ box }), query), pushdown: pushdown("bbox-index") };
-  if (!file.readsParts || limit === undefined || query.orderBy?.length || !matchesEveryRow(query)) {
+  const isPage = Number.isInteger(limit) && Number(limit) >= 0 && Number.isInteger(offset) && offset >= 0;
+  if (!file.readsParts || limit === undefined || !isPage || query.orderBy?.length || !matchesEveryRow(query)) {
     return { ...applyQueryInMemory(await file.readRows(), query), pushdown: pushdown() };
   }
   // One row more shows whether the page is the last one.

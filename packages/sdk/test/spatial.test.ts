@@ -345,4 +345,6 @@ it("joins whole numbers above 2^53 without rounding them", () => {
     max: "9007199254740995",
     avg: 18014398509481990 / 3,
   });
+  const [atTheLimit] = spatialJoinLocal([at(null)], [at(2 ** 53), at(1)], { aggregations: statistics });
+  expect(atTheLimit.properties).toMatchObject({ sum: "9007199254740993" });
 });

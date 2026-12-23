@@ -1,4 +1,4 @@
-import { statSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { type HonuaClient, type HonuaQuery, type HonuaSource, createHonua, filter } from "@honua/sdk";
 import { openFlatGeobufSource } from "@honua/sdk/cloud-native";
@@ -202,6 +202,8 @@ const GRID_QUERIES: readonly HonuaQuery[] = [
   { limit: 10, offset: 40 },
   { limit: 10, offset: 995 },
   { limit: 10, offset: 2000 },
+  { limit: 3, offset: -2 },
+  { limit: 0 },
   { intersects: { type: "Polygon", coordinates: [RING] }, includeGeometry: false },
 ];
 
@@ -237,6 +239,12 @@ it.each<[string, (source: HonuaSource) => Promise<unknown>, number]>([
   await read(await honua.open(addressOf("grid.fgb")));
   expect(bytesRead()).toBeGreaterThan(0);
   expect(bytesRead()).toBeLessThan(GRID_BYTES * share);
+});
+
+it.each([20, 100])("FlatGeobuf: refuses a file that lacks its last %i bytes", async (missing) => {
+  const stored = readFileSync(join(FIXTURES, "grid.fgb"));
+  await using client = createHonua({ fetch: async () => new Response(stored.subarray(0, -missing)) });
+  await expect((await client.open("https://files.test/grid.fgb")).query()).rejects.toThrow("ends before");
 });
 
 it("FlatGeobuf: says which part of a query the file answered", async () => {

@@ -1,4 +1,4 @@
-import { HonuaValidationError } from "./errors.js";
+import { HonuaHttpError, HonuaValidationError } from "./errors.js";
 import type { SourceAccess } from "./http.js";
 import { readBytes } from "./server-reply.js";
 
@@ -53,8 +53,16 @@ export async function openRemoteBytes(file: RemoteFile): Promise<RemoteBytes> {
   };
 }
 
+const PAST_THE_END = 416;
+
 export async function readAll(file: RemoteBytes): Promise<Uint8Array> {
-  return file.isWhole ? file.head : joinBytes([file.head, await file.read({ start: file.head.length })]);
+  if (file.isWhole) return file.head;
+  try {
+    return joinBytes([file.head, await file.read({ start: file.head.length })]);
+  } catch (error) {
+    if (error instanceof HonuaHttpError && error.status === PAST_THE_END) return file.head;
+    throw error;
+  }
 }
 
 export function joinBytes(parts: readonly Uint8Array[]): Uint8Array {

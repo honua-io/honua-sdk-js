@@ -2,7 +2,7 @@ import type { BBox } from "geojson";
 import { HonuaValidationError } from "../errors.js";
 import { type RemoteBytes, joinBytes, readAll, readSpans } from "../remote-bytes.js";
 import type { QueryFeature } from "../types.js";
-import { type FeatureIndex, type StoredRow, findRows, hasIndex, rowsBetween } from "./flatgeobuf-index.js";
+import { type FeatureIndex, type StoredRow, findRows, hasIndex, indexLength, rowsBetween } from "./flatgeobuf-index.js";
 import { type StoredFeature, readRow } from "./flatgeobuf-row.js";
 import type { FlatGeobufDriverLike, FlatGeobufHeader } from "./types.js";
 
@@ -10,6 +10,7 @@ const SIGNATURE = [0x66, 0x67, 0x62];
 /** The signature and the length of the header come before the header. */
 const LENGTH_AT = 8;
 const HEADER_AT = 12;
+const FEATURE_LENGTH_BYTES = 4;
 /** Where a header's table of fields holds the place of the number of features. */
 const FEATURES_COUNT_FIELD = 20;
 /** An index over one feature has a node for it and a root. */
@@ -31,6 +32,14 @@ interface DecodedRows {
   readonly rows: QueryFeature<any>[];
 }
 
+/** The library does not notice a file that stops inside its last feature. */
+function requireWholeFeatures(bytes: Uint8Array, header: FlatGeobufHeader): void {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let at = HEADER_AT + view.getUint32(LENGTH_AT, true) + indexLength(header);
+  while (at + FEATURE_LENGTH_BYTES <= bytes.length) at += FEATURE_LENGTH_BYTES + view.getUint32(at, true);
+  if (at !== bytes.length) throw new HonuaValidationError("The file ends before the end of its last feature");
+}
+
 /** Decode the features of a file, numbered as `numbers` says or else from zero. */
 async function decode(
   driver: FlatGeobufDriverLike,
@@ -40,6 +49,7 @@ async function decode(
   let header: FlatGeobufHeader | undefined;
   const context = {
     headerMetaFn: (declared: FlatGeobufHeader) => {
+      requireWholeFeatures(bytes, declared);
       header = declared;
     },
     fromFeature: (index: number, feature: StoredFeature, declared: FlatGeobufHeader) =>

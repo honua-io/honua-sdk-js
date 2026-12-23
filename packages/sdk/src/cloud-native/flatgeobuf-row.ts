@@ -72,8 +72,7 @@ const utf8 = new TextDecoder();
 const HAS_ZONE = /(?:Z|[+-]\d\d:?\d\d)$/;
 
 function readInstant(text: string): string {
-  const instant = HAS_ZONE.test(text) ? Date.parse(text) : Number.NaN;
-  return Number.isNaN(instant) ? text : instantText(instant);
+  return (HAS_ZONE.test(text) && instantText(Date.parse(text))) || text;
 }
 
 /** The size of a value and how to read it, by the number of the column type in the format. */

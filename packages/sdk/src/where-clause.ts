@@ -97,8 +97,8 @@ function tokenizeWhere(clause: string): WhereToken[] {
       const digits = clause.slice(start, i);
       const num = Number(digits);
       if (!Number.isFinite(num)) throw new HonuaValidationError(`Invalid numeric literal in where clause: ${clause}`);
-      const isExact = Number.isSafeInteger(num) || !Number.isInteger(num);
-      tokens.push({ kind: "literal", value: isExact || digits.includes(".") ? num : digits });
+      const isLongWholeNumber = !Number.isSafeInteger(num) && /^-?\d+$/.test(digits);
+      tokens.push({ kind: "literal", value: isLongWholeNumber ? String(BigInt(digits)) : num });
       continue;
     }
     if (/[A-Za-z_]/.test(ch)) {

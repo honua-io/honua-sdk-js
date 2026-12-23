@@ -40,6 +40,9 @@ export async function loadLibrary<Library>(
   const library = (driver === undefined ? await findLibrary(name) : driver) as Library | null;
   if (library && (!member || typeof library[member as keyof Library] === "function")) return library;
   const error = new HonuaCapabilityNotSupportedError(name, protocol, id);
-  error.message = `The package "${name}" could not be loaded. Install it with "npm install ${name}".`;
+  error.message =
+    driver === undefined
+      ? `The package "${name}" could not be loaded. Install it with "npm install ${name}".`
+      : `The \`driver\` that was passed in is not the package "${name}"${member ? `: it has no "${member}"` : ""}.`;
   throw error;
 }

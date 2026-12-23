@@ -62,7 +62,7 @@ function toGeometry(geometry?: WireGeometry): Geometry | null {
 function attribute({ value: { case: kind, value } }: AttributeValue): unknown {
   if (kind === "nullValue") return null;
   if (kind === "datetimeValue") return instantText(Number(value));
-  if (kind === "timestampOffsetValue") return instantText(Date.parse(value));
+  if (kind === "timestampOffsetValue") return instantText(Date.parse(value)) ?? value;
   return cellValue(value);
 }
 

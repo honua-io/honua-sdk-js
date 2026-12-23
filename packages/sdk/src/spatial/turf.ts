@@ -250,5 +250,5 @@ export async function loadTurfSpatialEngine(options: LoadTurfSpatialEngineOption
   const library = await loadLibrary<TurfModuleLike & { readonly default?: TurfModuleLike }>("@turf/turf", {
     protocol: "spatial",
   });
-  return createSpatialEngine({ turf: typeof library.default === "object" ? library.default : library });
+  return createSpatialEngine({ turf: library.default ?? library });
 }
