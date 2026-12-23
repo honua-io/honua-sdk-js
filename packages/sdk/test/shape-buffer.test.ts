@@ -178,10 +178,20 @@ it("joins the buffers of the parts of a collection", async () => {
   expect(geodesicAreaSqMeters(joined.geometry) / alone).toBeCloseTo(1, 2);
 });
 
+it("ignores the empty members of a collection", async () => {
+  const point: Geometry = { type: "Point", coordinates: [-157, 21] };
+  const empty: Geometry = { type: "LineString", coordinates: [] };
+  const mixed: Geometry = { type: "GeometryCollection", geometries: [empty, point] };
+  const area = geodesicAreaSqMeters(await buffer(mixed, RADIUS));
+  expect(area / geodesicAreaSqMeters(await buffer(point, RADIUS))).toBeCloseTo(1, 2);
+});
+
 it("gives an empty polygon when nothing is left", async () => {
   const inward = await buffer(elbow(-157, 21, [0.01, 0.001]), -RADIUS);
   expect(inward).toEqual({ type: "Polygon", coordinates: [] });
   expect(await buffer({ type: "LineString", coordinates: [] }, RADIUS)).toEqual(inward);
+  expect(await buffer({ type: "Point", coordinates: [] }, RADIUS)).toEqual(inward);
+  expect(await buffer({ type: "Point", coordinates: [-157, 21] }, -RADIUS)).toEqual(inward);
 });
 
 it("gives a circle of the number of steps with and without the package", async () => {

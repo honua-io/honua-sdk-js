@@ -64,6 +64,12 @@ function requireMeasurable(geometry: Geometry, [west, south, east, north]: BBox,
   });
 }
 
+/** The members that have a position. Turf cannot find the middle of an empty one. */
+const filledMembers = (geometry: Geometry): Geometry[] => {
+  if (geometry.type === "GeometryCollection") return geometry.geometries.flatMap(filledMembers);
+  return computeGeometryBBox(geometry) ? [geometry] : [];
+};
+
 export function bufferWithTurf(
   turf: TurfModuleLike | undefined,
   input: Geometry | Feature,
@@ -73,15 +79,18 @@ export function bufferWithTurf(
   const { geometry, properties } = toFeature(input);
   const asFeature = (shape: Polygon | MultiPolygon) =>
     ({ type: "Feature", geometry: shape, properties: { ...properties } }) as const;
-  if (geometry.type === "Point") return asFeature(bufferPoint(geometry.coordinates, radiusMeters, steps));
-  if (!turf?.buffer) throw missingTurfCapability("buffer", "buffer");
   const nothing = asFeature({ type: "Polygon", coordinates: [] });
   const extent = computeGeometryBBox(geometry);
   if (!extent) return nothing;
+  if (geometry.type === "Point")
+    return radiusMeters > 0 ? asFeature(bufferPoint(geometry.coordinates, radiusMeters, steps)) : nothing;
+  if (!turf?.buffer) throw missingTurfCapability("buffer", "buffer");
   requireMeasurable(geometry, extent, radiusMeters);
 
+  const filled: Geometry =
+    geometry.type === "GeometryCollection" ? { ...geometry, geometries: filledMembers(geometry) } : geometry;
   const result: Feature<Polygon | MultiPolygon> | FeatureCollection<Polygon | MultiPolygon> | undefined = turf.buffer(
-    toFeature(input),
+    { type: "Feature", geometry: filled, properties },
     radiusMeters / 1000,
     { units: "kilometers", steps: Math.max(2, Math.ceil(steps / 4)) },
   );
