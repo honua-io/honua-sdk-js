@@ -13,7 +13,7 @@ import { loadOnce, trackPages } from "./page-tracker.js";
 import { extractFeatures, makeQueryResult } from "./protocols-result.js";
 import { type QueryContext, buildQueryUrl } from "./protocols.js";
 import { everyMatch, requirePageBounds } from "./query/page-bounds.js";
-import type { HonuaQuery, QueryResult, SourceProtocol } from "./types.js";
+import type { HonuaQuery, MatchingExtent, QueryResult, SourceProtocol } from "./types.js";
 
 interface Reply {
   readonly payload: Record<string, unknown>;
@@ -231,17 +231,21 @@ async function askExtent(query: HonuaQuery, ctx: PageContext): Promise<BBox | nu
   return isUsable ? (bbox as BBox) : undefined;
 }
 
-async function extentOfRows(query: HonuaQuery, ctx: PageContext): Promise<BBox | null> {
+/** The mark is hidden from comparisons and copies of the four numbers. */
+const markComputed = (bbox: BBox): MatchingExtent =>
+  Object.defineProperty<MatchingExtent>(bbox, "isComputedByClient", { value: true });
+
+async function extentOfRows(query: HonuaQuery, ctx: PageContext): Promise<MatchingExtent | null> {
   let bbox: BBox | null = null;
   let page = await readQuery(everyMatch(query), ctx);
   for (;;) {
     bbox = unionBBox(bbox, computeFeaturesBBox(page.features));
-    if (!page.nextPage) return bbox;
+    if (!page.nextPage) return bbox && markComputed(bbox);
     page = await page.nextPage();
   }
 }
 
-export async function readExtent(query: HonuaQuery, ctx: PageContext): Promise<BBox | null> {
+export async function readExtent(query: HonuaQuery, ctx: PageContext): Promise<MatchingExtent | null> {
   const [matches] = splitMatches(query, ctx.protocol);
   const answer = ctx.protocol === "geoservices" ? await askExtent(matches, ctx) : undefined;
   return answer === undefined ? extentOfRows(query, ctx) : answer;

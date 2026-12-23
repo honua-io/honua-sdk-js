@@ -2,6 +2,7 @@ import type { BBox } from "geojson";
 import { crsName, requireRowsCrs } from "./crs.js";
 import { HonuaCapabilityNotSupportedError, HonuaValidationError, assertNotAborted } from "./errors.js";
 import { type HttpTransport, type SourceAccess, withSourceAccess } from "./http.js";
+import { requireWhole } from "./memory-query.js";
 import { findLibrary } from "./optional-peer.js";
 import { discardReply, readBytes } from "./server-reply.js";
 import type { HonuaQuery, HonuaSource, OpenOptions, SourceCapabilities, SourceMetadata } from "./types.js";
@@ -166,9 +167,10 @@ export function createCogSource(
     inspect,
     query: no("query"),
     count: no("count"),
-    async extent(query?: HonuaQuery, opts?) {
+    async extent(query: HonuaQuery = {}, opts?) {
+      requireWhole(query, source);
       const { crs, bbox } = await inspect({ signal: opts?.signal });
-      requireRowsCrs(query ?? {}, { protocol: "cog", id }, crs);
+      requireRowsCrs(query, { protocol: "cog", id }, crs);
       return bbox ?? null;
     },
     stream: () => {

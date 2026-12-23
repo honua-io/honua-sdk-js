@@ -1,8 +1,10 @@
 import type { BBox } from "geojson";
+import { requireRowsCrs } from "./crs.js";
 import { HonuaCapabilityNotSupportedError, HonuaValidationError } from "./errors.js";
 import { type HttpTransport, withSourceAccess } from "./http.js";
+import { requireWhole } from "./memory-query.js";
 import { readBytes } from "./server-reply.js";
-import type { HonuaSource, OpenOptions, SourceMetadata } from "./types.js";
+import type { HonuaQuery, HonuaSource, OpenOptions, SourceMetadata } from "./types.js";
 
 const PMTILES_MAGIC = "PMTiles";
 export const TILE_TYPE_NAMES: Record<number, string> = {
@@ -120,7 +122,9 @@ export function createPMTilesSource<P extends Record<string, unknown> = Record<s
       throw new HonuaCapabilityNotSupportedError("count", "pmtiles", id);
     },
 
-    async extent(_query, opts) {
+    async extent(query: HonuaQuery = {}, opts?) {
+      requireWhole(query, source);
+      requireRowsCrs(query, source, "OGC:CRS84");
       const meta = await this.inspect({ signal: opts?.signal });
       return meta.bbox ?? null;
     },
