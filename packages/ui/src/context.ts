@@ -208,7 +208,7 @@ export class ExplorationContext implements Disposable {
 
   /** Whether the source gave the row its id. Rows without one get an id that only this page knows. */
   hasStoredId({ id }: Pick<QueryFeature, "id">): boolean {
-    return !this.#rowsWithoutId.has(id);
+    return id !== "" && !this.#rowsWithoutId.has(id);
   }
 
   getCapturedProperties(featureId: string): Readonly<Record<string, unknown>> | undefined {
