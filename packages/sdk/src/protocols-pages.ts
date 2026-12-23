@@ -120,6 +120,25 @@ function trimFeature<P extends Record<string, unknown>>(
   };
 }
 
+const requestedCrs = (query: HonuaQuery) => crsName(requestedEpsg(query));
+
+interface NamedPage extends Pick<Reply, "payload" | "contentCrs"> {
+  readonly rows: readonly Feature<Geometry | null>[];
+}
+
+/** The system that the server names in its payload, its headers or its first shape. */
+function namedCrs({ payload, contentCrs, rows }: NamedPage): string | undefined {
+  const inHeader = contentCrs ? crsName(contentCrs) : undefined;
+  return declaredCrs(payload) ?? inHeader ?? declaredCrs(rows.find(({ geometry }) => geometry)?.geometry);
+}
+
+function nextLink(payload: Record<string, unknown>, base: string, seen?: ReadonlySet<string>): string | undefined {
+  const href = nextPageHref(payload);
+  const link = href && new URL(href, base).toString();
+  if (link && seen?.has(link)) throw new HonuaValidationError("Repeated pagination link");
+  return link || undefined;
+}
+
 async function readPage<P extends Record<string, unknown>>(
   query: HonuaQuery,
   ctx: PageContext,
@@ -129,9 +148,7 @@ async function readPage<P extends Record<string, unknown>>(
   const { url, pushdown } = await buildRequest(query, ctx, state);
   const meta = { sourceId: ctx.id, protocol: ctx.protocol, start, pushdown };
   if (query.limit === 0)
-    return {
-      result: makeQueryResult<P>({ ...meta, crs: crsName(requestedEpsg(query)) }, { features: [], truncated: false }),
-    };
+    return { result: makeQueryResult<P>({ ...meta, crs: requestedCrs(query) }, { features: [], truncated: false }) };
   const { payload, effectiveUrl, contentCrs, seen, requested } = await fetchPage(url, ctx, state);
   const rows = await pageFeatures<P>(payload, effectiveUrl, ctx);
   seen?.add(requested).add(effectiveUrl);
@@ -139,9 +156,7 @@ async function readPage<P extends Record<string, unknown>>(
   const fields = pushdown.includes("fields") ? undefined : query.fields;
   const features = rows.map((row) => trimFeature(row, { fields, includeGeometry: query.includeGeometry }));
 
-  const nextHref = nextPageHref(payload);
-  const link = nextHref && new URL(nextHref, effectiveUrl).toString();
-  if (link && seen?.has(link)) throw new HonuaValidationError("Repeated pagination link");
+  const link = nextLink(payload, effectiveUrl, seen);
   const matched = firstCount(matchedRows(payload), ctx.protocol === "wfs" && payload.count, state.matched);
   const total = matched ?? firstCount(payload.count);
   if (state.countOnly && total !== undefined)
@@ -152,12 +167,7 @@ async function readPage<P extends Record<string, unknown>>(
   const isSharedLimit = ctx.protocol === "odata" && query.limit !== undefined;
   const wanted = isSharedLimit ? { ...query, limit: Math.max(0, query.limit - delivered) } : query;
   const { offset, truncated, nextOffset } = continuation(payload, wanted, { link, received, matched });
-  const rowCrs = declaredCrs(rows.find(({ geometry }) => geometry)?.geometry);
-  const crs = resultCrs(
-    query,
-    { protocol: ctx.protocol, id: ctx.id },
-    declaredCrs(payload) ?? (contentCrs ? crsName(contentCrs) : rowCrs),
-  );
+  const crs = resultCrs(query, { protocol: ctx.protocol, id: ctx.id }, namedCrs({ payload, contentCrs, rows }));
   const result = makeQueryResult({ ...meta, crs }, { features, truncated, nextOffset });
   const track = state.track ?? trackPages(offset);
   track(result);

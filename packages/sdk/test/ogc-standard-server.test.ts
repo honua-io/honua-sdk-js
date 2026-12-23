@@ -53,7 +53,9 @@ describe("a server that has only the core of OGC API Features", () => {
     expect(features.map(({ id }) => id)).toEqual([2]);
     expect(itemRequests()[0].searchParams.get("datetime")).toBe("2026-01-01T00:00:00Z/2026-02-01T00:00:00.000Z");
   });
+});
 
+describe("a server without extensions", () => {
   it.each([
     ["filter", { filter: filter.eq("name", "Beretania") }],
     ["filter", { where: "name = 'Beretania'" }],

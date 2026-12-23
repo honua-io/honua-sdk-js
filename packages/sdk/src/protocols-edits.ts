@@ -87,8 +87,8 @@ async function readJsonReceipt(
   }
 }
 
-function buildEditForm(edits: FeatureEdits, { id, field }: EditContext, rollbackOnFailure: boolean): string {
-  const form = new URLSearchParams({ f: "json", rollbackOnFailure: String(rollbackOnFailure) });
+function buildEditForm(edits: FeatureEdits, { id, field }: EditContext, settings: Record<string, string>): string {
+  const form = new URLSearchParams({ f: "json", ...settings });
   for (const k of ["adds", "updates"] as const) {
     if (edits[k]?.length) form.set(k, JSON.stringify(edits[k].map((f) => toGsFeat(f, id, field))));
   }
@@ -176,7 +176,7 @@ export async function postEdits(edits: FeatureEdits, editOpts: EditOptions, ctx:
   const text = await sendEdits(transport, {
     url,
     headers,
-    body: buildEditForm(edits, ctx, rollbackOnFailure),
+    body: buildEditForm(edits, ctx, { rollbackOnFailure: String(rollbackOnFailure) }),
     signal,
     isRepeatable: Boolean(headers["Idempotency-Key"]),
   });

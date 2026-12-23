@@ -31,7 +31,7 @@ export function createLayerStream<P extends Record<string, unknown>>(
   return createFeatureStream(layer.id, transport, {
     ...options,
     headers,
-    url: streamAddress(layer.url, options.snapshot),
+    url: streamAddress(layer.url, options),
   });
 }
 

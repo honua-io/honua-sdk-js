@@ -1,6 +1,6 @@
 import { HonuaValidationError } from "./errors.js";
 import type { HttpTransport } from "./http.js";
-import type { SourceLocator, SourceProtocol } from "./types.js";
+import type { SourceLocator, SourceProtocol, StreamOptions } from "./types.js";
 
 type LayerLocator = Extract<SourceLocator, { readonly service: string }>;
 
@@ -35,7 +35,7 @@ export function resolveLayer(locator: LayerLocator, transport: HttpTransport, ov
 }
 
 /** Where the server of a feature layer sends its changes. */
-export function streamAddress(url: string, snapshot = false): string | undefined {
+export function streamAddress(url: string, { snapshot }: Pick<StreamOptions, "snapshot">): string | undefined {
   const layer = layerAddress(url);
   if (!layer) return undefined;
   const params = new URLSearchParams({ serviceId: layer.serviceId, layers: String(layer.layerId) });

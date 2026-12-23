@@ -272,8 +272,8 @@ export interface HonuaEvent<T = unknown> {
 
 export interface FeatureDelta<P extends Record<string, unknown> = Record<string, unknown>> {
   /**
-   * `snapshot` replaces every feature known so far. `reset` means that changes were missed which the server
-   * no longer has, so read the features again.
+   * `snapshot` replaces every feature known so far. `reset` means that changes were missed and the
+   * server cannot send them, so read the features again.
    */
   readonly kind: "upsert" | "delete" | "snapshot" | "reset";
   /** What the server did, on a change that came from it. */

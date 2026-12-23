@@ -1,6 +1,6 @@
 import type { BBox, Geometry, Position } from "geojson";
 
-const boxRing = (minX: number, minY: number, maxX: number, maxY: number): Position[] => [
+const boxRing = ([minX, minY]: Position, [maxX, maxY]: Position): Position[] => [
   [minX, minY],
   [maxX, minY],
   [maxX, maxY],
@@ -10,8 +10,9 @@ const boxRing = (minX: number, minY: number, maxX: number, maxY: number): Positi
 
 /** The area of a box. One that crosses the antimeridian, with its west edge east of its east edge, has two parts. */
 export function bboxToGeometry(bbox: BBox): Geometry {
-  const [minX, minY] = bbox;
-  const [maxX, maxY] = bbox.slice(bbox.length / 2);
-  if (minX <= maxX) return { type: "Polygon", coordinates: [boxRing(minX, minY, maxX, maxY)] };
-  return { type: "MultiPolygon", coordinates: [[boxRing(minX, minY, 180, maxY)], [boxRing(-180, minY, maxX, maxY)]] };
+  const lower = bbox.slice(0, 2);
+  const upper = bbox.slice(bbox.length / 2);
+  if (lower[0] <= upper[0]) return { type: "Polygon", coordinates: [boxRing(lower, upper)] };
+  const [east, west] = [boxRing(lower, [180, upper[1]]), boxRing([-180, lower[1]], upper)];
+  return { type: "MultiPolygon", coordinates: [[east], [west]] };
 }

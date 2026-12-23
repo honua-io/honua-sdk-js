@@ -105,19 +105,21 @@ describe("the messages of the server", () => {
       { kind: "delete", operation: "delete", id: 7 },
     ]);
   });
+});
 
-  it("begin with a snapshot when the caller asks for one", async () => {
-    const feature = { type: "Feature", id: "7", geometry: null, properties: {} };
-    const snapshot = { type: "snapshot", sequence: 0, resumeCursor: "features:5", complete: true };
-    const { stream } = follow([send(frame("snapshot", { ...snapshot, features: [{ id: "7", feature }] })), stay()], {
-      ...QUICK,
-      snapshot: true,
-    });
-    expect(await take(stream, 1)).toEqual([{ kind: "snapshot", features: [feature] }]);
-    await vi.waitFor(() => expect(cursors()).toEqual([undefined, "features:5"]));
-    expect(requests[0].url).toContain("mode=snapshot-then-delta");
+it("begins with a snapshot when the caller asks for one", async () => {
+  const feature = { type: "Feature", id: "7", geometry: null, properties: {} };
+  const snapshot = { type: "snapshot", sequence: 0, resumeCursor: "features:5", complete: true };
+  const { stream } = follow([send(frame("snapshot", { ...snapshot, features: [{ id: "7", feature }] })), stay()], {
+    ...QUICK,
+    snapshot: true,
   });
+  expect(await take(stream, 1)).toEqual([{ kind: "snapshot", features: [feature] }]);
+  await vi.waitFor(() => expect(cursors()).toEqual([undefined, "features:5"]));
+  expect(requests[0].url).toContain("mode=snapshot-then-delta");
+});
 
+describe("messages that cannot be read", () => {
   it.each([
     ["an unknown message", frame("surprise", {}), 'unknown message "surprise"'],
     ["an unknown operation", change(1, { operation: "merge" }), 'unknown operation "merge"'],
@@ -160,7 +162,9 @@ describe("a lost connection", () => {
     expect((await take(stream, 3)).map(({ id }) => id)).toEqual([1, 2, 3]);
     expect(cursors()).toEqual([undefined, "features:2"]);
   });
+});
 
+describe("a gap in the messages", () => {
   it("is made up for when messages went missing", async () => {
     const at = (position: number, sequence: number) => change(position, { sequence });
     const { stream, states } = follow([stay(at(1, 0), at(3, 2)), stay(at(2, 0), at(3, 1))]);
@@ -182,7 +186,9 @@ describe("a lost connection", () => {
     expect(await take(stream, 2)).toMatchObject([{ kind: "reset", reason: "retention" }, { id: 91 }]);
     expect(cursors()).toEqual(["features:4", "features:90"]);
   });
+});
 
+describe("connecting again", () => {
   it("waits as long as the server asks, and longer after each attempt without an event", async () => {
     const { states } = follow([send("retry: 40\n\n"), refuse(503), refuse(503), stay()], { reconnectBaseMs: 15 });
     await vi.waitFor(() => expect(states.at(-1)?.state).toBe("live"));
@@ -208,7 +214,7 @@ describe("a lost connection", () => {
     expect(states.at(-1)?.state).toBe("closed");
   });
 
-  it("is replaced when the server ends the stream with an error of its own", async () => {
+  it("follows an error with which the server ended the stream", async () => {
     const ended = frame("status", { type: "status", status: "error", message: "The node is draining" });
     const { stream, states } = follow([send(ended), stay(change(1))]);
     await take(stream, 1);
@@ -257,8 +263,10 @@ describe("a reader", () => {
     expect(states.at(-1)).toMatchObject({ state: "closed", error: { code: "honua.stream.reader_behind" } });
     expect((await events.next()).done).toBe(true);
   });
+});
 
-  it("that throws in a handler ends the stream with what it threw", async () => {
+describe("an app", () => {
+  it("ends the stream with what its handler threw", async () => {
     const { stream } = follow([send(change(1))]);
     stream.on("delta", () => {
       throw new TypeError("a mistake in the app");
@@ -267,7 +275,7 @@ describe("a reader", () => {
     expect(requests).toHaveLength(1);
   });
 
-  it("that leaves its loop closes the connection", async () => {
+  it("closes the connection when it leaves its loop", async () => {
     let closed = false;
     const { stream } = follow([
       (response) => {

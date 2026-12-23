@@ -149,57 +149,69 @@ function explain(cause: unknown): HonuaError {
 /** A refusal stays a refusal. A lost connection and a struggling server can recover. */
 const canRecover = ({ retryable, status = 0 }: HonuaError): boolean => retryable || status >= 500;
 
-/** Follow the stream over as many connections as it takes. Rejects with the error that ended it. */
-export async function followStream(target: StreamTarget): Promise<void> {
-  const { url, options, signal, setState } = target;
-  const { reconnect = true, reconnectBaseMs = 500, maxReconnectAttempts = 10 } = options;
-  const isSocket = options.transport === "websocket" || (options.transport !== "sse" && /^wss?:/i.test(url));
-  let attempt = 0;
-  let serverDelayMs = 0;
+interface Progress {
+  /** Connections in a row that brought no event. */
+  attempt: number;
+  serverDelayMs: number;
   /** What a handler of the app threw. A new connection would not help. */
-  let handlerFailure: { readonly cause: unknown } | undefined;
+  handlerFailure?: { readonly cause: unknown };
+}
+
+/** One connection, from its request to its end. */
+function connect(target: StreamTarget, progress: Progress): Promise<void> {
+  const { options, setState } = target;
+  const isSocket = options.transport === "websocket" || (options.transport !== "sse" && /^wss?:/i.test(target.url));
+  const read = createMessageReader();
   const deliver = (action: () => void) => {
     try {
       action();
     } catch (cause) {
-      handlerFailure = { cause };
+      progress.handlerFailure = { cause };
       throw cause;
     }
   };
+  return (isSocket ? listenToSocket : listenToEvents)(target, {
+    opened: () => deliver(() => setState({ state: "live" })),
+    message: (message) => {
+      const change = read(message);
+      if (!change) return;
+      progress.attempt = 0;
+      if (change !== "alive") deliver(() => target.receive(change));
+    },
+    retryAfter: (delayMs) => {
+      progress.serverDelayMs = delayMs;
+    },
+  });
+}
 
-  const connect = () => {
-    const read = createMessageReader();
-    return (isSocket ? listenToSocket : listenToEvents)(target, {
-      opened: () => deliver(() => setState({ state: "live" })),
-      message: (message) => {
-        const change = read(message);
-        if (!change) return;
-        attempt = 0;
-        if (change !== "alive") deliver(() => target.receive(change));
-      },
-      retryAfter: (delayMs) => {
-        serverDelayMs = delayMs;
-      },
-    });
-  };
+/** The failure of one connection, or undefined when the server finished it. */
+async function connectionFailure(target: StreamTarget, progress: Progress): Promise<HonuaError | undefined> {
+  try {
+    await connect(target, progress);
+    return undefined;
+  } catch (cause) {
+    if (progress.handlerFailure) throw progress.handlerFailure.cause;
+    return explain(cause);
+  }
+}
+
+/** Follow the stream over as many connections as it takes. Rejects with the error that ended it. */
+export async function followStream(target: StreamTarget): Promise<void> {
+  const { url, options, signal, setState } = target;
+  const { reconnect = true, reconnectBaseMs = 500, maxReconnectAttempts = 10 } = options;
+  const progress: Progress = { attempt: 0, serverDelayMs: 0 };
 
   while (!signal.aborted) {
     setState({ state: "connecting" });
-    let error: HonuaError | undefined;
-    try {
-      await connect();
-    } catch (cause) {
-      if (handlerFailure) throw handlerFailure.cause;
-      error = explain(cause);
-    }
-    if (signal.aborted) return;
-    if (!reconnect && !error) return;
-    if (!reconnect || attempt >= maxReconnectAttempts || (error && !canRecover(error)))
+    const error = await connectionFailure(target, progress);
+    if (signal.aborted || (!reconnect && !error)) return;
+    if (!reconnect || progress.attempt >= maxReconnectAttempts || (error && !canRecover(error)))
       throw error ?? new HonuaNetworkError("The server closed the stream again and again", { url });
-    const backoffMs = Math.min(LONGEST_WAIT_MS, reconnectBaseMs * 2 ** attempt);
-    const delayMs = Math.min(LONGEST_TIMER_MS, Math.max(backoffMs, serverDelayMs, error?.retryAfterMs ?? 0));
-    attempt += 1;
-    setState({ state: "retrying", attempt, delayMs, error });
+    const backoffMs = Math.min(LONGEST_WAIT_MS, reconnectBaseMs * 2 ** progress.attempt);
+    const wantedMs = Math.max(backoffMs, progress.serverDelayMs, error?.retryAfterMs ?? 0);
+    const delayMs = Math.min(LONGEST_TIMER_MS, wantedMs);
+    progress.attempt += 1;
+    setState({ state: "retrying", attempt: progress.attempt, delayMs, error });
     await pause(delayMs, signal);
   }
 }

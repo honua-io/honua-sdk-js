@@ -87,22 +87,34 @@ function searchParams({ near, bbox, countryCodes }: PlaceSearchOptions): Record<
 const isNoMatch = (error: unknown): boolean =>
   error instanceof HonuaHttpError && error.status === 404 && /no matching address/i.test(error.message);
 
-/** Look places up with the geocode service of the client's server. */
-export function createGeocoder(client: HonuaClient, { locator }: GeocoderOptions = {}): HonuaGeocoder {
+interface PlaceReply {
+  readonly address?: Readonly<Record<string, unknown>>;
+  readonly location?: Point;
+}
+interface BatchReply {
+  readonly locations?: readonly (Candidate & { readonly resultId: number })[];
+}
+
+/** Calls the operations of one locator, and leaves out the values that are undefined. */
+function connectLocator(client: HonuaClient, locator: string | undefined) {
   const transport = clientTransport(client);
   const service =
     locator === undefined
       ? "/rest/services/GeocodeServer"
       : `/rest/services/${encodeURIComponent(locator)}/GeocodeServer`;
-
-  function call<T>(operation: string, values: Record<string, string | undefined>, options: HttpRequestOptions = {}) {
+  return <T>(operation: string, values: Record<string, string | undefined>, options: HttpRequestOptions = {}) => {
     const given = Object.entries(values).filter((entry): entry is [string, string] => entry[1] !== undefined);
     const params = new URLSearchParams([...given, ["f", "json"]]);
     const url = service + operation;
     return options.method === "POST"
       ? transport.json<T>(url, { ...options, body: params, retries: transport.retries })
       : transport.json<T>(`${url}?${params}`, options);
-  }
+  };
+}
+
+/** Look places up with the geocode service of the client's server. */
+export function createGeocoder(client: HonuaClient, { locator }: GeocoderOptions = {}): HonuaGeocoder {
+  const call = connectLocator(client, locator);
 
   return {
     async forward(singleLine, { limit, signal, magicKey, ...near } = {}) {
@@ -121,9 +133,8 @@ export function createGeocoder(client: HonuaClient, { locator }: GeocoderOptions
 
     async reverse(coordinates, { signal } = {}) {
       const params = { location: coordinates.join(","), outSR: WGS84 };
-      type Reply = { readonly address?: Readonly<Record<string, unknown>>; readonly location?: Point };
       try {
-        const { address, location } = await call<Reply>("/reverseGeocode", params, { signal });
+        const { address, location } = await call<PlaceReply>("/reverseGeocode", params, { signal });
         return toResult({ location, attributes: address });
       } catch (error) {
         if (isNoMatch(error)) return null;
@@ -135,8 +146,7 @@ export function createGeocoder(client: HonuaClient, { locator }: GeocoderOptions
       if (!addresses.length) return [];
       const records = addresses.map((SingleLine, OBJECTID) => ({ attributes: { OBJECTID, SingleLine } }));
       const params = { addresses: JSON.stringify({ records }), outSR: WGS84, outFields: "*" };
-      type Reply = { readonly locations?: readonly (Candidate & { readonly resultId: number })[] };
-      const { locations = [] } = await call<Reply>("/geocodeAddresses", params, { method: "POST", signal });
+      const { locations = [] } = await call<BatchReply>("/geocodeAddresses", params, { method: "POST", signal });
       const byId = new Map(locations.map((location) => [location.resultId, toResult(location)]));
       return addresses.map((_address, id) => byId.get(id) ?? null);
     },

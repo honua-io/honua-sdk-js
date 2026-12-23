@@ -55,7 +55,9 @@ describe("GeoServices", () => {
     expect(sent[0].get("outSR")).toBe("4326");
     expect(sent[0].get("f")).toBe("geojson");
   });
+});
 
+describe("the geometry of a GeoServices reply", () => {
   it("keeps the parts, holes and dates that a GeoJSON reply would have", async () => {
     const hole = square(12, 1).reverse();
     const { client } = answering({

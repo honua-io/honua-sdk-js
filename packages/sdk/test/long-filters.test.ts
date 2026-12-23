@@ -66,7 +66,9 @@ describe("a feature layer", () => {
     expect(forms[2].get("where")).toBe("1=1");
     expect(forms[2].get("returnCountOnly")).toBe("true");
   });
+});
 
+describe("a read of a feature layer", () => {
   it("keeps a long list of other values in the where clause", async () => {
     const { client, forms } = serving(featureLayer);
     await (await client.open(LAYER)).query({ filter: filter.in("parcel", IDS) });
@@ -178,9 +180,9 @@ describe("a gRPC layer", () => {
   });
 });
 
-describe("a list that is too long for one request", () => {
-  const PART = 2_000;
+const PART = 2_000;
 
+describe("a list that is too long for one request", () => {
   it("is read, counted and measured in parts over gRPC", async () => {
     const { source, requests } = openGrpcLayer(({ objectIds, returnCountOnly, returnExtentOnly }) => {
       if (returnCountOnly) return { count: BigInt(objectIds.length) };
@@ -217,7 +219,9 @@ describe("a list that is too long for one request", () => {
     expect(queries).toHaveLength(6);
     expect(queries.every((text) => text.includes("Kind eq 'road'"))).toBe(true);
   });
+});
 
+describe("a list with too many values", () => {
   it("is not read when no rows are asked for, and still counted in parts", async () => {
     const { source, requests } = openGrpcLayer(() => ({ features: [] }), LAYER_DESCRIPTION);
     const { nextPage, truncated } = await source.query({ filter: filter.in("objectid", IDS), limit: 0 });
