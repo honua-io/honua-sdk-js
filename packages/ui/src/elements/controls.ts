@@ -84,10 +84,10 @@ export class HonuaFilterBuilderElement extends HonuaBaseElement {
 
     const apply = () => {
       if (!can || !this.cx) return;
-      const val = (k: string) => this.querySelector<HTMLInputElement | HTMLSelectElement>(`[data-fb-${k}]`)?.value;
-      const f = val("field");
-      const op = val("op") ?? "eq";
-      const raw = val("value")?.trim() ?? "";
+      const part = (k: string) => this.querySelector<HTMLInputElement | HTMLSelectElement>(`[data-fb-${k}]`)!;
+      const f = part("field").value;
+      const op = part("op").value;
+      const raw = part("value").value.trim();
       if (!f || !raw) return;
       const v: string | number =
         snapshot.fields.find((x) => x.name === f)?.type === "number" && Number.isFinite(Number(raw))
@@ -99,6 +99,7 @@ export class HonuaFilterBuilderElement extends HonuaBaseElement {
         ...this.ao,
         label: `${formatLabel(f)} ${op === "eq" ? "=" : op} ${raw}`,
       });
+      part("value").value = "";
     };
     this.on("[data-fb-apply]", apply);
     this.on("[data-fb-value]", (_e, ev) => (ev as KeyboardEvent).key === "Enter" && apply(), "keydown");
