@@ -79,7 +79,12 @@ const CONTENT: Readonly<Record<string, Route>> = {
     json({ type: "Collection", id: "places", assets: { data: { href: `${linkRoot}/places.geojson` } } }),
   "/api/v1/exports/places/current.json": ({ linkRoot }) =>
     json({ type: "Collection", id: "places", assets: { data: { href: `${linkRoot}/places.geojson` } } }),
-  "/rest/services/places/FeatureServer/0/query": () => json({ features: [{ attributes: { OBJECTID: 1 } }] }),
+  "/rest/services/places/FeatureServer/0/query": ({ url }) =>
+    json({
+      features: [
+        { attributes: url.searchParams.has("outStatistics") ? { stat_value: 5, stat_count: 1 } : { OBJECTID: 1 } },
+      ],
+    }),
   "/rest/services/places/FeatureServer/0/applyEdits": () => json({ addResults: [{ objectId: 1, success: true }] }),
   "/rest/services/places/FeatureServer/createReplica": () => json({ replicaID: "r1", serverGen: 1, layers: [] }),
   "/api/v1/geocode": () => json({ results: [] }),

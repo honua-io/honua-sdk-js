@@ -1,4 +1,4 @@
-import { headersWithinOrigin, sameOrigin } from "./credential-scope.js";
+import { headersWithinOrigin, sameOrigin, withinPageOrigin } from "./credential-scope.js";
 import {
   HonuaAbortError,
   HonuaAuthError,
@@ -204,7 +204,8 @@ export function createHttpTransport(options: HonuaOptions = {}): HttpTransport {
   }
 
   async function buildHeaders(target: string, requested: string, req: HttpRequestOptions) {
-    const signIn = sameOrigin(target, baseUrl ?? "") ? await signInHeaders() : {};
+    const isConfiguredServer = baseUrl ? sameOrigin(target, baseUrl) : withinPageOrigin(target);
+    const signIn = isConfiguredServer ? await signInHeaders() : {};
     return { ...signIn, ...headersWithinOrigin(req.headers, req.headersFor ?? requested, target) };
   }
 

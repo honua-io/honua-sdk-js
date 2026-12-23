@@ -270,6 +270,11 @@ type LayerBundleInput =
     }
   | readonly ClassifiedCloudNativeAsset[];
 
+function resolveBundleInput(itemOrAssets: LayerBundleInput, baseUrl?: string): ResolvedLayerBundle {
+  if ("mode" in itemOrAssets && "visual" in itemOrAssets && "data" in itemOrAssets) return itemOrAssets;
+  return resolveLayerBundle("assets" in itemOrAssets ? itemOrAssets.assets : itemOrAssets, baseUrl);
+}
+
 export type SourceHeaders = OpenLayerBundleOptions["headers"];
 
 export interface LayerBundleAccess {
@@ -284,10 +289,12 @@ export async function openLayerBundle<P extends Record<string, unknown> = Record
   client?: HonuaClient | HonuaOptions,
   options: OpenLayerBundleOptions = {},
 ): Promise<CloudNativeLayerBundle<P>> {
+  const resolved = resolveBundleInput(itemOrAssets, options.baseUrl);
   const documentUrl = options.baseUrl ?? ("url" in itemOrAssets ? itemOrAssets.url : undefined);
+  const headersOwner = documentUrl ?? resolved.data?.href ?? resolved.visual?.href ?? "";
   return openLayerBundleWithAccess<P>(itemOrAssets, options, {
     client,
-    headersFor: (href) => headersWithinOrigin(options.headers, documentUrl ?? href, href),
+    headersFor: (href) => headersWithinOrigin(options.headers, headersOwner, href),
   });
 }
 
@@ -298,12 +305,7 @@ export async function openLayerBundleWithAccess<P extends Record<string, unknown
 ): Promise<CloudNativeLayerBundle<P>> {
   const openAsset = (asset: ClassifiedCloudNativeAsset) =>
     openClassifiedAsset(asset, client, { ...options, id: asset.key, headers: headersFor(asset.href) });
-  const resolved: ResolvedLayerBundle =
-    "mode" in itemOrAssets && "visual" in itemOrAssets && "data" in itemOrAssets
-      ? itemOrAssets
-      : "assets" in itemOrAssets
-        ? resolveLayerBundle(itemOrAssets.assets, options.baseUrl)
-        : resolveLayerBundle(itemOrAssets, options.baseUrl);
+  const resolved = resolveBundleInput(itemOrAssets, options.baseUrl);
   const visualSource = resolved.visual ? await openAsset(resolved.visual) : null;
   const dataSource = resolved.data ? ((await openAsset(resolved.data)) as HonuaSource<P>) : null;
   const primaryHonua =

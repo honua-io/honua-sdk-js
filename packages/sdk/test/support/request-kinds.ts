@@ -179,7 +179,8 @@ export const REQUEST_KINDS = {
     target: "standalone",
     run: async (context) =>
       createSourceAggregationProvider(await placesLayer(context), { headers: context.headers }).aggregate({
-        kind: "count",
+        kind: "sum",
+        field: "area",
       }),
   },
 } satisfies Record<string, RequestKind>;

@@ -21,6 +21,11 @@ export function sameOrigin(left: string, right: string): boolean {
   return origin !== undefined && origin === originOf(right);
 }
 
+/** The document's own origin, which a `<base>` element does not change. */
+export function withinPageOrigin(address: string): boolean {
+  return originOf(address) === (globalThis.origin ?? new URL(RELATIVE_ADDRESS_BASE).origin);
+}
+
 /** Names of the headers that may identify the caller, in lower case. */
 export function identifyingHeaders(headers: HeaderMap): string[] {
   return Object.keys(headers)

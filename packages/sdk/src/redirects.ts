@@ -1,4 +1,4 @@
-import { identifyingHeaders, sameOrigin } from "./credential-scope.js";
+import { identifyingHeaders, withinPageOrigin } from "./credential-scope.js";
 import { HonuaError, createFailureReceipt } from "./errors.js";
 
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
@@ -50,7 +50,7 @@ async function followInBrowser(request: ScopedRequest, exchange: Exchange): Prom
   const { url, headers } = exchange;
   const follow: RequestInit = { ...init, headers, redirect: "follow" };
   if (identifyingHeaders(headers).every((name) => name === "authorization")) return fetchImpl(url, follow);
-  if (!sameOrigin(url, globalThis.location?.origin ?? "")) {
+  if (!withinPageOrigin(url)) {
     refuseRedirect(
       "a browser cannot follow it with an API key or custom headers. Request the final address, sign in with a bearer token, or serve the app from the same origin",
       exchange,

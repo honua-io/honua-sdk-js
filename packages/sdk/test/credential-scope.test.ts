@@ -1,5 +1,5 @@
 import { HonuaError, createHonua } from "@honua/sdk";
-import { openStaticCatalog } from "@honua/sdk/cloud-native";
+import { openLayerBundle, openStaticCatalog } from "@honua/sdk/cloud-native";
 import { queryAll } from "@honua/sdk/query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type RecordingServer, startRecordingServer } from "./support/recording-servers.js";
@@ -146,6 +146,21 @@ describe("headers set on one source", () => {
     other.requests.length = 0;
     if ("query" in source) await source.query();
     expectSourceHeaders(other);
+  });
+
+  it("reach only the data origin of a bundle without a document address", async () => {
+    const assets = {
+      grid: { href: `${other.origin}/grid.zarr` },
+      data: { href: `${configured.origin}/places.geojson` },
+    };
+    await (await openLayerBundle({ assets }, undefined, { headers: SOURCE_HEADERS })).query();
+    expectSourceHeaders(configured);
+    expectNoSecrets(other);
+  });
+
+  it("travel with server statistics", async () => {
+    await withSourceHeaders("server statistics", other.origin);
+    expect(other.requests.map(({ path }) => path)).toEqual([expect.stringContaining("outStatistics")]);
   });
 
   it("stay separate from the client that opens a catalogue entry", async () => {

@@ -113,8 +113,30 @@ describe.each([
 
   it.each(standalone)("keeps the headers of one source off a redirect of %s to another host", async (name) => {
     await send(pageServer(), { name, root: `${configured.origin}/moved`, credentials: "source" });
+    expect(configured.requests).not.toHaveLength(0);
     expect(configured.requests.every(carriesSecret)).toBe(true);
     expect(other.requests).toEqual([]);
+  });
+});
+
+describe("a page without a configured server", () => {
+  const send = (address: string) =>
+    page.evaluate((args) => (globalThis as unknown as { send(args: PageRequest): Promise<string | null> }).send(args), {
+      name: "geojson",
+      root: address,
+      credentials: "all",
+    } as const);
+
+  it("signs in to its own origin and not to the address of a base element", async () => {
+    await page.goto(`${configured.origin}/page`);
+    await page.evaluate((href) => {
+      document.head.append(Object.assign(document.createElement("base"), { href }));
+    }, other.origin);
+    configured.requests.length = 0;
+    expect(await send(other.origin)).toBeNull();
+    expect(await send(configured.origin)).toBeNull();
+    expectNoSecrets();
+    expectSignedIn();
   });
 });
 

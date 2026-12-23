@@ -136,7 +136,9 @@ describe("skills command text", () => {
     "npx -y honua-skills install",
     "npm exec honua-skills",
     "pnpm dlx honua-skills print",
+    "yarn exec honua-skills",
     "honua-skills list",
+    "honua-skills -h",
     "npx --package @honua/other honua-skills list",
   ])("rejects %s", (command) => {
     expect(findUnnamedSkillsCommands(`Run \`${command}\` now.`)).toEqual([command]);

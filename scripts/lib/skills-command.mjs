@@ -1,7 +1,7 @@
 export const SKILLS_COMMAND = "npx --package @honua/sdk honua-skills";
 
-const PACKAGE_RUNNER = String.raw`\b(?:npx|npm\s+(?:exec|x)|pnpx|pnpm\s+dlx|yarn\s+dlx|bunx)\b`;
-const SUBCOMMAND = String.raw`[ \t]+(?:list|print|install|help|--help|<command>)(?![\w-])`;
+const PACKAGE_RUNNER = String.raw`\b(?:npx|npm\s+(?:exec|x)|pnpx|(?:pnpm|yarn)\s+(?:dlx|exec)|bunx)\b`;
+const SUBCOMMAND = String.raw`[ \t]+(?:list|print|install|help|--help|-h|<command>)(?![\w-])`;
 const CLI_MENTION = new RegExp(String.raw`(${PACKAGE_RUNNER}[^\n\`]*?)?\bhonua-skills\b(${SUBCOMMAND})?`, "g");
 
 /** Commands that run the skills CLI without naming the package that ships it. */

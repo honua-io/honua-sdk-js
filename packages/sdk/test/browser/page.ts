@@ -6,7 +6,7 @@ const CREDENTIALS = { all: SIGN_IN, bearer: BEARER_ONLY, source: { retries: 0 } 
 export interface PageRequest {
   readonly name: RequestKindName;
   readonly root: string;
-  readonly baseUrl: string;
+  readonly baseUrl?: string;
   readonly credentials: keyof typeof CREDENTIALS;
 }
 
