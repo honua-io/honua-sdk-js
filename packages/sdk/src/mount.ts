@@ -100,16 +100,26 @@ function prefersReducedMotion(): boolean {
   );
 }
 
+type CategoryColors = Readonly<Record<string, string>>;
+
+/** The colors of the categories, the largest first. A category that has a color keeps it when the rows change. */
 function buildTopCategories(
   counts: Map<string, number>,
-  palette: Parameters<typeof resolvePalette>[0],
-  maxCats: number,
-): Record<string, string> {
+  {
+    palette,
+    maxCategories = MAX_QUALITATIVE_CATEGORIES,
+  }: Pick<Extract<VisualizationPreset, { kind: "categorical" }>, "palette" | "maxCategories">,
+  earlier: CategoryColors,
+): CategoryColors {
   const pal = resolvePalette(palette, "okabe-ito");
   const sorted = [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-  const categories: Record<string, string> = {};
-  for (let i = 0; i < Math.min(sorted.length, maxCats); i += 1) {
-    categories[sorted[i][0]] = pal[i % pal.length];
+  const categories: Record<string, string> = { ...earlier };
+  let count = Object.keys(earlier).length;
+  for (const [category] of sorted) {
+    if (count >= Math.max(1, maxCategories)) break;
+    if (Object.hasOwn(categories, category)) continue;
+    categories[category] = pal[count % pal.length];
+    count += 1;
   }
   return categories;
 }
@@ -117,6 +127,7 @@ function buildTopCategories(
 function hydratePresetFromFeatures(
   preset: VisualizationPreset | undefined,
   features: readonly Feature[] | undefined,
+  earlier: CategoryColors,
 ): VisualizationPreset | undefined {
   if (!preset || !features?.length) return preset;
   if (preset.kind === "categorical" && (!preset.categories || !Object.keys(preset.categories).length)) {
@@ -126,14 +137,7 @@ function hydratePresetFromFeatures(
       if (raw !== null && raw !== undefined && raw !== "") counts.set(String(raw), (counts.get(String(raw)) ?? 0) + 1);
     }
     if (counts.size > 0) {
-      return {
-        ...preset,
-        categories: buildTopCategories(
-          counts,
-          preset.palette,
-          Math.max(1, preset.maxCategories ?? MAX_QUALITATIVE_CATEGORIES),
-        ),
-      };
+      return { ...preset, categories: buildTopCategories(counts, preset, earlier) };
     }
   }
   if (
@@ -155,7 +159,7 @@ function hydratePresetFromFeatures(
       counts.set(String(raw), (counts.get(String(raw)) ?? 0) + 1);
     }
     if (!hasNum && counts.size > 0) {
-      return { ...preset, categories: buildTopCategories(counts, preset.palette, MAX_QUALITATIVE_CATEGORIES) };
+      return { ...preset, categories: buildTopCategories(counts, { palette: preset.palette }, earlier) };
     }
   }
   return fitPresetToRows(preset, features);
@@ -192,6 +196,8 @@ interface MountedSource {
   layerCleanups: Array<() => void>;
   lastFc?: FeatureCollection;
   preset?: VisualizationPreset;
+  /** The colors that the categories of the preset have on the map. */
+  categoryColors: CategoryColors;
   readonly layerOpts: LayerOptions;
 }
 
@@ -258,11 +264,19 @@ export async function mountMap(
 
   const attachLayerInteractions = layerInteractions(map, maplibre, bus);
 
-  function addVizLayers(sourceId: string, preset?: VisualizationPreset, features?: readonly Feature[]): string[] {
+  /** The layers of a source for the rows that it has now. */
+  function layersOf(sourceId: string): readonly Record<string, unknown>[] {
+    const entry = mountedSources.get(sourceId)!;
+    const preset = hydratePresetFromFeatures(entry.preset, entry.lastFc?.features, entry.categoryColors);
+    if (preset && "categories" in preset && preset.categories) entry.categoryColors = preset.categories;
+    return buildVisualizationLayers(sourceId, preset);
+  }
+
+  function addVizLayers(sourceId: string): string[] {
     const ids: string[] = [];
     if (typeof map.addLayer !== "function") return ids;
     const labelBeforeId = findFirstLabelLayerId(map);
-    for (const spec of buildVisualizationLayers(sourceId, hydratePresetFromFeatures(preset, features))) {
+    for (const spec of layersOf(sourceId)) {
       const below = spec.type === "fill" || spec.type === "line" || spec.type === "heatmap";
       map.addLayer(spec, below ? labelBeforeId : undefined);
       ids.push(String(spec.id));
@@ -276,7 +290,13 @@ export async function mountMap(
     if (mountedSources.has(sourceId) || map.getSource?.(sourceId)) {
       throw new HonuaValidationError(`Source id "${sourceId}" is already on the map. Open the source with another id`);
     }
-    const entry: MountedSource = { layerIds: [], layerCleanups: [], preset: resolvePreset(layerOpts), layerOpts };
+    const entry: MountedSource = {
+      layerIds: [],
+      layerCleanups: [],
+      preset: resolvePreset(layerOpts),
+      categoryColors: {},
+      layerOpts,
+    };
     mountedSources.set(sourceId, entry);
     try {
       if (source.protocol === "pmtiles" && source.url) await mountArchiveTiles(source, entry);
@@ -358,9 +378,8 @@ export async function mountMap(
   }
 
   /** Work out the classes and sizes again for the rows that the source has now. */
-  function repaint(sourceId: string, { preset, lastFc }: MountedSource): void {
-    if (!preset) return;
-    for (const { id, paint } of buildVisualizationLayers(sourceId, hydratePresetFromFeatures(preset, lastFc?.features)))
+  function repaint(sourceId: string): void {
+    for (const { id, paint } of layersOf(sourceId))
       for (const [name, value] of Object.entries(paint ?? {})) map.setPaintProperty?.(String(id), name, value);
   }
 
@@ -372,11 +391,11 @@ export async function mountMap(
     const shown = map.getSource?.(sourceId);
     if (shown) {
       shown.setData?.(drawable);
-      repaint(sourceId, entry);
+      if (entry.preset) repaint(sourceId);
       return;
     }
     map.addSource?.(sourceId, { type: "geojson", data: drawable, ...clusterOptsFor(entry.preset) });
-    entry.layerIds = addVizLayers(sourceId, entry.preset, drawable.features);
+    entry.layerIds = addVizLayers(sourceId);
     entry.layerCleanups = attachLayerInteractions(sourceId, entry.layerIds, entry.layerOpts);
   }
 
@@ -433,8 +452,9 @@ export async function mountMap(
         map.addSource?.(targetSourceId, { type: "geojson", data: entry.lastFc, ...clusterOptsFor(nextPreset) });
       }
 
-      const nextLayerIds = addVizLayers(targetSourceId, nextPreset, entry.lastFc?.features);
       entry.preset = nextPreset;
+      entry.categoryColors = {};
+      const nextLayerIds = addVizLayers(targetSourceId);
       entry.layerIds = nextLayerIds;
       entry.layerCleanups = attachLayerInteractions(targetSourceId, nextLayerIds, entry.layerOpts);
     },

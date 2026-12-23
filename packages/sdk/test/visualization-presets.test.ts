@@ -420,6 +420,25 @@ describe("rows of a mounted map", () => {
     await mounted.dispose();
   });
 
+  it("keeps the color of a category when the rows change", async () => {
+    const mock = createMockMapLibre();
+    await using honua = createHonua();
+    const rowsOf = (zones: string) => [...zones].map((zone, id) => ({ ...SAMPLE_POINTS[0], id, properties: { zone } }));
+    const mounted = await honua.mount({} as HTMLElement, {
+      source: { id: "gauges", features: rowsOf("AAABB") },
+      maplibre: mock,
+      visualization: { kind: "categorical", field: "zone", palette: ["#111", "#222", "#333"] },
+    });
+    const color = () => JSON.stringify(mock.layers.get("gauges-categorical-circle").paint["circle-color"]);
+    expect(color()).toContain('"A","#111","B","#222"');
+    mounted.setFeatures(rowsOf("BBBBA"));
+    expect(color()).toContain('"A","#111","B","#222"');
+    mounted.setFeatures([]);
+    mounted.setFeatures(rowsOf("CCCBB"));
+    expect(color()).toContain('"B","#222","C","#333"');
+    await mounted.dispose();
+  });
+
   it("takes rows for a layer that is still being added", async () => {
     const mock = createMockMapLibre();
     await using honua = createHonua();
