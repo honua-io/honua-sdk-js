@@ -90,6 +90,6 @@ Importing `@honua/ui` in the browser defines the elements. `registerHonuaSource(
 
 ## 5. Before you finish
 
-- Check it: the number of rows in the app equals `await layer.count()`, a click selects a feature, and a wrong address shows an error.
+- Check it: `mounted.loadedRows()?.rowsTotal` equals `await layer.count()` (`rowsLoaded` is smaller while the notice shows), a click selects a feature, and a wrong address shows an error.
 - `mount()` rejects when the basemap or the first rows cannot be loaded. A later failed load keeps the rows and emits `layer.error`: show it. Errors are `HonuaError`s with `kind`, `message` and `receipt`.
 - `await mounted.dispose()` on unmount, `await client.dispose()` when the app ends. Popups escape values; use `escapeHtml` in your own HTML (XSS).

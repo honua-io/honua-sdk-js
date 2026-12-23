@@ -94,5 +94,5 @@ export async function connectEditor(editor: HonuaEditorElement, layer: HonuaSour
 
 ## 6. Before you finish
 
-- Check it: read the row with `layer.query({ filter })` after a save, and compare the rows on screen with `await layer.count()`. For every row use `queryAll`.
+- Check it: read the row with `layer.query({ filter })` after a save, and after a snapshot compare the number of rows in the context with `await layer.count()`. For every row use `queryAll`.
 - Abort the signal and `await client.dispose()` when the page closes. Show each `HonuaError` with its `kind` and `receipt`. Use `escapeHtml` in your own HTML (XSS).

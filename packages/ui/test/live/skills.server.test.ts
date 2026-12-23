@@ -213,10 +213,12 @@ it("build-a-map-app: mounts a Layer, keeps the click handler, says what is missi
   const spot = await page.evaluate(async () => {
     const map = mounted.map as import("maplibre-gl").Map;
     map.jumpTo({ center: [-157.8, 21.3], zoom: 15 });
-    await new Promise((resolve) => map.once("idle", resolve));
     const canvas = map.getCanvas().getBoundingClientRect();
     const circles = map.getStyle().layers.filter(({ type }) => type === "circle");
-    const [feature] = map.queryRenderedFeatures({ layers: circles.map(({ id }) => id) });
+    const drawn = () => map.queryRenderedFeatures({ layers: circles.map(({ id }) => id) });
+    while (map.isMoving() || !drawn().length)
+      await new Promise((resolve) => map.once("render", resolve).triggerRepaint());
+    const [feature] = drawn();
     const { x, y } = map.project((feature.geometry as import("geojson").Point).coordinates as [number, number]);
     return { x: canvas.left + x, y: canvas.top + y };
   });
@@ -253,7 +255,7 @@ it("build-a-map-app: the elements show the Layer", async () => {
 it("build-a-dashboard: the elements show whole-Layer totals", async () => {
   await show(htmlOf("build-a-dashboard"));
   await expect.poll(() => indicator("Rows").innerText()).toBe(thousands(ROWS));
-  await expect.poll(() => indicator("Total").innerText()).toMatch(/^25[.,]1/);
+  await expect.poll(() => indicator("Total").innerText()).toBe(thousands(TOTAL));
   await expect.poll(() => textOf("honua-chart").innerText()).toContain("group-3");
   await expect.poll(() => textOf("honua-feature-table").innerText()).toMatch(/point \d+[\s\S]*999/);
   const controls = page.locator("honua-exploration > div", { has: page.locator("honua-export") });
