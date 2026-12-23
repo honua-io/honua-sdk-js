@@ -313,6 +313,23 @@ it("stops asking for the total of an area or a filter that a newer one replaces"
   expect(signals.map((signal) => signal?.aborted)).toEqual([true, true, true, false]);
 });
 
+it.each([
+  ["before it is on the page", ["context", "page"]],
+  ["after it is on the page", ["page", "context"]],
+  ["instead of another one", ["other context", "page", "context"]],
+])("loads the rows of a large layer for a map that gets its context %s", async (_name, steps) => {
+  const context = new ExplorationContext();
+  const map = document.createElement("honua-map") as HTMLElement & { context: ExplorationContext };
+  for (const step of steps) {
+    if (step === "page") document.body.append(map);
+    else map.context = step === "context" ? context : new ExplorationContext();
+    await settle();
+  }
+  await context.attachSource(openPointLayer(LARGE).source);
+  await vi.waitFor(() => expect(context.getSnapshot().features.length).toBeGreaterThan(0));
+  expect(context.getSnapshot().refreshing).toBe(false);
+});
+
 describe.each(["EPSG:32604", null])("rows with coordinates in meters, in the system %s", (crs) => {
   const openInMeters = async () => {
     const { source } = openPointLayer(LARGE);

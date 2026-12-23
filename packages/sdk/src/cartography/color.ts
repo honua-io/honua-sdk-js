@@ -14,6 +14,7 @@ import {
   samplePalette,
 } from "../style.js";
 import type { QueryFeature, VisualizationPreset } from "../types.js";
+import { type StoredValue, type StoredValueGroup, isUnknownGroup, summarizeGroups } from "./stored-values.js";
 
 export type MapTheme = "light" | "dark";
 
@@ -24,15 +25,11 @@ export interface AutoBreaksOptions {
   readonly palette?: readonly string[] | string | boolean;
 }
 
-/** How many rows each category has, and how many have none. */
-export interface CategoryTally {
-  readonly counts: ReadonlyMap<string, number>;
-  readonly nulls: number;
-}
+export type CategoryCount = StoredValueGroup & { readonly count: number };
 
 export interface GroupCategoriesOptions {
   /** Counts of the whole Layer and of the rows in scope, when the features are only a part of them. */
-  readonly tallies?: { readonly layer: CategoryTally; readonly scope: CategoryTally };
+  readonly tallies?: { readonly layer: readonly CategoryCount[]; readonly scope: readonly CategoryCount[] };
   readonly scopeFeatures?: readonly QueryFeature[];
   readonly explicitCategories?: Readonly<Record<string, string>>;
   readonly fallbackColors?: Readonly<Record<string, string>>;
@@ -43,13 +40,14 @@ export interface GroupCategoriesOptions {
 }
 
 export interface GroupedCategoryResult {
-  readonly primaryEntries: readonly { readonly category: string; readonly color: string; readonly count: number }[];
+  readonly primaryEntries: readonly (CategoryCount & { readonly color: string })[];
   readonly colorMap: Readonly<Record<string, string>>;
-  readonly otherCategories: readonly string[];
+  readonly otherCategories: readonly CategoryCount[];
   readonly otherCount: number;
   readonly otherLabel: string;
   readonly otherColor: string;
-  readonly nullCount: number;
+  /** The rows in scope that have no value. */
+  readonly unknown: CategoryCount | undefined;
 }
 
 export function buildBlankBasemapStyle(basemap?: string | null): Record<string, unknown> {
@@ -170,6 +168,7 @@ export function resolveChoroplethBreaks(
   palLen: number,
 ): readonly number[] {
   if (viz.breaks?.length) return viz.breaks;
+  if (viz.values?.length) return classifyBreaks(viz.values, viz.classification, viz.classes ?? palLen, viz.palette);
   const f = viz.kind === "choropleth" ? viz.field : (viz.colorField ?? viz.heightField);
   const normalizeBy = viz.kind === "choropleth" ? viz.normalizeBy : undefined;
   return computeAutoBreaks(allFeatures, f, {
@@ -178,6 +177,30 @@ export function resolveChoroplethBreaks(
     normalizeBy,
     palette: viz.palette,
   });
+}
+
+type SymbolPreset = Extract<VisualizationPreset, { kind: "proportional-symbol" }>;
+
+/** The values of the smallest and the largest symbol. */
+export function resolveValueRange(viz: SymbolPreset, rows: readonly QueryFeature[]): readonly [number, number] {
+  const { minValue, maxValue } = viz;
+  if (minValue !== undefined && maxValue !== undefined) return [minValue, maxValue];
+  const [min, max] = computeNumericMinMax(rows, viz.field, viz.normalizeBy);
+  return [minValue ?? min, maxValue ?? max];
+}
+
+/** Complete a style with the classes or sizes that these rows give, so that they are worked out once for all rows. */
+export function fitPresetToRows<Preset extends VisualizationPreset | null | undefined>(
+  viz: Preset,
+  rows: readonly QueryFeature[],
+): Preset {
+  if (!rows.length) return viz;
+  if (viz?.kind === "proportional-symbol") {
+    const [minValue, maxValue] = resolveValueRange(viz, rows);
+    return { ...viz, minValue, maxValue };
+  }
+  if (viz?.kind !== "choropleth" && viz?.kind !== "extrusion") return viz;
+  return { ...viz, breaks: resolveChoroplethBreaks(viz, rows, resolvePalette(viz.palette, "blues").length) };
 }
 
 export function resolveChoroplethColor(
@@ -205,50 +228,68 @@ export function resolveProportionalRadius(
   return computeAreaScaledRadius(num, valueRange[0], valueRange[1], radiusRange[0], radiusRange[1]);
 }
 
-function tallyCategoryField(list: readonly QueryFeature[], field: string): CategoryTally {
-  const counts = new Map<string, number>();
-  let nulls = 0;
-  for (const f of list) {
-    const raw = (f.properties as Record<string, unknown> | null)?.[field];
-    if (raw === undefined || raw === null || raw === "") nulls += 1;
-    else counts.set(String(raw), (counts.get(String(raw)) ?? 0) + 1);
+/** A configured category is a text. Its stored value has the type that the other values of the field have. */
+function configuredValue(key: string, [other]: readonly CategoryCount[]): StoredValue {
+  const type = typeof other?.storedValues[0];
+  if (type === "boolean" && (key === "true" || key === "false")) return key === "true";
+  return type === "number" && Number.isFinite(Number(key)) ? Number(key) : key;
+}
+
+/** The categories that a map has a color for, in the order of the legend, with the rows in scope of each. */
+function listCategories(
+  explicit: readonly string[],
+  layer: readonly CategoryCount[],
+  scope: readonly CategoryCount[],
+): Map<string, CategoryCount> {
+  const listed = new Map<string, CategoryCount>(
+    explicit.map((key) => [key, { category: key, storedValues: [configuredValue(key, layer)], count: 0 }]),
+  );
+  const counted = new Set<string>();
+  /** The category of each stored text, as a palette and the features call it. One instant can have many texts. */
+  const keys = new Map(explicit.map((key) => [key, key]));
+  const uncounted = layer.map((group) => ({ ...group, count: 0 }));
+  for (const { category, storedValues, count } of [...uncounted, ...scope]) {
+    const texts = storedValues.map(String);
+    const key = keys.get(texts.find((text) => keys.has(text)) ?? "") ?? texts[0];
+    for (const text of texts) keys.set(text, key);
+    const earlier = counted.has(key) ? listed.get(key) : undefined;
+    counted.add(key);
+    listed.set(key, {
+      category,
+      storedValues: [...new Set([...(earlier?.storedValues ?? []), ...storedValues])],
+      count: (earlier?.count ?? 0) + count,
+    });
   }
-  return { counts, nulls };
+  return listed;
 }
 
 export function groupCategoriesWithOverflow(
   allFeatures: readonly QueryFeature[],
   field: string,
-  options?: GroupCategoriesOptions,
+  options: GroupCategoriesOptions = {},
 ): GroupedCategoryResult {
-  const palette = resolvePalette(options?.palette, "okabe-ito");
-  const maxCats = Math.max(1, options?.maxCategories ?? MAX_QUALITATIVE_CATEGORIES);
-  const otherLabel = options?.otherLabel ?? "Other";
-  const otherColor = options?.otherColor ?? DEFAULT_OTHER_COLOR;
-  const { counts: globalCounts } = options?.tallies?.layer ?? tallyCategoryField(allFeatures, field);
-  const { counts: scopeCounts, nulls: nullCount } =
-    options?.tallies?.scope ?? tallyCategoryField(options?.scopeFeatures ?? allFeatures, field);
-  const keys = [
-    ...new Set<string>([
-      ...Object.keys(options?.explicitCategories ?? {}),
-      ...[...globalCounts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([k]) => k),
-      ...scopeCounts.keys(),
-    ]),
-  ];
+  const { explicitCategories = {}, fallbackColors, scopeFeatures = allFeatures, tallies } = options;
+  const { otherLabel = "Other", otherColor = DEFAULT_OTHER_COLOR } = options;
+  const palette = resolvePalette(options.palette, "okabe-ito");
+  const maxCats = Math.max(1, options.maxCategories ?? MAX_QUALITATIVE_CATEGORIES);
+  const tally = (rows: readonly QueryFeature[]) => summarizeGroups(rows, { field, stat: "count" });
+  const { layer, scope } = tallies ?? { layer: tally(allFeatures), scope: tally(scopeFeatures) };
+  const isKnown = (group: CategoryCount) => !isUnknownGroup(group);
+  const listed = [...listCategories(Object.keys(explicitCategories), layer.filter(isKnown), scope.filter(isKnown))];
   const colorMap: Record<string, string> = {};
-  const primaryEntries = keys.slice(0, maxCats).map((cat, i) => {
-    const fb = options?.fallbackColors?.[cat];
-    const color = options?.explicitCategories?.[cat] || (fb && fb !== otherColor ? fb : palette[i % palette.length]);
-    colorMap[cat] = color;
-    return { category: cat, color, count: scopeCounts.get(cat) ?? 0 };
+  const primaryEntries = listed.slice(0, maxCats).map(([key, group], i) => {
+    const fallback = fallbackColors?.[key];
+    const own = fallback && fallback !== otherColor ? fallback : palette[i % palette.length];
+    const color = explicitCategories[key] || own;
+    for (const value of group.storedValues) colorMap[`${value}`] = color;
+    return { ...group, color };
   });
-  const otherCategories = keys.slice(maxCats);
-  let otherCount = 0;
-  for (const cat of otherCategories) {
-    colorMap[cat] = otherColor;
-    otherCount += scopeCounts.get(cat) ?? 0;
-  }
-  return { primaryEntries, colorMap, otherCategories, otherCount, otherLabel, otherColor, nullCount };
+  const others = listed.slice(maxCats);
+  const otherCategories = others.map(([, group]) => group);
+  for (const value of otherCategories.flatMap(({ storedValues }) => storedValues)) colorMap[`${value}`] = otherColor;
+  const otherCount = otherCategories.reduce((sum, { count }) => sum + count, 0);
+  const unknown = scope.find(isUnknownGroup);
+  return { primaryEntries, colorMap, otherCategories, otherCount, otherLabel, otherColor, unknown };
 }
 
 export function resolveFeatureCategoryMap(
@@ -287,15 +328,14 @@ export interface FeatureFillColorOptions {
 function resolveProportionalFill(
   feature: QueryFeature,
   allFeatures: readonly QueryFeature[],
-  ctx: { readonly viz: Extract<VisualizationPreset, { kind: "proportional-symbol" }>; readonly theme: MapTheme },
+  ctx: { readonly viz: SymbolPreset; readonly theme: MapTheme },
 ): string {
   const { viz, theme } = ctx;
   const val = extractNumericValue(feature, viz.field, viz.normalizeBy);
   if (val === null) return resolveNullColor(viz.nullColor, theme);
   if (!viz.palette) return viz.color ?? "#0072b2";
   const pal = resolvePalette(viz.palette, "blues");
-  const [aMin, aMax] = computeNumericMinMax(allFeatures, viz.field, viz.normalizeBy);
-  const [minV, maxV] = [viz.minValue ?? aMin, viz.maxValue ?? aMax];
+  const [minV, maxV] = resolveValueRange(viz, allFeatures);
   const t = maxV > minV ? Math.max(0, Math.min(1, (val - minV) / (maxV - minV))) : 0.5;
   return pal[Math.min(pal.length - 1, Math.round(t * (pal.length - 1)))] ?? viz.color ?? "#0072b2";
 }
@@ -321,7 +361,7 @@ function resolveChoroplethOrExtrusionFill(
   const palette = resolvePalette(viz.palette, "blues");
   return resolveChoroplethColor(
     extractNumericValue(feature, f, norm),
-    resolveChoroplethBreaks(viz, allFeatures, palette.length),
+    viz.breaks ?? resolveChoroplethBreaks(viz, allFeatures, palette.length),
     {
       palette,
       nullColor: resolveNullColor(viz.nullColor, theme),
@@ -367,10 +407,9 @@ export function resolveFeatureSymbolRadius(
   viz: VisualizationPreset | null,
 ): number {
   if (viz?.kind !== "proportional-symbol") return 6.5;
-  const [aMin, aMax] = computeNumericMinMax(allFeatures, viz.field, viz.normalizeBy);
   return resolveProportionalRadius(
     extractNumericValue(feature, viz.field, viz.normalizeBy),
-    [viz.minValue ?? aMin, viz.maxValue ?? aMax],
+    resolveValueRange(viz, allFeatures),
     [viz.minRadius ?? 5, viz.maxRadius ?? 22],
   );
 }

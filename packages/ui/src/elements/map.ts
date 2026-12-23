@@ -3,6 +3,7 @@ import type { HonuaClient, MountedMap, VisualizationPreset } from "@honua/sdk";
 import {
   applyMapCameraState,
   findFirstLabelLayerId,
+  fitPresetToRows,
   resolveFeatureCategoryMap,
   resolveFeatureFillColor,
   resolveFeatureSymbolRadius,
@@ -35,9 +36,10 @@ import {
   ICONS,
   btnHtml,
   computeGeometryCentroid,
-  formatCellValue,
+  fieldText,
   formatLabel,
   interpolateFeatureTemplate,
+  isSimulatedPage,
   parseCsvList,
   partialText,
 } from "../format.js";
@@ -139,8 +141,7 @@ export function applyMapCamera(map: HonuaMapLike, cam: CameraState, options?: bo
 }
 
 function detectWebGLSupport(): boolean {
-  if (typeof document === "undefined" || (typeof navigator !== "undefined" && /jsdom/i.test(navigator.userAgent)))
-    return false;
+  if (isSimulatedPage) return false;
   try {
     const c = document.createElement("canvas");
     return Boolean(c.getContext("webgl2") ?? c.getContext("webgl"));
@@ -149,7 +150,7 @@ function detectWebGLSupport(): boolean {
   }
 }
 
-if (typeof navigator !== "undefined" && /jsdom/i.test(navigator.userAgent)) {
+if (isSimulatedPage) {
   void import("./map-gl.js").then((m) => {
     glMod = m;
   });
@@ -202,13 +203,14 @@ export class HonuaMapElement extends HonuaBaseElement {
   private ready = false;
   private svgMode = false;
   #svgZ = 1;
-  #svgX = 0;
-  #svgY = 0;
   #svgBox: BBox | null = null;
   #sc: HonuaClient | null = null;
   protected ls: ExplorationSnapshot | null = null;
   #iSt = false;
   #giveNoArea: (() => void) | null = null;
+  #setUpCx: ExplorationContext | null = null;
+  #presetCx: ExplorationContext | null = null;
+  #dropRules = () => {};
   protected iLd = false;
   protected lBm: string | null = null;
   protected lCs = -1;
@@ -217,7 +219,6 @@ export class HonuaMapElement extends HonuaBaseElement {
   protected extCam = false;
   protected startExtCam = false;
   #lVz: VisualizationPreset | null = null;
-  #iPr = false;
   #dTl: "off" | "polygon" | "line" = "off";
   #dPt: Array<[number, number]> = [];
   #dCl = false;
@@ -393,29 +394,46 @@ export class HonuaMapElement extends HonuaBaseElement {
 
   protected override onConnected(): void {
     this.#mkDom();
-    const cx = this.cx;
-    const onSel = this.ga("on-select");
-    if (onSel && cx) cx.addRules(parseDeclarativeActionString("feature.selected", onSel, this.actorId));
-    const cf = this.ga("color-field");
-    if (cf && cx) cx.setColorField(cf, this.ao);
-    const bm = this.ga("basemap");
-    if (bm && cx && this.canPublish("basemap") && cx.getSnapshot().basemap === "daylight") cx.setBasemap(bm, this.ao);
     const src = this.ga("source");
-    if (!cx && src) {
-      const localCtx = createExplorationContext({ sourceId: src, colorField: cf ?? undefined });
+    if (!this.cx && src) {
+      const localCtx = createExplorationContext({ sourceId: src });
       this.context = localCtx;
       void this.#lSolo(localCtx, src);
     }
-    this.#attrP();
     if (this.canPublish("extent")) this.#giveNoArea = this.cx?.expectVisibleArea() ?? null;
     void this.#initR();
   }
 
+  /** Tell a context what the attributes say. It can arrive after the map is connected. */
+  #setUp(cx: ExplorationContext): void {
+    this.#setUpCx = cx;
+    this.#dropRules();
+    this.#dropRules = cx.addRules(
+      parseDeclarativeActionString("feature.selected", this.ga("on-select") ?? "", this.actorId),
+    );
+    const cf = this.ga("color-field");
+    if (cf) cx.setColorField(cf, this.ao);
+    const bm = this.ga("basemap");
+    if (bm && this.canPublish("basemap") && cx.getSnapshot().basemap === "daylight") cx.setBasemap(bm, this.ao);
+  }
+
+  /** Do what the attributes say, and get the snapshot after it. A preset without a field waits for the one of the rows. */
+  #applyAttributes(cx: ExplorationContext): ExplorationSnapshot {
+    if (cx !== this.#setUpCx) this.#setUp(cx);
+    const { colorField, allFeatures } = cx.getSnapshot();
+    if (cx !== this.#presetCx && (this.ga("field") || colorField || allFeatures.length)) {
+      this.#presetCx = cx;
+      this.#attrP();
+    }
+    return cx.getSnapshot();
+  }
+
   protected override onDisconnected(): void {
+    this.#setUpCx = this.#presetCx = null;
+    this.#dropRules();
     this.#giveNoArea?.();
     this.clearExtCam();
-    if (this.#pRf && typeof cancelAnimationFrame === "function") cancelAnimationFrame(this.#pRf);
-    this.#pRf = 0;
+    cancelAnimationFrame(this.#pRf);
     this.#lPp = null;
     this.#g()?.dispose();
     this.scCtrl = null;
@@ -428,10 +446,10 @@ export class HonuaMapElement extends HonuaBaseElement {
     }
   }
 
-  protected override render(snapshot: ExplorationSnapshot): void {
+  protected override render(received: ExplorationSnapshot): void {
+    const snapshot = this.cx && this.cx !== this.#presetCx ? this.#applyAttributes(this.cx) : received;
     this.ls = snapshot;
     this.#mkDom();
-    if (!this.#iPr && this.ga("preset") && snapshot.allFeatures.length > 0) this.#attrP(false);
     const dg = snapshot.filterClauses.draw?.geometry;
     if (this.#pDw && !dg) {
       this.#pDw = false;
@@ -497,22 +515,17 @@ export class HonuaMapElement extends HonuaBaseElement {
     const cx = this.cx;
     if (!cx) return;
     const snap = cx.getSnapshot();
-    if (!fromAttrChange && fViz && snap.visualization !== null) {
-      this.#iPr = true;
-      return;
-    }
-    const preset = buildPresetFromAttributes(pAttr, snap.allFeatures, {
+    if (!fromAttrChange && fViz && snap.visualization !== null) return;
+    const preset = buildPresetFromAttributes(pAttr, {
       field: a("field") ?? snap.colorField,
       breaksAttr: a("breaks"),
       paletteAttr: a("palette"),
-      categoryColors: snap.categoryColors,
       classificationAttr: a("classification"),
       unitAttr: a("unit"),
       normalizeByAttr: a("normalize-by"),
       colorFieldAttr: a("color-field"),
     });
     if (preset) {
-      this.#iPr = snap.allFeatures.length > 0;
       if (!fViz || !this.canPublish("visualization")) this.#lVz = preset;
       else cx.setVisualization(preset, this.ao);
     }
@@ -543,7 +556,6 @@ export class HonuaMapElement extends HonuaBaseElement {
     if (bbox) {
       this.#svgBox = bbox;
       this.#svgZ = 1;
-      this.#svgX = this.#svgY = 0;
       if (this.canPublish("extent")) this.cx?.setExtent(bbox, this.actorId);
     }
   }
@@ -697,7 +709,10 @@ export class HonuaMapElement extends HonuaBaseElement {
             : "";
     const btn = (t: "polygon" | "line", l: string) =>
       modes.includes(t) ? btnHtml(this.#dTl === t ? "honua-btn-primary" : "", `data-draw-tool="${t}"`, l) : "";
-    this.#dwEl.innerHTML = `<div class="honua-draw-btns">${btn("polygon", "Area")}${btn("line", "Measure")}${n && !this.#dCl ? btnHtml("", "data-draw-finish", "Done") : ""}${n || this.#dTl !== "off" ? btnHtml("honua-btn-ghost", "data-draw-clear", "Clear") : ""}</div>${readout ? `<span class="honua-draw-readout" data-draw-readout>${escapeHtml(readout)}</span>` : ""}`;
+    this.paint(
+      `<div class="honua-draw-btns">${btn("polygon", "Area")}${btn("line", "Measure")}${n && !this.#dCl ? btnHtml("", "data-draw-finish", "Done") : ""}${n || this.#dTl !== "off" ? btnHtml("honua-btn-ghost", "data-draw-clear", "Clear") : ""}</div>${readout ? `<span class="honua-draw-readout" data-draw-readout>${escapeHtml(readout)}</span>` : ""}`,
+      this.#dwEl,
+    );
     this.on<HTMLButtonElement>("[data-draw-tool]", (b) => {
       const next = b.dataset.drawTool as "polygon" | "line";
       this.#dTl = this.#dTl === next && !this.#dCl ? "off" : next;
@@ -781,12 +796,14 @@ export class HonuaMapElement extends HonuaBaseElement {
       const bm = this.#bmK(initSnap);
       this.lBm = bm;
       glMod ??= await import("./map-gl.js");
-      const ct = parseCsvNumbers(this.ga("center"));
+      const attribute = parseCsvNumbers(this.ga("center"));
+      const [lng, lat] = ic?.center ?? (attribute.length === 2 ? attribute : []);
+      const hasCenter = lng !== undefined;
       const ok = await glMod.getMapGl(this.#host()).init({
         container: this.glDom.cv,
         basemap: bm,
-        center: ic?.center ? [ic.center[0], ic.center[1]] : ct.length === 2 ? [ct[0], ct[1]] : [-156.45, 20.82],
-        zoom: ic?.zoom ?? numA("zoom") ?? 10,
+        center: hasCenter ? [lng, lat] : [0, 0],
+        zoom: ic?.zoom ?? numA("zoom") ?? (hasCenter ? 10 : 0),
         pitch: ic?.pitch ?? numA("pitch"),
         bearing: ic?.bearing ?? numA("bearing"),
         scaleUnit: this.#scUnit(),
@@ -814,8 +831,8 @@ export class HonuaMapElement extends HonuaBaseElement {
           .filter((l) => l.kind !== "primary" && l.visible && l.features)
           .flatMap((l) => l.features ?? []),
         ...snapshot.allFeatures,
-      ]) ?? [-156.7, 20.6, -156.0, 21.0];
-    if (this.#svgZ === 1 && this.#svgX === 0 && this.#svgY === 0) return base;
+      ]) ?? [-180, -90, 180, 90];
+    if (this.#svgZ === 1) return base;
     const [cx, cy, hw, hh] = [
       (base[0] + base[2]) / 2,
       (base[1] + base[3]) / 2,
@@ -836,10 +853,7 @@ export class HonuaMapElement extends HonuaBaseElement {
       (h - pad * 2) / Math.max(0.001, bbox[3] - bbox[1]),
     );
     const [mx, my] = [(bbox[0] + bbox[2]) / 2, (bbox[1] + bbox[3]) / 2];
-    const proj = (x: number, y: number): [number, number] => [
-      w / 2 + (x - mx) * scale + this.#svgX,
-      h / 2 - (y - my) * scale + this.#svgY,
-    ];
+    const proj = (x: number, y: number): [number, number] => [w / 2 + (x - mx) * scale, h / 2 - (y - my) * scale];
     const fx = (n: number) => n.toFixed(1);
     const ring = (r: readonly number[][], c = true) =>
       `${r.map(([x, y], i) => `${i ? "L" : "M"}${proj(x, y).map(fx).join(",")}`).join(" ")}${c ? " Z" : ""}`;
@@ -876,7 +890,8 @@ export class HonuaMapElement extends HonuaBaseElement {
         `<defs><clipPath id="honua-clip-before"><rect width="${fx(sx)}" height="${h}"/></clipPath><clipPath id="honua-clip-after"><rect x="${fx(sx)}" width="${fx(w - sx)}" height="${h}"/></clipPath></defs>`,
       );
     }
-    const [viz, followFilters] = [this.#gViz(snapshot), this.followsSlice("filters")];
+    const viz = fitPresetToRows(this.#gViz(snapshot), snapshot.allFeatures);
+    const followFilters = this.followsSlice("filters");
     const cf = this.ga("color-field") ?? snapshot.colorField;
     const catMap = resolveFeatureCategoryMap(snapshot.allFeatures, snapshot.features, {
       viz,
@@ -934,8 +949,8 @@ export class HonuaMapElement extends HonuaBaseElement {
       if (rect.width > 0 && rect.height > 0) {
         this.#onPt(
           [
-            mx + (((ev.clientX - rect.left) / rect.width) * w - w / 2 - this.#svgX) / scale,
-            my - (((ev.clientY - rect.top) / rect.height) * h - h / 2 - this.#svgY) / scale,
+            mx + (((ev.clientX - rect.left) / rect.width) * w - w / 2) / scale,
+            my - (((ev.clientY - rect.top) / rect.height) * h - h / 2) / scale,
           ],
           [ev.clientX - rect.left, ev.clientY - rect.top],
         );
@@ -949,7 +964,7 @@ export class HonuaMapElement extends HonuaBaseElement {
         if (lid && feat) return this.emit("honua:layer-click", { layerId: lid, feature: feat });
       }
       const fid = t?.closest<SVGElement>("[data-feature-id]")?.getAttribute("data-feature-id");
-      const feat = fid ? this.#sn()?.features.find((f, i) => getFeatureId(f, i) === fid) : undefined;
+      const feat = fid ? this.#sn()?.features.find((f) => getFeatureId(f) === fid) : undefined;
       if (feat) this.#selectFeat(feat);
     };
   }
@@ -985,11 +1000,8 @@ export class HonuaMapElement extends HonuaBaseElement {
       const dock = el.getAttribute("slot") ?? el.getAttribute("data-dock");
       if (!dock && !el.classList.contains("honua-widget-bar") && !this.contains(el)) continue;
       if (dock && hideDock && dock !== "top") continue;
-      const cs = typeof getComputedStyle === "function" ? getComputedStyle(el) : null;
-      if (
-        cs &&
-        (cs.display === "none" || cs.visibility === "hidden" || cs.opacity === "0" || cs.pointerEvents === "none")
-      )
+      const cs = getComputedStyle(el);
+      if (cs.display === "none" || cs.visibility === "hidden" || cs.opacity === "0" || cs.pointerEvents === "none")
         continue;
       const r = el.getBoundingClientRect();
       if (r.width <= 0 || r.height <= 0) continue;
@@ -1061,19 +1073,19 @@ export class HonuaMapElement extends HonuaBaseElement {
     const props = (feat.properties ?? {}) as Record<string, unknown>;
     const titleHtml = interpolateFeatureTemplate(this.ga("popup-title") ?? `{${fields[0] ?? "id"}}`, feat);
     const rows = fields
-      .map((f) => `<dt>${escapeHtml(formatLabel(f))}</dt><dd>${escapeHtml(formatCellValue(props[f], f))}</dd>`)
+      .map((f) => `<dt>${escapeHtml(formatLabel(f))}</dt><dd>${escapeHtml(fieldText(props, f, snapshot.fields))}</dd>`)
       .join("");
     pp.hidden = false;
-    pp.innerHTML = `<div class="honua-map-popup-head"><span>${titleHtml}</span>${btnHtml("honua-btn-ghost", 'data-popup-close aria-label="Close popup" style="height:22px;width:22px;padding:0"', ICONS.close)}</div><dl class="honua-map-popup-body">${rows}</dl>`;
+    this.paint(
+      `<div class="honua-map-popup-head"><span>${titleHtml}</span>${btnHtml("honua-btn-ghost", 'data-popup-close aria-label="Close popup" style="height:22px;width:22px;padding:0"', ICONS.close)}</div><dl class="honua-map-popup-body">${rows}</dl>`,
+      pp,
+    );
     this.on("[data-popup-close]", () => this.#clearSel());
     this.#posPop(feat, isNew ? "pan" : "none");
-    if (typeof requestAnimationFrame === "function") {
-      if (this.#pRf && typeof cancelAnimationFrame === "function") cancelAnimationFrame(this.#pRf);
-      this.#pRf = requestAnimationFrame(() => {
-        this.#pRf = 0;
-        if (this.isConnected && !pp.hidden) this.#posPop(feat);
-      });
-    }
+    cancelAnimationFrame(this.#pRf);
+    this.#pRf = requestAnimationFrame(() => {
+      if (this.isConnected && !pp.hidden) this.#posPop(feat);
+    });
   }
 
   #zBy(delta: number): void {
@@ -1104,7 +1116,6 @@ export class HonuaMapElement extends HonuaBaseElement {
     if (this.ml && this.ready && this.#g()?.fitData(snap)) return;
     this.#svgBox = null;
     this.#svgZ = 1;
-    this.#svgX = this.#svgY = 0;
     this.#rSvg(snap);
     if (this.canPublish("extent")) this.cx?.setExtent(this.#sBox(snap), this.actorId);
   }

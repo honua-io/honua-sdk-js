@@ -5,16 +5,14 @@ import {
   type SnapshotLegend,
   type SnapshotLegendItem,
   buildLegendModel,
-  buildTocStructKey,
   captureMapSnapshot,
-  clampLayerOpacity,
   filterFeaturesBySearch,
   legendCategoryField,
   renderTocBodyHtml,
 } from "@honua/sdk/cartography";
 import { isTruthyAttr, resolveBasemapStyleSpec } from "../cartography.js";
+import { storedIdOf } from "../context-aggregation.js";
 import { isReadingRows } from "../context-state.js";
-import { getFeatureId } from "../context.js";
 import {
   ICONS,
   UNREADABLE,
@@ -24,7 +22,6 @@ import {
   emptyHtml,
   exportFileName,
   formatLabel,
-  formatMetricValue,
   metaHtml,
   panelHtml,
   parseCsvList,
@@ -32,7 +29,7 @@ import {
   renderPartialPill,
   swatchHtml,
 } from "../format.js";
-import type { ChartGroups, ExplorationSnapshot, LayerEntry, ReadingStatus } from "../types.js";
+import type { ExplorationSnapshot, ReadingStatus } from "../types.js";
 import { BaseHTMLElement, HONUA_COUPLING_ATTRIBUTES, HonuaBaseElement } from "./base.js";
 import {
   type LayerAction,
@@ -81,14 +78,16 @@ export class HonuaFilterBuilderElement extends HonuaBaseElement {
           .join("")}${clauses.some((c) => !c.pinned) ? btnHtml(GHOST_SM, "data-clear-all", "Reset all") : ""}</div>`
       : "";
     const dis = can ? "" : "disabled";
-    this.innerHTML = `<div class="honua-filter-wrap"><div class="honua-filter-bar"><select class="honua-select" data-fb-field aria-label="Filter field" ${dis}>${opts || `<option value="">No fields</option>`}</select><select class="honua-select" data-fb-op aria-label="Filter operator" ${dis}><option value="eq">=</option><option value="neq">≠</option><option value="gte">≥</option><option value="lte">≤</option><option value="like">contains</option></select><input class="honua-input" type="text" data-fb-value placeholder="${can ? "Value…" : "Filtering unsupported"}" style="width:120px" ${dis}/>${btnHtml("", `data-fb-apply ${dis}`, `${ICONS.filter}<span>Apply</span>`)}</div>${chips}</div>`;
+    this.paint(
+      `<div class="honua-filter-wrap"><div class="honua-filter-bar"><select class="honua-select" data-fb-field aria-label="Filter field" ${dis}>${opts || `<option value="">No fields</option>`}</select><select class="honua-select" data-fb-op aria-label="Filter operator" ${dis}><option value="eq">=</option><option value="neq">≠</option><option value="gte">≥</option><option value="lte">≤</option><option value="like">contains</option></select><input class="honua-input" type="text" data-fb-value placeholder="${can ? "Value…" : "Filtering unsupported"}" style="width:120px" ${dis}/>${btnHtml("", `data-fb-apply ${dis}`, `${ICONS.filter}<span>Apply</span>`)}</div>${chips}</div>`,
+    );
 
     const apply = () => {
       if (!can || !this.cx) return;
-      const val = (k: string) => this.querySelector<HTMLInputElement | HTMLSelectElement>(`[data-fb-${k}]`)?.value;
-      const f = val("field");
-      const op = val("op") ?? "eq";
-      const raw = val("value")?.trim() ?? "";
+      const part = (k: string) => this.querySelector<HTMLInputElement | HTMLSelectElement>(`[data-fb-${k}]`)!;
+      const f = part("field").value;
+      const op = part("op").value;
+      const raw = part("value").value.trim();
       if (!f || !raw) return;
       const v: string | number =
         snapshot.fields.find((x) => x.name === f)?.type === "number" && Number.isFinite(Number(raw))
@@ -100,6 +99,7 @@ export class HonuaFilterBuilderElement extends HonuaBaseElement {
         ...this.ao,
         label: `${formatLabel(f)} ${op === "eq" ? "=" : op} ${raw}`,
       });
+      part("value").value = "";
     };
     this.on("[data-fb-apply]", apply);
     this.on("[data-fb-value]", (_e, ev) => (ev as KeyboardEvent).key === "Enter" && apply(), "keydown");
@@ -125,11 +125,12 @@ export class HonuaLayerListElement extends HonuaBaseElement {
   #e = new Set<string>();
   #q = "";
   #d: string | null = null;
-  #k = "";
+  /** The layer that the dragged one is over. */
+  #o: string | null = null;
   #s: ExplorationSnapshot | null = null;
   #b = false;
   #ac: LayerActionsCallback | null = null;
-  #av = 0;
+  /** The markup of the page's own actions, which the first list replaces. */
   #sl = "";
   #am = new Map<string, LayerAction>();
 
@@ -143,14 +144,16 @@ export class HonuaLayerListElement extends HonuaBaseElement {
 
   set layerActions(fn: LayerActionsCallback | null) {
     this.#ac = fn;
-    this.#av += 1;
-    this.#k = "";
     if (this.isConnected && this.#s) this.render(this.#s);
   }
 
   #bn(): void {
     if (this.#b) return;
     this.#b = true;
+    this.#sl =
+      this.querySelector<HTMLTemplateElement>("template[data-layer-actions]")?.innerHTML ??
+      this.querySelector<HTMLElement>('[slot="layer-actions"]')?.outerHTML ??
+      "";
     this.addEventListener("click", (ev) => this.#ck(ev));
     this.addEventListener("change", (ev) => {
       const el = ev.target as HTMLInputElement | null;
@@ -159,26 +162,6 @@ export class HonuaLayerListElement extends HonuaBaseElement {
     this.addEventListener("input", (ev) => this.#ip(ev));
     for (const t of ["dragstart", "dragover", "dragleave", "drop", "dragend"] as const)
       this.addEventListener(t, (ev) => this.#dg(ev as DragEvent));
-  }
-
-  #sh(title: string): void {
-    const search = isTruthyAttr(this, "searchable");
-    if (!this.querySelector(".honua-toc-list") || Boolean(this.querySelector(".honua-toc-search")) !== search) {
-      this.#sl ||=
-        this.querySelector<HTMLTemplateElement>("template[data-layer-actions]")?.innerHTML ??
-        this.querySelector<HTMLElement>('[slot="layer-actions"]')?.outerHTML ??
-        "";
-      this.innerHTML = panelHtml(
-        `${ICONS.layers}<span data-toc-title>${escapeHtml(title)}</span>`,
-        `${search ? `<div class="honua-toc-search"><span class="honua-search-icon">${ICONS.search}</span><input type="search" class="honua-input" data-toc-search placeholder="Filter layers…" aria-label="Filter layers" value="${escapeHtml(this.#q)}"/></div>` : ""}<div class="honua-toc-list"></div>`,
-        `<span class="honua-panel-meta" data-toc-count></span>`,
-        "honua-layer-items",
-      );
-      this.#k = "";
-      return;
-    }
-    const te = this.querySelector("[data-toc-title]");
-    if (te && te.textContent !== title) te.textContent = title;
   }
 
   #tg(snap: ExplorationSnapshot, gTog: string): void {
@@ -245,112 +228,80 @@ export class HonuaLayerListElement extends HonuaBaseElement {
   #dg(ev: DragEvent): void {
     const item = (ev.target as Element | null)?.closest<HTMLElement>("[data-toc-layer]");
     const id = item?.dataset.tocLayer;
-    const cl = item?.classList;
     const dt = ev.dataTransfer;
     if (ev.type === "dragstart" && id) {
       this.#d = id;
       dt?.setData("text/plain", id);
       if (dt) dt.effectAllowed = "move";
-      cl?.add("is-dragging");
-    } else if (ev.type === "dragover" && this.#d && cl) {
+    } else if (ev.type === "dragover" && this.#d && id) {
       ev.preventDefault();
       if (dt) dt.dropEffect = "move";
-      cl.add("is-drag-over");
-    } else if (ev.type === "dragleave") cl?.remove("is-drag-over");
-    else if (ev.type === "drop" && cl && id) {
+      if (this.#o === id) return;
+      this.#o = id;
+    } else if (ev.type === "dragleave") this.#o = null;
+    else if (ev.type === "drop" && id) {
       ev.preventDefault();
-      cl.remove("is-drag-over");
       const from = this.#d || dt?.getData("text/plain");
       const to = this.#s?.layers.findIndex((l) => l.id === id) ?? -1;
-      this.#d = null;
+      this.#d = this.#o = null;
       if (from && to >= 0) this.cx?.reorderLayer(from, to, this.ao);
-    } else if (ev.type === "dragend") {
-      this.#d = null;
-      this.querySelectorAll(".is-dragging,.is-drag-over").forEach((el) =>
-        el.classList.remove("is-dragging", "is-drag-over"),
-      );
-    }
-  }
-
-  #op(snapshot: ExplorationSnapshot): void {
-    for (const el of this.querySelectorAll<HTMLInputElement>("input[data-layer-opacity]")) {
-      const l = snapshot.layers.find((x) => x.id === el.dataset.layerOpacity);
-      if (!l) continue;
-      const pct = Math.round(clampLayerOpacity(l.opacity ?? 1) * 100);
-      if (document.activeElement !== el) el.value = String(pct);
-      if (el.nextElementSibling?.hasAttribute("data-opacity-readout")) el.nextElementSibling.textContent = `${pct}%`;
-    }
+    } else if (ev.type === "dragend") this.#d = this.#o = null;
+    if (this.#s) this.render(this.#s);
   }
 
   protected override render(snapshot: ExplorationSnapshot): void {
     this.#s = snapshot;
-    const boolAttr = (name: string) => this.ga(name) !== "false" && this.ga(name) !== "0";
-    const allowReorder = boolAttr("allow-reorder");
-    const allowZoom = this.canPublish("camera");
-    const showOpacity = boolAttr("show-opacity");
     this.#bn();
-    this.#sh(this.ga("label") ?? "Layers");
-    const ce = this.querySelector("[data-toc-count]");
-    const hasLayers = snapshot.layers.length > 0;
+    const { layers } = snapshot;
     const loadBody = this.rowsBody(snapshot);
-    const partialPill = renderPartialPill(snapshot.loadedRows);
-    const visibleCount = snapshot.layers.filter((l) => l.visible).length;
-    if (ce) ce.textContent = loadBody && !hasLayers ? "" : `${visibleCount}/${snapshot.layers.length}`;
-    const opts = {
-      primaryCount: matchingRows(snapshot),
-      query: this.#q,
-      collapsedGroups: this.#c,
-      expandedLayers: this.#e,
-      allowReorder,
-      allowZoom,
-      showOpacity,
-    };
-    const key = `${buildTocStructKey(snapshot.layers, opts)}\u001d${snapshot.layers.map((l) => (l as NestedLayerEntry).parentGroup ?? "").join("|")}\u001d${this.#av}\u001d${loadBody}\u001d${partialPill}`;
-    if (key === this.#k) {
-      this.#op(snapshot);
-      return;
-    }
-    this.#k = key;
-    const list = this.querySelector(".honua-toc-list");
-    if (!list) return;
-    if (!hasLayers && loadBody) {
-      list.innerHTML = loadBody;
-      return;
-    }
-    this.#drawLayers(snapshot.layers, opts);
-    list.insertAdjacentHTML("afterbegin", loadBody + partialPill);
+    const hidden = loadBody && !layers.length;
+    const search = isTruthyAttr(this, "searchable")
+      ? `<div class="honua-toc-search"><span class="honua-search-icon">${ICONS.search}</span><input type="search" class="honua-input" data-toc-search placeholder="Filter layers…" aria-label="Filter layers" value="${escapeHtml(this.#q)}"/></div>`
+      : "";
+    this.paint(
+      panelHtml(
+        `${ICONS.layers}<span>${escapeHtml(this.ga("label") ?? "Layers")}</span>`,
+        `${search}<div class="honua-toc-list">${loadBody}${hidden ? "" : renderPartialPill(snapshot.loadedRows) + this.#layersHtml(snapshot)}</div>`,
+        metaHtml(hidden ? "" : `${layers.filter((l) => l.visible).length}/${layers.length}`),
+        "honua-layer-items",
+      ),
+    );
   }
 
-  #drawLayers(layers: readonly LayerEntry[], options: Omit<Parameters<typeof renderTocBodyHtml>[1], "icons">): void {
-    const list = this.querySelector(".honua-toc-list")!;
-    const hasN = layers.some((l) => layerPath(l as NestedLayerEntry).length > 1);
-    const norm = hasN
-      ? layers.map((l) => {
-          const p = layerPath(l as NestedLayerEntry).join(" / ");
-          return p ? { ...l, group: p } : l;
-        })
-      : layers;
-    list.innerHTML = renderTocBodyHtml(norm, { ...options, icons: ICONS });
-    if (hasN) nestTocGroups(list, layers as readonly NestedLayerEntry[], this.#c);
+  #layersHtml(snapshot: ExplorationSnapshot): string {
+    const layers: readonly NestedLayerEntry[] = snapshot.layers;
+    const isOn = (name: string) => this.ga(name) !== "false" && this.ga(name) !== "0";
+    const isNested = layers.some((l) => layerPath(l).length > 1);
+    const list = document.createElement("div");
+    list.innerHTML = renderTocBodyHtml(
+      isNested ? layers.map((l) => ({ ...l, group: layerPath(l).join(" / ") || l.group })) : layers,
+      {
+        primaryCount: matchingRows(snapshot),
+        query: this.#q,
+        collapsedGroups: this.#c,
+        expandedLayers: this.#e,
+        allowReorder: isOn("allow-reorder"),
+        allowZoom: this.canPublish("camera"),
+        showOpacity: isOn("show-opacity"),
+        icons: ICONS,
+      },
+    );
+    if (isNested) nestTocGroups(list, layers, this.#c);
+    for (const { dataset, classList } of list.querySelectorAll<HTMLElement>("[data-toc-layer]")) {
+      classList.toggle("is-dragging", dataset.tocLayer === this.#d);
+      classList.toggle("is-drag-over", dataset.tocLayer === this.#o);
+    }
     this.#am = mountLayerActions({ list, layers, cb: this.#ac, sl: this.#sl });
+    return list.innerHTML;
   }
 }
 
 export type { SnapshotLegend, SnapshotLegendItem };
 
-const fmtCompact = (v: number) => formatMetricValue(v, { format: "compact" });
-
 interface LegendCounts {
   readonly status: ReadingStatus;
   readonly tallies: NonNullable<LegendModelOptions["tallies"]>;
 }
-
-const NO_CATEGORY = "Unknown";
-
-const tallyOf = ({ groups }: ChartGroups) => ({
-  counts: new Map(groups.flatMap((group) => (group.category === NO_CATEGORY ? [] : [[group.category, group.count]]))),
-  nulls: groups.find((group) => group.category === NO_CATEGORY)?.count ?? 0,
-});
 
 /** `<honua-legend>` — Legend of the current style, which can also filter by class. */
 export class HonuaLegendElement extends HonuaBaseElement {
@@ -381,7 +332,7 @@ export class HonuaLegendElement extends HonuaBaseElement {
     const hasBoth = layer.groups.length > 0 && scope.status === "ready";
     return {
       status: isIn("failed") ? "failed" : hasBoth ? "ready" : isIn("loading") ? "loading" : "ready",
-      tallies: { layer: tallyOf(layer), scope: tallyOf(scope) },
+      tallies: { layer: layer.groups, scope: scope.groups },
     };
   }
 
@@ -396,7 +347,7 @@ export class HonuaLegendElement extends HonuaBaseElement {
     const counts = this.#readCounts(snapshot);
     const loadBody = this.#pendingBody(snapshot, counts);
     if (loadBody) {
-      this.innerHTML = panelHtml(escapeHtml(title), loadBody, "", "honua-legend-items", "honua-legend-header");
+      this.paint(panelHtml(escapeHtml(title), loadBody, "", "honua-legend-items", "honua-legend-header"));
       return;
     }
     const interactive = isTruthyAttr(this, "interactive") && this.canPublish("filters") && snapshot.capabilities.filter;
@@ -405,8 +356,6 @@ export class HonuaLegendElement extends HonuaBaseElement {
       unit: this.ga("unit"),
       tallies: counts?.tallies,
       activeClause: this.followsSlice("filters") ? snapshot.filterClauses.legend : undefined,
-      formatLabel,
-      formatCompact: fmtCompact,
     });
     const { subtitle, items, overlays } = model;
     const statHtml = model.ramp
@@ -431,12 +380,14 @@ export class HonuaLegendElement extends HonuaBaseElement {
       ? `<div class="honua-legend-grid" style="${intHtml || statHtml ? "margin-top:8px;padding-top:8px;border-top:1px solid var(--honua-border)" : ""}">${overlays.map((o) => `<span class="honua-legend-entry">${swatchHtml(o.color)}<span>${escapeHtml(o.label)}</span>${o.count > 0 ? `<span class="honua-legend-count">${o.count}</span>` : ""}</span>`).join("")}</div>`
       : "";
 
-    this.innerHTML = panelHtml(
-      `${escapeHtml(title)}${subtitle ? `<span class="honua-panel-meta" style="font-weight:400">· ${escapeHtml(subtitle)}</span>` : ""}`,
-      intHtml || statHtml || ovHtml ? `${statHtml}${intHtml}${ovHtml}` : emptyHtml("No legend items."),
-      `<div class="honua-panel-actions">${this.scope(snapshot, this.vis(snapshot).length)}${counts ? "" : renderPartialPill(snapshot.loadedRows)}${hasAct && interactive ? btnHtml(GHOST_SM, "data-legend-reset", "Clear") : ""}</div>`,
-      "honua-legend-items",
-      "honua-legend-header",
+    this.paint(
+      panelHtml(
+        `${escapeHtml(title)}${subtitle ? `<span class="honua-panel-meta" style="font-weight:400">· ${escapeHtml(subtitle)}</span>` : ""}`,
+        intHtml || statHtml || ovHtml ? `${statHtml}${intHtml}${ovHtml}` : emptyHtml("No legend items."),
+        `<div class="honua-panel-actions">${this.scope(snapshot, this.vis(snapshot).length)}${counts ? "" : renderPartialPill(snapshot.loadedRows)}${hasAct && interactive ? btnHtml(GHOST_SM, "data-legend-reset", "Clear") : ""}</div>`,
+        "honua-legend-items",
+        "honua-legend-header",
+      ),
     );
 
     if (interactive) {
@@ -505,7 +456,7 @@ export class HonuaSearchElement extends HonuaBaseElement {
     const q = v.trim();
     if (this.cx && this.canPublish("filters")) {
       this.cx.setSearch(
-        !g || !q || filterFeaturesBySearch(this.cx.getSnapshot().allFeatures, v, getFeatureId).length ? v : "",
+        !g || !q || filterFeaturesBySearch(this.cx.getSnapshot().allFeatures, v, storedIdOf).length ? v : "",
         this.ao,
       );
     }
@@ -520,7 +471,7 @@ export class HonuaSearchElement extends HonuaBaseElement {
 
   #dom(): void {
     if (this.#in) return;
-    const ph = this.ga("placeholder") ?? "Search parcels, zones, IDs…";
+    const ph = this.ga("placeholder") ?? "Search…";
     this.innerHTML = `<div class="honua-search-box"><span class="honua-search-icon">${ICONS.search}</span><input type="search" class="honua-input" placeholder="${escapeHtml(ph)}" aria-label="${escapeHtml(ph)}"/><span class="honua-search-meta"></span></div><div class="honua-search-results" role="listbox" hidden></div>`;
     this.#in = this.querySelector("input");
     this.#mt = this.querySelector(".honua-search-meta");
@@ -637,14 +588,15 @@ export class HonuaExportElement extends HonuaBaseElement {
     const lblF = (f: string) => (f === "geojson" ? "GeoJSON" : f === "style" ? "Style" : f.toUpperCase());
 
     const ea = (f: string) => `data-export-btn data-export-format="${escapeHtml(f)}" ${isDis(f) ? "disabled" : ""}`;
-    this.innerHTML =
+    this.paint(
       list.length === 1
         ? btnHtml(
             "",
             ea(list[0]),
             `${ICONS.download}<span>${escapeHtml(this.ga("label") ?? `Export ${lblF(list[0])}`)}</span>${isMap(list[0]) || snapshot.error || this.rowsBody(snapshot) ? "" : metaHtml(`(${partial || count})`)}`,
           )
-        : `<div class="honua-basemap-bar">${list.map((f) => btnHtml("honua-btn-sm", ea(f), `${ICONS.download}<span>${escapeHtml(lblF(f))}</span>`)).join("")}${renderPartialPill(loadedRows)}</div>`;
+        : `<div class="honua-basemap-bar">${list.map((f) => btnHtml("honua-btn-sm", ea(f), `${ICONS.download}<span>${escapeHtml(lblF(f))}</span>`)).join("")}${renderPartialPill(loadedRows)}</div>`,
+    );
 
     this.on<HTMLButtonElement>("[data-export-btn]", (btn) => {
       const f = btn.dataset.exportFormat ?? list[0];
@@ -735,7 +687,7 @@ export class HonuaAlertBannerElement extends HonuaBaseElement {
           ? loadedRows.partialReason && `No alerts in the loaded rows. ${partialText(loadedRows)}`
           : "No data to check for alerts";
     if (unchecked) return `<div class="honua-alert-unchecked" role="status">${metaHtml(unchecked)}</div>`;
-    const label = this.ga("nominal-label") ?? "All monitored geofences clear · Live stream active";
+    const label = this.ga("nominal-label") ?? "No alerts";
     return `<div class="honua-alert-nominal" role="status"><span class="honua-alert-main"><span class="honua-pulse-dot"></span><span>${escapeHtml(label)}</span></span>${metaHtml(`${features.length} tracked`)}</div>`;
   }
 
@@ -744,19 +696,18 @@ export class HonuaAlertBannerElement extends HonuaBaseElement {
     const allowAck = this.hasAttribute("allow-acknowledge");
     const alerts = snapshot.alerts.slice(0, maxI && maxI > 0 ? Math.floor(maxI) : 3);
     if (!alerts.length) {
-      this.innerHTML = this.hasAttribute("show-nominal") ? this.#nominalHtml(snapshot) : "";
+      this.paint(this.hasAttribute("show-nominal") ? this.#nominalHtml(snapshot) : "");
       return;
     }
-    this.innerHTML = `<div class="honua-alert-stack">${alerts
-      .map(
-        (a) =>
-          `<div class="honua-alert honua-alert-${escapeHtml(a.severity)}${a.acknowledged ? " honua-alert-acknowledged" : ""}" role="alert"><div class="honua-alert-main">${ICONS.alert}<div class="honua-alert-copy"><span class="honua-alert-title">${escapeHtml(a.title)}</span>${a.detail ? `<span class="honua-alert-detail">${escapeHtml(a.detail)}</span>` : ""}<span class="honua-alert-time">${escapeHtml(a.timestamp.slice(11, 19))} UTC${a.acknowledged ? " · Ack" : ""}</span></div></div><div class="honua-alert-actions">${allowAck && !a.acknowledged ? btnHtml(GHOST_SM, `data-ack-alert="${escapeHtml(a.id)}" aria-label="Acknowledge alert" style="color:inherit"`, "Ack") : ""}${a.dismissible ? btnHtml(GHOST_SM, `data-dismiss-alert="${escapeHtml(a.id)}" aria-label="Dismiss alert" style="color:inherit"`, ICONS.close) : ""}</div></div>`,
-      )
-      .join("")}</div>`;
-    this.firstElementChild?.addEventListener("click", (ev) => {
-      const el = (ev.target as Element | null)?.closest<HTMLButtonElement>("[data-ack-alert],[data-dismiss-alert]");
-      if (el?.dataset.ackAlert) this.cx?.acknowledgeAlert(el.dataset.ackAlert, this.ao);
-      else if (el?.dataset.dismissAlert) this.cx?.dismissAlert(el.dataset.dismissAlert, this.ao);
-    });
+    this.paint(
+      `<div class="honua-alert-stack">${alerts
+        .map(
+          (a) =>
+            `<div class="honua-alert honua-alert-${escapeHtml(a.severity)}${a.acknowledged ? " honua-alert-acknowledged" : ""}" role="alert"><div class="honua-alert-main">${ICONS.alert}<div class="honua-alert-copy"><span class="honua-alert-title">${escapeHtml(a.title)}</span>${a.detail ? `<span class="honua-alert-detail">${escapeHtml(a.detail)}</span>` : ""}<span class="honua-alert-time">${escapeHtml(a.timestamp.slice(11, 19))} UTC${a.acknowledged ? " · Ack" : ""}</span></div></div><div class="honua-alert-actions">${allowAck && !a.acknowledged ? btnHtml(GHOST_SM, `data-ack-alert="${escapeHtml(a.id)}" aria-label="Acknowledge alert" style="color:inherit"`, "Ack") : ""}${a.dismissible ? btnHtml(GHOST_SM, `data-dismiss-alert="${escapeHtml(a.id)}" aria-label="Dismiss alert" style="color:inherit"`, ICONS.close) : ""}</div></div>`,
+        )
+        .join("")}</div>`,
+    );
+    this.on("[data-ack-alert]", (el) => this.cx?.acknowledgeAlert(el.dataset.ackAlert!, this.ao));
+    this.on("[data-dismiss-alert]", (el) => this.cx?.dismissAlert(el.dataset.dismissAlert!, this.ao));
   }
 }

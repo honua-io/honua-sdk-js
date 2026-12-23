@@ -1,5 +1,5 @@
 import { escapeHtml, filter } from "@honua/sdk";
-import type { FilterExpr } from "@honua/sdk";
+import type { FilterExpr, SourceField } from "@honua/sdk";
 import type { QueryFeature } from "@honua/sdk/query";
 import { isTruthyAttr, parseDeclarativeFilter } from "../cartography.js";
 import { getFeatureId } from "../context.js";
@@ -31,7 +31,7 @@ type RenderArgs = readonly [
   snapshot: ExplorationSnapshot,
   active: readonly QueryFeature[],
   cols: readonly string[],
-  nf: ReadonlySet<string>,
+  numeric: ReadonlyMap<string, SourceField>,
   pageSize: number,
   flags: number,
   scopeBadge: string,
@@ -40,7 +40,7 @@ type RenderArgs = readonly [
 function buildTableFilterExpr(
   query: string,
   col: string,
-  meta: readonly [readonly string[], ReadonlySet<string>],
+  meta: readonly [readonly string[], ReadonlyMap<string, SourceField>],
 ): FilterExpr | null {
   const t = query.trim();
   if (!t) return null;
@@ -96,9 +96,10 @@ export class HonuaFeatureTableElement extends HonuaBaseElement {
   #sortDir: "asc" | "desc" = "asc";
   #userSorted = false;
   #page = 0;
-  #colKey = "";
   #dom: ShellDom | null = null;
   #vtStop: (() => void) | null = null;
+  /** The rows on the page, or null when the virtual table shows and handles them. */
+  #pageRows: readonly QueryFeature[] | null = null;
 
   constructor() {
     super("table");
@@ -139,7 +140,7 @@ export class HonuaFeatureTableElement extends HonuaBaseElement {
     }
     const filterable = isTruthyAttr(this, "filterable") && this.canPublish("filters");
     const active = this.vis(snapshot);
-    const [cols, nf] = [this.#getCols(snapshot), this.#numFields(snapshot)];
+    const [cols, numeric] = [this.#getCols(snapshot), this.#numFields(snapshot)];
     if (this.#dom?.[3]?.value && !snapshot.filterClauses["table-filter"]) this.#dom[3].value = "";
     this.#ensureShell([label, cols, filterable, snapshot.capabilities.filter]);
     if (this.#dom?.[4]) this.#dom[4].hidden = !this.#dom[3]?.value;
@@ -150,7 +151,7 @@ export class HonuaFeatureTableElement extends HonuaBaseElement {
       snapshot,
       active,
       cols,
-      nf,
+      numeric,
       Math.floor(ps && ps > 0 ? ps : 25),
       fl,
       `${this.scope(snapshot, active.length)}${this.cx?.aggregationProvider?.queryPage ? "" : renderPartialPill(snapshot.loadedRows)}`,
@@ -164,6 +165,7 @@ export class HonuaFeatureTableElement extends HonuaBaseElement {
   }
 
   #renderVirtual(args: RenderArgs): void {
+    this.#pageRows = null;
     if (vtMod) {
       this.#vtStop = vtMod.render([
         this,
@@ -185,7 +187,7 @@ export class HonuaFeatureTableElement extends HonuaBaseElement {
   }
 
   #renderLocal(args: RenderArgs): void {
-    const [snapshot, active, cols, nf, pageSize, flags, scopeBadge] = args;
+    const [snapshot, active, cols, numeric, pageSize, flags, scopeBadge] = args;
     const sortable = this.ga("sortable") !== "false";
     const rows = sortRows(active, this.#sortField, this.#sortDir);
     const pc = Math.max(1, Math.ceil(rows.length / pageSize));
@@ -199,7 +201,7 @@ export class HonuaFeatureTableElement extends HonuaBaseElement {
       const pb = (d: number, t: string) =>
         btnHtml("honua-btn-sm", `data-page="${d}"${(d < 0 ? !p : p >= pc - 1) ? " disabled" : ""}`, t);
       const info = metaHtml(`${pc > 1 ? `${p + 1} / ${pc} · ${rows.length}` : `${rows.length} rows`}${hint}`);
-      metaEl.innerHTML = `${scopeBadge}${pc > 1 ? `${pb(-1, "Prev")}${info}${pb(1, "Next")}` : info}`;
+      this.paint(`${scopeBadge}${pc > 1 ? `${pb(-1, "Prev")}${info}${pb(1, "Next")}` : info}`, metaEl);
       this.on<HTMLButtonElement>("[data-page]", (btn) => {
         const next = this.#page + Number(btn.dataset.page);
         if (next >= 0 && next < pc) {
@@ -213,28 +215,29 @@ export class HonuaFeatureTableElement extends HonuaBaseElement {
       .map((c) => {
         const a = this.#sortField === c ? (this.#sortDir === "asc" ? " ↑" : " ↓") : "";
         const lbl = escapeHtml(formatLabel(c));
-        return `<th class="${nf.has(c) ? "is-num" : ""}">${sortable ? `<button type="button" data-sort="${escapeHtml(c)}">${lbl}${a}</button>` : lbl}</th>`;
+        return `<th class="${numeric.has(c) ? "is-num" : ""}">${sortable ? `<button type="button" data-sort="${escapeHtml(c)}">${lbl}${a}</button>` : lbl}</th>`;
       })
       .join("");
     const selId = flags & 2 ? snapshot.selectedFeatureId : null;
     const body = vis.length
-      ? vis.map((feat, idx) => this.#rowHtml(feat, start + idx, [selId, cols, nf])).join("")
+      ? vis.map((feat) => this.#rowHtml(feat, [selId, cols, numeric])).join("")
       : `<tr><td colspan="${cols.length || 1}" class="honua-empty">No matching features${hint}.</td></tr>`;
-    hostEl.innerHTML = `<table class="honua-table"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
-    this.#bindLocalEvents(vis);
+    this.paint(`<table class="honua-table"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`, hostEl);
+    this.#pageRows = vis;
+    this.#bindLocalEvents();
   }
 
-  #bindLocalEvents(vis: readonly QueryFeature[]): void {
-    this.on<HTMLButtonElement>("[data-sort]", (b) => b.dataset.sort && this.#toggleSort(b.dataset.sort));
+  #bindLocalEvents(): void {
+    this.on("[data-sort]", (b) => this.#pageRows && this.#toggleSort(b.dataset.sort!));
     this.on<HTMLTableRowElement>("[data-row-id]", (tr) => {
-      const f = vis[tr.sectionRowIndex];
+      const f = this.#pageRows?.[tr.sectionRowIndex];
       if (f) this.#selectRow(f);
     });
     this.on<HTMLTableRowElement>(
       "[data-row-id]",
       (tr, ev) => {
         const k = (ev as KeyboardEvent).key;
-        if (k === "Enter" || k === " ") {
+        if (this.#pageRows && (k === "Enter" || k === " ")) {
           ev.preventDefault();
           tr.click();
         }
@@ -245,18 +248,14 @@ export class HonuaFeatureTableElement extends HonuaBaseElement {
 
   #rowHtml(
     feat: QueryFeature,
-    idx: number,
-    meta: readonly [string | null, readonly string[], ReadonlySet<string>],
+    meta: readonly [string | null, readonly string[], ReadonlyMap<string, SourceField>],
   ): string {
-    const [selId, cols, nf] = meta;
-    const fid = getFeatureId(feat, idx);
+    const [selId, cols, numeric] = meta;
+    const fid = getFeatureId(feat);
     const cells = cols
       .map((col) => {
         const val = feat.properties?.[col];
-        if (col === "status" && (val === "Alert" || val === "Active")) {
-          return `<td><span class="honua-status-pill honua-status-${val.toLowerCase()}">${val}</span></td>`;
-        }
-        return `<td class="${nf.has(col) || typeof val === "number" ? "is-num" : ""}">${escapeHtml(formatCellValue(val, col))}</td>`;
+        return `<td class="${numeric.has(col) || typeof val === "number" ? "is-num" : ""}">${escapeHtml(formatCellValue(val, numeric.get(col)))}</td>`;
       })
       .join("");
     return `<tr data-row-id="${escapeHtml(fid)}" class="${selId === fid ? "is-selected" : ""}" tabindex="0">${cells}</tr>`;
@@ -276,8 +275,8 @@ export class HonuaFeatureTableElement extends HonuaBaseElement {
     if (isTruthyAttr(this, "zoom-on-select") && this.canPublish("camera")) this.cx.flyToFeature(feature, this.ao);
   }
 
-  #numFields(snapshot: ExplorationSnapshot): Set<string> {
-    return new Set(snapshot.fields.filter((f) => f.type === "number").map((f) => f.name));
+  #numFields(snapshot: ExplorationSnapshot): Map<string, SourceField> {
+    return new Map(snapshot.fields.filter((f) => f.type === "number").map((f) => [f.name, f]));
   }
 
   #getCols(snap: ExplorationSnapshot): string[] {
@@ -306,22 +305,18 @@ export class HonuaFeatureTableElement extends HonuaBaseElement {
         fb?.[1] as HTMLInputElement | undefined,
         fb?.[2] as HTMLButtonElement | undefined,
       ];
-      this.#colKey = "";
       if (filterable) this.#bindFilterBar();
     }
     const titleEl = q(".honua-panel-title");
     if (titleEl) titleEl.textContent = label;
     const [, , colEl, inEl] = this.#dom;
     if (colEl && inEl) {
-      const colsKey = cols.join(",");
-      if (colsKey !== this.#colKey) {
-        this.#colKey = colsKey;
-        const prev = colEl.value;
-        colEl.innerHTML = ["", ...cols]
+      this.paint(
+        ["", ...cols]
           .map((c) => `<option value="${escapeHtml(c)}">${c ? escapeHtml(formatLabel(c)) : "All columns"}</option>`)
-          .join("");
-        colEl.value = cols.includes(prev) ? prev : "";
-      }
+          .join(""),
+        colEl,
+      );
       colEl.disabled = inEl.disabled = !canFilter;
     }
   }

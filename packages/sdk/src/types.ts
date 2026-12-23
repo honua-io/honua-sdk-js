@@ -114,6 +114,8 @@ export interface SourceField {
   readonly type: "string" | "number" | "boolean" | "date" | "geometry" | "json" | "unknown";
   readonly nullable?: boolean;
   readonly alias?: string;
+  /** How to show its numbers. Without a format they keep every digit. */
+  readonly format?: "number" | "decimal" | "compact" | "percent" | "currency";
 }
 
 export interface SourceCapabilities {
@@ -586,8 +588,16 @@ export interface HonuaMapLike {
   getCanvas?(): HTMLCanvasElement;
   loaded?(): boolean;
   isStyleLoaded?(): boolean;
-  on?(event: string, layerOrListener: string | ((ev: any) => void), listener?: (ev: any) => void): unknown;
-  off?(event: string, layerOrListener: string | ((ev: any) => void), listener?: (ev: any) => void): unknown;
+  on?(
+    event: string,
+    layersOrListener: string | readonly string[] | ((ev: any) => void),
+    listener?: (ev: any) => void,
+  ): unknown;
+  off?(
+    event: string,
+    layersOrListener: string | readonly string[] | ((ev: any) => void),
+    listener?: (ev: any) => void,
+  ): unknown;
   once?(event: string, listener: (ev: any) => void): unknown;
   remove?(): unknown;
 }

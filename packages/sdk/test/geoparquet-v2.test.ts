@@ -1,4 +1,5 @@
-import { HonuaValidationError, createHonua, parseGeoParquetMetadata, parseParameterizedGeometryType } from "@honua/sdk";
+import { HonuaValidationError, createHonua } from "@honua/sdk";
+import { parseGeoParquetMetadata, parseParameterizedGeometryType } from "@honua/sdk/cloud-native";
 import { decodeWkb } from "@honua/sdk/geometry";
 import { describe, expect, it, vi } from "vitest";
 

@@ -232,6 +232,27 @@ it("reorders layers via up/down buttons and drag-and-drop and syncs MapLibre z-o
   expect(exp.context.getSnapshot().layers[0].id).toBe("shelters");
 });
 
+it("marks a dragged layer and the one below it, also after new data", async () => {
+  document.body.innerHTML = `<honua-exploration source="toc-sites"><honua-layer-list></honua-layer-list></honua-exploration>`;
+  await flush();
+  const { context } = document.querySelector<HonuaExplorationElement>("honua-exploration")!;
+  const row = (id: string) => document.querySelector<HTMLElement>(`[data-toc-layer="${id}"]`)!;
+  const drag = (id: string, type: string) =>
+    row(id).dispatchEvent(new Event(type, { bubbles: true, cancelable: true }));
+  const marked = () => [row("shelters").matches(".is-dragging"), row("flood-zones").matches(".is-drag-over")];
+  drag("shelters", "dragstart");
+  drag("flood-zones", "dragover");
+  expect(marked()).toEqual([true, true]);
+  context.setLayerOpacity("tsunami-zones", 0.5);
+  await flush();
+  expect(marked()).toEqual([true, true]);
+  drag("flood-zones", "dragleave");
+  expect(marked()).toEqual([true, false]);
+  drag("flood-zones", "dragover");
+  drag("shelters", "dragend");
+  expect(marked()).toEqual([false, false]);
+});
+
 it("zooms camera bounds to overlay and primary layer extents via zoomToLayer", async () => {
   document.body.innerHTML = `<honua-exploration source="toc-sites"><honua-layer-list id="toc"></honua-layer-list></honua-exploration>`;
   await flush();
@@ -282,6 +303,24 @@ it("renders inline legendItems and description, filters when searchable, and kee
   toc.querySelector<HTMLButtonElement>('[data-layer-toggle="shelters"]')!.click();
   await flush();
   expect(exp.context.getSnapshot().layers.find((l) => l.id === "shelters")?.visible).toBe(true);
+});
+
+it("keeps the buttons and the slider of a layer while other things change", async () => {
+  document.body.innerHTML = `<honua-exploration source="toc-sites"><honua-layer-list id="toc"></honua-layer-list></honua-exploration>`;
+  await flush();
+  const { context } = document.querySelector<HonuaExplorationElement>("honua-exploration")!;
+  const toc = document.querySelector<HTMLElement>("#toc")!;
+  toc.querySelector<HTMLButtonElement>('[data-layer-expand="flood-zones"]')!.click();
+  const part = (selector: string) => toc.querySelector<HTMLInputElement>(selector)!;
+  const [eye, slider] = ['[data-layer-toggle="flood-zones"]', '[data-layer-opacity="flood-zones"]'].map(part);
+  slider.focus();
+  context.toggleLayer("shelters", false);
+  context.setLayerOpacity("flood-zones", 0.4);
+  await flush();
+  expect(part('[data-layer-toggle="flood-zones"]')).toBe(eye);
+  expect(document.activeElement).toBe(slider);
+  expect(slider.value).toBe("40");
+  expect(toc.querySelector('[data-opacity-readout="flood-zones"]')?.textContent).toBe("40%");
 });
 
 it("normalizes padded layer group names when toggling visibility", async () => {

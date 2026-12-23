@@ -3,7 +3,7 @@ import { computeGeometryCentroid } from "../geometry/index.js";
 import { LINE_FILTER, POINT_FILTER, POLYGON_FILTER, makeLayer } from "../style.js";
 import type { VisualizationPreset } from "../types.js";
 import type { MapTheme } from "./color.js";
-import { IS_ALERT, IS_GHOST, IS_SEL, findFirstLabelLayerId } from "./layers.js";
+import { IS_GHOST, IS_SEL, findFirstLabelLayerId } from "./layers.js";
 import { type TocLayerInput, clampLayerOpacity } from "./toc.js";
 
 export interface MapCameraTarget {
@@ -115,7 +115,7 @@ function applyPrimaryPointOpacity(
   } else if (id.endsWith("-cluster-count")) {
     setP(id, "text-opacity", op);
   } else if (id.endsWith("-point-halo")) {
-    setP(id, "circle-opacity", ["case", IS_ALERT, 0.34 * op, IS_SEL, 0.34 * op, 0.2 * op]);
+    setP(id, "circle-opacity", ["case", IS_SEL, 0.34 * op, 0.2 * op]);
   } else if (id.endsWith("-point")) {
     const cOp =
       viz?.kind === "heatmap"

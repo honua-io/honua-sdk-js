@@ -1,6 +1,7 @@
 import type { BBox, Feature, FeatureCollection } from "geojson";
 import type { ArchiveLayers, ArchiveTiles } from "./archive-tiles.js";
 import { basemapReady } from "./basemap-ready.js";
+import { fitPresetToRows } from "./cartography/color.js";
 import { HonuaAbortError, HonuaCapabilityNotSupportedError, HonuaValidationError } from "./errors.js";
 import { type HonuaEventBus, createChildBus } from "./events.js";
 import { computeFeaturesBBox, hasGeometry } from "./filter.js";
@@ -100,16 +101,32 @@ function prefersReducedMotion(): boolean {
   );
 }
 
+type CategoryColors = Readonly<Record<string, string>>;
+
+/**
+ * The colors of the categories, the largest first. A category that has a color keeps it when the rows change, until
+ * another one needs the color and no row has the category.
+ */
 function buildTopCategories(
   counts: Map<string, number>,
-  palette: Parameters<typeof resolvePalette>[0],
-  maxCats: number,
-): Record<string, string> {
+  {
+    palette,
+    maxCategories = MAX_QUALITATIVE_CATEGORIES,
+  }: Pick<Extract<VisualizationPreset, { kind: "categorical" }>, "palette" | "maxCategories">,
+  earlier: CategoryColors,
+): CategoryColors {
   const pal = resolvePalette(palette, "okabe-ito");
   const sorted = [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-  const categories: Record<string, string> = {};
-  for (let i = 0; i < Math.min(sorted.length, maxCats); i += 1) {
-    categories[sorted[i][0]] = pal[i % pal.length];
+  const categories: Record<string, string> = { ...earlier };
+  for (const [category] of sorted) {
+    if (Object.hasOwn(categories, category)) continue;
+    const listed = Object.keys(categories);
+    const isFull = listed.length >= Math.max(1, maxCategories);
+    const departed = isFull ? listed.find((name) => !counts.has(name)) : undefined;
+    if (isFull && departed === undefined) break;
+    const color = departed === undefined ? pal[listed.length % pal.length] : categories[departed];
+    if (departed !== undefined) delete categories[departed];
+    categories[category] = color;
   }
   return categories;
 }
@@ -117,6 +134,7 @@ function buildTopCategories(
 function hydratePresetFromFeatures(
   preset: VisualizationPreset | undefined,
   features: readonly Feature[] | undefined,
+  earlier: CategoryColors,
 ): VisualizationPreset | undefined {
   if (!preset || !features?.length) return preset;
   if (preset.kind === "categorical" && (!preset.categories || !Object.keys(preset.categories).length)) {
@@ -126,14 +144,7 @@ function hydratePresetFromFeatures(
       if (raw !== null && raw !== undefined && raw !== "") counts.set(String(raw), (counts.get(String(raw)) ?? 0) + 1);
     }
     if (counts.size > 0) {
-      return {
-        ...preset,
-        categories: buildTopCategories(
-          counts,
-          preset.palette,
-          Math.max(1, preset.maxCategories ?? MAX_QUALITATIVE_CATEGORIES),
-        ),
-      };
+      return { ...preset, categories: buildTopCategories(counts, preset, earlier) };
     }
   }
   if (
@@ -155,29 +166,10 @@ function hydratePresetFromFeatures(
       counts.set(String(raw), (counts.get(String(raw)) ?? 0) + 1);
     }
     if (!hasNum && counts.size > 0) {
-      return { ...preset, categories: buildTopCategories(counts, preset.palette, MAX_QUALITATIVE_CATEGORIES) };
+      return { ...preset, categories: buildTopCategories(counts, { palette: preset.palette }, earlier) };
     }
   }
-  if ((preset.kind === "choropleth" || preset.kind === "extrusion") && !preset.breaks?.length && !preset.values) {
-    const field = preset.kind === "choropleth" ? preset.field : (preset.colorField ?? preset.heightField);
-    const normalizeBy = preset.kind === "choropleth" ? preset.normalizeBy : undefined;
-    const vals: number[] = [];
-    for (const f of features) {
-      const props = f.properties as Record<string, unknown> | null;
-      const raw = props?.[field];
-      const num =
-        typeof raw === "number" ? raw : raw === null || raw === undefined || raw === "" ? Number.NaN : Number(raw);
-      if (!Number.isFinite(num)) continue;
-      if (normalizeBy) {
-        const denom = Number(props?.[normalizeBy]);
-        if (Number.isFinite(denom) && denom > 0) vals.push(num / denom);
-      } else {
-        vals.push(num);
-      }
-    }
-    if (vals.length > 0) return { ...preset, values: vals };
-  }
-  return preset;
+  return fitPresetToRows(preset, features);
 }
 
 function clusterOptsFor(preset?: VisualizationPreset): Record<string, unknown> {
@@ -205,34 +197,100 @@ function resolvePreset(options: Pick<MountOptions, "style" | "visualization">): 
 
 type LayerOptions = Omit<MountOptions, "source" | "center" | "zoom" | "basemap" | "maplibre">;
 
-interface DrawnLayers {
-  layerIds: string[];
-  layerCleanups: Array<() => void>;
-}
+type PaintValue = readonly [layerId: string, name: string, value: unknown];
 
-interface MountedSource extends DrawnLayers {
-  readonly source: HonuaSource<any>;
+const paintOf = ({ id, paint }: Record<string, unknown>): PaintValue[] =>
+  Object.entries(paint ?? {}).map(([name, value]) => [String(id), name, value]);
+
+/** What the map holds of one source: its rows or its tiles, its style and its layers. */
+class MountedSource {
   rows?: MountedRows;
+  layerIds: string[] = [];
+  layerCleanups: Array<() => void> = [];
   lastFc?: FeatureCollection;
-  preset?: VisualizationPreset;
   /** The layers of an archive, or "images" when the tiles have none. Absent for rows. */
   tileLayers?: ArchiveLayers | "images";
-  readonly layerOpts: LayerOptions;
+  #preset: VisualizationPreset | undefined;
+  /** The colors that the categories have on the map. */
+  #categoryColors: CategoryColors = {};
+  #describedPaint: ReadonlySet<string> = new Set();
+  /** The id on the map of each described layer. */
+  #idsOnMap: ReadonlyMap<string, string> = new Map();
+
+  constructor(
+    readonly source: HonuaSource<any>,
+    readonly layerOpts: LayerOptions,
+  ) {
+    this.#preset = resolvePreset(layerOpts);
+  }
+
+  get preset(): VisualizationPreset | undefined {
+    return this.#preset;
+  }
+
+  set preset(preset: VisualizationPreset | undefined) {
+    this.#preset = preset;
+    this.#categoryColors = {};
+  }
+
+  /** The layers for the rows that the source has now, or for every layer of its archive. */
+  describeLayers(): readonly Record<string, unknown>[] {
+    const { id } = this.source;
+    const { tileLayers } = this;
+    if (tileLayers === "images") return [];
+    if (tileLayers) {
+      const preset = presetForTiles(this.#preset, tileLayers);
+      return tileLayers.names.flatMap((name) =>
+        buildVisualizationLayers(`${id}-${name}`, preset).map((spec) => ({
+          ...spec,
+          source: id,
+          "source-layer": name,
+        })),
+      );
+    }
+    const preset = hydratePresetFromFeatures(this.#preset, this.lastFc?.features, this.#categoryColors);
+    if (preset && "categories" in preset && preset.categories) this.#categoryColors = preset.categories;
+    const layers = buildVisualizationLayers(id, preset);
+    this.#describedPaint = new Set(layers.flatMap(paintOf).map((value) => JSON.stringify(value)));
+    return layers;
+  }
+
+  /** The paint that other rows change. The app may have set the rest of it on the map. */
+  changedPaint(): PaintValue[] {
+    const earlier = this.#describedPaint;
+    return this.describeLayers()
+      .flatMap(paintOf)
+      .filter((value) => !earlier.has(JSON.stringify(value)))
+      .map(([id, name, value]) => [this.#idsOnMap.get(id) ?? id, name, value]);
+  }
+
+  /** Add the layers to the map, which has none of this source. */
+  draw(map: HonuaMapLike, attachInteractions: ReturnType<typeof layerInteractions>): void {
+    this.releaseLayers();
+    const layers = this.describeLayers();
+    this.layerIds = addVizLayers(map, layers);
+    this.#idsOnMap = new Map(this.layerIds.map((id, index) => [String(layers[index].id), id]));
+    this.layerCleanups = attachInteractions(this.source.id, this.layerIds, this.layerOpts);
+  }
+
+  releaseLayers(): void {
+    this.layerCleanups = runCleanups(this.layerCleanups);
+  }
 }
 
 const presetForTiles = (preset: VisualizationPreset | undefined, { listed, spread }: ArchiveLayers) =>
-  hydratePresetFromFeatures(preset, preset?.kind === "categorical" ? listed : spread);
+  hydratePresetFromFeatures(preset, preset?.kind === "categorical" ? listed : spread, {});
 
-/** Whether the preset colors by the values of a field and nothing tells its classes. */
-function lacksClasses(preset: VisualizationPreset | undefined): boolean {
-  if (preset?.kind === "categorical") return !Object.keys(preset.categories ?? {}).length;
-  if (preset?.kind !== "choropleth" && preset?.kind !== "extrusion") return false;
-  if (preset.kind === "extrusion") {
-    if (!preset.colorField && !preset.palette) return false;
-    if (Object.keys(preset.categories ?? {}).length) return false;
-  }
-  const classifiesValues = preset.classification !== "manual" && preset.values?.length;
-  return !preset.breaks?.length && !classifiesValues;
+/** Whether the preset colors by the values of a field and neither it nor the archive tells its classes. */
+function lacksClasses(preset: VisualizationPreset, layers: ArchiveLayers): boolean {
+  const fitted = presetForTiles(preset, layers);
+  if (fitted && "categories" in fitted && Object.keys(fitted.categories ?? {}).length) return false;
+  if (preset.kind === "categorical") return true;
+  if (preset.kind !== "choropleth" && preset.kind !== "extrusion") return false;
+  if (preset.kind === "extrusion" && !preset.colorField && !preset.palette) return false;
+  if (preset.breaks?.length) return false;
+  const { breaks, values } = fitted as typeof preset;
+  return preset.classification === "manual" || !(breaks?.length || values?.length);
 }
 
 /** Tiles have no rows to group, images have none to color, and an archive can leave out which values it has. */
@@ -241,7 +299,7 @@ function requireDrawable({ source: { protocol, id }, tileLayers }: MountedSource
   const visualization = `visualization "${preset.kind}"`;
   if (tileLayers === "images" || preset.kind === "cluster")
     throw new HonuaCapabilityNotSupportedError(visualization, protocol, id);
-  if (lacksClasses(presetForTiles(preset, tileLayers)))
+  if (lacksClasses(preset, tileLayers))
     throw new HonuaCapabilityNotSupportedError(`${visualization} without \`breaks\` or \`categories\``, protocol, id);
 }
 
@@ -252,37 +310,22 @@ function freeLayerId(map: HonuaMapLike, id: string): string {
   return free;
 }
 
-/** Draw the rows of a source, or every layer of its archive. */
-function addVizLayers(map: HonuaMapLike, sourceId: string, { preset, tileLayers, lastFc }: MountedSource): string[] {
-  const ids: string[] = [];
-  if (typeof map.addLayer !== "function" || tileLayers === "images") return ids;
+/** Add the layers, and return the ids that they have on the map. */
+function addVizLayers(map: HonuaMapLike, specs: readonly Record<string, unknown>[]): string[] {
+  if (typeof map.addLayer !== "function") return [];
   const labelBeforeId = findFirstLabelLayerId(map);
-  const tilePreset = tileLayers && presetForTiles(preset, tileLayers);
-  const specs = tileLayers
-    ? tileLayers.names.flatMap((name) =>
-        buildVisualizationLayers(`${sourceId}-${name}`, tilePreset).map((spec) => ({
-          ...spec,
-          source: sourceId,
-          "source-layer": name,
-        })),
-      )
-    : buildVisualizationLayers(sourceId, hydratePresetFromFeatures(preset, lastFc?.features));
-  for (const spec of specs as readonly Record<string, unknown>[]) {
+  return specs.map((spec) => {
     const below = spec.type === "fill" || spec.type === "line" || spec.type === "heatmap";
     const id = freeLayerId(map, String(spec.id));
-    map.addLayer({ ...spec, id }, below ? labelBeforeId : undefined);
-    ids.push(id);
-  }
-  return ids;
+    map.addLayer?.({ ...spec, id }, below ? labelBeforeId : undefined);
+    return id;
+  });
 }
 
-/** Draw tiles that are images, and return the ids of the added layers. */
-function addImageLayers(map: HonuaMapLike, sourceId: string, spec: Readonly<Record<string, unknown>>): string[] {
+/** Draw tiles that are images. */
+function addImageLayer(map: HonuaMapLike, sourceId: string, spec: Readonly<Record<string, unknown>>): void {
   map.addSource?.(sourceId, spec);
-  if (typeof map.addLayer !== "function") return [];
-  const id = freeLayerId(map, `${sourceId}-raster`);
-  map.addLayer({ id, type: "raster", source: sourceId });
-  return [id];
+  map.addLayer?.({ id: freeLayerId(map, `${sourceId}-raster`), type: "raster", source: sourceId });
 }
 
 /** Whether the map is still there. The app can dispose it while a source is being added to it. */
@@ -343,31 +386,26 @@ export async function mountMap(
 
   const attachLayerInteractions = layerInteractions(map, maplibre, bus);
 
-  function drawLayers(sourceId: string, entry: Readonly<MountedSource>): DrawnLayers {
-    const layerIds = addVizLayers(map, sourceId, entry);
-    return { layerIds, layerCleanups: attachLayerInteractions(sourceId, layerIds, entry.layerOpts) };
-  }
-
   async function mountSingleSource(source: HonuaSource<any>, layerOpts: LayerOptions): Promise<string> {
     lifetime.requireMap();
     const sourceId = source.id;
     if (mountedSources.has(sourceId) || map.getSource?.(sourceId)) {
       throw new HonuaValidationError(`Source id "${sourceId}" is already on the map. Open the source with another id`);
     }
-    const preset = resolvePreset(layerOpts);
+    const entry = new MountedSource(source, layerOpts);
     const isImage = source.protocol === "cog" && Boolean(source.url);
-    const entry: MountedSource = { source, layerIds: [], layerCleanups: [], preset, layerOpts };
     if (isImage) entry.tileLayers = "images";
     mountedSources.set(sourceId, entry);
     try {
       if (source.protocol === "pmtiles" && source.url) {
         const tiles = await openArchive(source, layerOpts.signal);
-        Object.assign(entry, drawArchive(entry, tiles));
+        entry.tileLayers = tiles.layers ?? "images";
+        drawArchive(entry, tiles);
       } else if (isImage) {
-        requireDrawable(entry, preset);
+        requireDrawable(entry, entry.preset);
         const { url, bounds } = await openImage(source, layerOpts.signal);
         if (bounds && mustFit(source)) fitTo(bounds);
-        entry.layerIds = addImageLayers(map, sourceId, { type: "raster", tiles: [url], tileSize: 256 });
+        addImageLayer(map, sourceId, { type: "raster", tiles: [url], tileSize: 256 });
       } else await mountRows(source, layerOpts);
       lifetime.requireMap();
       return sourceId;
@@ -386,16 +424,16 @@ export async function mountMap(
     return tiles;
   }
 
-  function drawArchive(entry: Readonly<MountedSource>, tiles: ArchiveTiles): Partial<MountedSource> {
-    const { source, preset } = entry;
-    const tileLayers: MountedSource["tileLayers"] = tiles.layers ?? "images";
-    const opened = { ...entry, tileLayers };
+  function drawArchive(entry: MountedSource, tiles: ArchiveTiles): void {
+    const { source } = entry;
     try {
-      requireDrawable(opened, preset);
+      requireDrawable(entry, entry.preset);
       if (mustFit(source)) fitTo(tiles.bounds ?? null);
-      if (!tiles.layers) return { tileLayers, layerIds: addImageLayers(map, source.id, tiles.source) };
-      map.addSource?.(source.id, tiles.source);
-      return { tileLayers, ...drawLayers(source.id, opened) };
+      if (!tiles.layers) addImageLayer(map, source.id, tiles.source);
+      else {
+        map.addSource?.(source.id, tiles.source);
+        entry.draw(map, attachLayerInteractions);
+      }
     } catch (error) {
       tiles.close();
       throw error;
@@ -457,10 +495,17 @@ export async function mountMap(
     const shown = map.getSource?.(sourceId);
     if (shown) {
       shown.setData?.(drawable);
+      for (const [layerId, name, value] of entry.changedPaint()) map.setPaintProperty?.(layerId, name, value);
+      return;
+    }
+    if (map.getStyle && !map.getStyle()) {
+      // The app has set another map style. The map itself reports it when that style fails.
+      const drawLatest = () => showFeatures(sourceId, entry.lastFc ?? drawable);
+      basemapReady(map, {}).then(drawLatest, () => {});
       return;
     }
     map.addSource?.(sourceId, { type: "geojson", data: drawable, ...clusterOptsFor(entry.preset) });
-    Object.assign(entry, drawLayers(sourceId, entry));
+    entry.draw(map, attachLayerInteractions);
   }
 
   const ready = basemapReady(map, options).then(async () => {
@@ -487,10 +532,10 @@ export async function mountMap(
           ? { ...features, features: features.features.filter(hasGeometry) }
           : { type: "FeatureCollection", features: features.filter(hasGeometry) };
       if (lifetime.isOver) return;
-      const entry = mountedSources.get(targetSourceId);
-      entry?.rows?.release();
-      if (entry) entry.lastFc = fc;
-      map.getSource?.(targetSourceId)?.setData?.(fc);
+      const rows = mountedSources.get(targetSourceId)?.rows;
+      rows?.release();
+      if (rows) showFeatures(targetSourceId, fc);
+      else map.getSource?.(targetSourceId)?.setData?.(fc);
     },
 
     async setFilter(expr: FilterExpr | null, targetSourceId = primarySource.id) {
@@ -512,7 +557,6 @@ export async function mountMap(
         return;
       }
 
-      entry.layerCleanups = runCleanups(entry.layerCleanups);
       for (const lid of entry.layerIds) {
         if (map.getLayer?.(lid)) map.removeLayer?.(lid);
       }
@@ -523,7 +567,7 @@ export async function mountMap(
       }
 
       entry.preset = nextPreset;
-      Object.assign(entry, drawLayers(targetSourceId, entry));
+      entry.draw(map, attachLayerInteractions);
     },
 
     fitBounds(bbox: BBox, fitOpts) {
@@ -550,7 +594,7 @@ export async function mountMap(
       lifetime.end();
       for (const entry of mountedSources.values()) {
         entry.rows?.dispose();
-        entry.layerCleanups = runCleanups(entry.layerCleanups);
+        entry.releaseLayers();
       }
       bus.clear();
       mountedSources.clear();

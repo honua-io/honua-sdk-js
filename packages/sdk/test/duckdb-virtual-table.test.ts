@@ -210,8 +210,10 @@ it("executes count, sum, avg, min, and max aggregations with BigInt coercion", a
 it("executes groupBy aggregations with stat and valueField", async () => {
   const { connection, queries } = createMockConnection(() =>
     asArrowTable([
-      { category: "Residential", value: 3200, count: 8n },
-      { category: "Agricultural", value: 1050, count: 4n },
+      { stored: "Residential", type: "VARCHAR", value: 3200, count: 8n },
+      { stored: "Agricultural", type: "VARCHAR", value: 1050, count: 4n },
+      { stored: null, type: "VARCHAR", value: 300, count: 2n },
+      { stored: "", type: "VARCHAR", value: 200, count: 1n },
     ]),
   );
   const provider = createDuckDbAggregationProvider({ connection, tableName: "parcels" });
@@ -225,11 +227,42 @@ it("executes groupBy aggregations with stat and valueField", async () => {
 
   expect(grouped).toEqual({
     groups: [
-      { category: "Residential", value: 3200, count: 8 },
-      { category: "Agricultural", value: 1050, count: 4 },
+      { category: "Residential", storedValues: ["Residential"], value: 3200, count: 8 },
+      { category: "Agricultural", storedValues: ["Agricultural"], value: 1050, count: 4 },
+      { category: "Unknown", storedValues: [null, ""], value: 500, count: 3 },
     ],
   });
-  expect(queries[0]).toContain("GROUP BY 1 ORDER BY value DESC, category ASC");
+  expect(queries[0]).toContain("GROUP BY 1, 2 ORDER BY value DESC, stored ASC");
+});
+
+it.each([
+  ["7", "BIGINT", 7],
+  ["1.5", "DECIMAL(18,3)", 1.5],
+  ["9007199254740993", "BIGINT", "9007199254740993"],
+  ["9007199254740992", "BIGINT", "9007199254740992"],
+  ["2026-01-05 08:00:00", "TIMESTAMP", "2026-01-05T08:00:00Z"],
+  ["2026-01-05 08:00:00.25", "TIMESTAMP_NS", "2026-01-05T08:00:00.250Z"],
+  ["2026-01-05 08:00:00+02", "TIMESTAMP WITH TIME ZONE", "2026-01-05T06:00:00Z"],
+  ["2026-01-05 08:00:00+05:30", "TIMESTAMP WITH TIME ZONE", "2026-01-05T02:30:00Z"],
+  ["infinity", "TIMESTAMP", "infinity"],
+  ["true", "BOOLEAN", true],
+  ["7", "VARCHAR", "7"],
+  ["2026-01-05", "DATE", "2026-01-05"],
+  ["1 day", "INTERVAL", "1 day"],
+  ["1.500", "DECIMAL(18,3)", 1.5],
+  ["0.30000000000000004", "DOUBLE", 0.30000000000000004],
+  ["123456789012345.123", "DECIMAL(18,3)", "123456789012345.123"],
+  ["12345678901234567890.00", "DECIMAL(38,2)", "12345678901234567890"],
+  ["-7.000", "DECIMAL(18,3)", -7],
+  ["0.1", "FLOAT", 0.10000000149011612],
+  ["0.012345678901234", "DECIMAL(18,15)", 0.012345678901234],
+  ["1.2345678901234568e-05", "DOUBLE", 1.2345678901234568e-5],
+  ["Infinity", "DOUBLE", "Infinity"],
+])("reads the stored value %s of the type %s", async (stored, type, expected) => {
+  const { connection } = createMockConnection(() => asArrowTable([{ stored, type, value: 1, count: 1n }]));
+  const provider = createDuckDbAggregationProvider({ connection, tableName: "parcels" });
+  const grouped = await provider.aggregate({ kind: "groupBy", field: "zoning" });
+  expect(grouped?.groups).toEqual([{ category: String(expected), storedValues: [expected], value: 1, count: 1 }]);
 });
 
 it("executes histogram and timeseries aggregations", async () => {

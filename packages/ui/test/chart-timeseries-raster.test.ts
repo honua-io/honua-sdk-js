@@ -226,6 +226,29 @@ it("<honua-chart> preserves numeric time values in provider-backed timeseries br
   ctx.dispose();
 });
 
+it("<honua-chart> takes no drag or click once the page switches that off", async () => {
+  const ctx = createExplorationContext({ features: TS_FEATURES, sourceId: "ts-off" });
+  const chart = await mountTimeseriesChart(ctx, { field: "observed_at", metric: "sum", "value-field": "sales" });
+  chart.setAttribute("cross-filter", "false");
+  const svg = chart.querySelector<SVGSVGElement>("svg.honua-ts-svg")!;
+  svg.dispatchEvent(new MouseEvent("pointerdown", { clientX: 84, bubbles: true }));
+  window.dispatchEvent(new MouseEvent("pointerup", { clientX: 180 }));
+  await flush();
+  expect(Object.keys(ctx.getSnapshot().filterClauses)).toHaveLength(0);
+
+  for (const [name, value] of [
+    ["type", "scatter"],
+    ["x-field", "sales"],
+    ["y-field", "temp"],
+  ])
+    chart.setAttribute(name, value);
+  chart.setAttribute("publish", "none");
+  chart.querySelector("[data-scatter-idx]")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  await flush();
+  expect(ctx.getSnapshot().selectedFeatureId).toBeNull();
+  ctx.dispose();
+});
+
 it("<honua-chart> cleans up SVG pointer brush on window pointercancel and outside pointerup", async () => {
   const ctx = createExplorationContext({ features: TS_FEATURES, sourceId: "ts-drag" });
   const chart = await mountTimeseriesChart(ctx, { field: "observed_at", metric: "sum", "value-field": "sales" });

@@ -17,7 +17,10 @@ import {
   resolveChoroplethBreaks,
   resolveNullColor,
   resolveProportionalRadius,
+  resolveValueRange,
 } from "./color.js";
+import { formatLabel, formatTick } from "./format.js";
+import { choosesStoredValues, storedValueFilter } from "./stored-values.js";
 
 export interface LegendInteractiveItem {
   readonly key: string;
@@ -62,8 +65,6 @@ export interface LegendModelOptions {
   readonly activeClause?: { readonly label?: string; readonly expr: FilterExpr };
   /** Counts from the server for `legendCategoryField`, when the features are only a part of the Layer. */
   readonly tallies?: GroupCategoriesOptions["tallies"];
-  readonly formatLabel: (k: string) => string;
-  readonly formatCompact: (v: number) => string;
 }
 
 interface LegendBuildCtx {
@@ -97,7 +98,7 @@ function countChoroplethBins(
 function makeNoDataItem(
   ctx: LegendBuildCtx,
   field: string,
-  meta: { readonly fl: string; readonly count: number; readonly explicitColor?: string },
+  meta: { readonly fl: string; readonly count: number; readonly explicitColor?: string; readonly expr?: FilterExpr },
 ): LegendInteractiveItem {
   const filterLabel = `${meta.fl}: No data`;
   return {
@@ -106,7 +107,7 @@ function makeNoDataItem(
     color: resolveNullColor(meta.explicitColor, ctx.theme),
     count: meta.count,
     active: ctx.opts.activeClause?.label === filterLabel,
-    expr: filter.isNull(field),
+    expr: meta.expr ?? filter.isNull(field),
     filterLabel,
     kind: "nodata",
   };
@@ -121,17 +122,14 @@ function buildChoroplethItems(
   const br = resolveChoroplethBreaks(viz, ctx.snapshot.allFeatures, pal.length);
   const sp = samplePalette(pal, br.length + 1);
   const { counts, nulls } = countChoroplethBins(ctx.scopeFeatures, field, { breaks: br, normalizeBy });
-  const fl = ctx.opts.formatLabel(field);
-  const items: LegendInteractiveItem[] = counts.map((count, i) => {
+  const fl = formatLabel(field);
+  const items: LegendInteractiveItem[] = (br.length ? counts : []).map((count, i) => {
     const [lo, hi] = [i ? br[i - 1] : null, i < br.length ? br[i] : null];
     const [label, expr] =
       lo === null && hi !== null
         ? ([`< ${ctx.fb(hi)}`, filter.lt(field, hi)] as const)
         : lo !== null && hi !== null
-          ? ([
-              `${ctx.opts.formatCompact(lo)} – ${ctx.fb(hi)}`,
-              filter.and(filter.gte(field, lo), filter.lt(field, hi)),
-            ] as const)
+          ? ([`${formatTick(lo)} – ${ctx.fb(hi)}`, filter.and(filter.gte(field, lo), filter.lt(field, hi))] as const)
           : ([`≥ ${ctx.fb(lo ?? 0)}`, filter.gte(field, lo ?? 0)] as const);
     const filterLabel = `${fl}: ${label}`;
     return {
@@ -145,8 +143,7 @@ function buildChoroplethItems(
     };
   });
   if (nulls) items.push(makeNoDataItem(ctx, field, { fl, count: nulls, explicitColor: viz.nullColor }));
-  const cls =
-    viz.classification && viz.classification !== "manual" ? ` · ${ctx.opts.formatLabel(viz.classification)}` : "";
+  const cls = viz.classification && viz.classification !== "manual" ? ` · ${formatLabel(viz.classification)}` : "";
   return { subtitle: `${ctx.fs(field)}${cls}`, items };
 }
 
@@ -155,17 +152,20 @@ function makeOtherItem(
   field: string,
   g: ReturnType<typeof groupCategoriesWithOverflow>,
 ): LegendInteractiveItem {
-  const filterLabel = `${ctx.opts.formatLabel(field)}: ${g.otherLabel}`;
+  const filterLabel = `${formatLabel(field)}: ${g.otherLabel}`;
   return {
     key: "cat:__other__",
     label: `${g.otherLabel} (+${g.otherCategories.length})`,
     color: g.otherColor,
     count: g.otherCount,
     active: ctx.opts.activeClause?.label === filterLabel,
-    expr: filter.in(field, g.otherCategories),
+    expr: storedValueFilter(
+      field,
+      g.otherCategories.flatMap(({ storedValues }) => storedValues),
+    ),
     filterLabel,
     kind: "other",
-    title: g.otherCategories.join(", "),
+    title: g.otherCategories.map(({ category }) => category).join(", "),
   };
 }
 
@@ -195,21 +195,22 @@ function buildCategoricalItems(ctx: LegendBuildCtx): { subtitle: string; items: 
     otherLabel: cat?.otherLabel,
     otherColor: cat?.otherColor,
   });
-  const ac = ctx.opts.activeClause;
-  const av = ac?.expr.op === "eq" && ac.expr.field === field && ac.expr.value !== null ? String(ac.expr.value) : null;
-  const fl = ctx.opts.formatLabel(field);
-  const items: LegendInteractiveItem[] = g.primaryEntries.map((e) => ({
-    key: `cat:${e.category}`,
-    label: e.category,
-    color: e.color,
-    count: e.count,
-    active: av === e.category,
-    expr: filter.eq(field, e.category),
-    filterLabel: `${fl}: ${e.category}`,
+  const fl = formatLabel(field);
+  const items: LegendInteractiveItem[] = g.primaryEntries.map(({ category, storedValues, color, count }) => ({
+    key: `cat:${category}`,
+    label: category,
+    color,
+    count,
+    active: choosesStoredValues(ctx.opts.activeClause?.expr, field, storedValues),
+    expr: storedValueFilter(field, storedValues),
+    filterLabel: `${fl}: ${category}`,
   }));
   if (g.otherCategories.length) items.push(makeOtherItem(ctx, field, g));
-  if (g.nullCount)
-    items.push(makeNoDataItem(ctx, field, { fl, count: g.nullCount, explicitColor: cat?.nullColor ?? ext?.nullColor }));
+  if (g.unknown) {
+    const { count, storedValues } = g.unknown;
+    const explicitColor = cat?.nullColor ?? ext?.nullColor;
+    items.push(makeNoDataItem(ctx, field, { fl, count, explicitColor, expr: storedValueFilter(field, storedValues) }));
+  }
   return { subtitle: ext ? `${ctx.fs(field)} · 3D Extrusion` : ctx.fs(field), items };
 }
 
@@ -218,8 +219,8 @@ function buildProportionalLegend(
   viz: Extract<VisualizationPreset, { kind: "proportional-symbol" }>,
 ): Pick<LegendModel, "subtitle" | "dots" | "dotsNoData" | "dotsMeta"> {
   const { field, normalizeBy: nb } = viz;
-  const [aMin, aMax] = computeNumericMinMax(ctx.snapshot.allFeatures, field, nb);
-  const [minV, maxV, color] = [viz.minValue ?? aMin, viz.maxValue ?? aMax, viz.color ?? "#0072b2"];
+  const [minV, maxV] = resolveValueRange(viz, ctx.snapshot.allFeatures);
+  const color = viz.color ?? "#0072b2";
   const pal = viz.palette ? resolveThreeStops(viz.palette, [color]) : null;
   const nulls = ctx.scopeFeatures.filter((f) => extractNumericValue(f, field, nb) === null).length;
   return {
@@ -274,9 +275,9 @@ function createLegendBuildCtx(
     scopeFeatures,
     opts,
     theme,
-    fb: (v) => `${opts.formatCompact(v)}${uSfx}`,
+    fb: (v) => `${formatTick(v)}${uSfx}`,
     fs: (f) => {
-      const l = opts.formatLabel(f);
+      const l = formatLabel(f);
       return !unit || (unit === "%" && l.includes("%")) || l.toLowerCase().endsWith(unit.toLowerCase())
         ? l
         : `${l} (${unit})`;

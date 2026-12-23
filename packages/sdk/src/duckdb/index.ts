@@ -4,7 +4,8 @@
  */
 
 import type { Feature, Geometry } from "geojson";
-import { cellValue, dayText, instantText } from "../cell-value.js";
+import { type GroupSummary, mergeAnswers } from "../cartography/stored-values.js";
+import { cellValue, dayText, instantText, utcText } from "../cell-value.js";
 import { decimalValue, joinParts } from "../decimal-value.js";
 import { HonuaValidationError, assertNotAborted } from "../errors.js";
 import {
@@ -62,11 +63,6 @@ export interface DuckDbConnectionLike {
   query(sql: string): Promise<DuckDbResultTableLike | readonly Record<string, unknown>[]>;
   close?(): Promise<void>;
 }
-export interface DuckDbAggregationGroup {
-  readonly category: string;
-  readonly value: number;
-  readonly count: number;
-}
 export interface DuckDbHistogramBin {
   readonly min: number;
   readonly max: number;
@@ -84,7 +80,7 @@ export interface DuckDbAggregationResult {
   readonly baseline?: number;
   readonly count?: number;
   readonly totalCount?: number;
-  readonly groups?: readonly DuckDbAggregationGroup[];
+  readonly groups?: readonly GroupSummary[];
   readonly bins?: readonly DuckDbHistogramBin[];
   readonly points?: readonly DuckDbTimeseriesPoint[];
 }
@@ -283,18 +279,43 @@ function mapMetricResult(rows: readonly Record<string, unknown>[]): DuckDbAggreg
   return { value, count, totalCount, ...(baseline !== undefined ? { baseline } : {}) };
 }
 
+const WHOLE_NUMBER_TYPE = /^(?:U?(?:TINY|SMALL|BIG|HUGE)?INT(?:EGER)?$|DECIMAL)/;
+
+/** DuckDB writes a space before the time, and leaves out the zone of UTC and the zero minutes of another zone. */
+const readInstant = (text: string): string =>
+  utcText(
+    text
+      .replace(/ [\d:.]+$/, "$&Z")
+      .replace(/ .+[+-]\d\d$/, "$&:00")
+      .replace(" ", "T"),
+  );
+
+/** The value that a row holds, from its text. A fraction that would lose digits stays a text. */
+function readStoredValue(raw: unknown, type: string): unknown {
+  if (typeof raw !== "string") return null;
+  if (type === "BOOLEAN") return raw === "true";
+  if (type.startsWith("TIMESTAMP")) return readInstant(raw);
+  const text = type.startsWith("DECIMAL") ? raw.replace(/\.0+$|(\.\d*[1-9])0+$/, "$1") : raw;
+  if (WHOLE_NUMBER_TYPE.test(type) && /^-?\d+$/.test(text)) return cellValue(BigInt(text));
+  const isShort = text.replace(/\D/g, "").replace(/^0+/, "").length <= 15;
+  const isNumber = type === "FLOAT" || type === "DOUBLE" || (type.startsWith("DECIMAL") && isShort);
+  // A row holds the number of 32 bits, and not the few digits that stand for it.
+  const number = type === "FLOAT" ? Math.fround(Number(text)) : Number(text);
+  return isNumber && Number.isFinite(number) ? number : text;
+}
+
 function mapAggregationRows(
-  kind: DuckDbAggregationKind,
+  req: DuckDbAggregationRequest,
   rows: readonly Record<string, unknown>[],
 ): DuckDbAggregationResult {
+  const { kind } = req;
   if (kind === "groupBy") {
-    return {
-      groups: rows.map((row) => ({
-        category: String(row["category"] ?? "Unknown"),
-        value: toFiniteNumber(row["value"], 0),
-        count: toFiniteNumber(row["count"], 0),
-      })),
-    };
+    const answers = rows.map((row) => ({
+      stored: readStoredValue(row["stored"], String(row["type"])),
+      value: toFiniteNumber(row["value"], 0),
+      count: toFiniteNumber(row["count"], 0),
+    }));
+    return { groups: mergeAnswers(answers, req.stat ?? "count") };
   }
   if (kind === "histogram") {
     return {
@@ -340,7 +361,7 @@ export function createDuckDbAggregationProvider(options: DuckDbAggregationProvid
   return {
     async aggregate(req: DuckDbAggregationRequest): Promise<DuckDbAggregationResult | null> {
       const sql = buildAggregateSql(options.tableName, req, mapping);
-      return mapAggregationRows(req.kind, await runQueryRows(options.connection, sql, req.signal));
+      return mapAggregationRows(req, await runQueryRows(options.connection, sql, req.signal));
     },
     async queryPage(req: DuckDbPageRequest = {}): Promise<DuckDbPageResult> {
       const { dataSql, countSql, offset, limit } = buildPageSql(options.tableName, req, mapping);

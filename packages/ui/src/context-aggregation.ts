@@ -1,5 +1,6 @@
 import { filter } from "@honua/sdk";
 import type { FilterExpr } from "@honua/sdk";
+import type { GroupSummary } from "@honua/sdk/cartography";
 import { computeGeometryBBox } from "@honua/sdk/geometry";
 import type { QueryFeature } from "@honua/sdk/query";
 import type { BBox, Geometry } from "geojson";
@@ -44,7 +45,8 @@ export interface WidgetAggregationResult {
   readonly baseline?: number;
   readonly count?: number;
   readonly totalCount?: number;
-  readonly groups?: readonly { readonly category: string; readonly value: number; readonly count: number }[];
+  /** Each category with the stored values of its rows, by which a click on it filters. */
+  readonly groups?: readonly GroupSummary[];
   readonly bins?: readonly { readonly min: number; readonly max: number; readonly count: number }[];
   readonly points?: readonly {
     readonly time: number;
@@ -123,8 +125,24 @@ export type AggregationStore = [
 export function getFeatureId(feature: QueryFeature | null | undefined, fallbackIndex?: number): string {
   if (!feature) return "";
   const p = feature.properties as Record<string, unknown> | null | undefined;
-  const c = feature.id ?? p?.id ?? p?.tmk ?? p?.unitId ?? p?.assetId ?? p?.code ?? p?.name;
+  const c = feature.id ?? p?.id;
   return c != null && `${c}` ? `${c}` : fallbackIndex !== undefined ? `feature-${fallbackIndex}` : "";
+}
+
+const MADE_UP_ID = "honua-row-";
+let madeUpIds = 0;
+
+/** A row without an id gets one that no other row on the page has, so that it can be selected. */
+export function withId(row: QueryFeature): QueryFeature {
+  return getFeatureId(row) ? row : { ...row, id: `${MADE_UP_ID}${++madeUpIds}` };
+}
+
+export const isStoredId = (id: string | null): boolean => Boolean(id && !id.startsWith(MADE_UP_ID));
+
+/** The id that the source gave a row, or an empty text. One that the page made up is never shown, searched or sent. */
+export function storedIdOf(row: QueryFeature): string {
+  const id = getFeatureId(row);
+  return isStoredId(id) ? id : "";
 }
 
 export const errMsg = (e: unknown): string => (e instanceof Error ? e.message : `${e}`);

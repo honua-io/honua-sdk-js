@@ -201,7 +201,10 @@ export class HonuaStoryElement extends HonuaBaseElement {
       })
       .join("");
 
-    this.#navEl.innerHTML = `<div class="honua-story-nav-head"><span class="honua-panel-title">${escapeHtml(label)}</span><span class="honua-panel-meta">${total > 0 ? `${idx + 1} / ${total}` : "0 / 0"}</span></div><div class="honua-story-nav-controls">${btnHtml("honua-btn-sm", `data-story-prev ${idx <= 0 ? "disabled" : ""}`, "Prev")}<div class="honua-story-pills" role="tablist" aria-label="Story chapters">${pills}</div>${btnHtml("honua-btn-sm honua-btn-primary", `data-story-next ${idx >= total - 1 ? "disabled" : ""}`, "Next")}</div>`;
+    this.paint(
+      `<div class="honua-story-nav-head"><span class="honua-panel-title">${escapeHtml(label)}</span><span class="honua-panel-meta">${total > 0 ? `${idx + 1} / ${total}` : "0 / 0"}</span></div><div class="honua-story-nav-controls">${btnHtml("honua-btn-sm", `data-story-prev ${idx <= 0 ? "disabled" : ""}`, "Prev")}<div class="honua-story-pills" role="tablist" aria-label="Story chapters">${pills}</div>${btnHtml("honua-btn-sm honua-btn-primary", `data-story-next ${idx >= total - 1 ? "disabled" : ""}`, "Next")}</div>`,
+      this.#navEl,
+    );
 
     this.on("[data-story-prev]", () => this.prev());
     this.on("[data-story-next]", () => this.next());
@@ -248,11 +251,10 @@ export class HonuaStoryElement extends HonuaBaseElement {
     const fA = a("filter");
     const pf = parseDeclarativeFilter(fA);
     ctx.setFilter("story", pf, { ...o, label: pf ? `Chapter: ${fA?.trim()}` : undefined });
-    const preset = buildPresetFromAttributes(a("preset"), snap.allFeatures, {
+    const preset = buildPresetFromAttributes(a("preset"), {
       field: a("field") ?? snap.colorField,
       breaksAttr: a("breaks"),
       paletteAttr: a("palette"),
-      categoryColors: snap.categoryColors,
     });
     if (preset) ctx.setVisualization(preset, o);
     const lA = a("layers");
@@ -268,34 +270,22 @@ export class HonuaStoryElement extends HonuaBaseElement {
     else if (snap.swipe?.active) ctx.setSwipe(null, o);
     const hid = a("highlight");
     if (hid) {
-      const t = snap.allFeatures.find((f, i) => getFeatureId(f, i) === hid);
+      const t = snap.allFeatures.find((f) => getFeatureId(f) === hid);
       if (t) ctx.selectFeature(t, { ...o, openDrawer: false });
     } else if (snap.selectedFeatureId) ctx.selectFeature(null, { ...o, openDrawer: false });
-    const num = (k: string) => {
-      const r = a(k);
-      return r !== null && Number.isFinite(Number(r)) ? Number(r) : undefined;
+    const angles = ["zoom", "pitch", "bearing"]
+      .map((name) => [name, Number(a(name) ?? Number.NaN)] as const)
+      .filter(([, value]) => Number.isFinite(value));
+    const [center, bounds] = [parseCsvNumbers(a("center")), parseCsvNumbers(a("bounds"))];
+    const camera = {
+      ...(center.length === 2 ? { center: center as [number, number] } : {}),
+      ...(bounds.length === 4 ? { bounds: bounds as BBox } : {}),
+      ...Object.fromEntries(angles),
     };
-    const [ctr, bnd, zoom, pitch, bearing] = [
-      parseCsvNumbers(a("center")),
-      parseCsvNumbers(a("bounds")),
-      num("zoom"),
-      num("pitch"),
-      num("bearing"),
-    ];
-    if (bnd.length === 4 || ctr.length === 2 || zoom !== undefined || pitch !== undefined || bearing !== undefined) {
+    if (Object.keys(camera).length) {
       const instant = !this.#camDone || prefersReducedMotion();
       this.#camDone = true;
-      ctx.setCamera(
-        {
-          ...(ctr.length === 2 ? { center: [ctr[0], ctr[1]] as const } : {}),
-          ...(bnd.length === 4 ? { bounds: [bnd[0], bnd[1], bnd[2], bnd[3]] as BBox } : {}),
-          ...(zoom !== undefined ? { zoom } : {}),
-          ...(pitch !== undefined ? { pitch } : {}),
-          ...(bearing !== undefined ? { bearing } : {}),
-          duration: instant ? 0 : 650,
-        },
-        o,
-      );
+      ctx.setCamera({ ...camera, duration: instant ? 0 : 650 }, o);
     }
     ctx.setStoryStep({ activeIndex: index, totalSteps: list.length, title }, o);
     this.emit("honua:story-step", { index, title, step });

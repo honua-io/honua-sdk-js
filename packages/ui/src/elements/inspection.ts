@@ -1,11 +1,11 @@
 import { escapeHtml } from "@honua/sdk";
-import { getFeatureId } from "../context.js";
+import { storedIdOf } from "../context-aggregation.js";
 import {
   ICONS,
   btnHtml,
   computeGeometryCentroid,
   emptyHtml,
-  formatCellValue,
+  fieldText,
   formatLabel,
   interpolateFeatureTemplate,
   parseCsvList,
@@ -23,14 +23,16 @@ export class HonuaFeatureInspectionElement extends HonuaBaseElement {
     super("inspection");
   }
 
+  readonly #onKeyDown = (ev: KeyboardEvent): void => {
+    if (ev.key === "Escape" && this.cx?.getSnapshot().drawerOpen) this.cx.closeDrawer(this.ao);
+  };
+
   protected override onConnected(): void {
-    const onKeyDown = (ev: KeyboardEvent) => {
-      if (ev.key === "Escape" && this.cx?.getSnapshot().drawerOpen) this.cx.closeDrawer({ actorId: this.actorId });
-    };
-    if (typeof window !== "undefined") {
-      window.addEventListener("keydown", onKeyDown);
-      this.addCleanup(() => window.removeEventListener("keydown", onKeyDown));
-    }
+    window.addEventListener("keydown", this.#onKeyDown);
+  }
+
+  protected override onDisconnected(): void {
+    window.removeEventListener("keydown", this.#onKeyDown);
   }
 
   protected override render(snapshot: ExplorationSnapshot): void {
@@ -46,20 +48,20 @@ export class HonuaFeatureInspectionElement extends HonuaBaseElement {
       ? explicitFields
       : Object.keys(props).filter((k) => !k.startsWith("__"));
     const c = computeGeometryCentroid(feature?.geometry);
-    const coordMeta = c
-      ? `${c[1].toFixed(4)}° N, ${Math.abs(c[0]).toFixed(4)}° ${c[0] < 0 ? "W" : "E"}`
-      : (feature?.geometry?.type ?? "");
+    const coordMeta = c ? `${c[1]}, ${c[0]}` : (feature?.geometry?.type ?? "");
     const rowsHtml =
       feature && displayFields.length
         ? displayFields
             .map(
               (k) =>
-                `<div class="honua-kv-row"><dt>${escapeHtml(formatLabel(k))}</dt><dd>${escapeHtml(formatCellValue(props[k], k))}</dd></div>`,
+                `<div class="honua-kv-row"><dt>${escapeHtml(formatLabel(k))}</dt><dd>${escapeHtml(fieldText(props, k, snapshot.fields))}</dd></div>`,
             )
             .join("")
         : emptyHtml("Select a feature to inspect.");
-    const fid = feature ? getFeatureId(feature) : "";
-    this.innerHTML = `<div class="honua-drawer-backdrop${isOpen ? " is-open" : ""}" data-drawer-close></div><aside class="honua-drawer${isOpen ? " is-open" : ""}" role="dialog" aria-label="Feature inspection" aria-hidden="${isOpen ? "false" : "true"}"><div class="honua-drawer-head"><div><h2 class="honua-drawer-title">${titleHtml}</h2>${coordMeta ? `<div class="honua-drawer-sub">${escapeHtml(fid ? `${fid} · ${coordMeta}` : coordMeta)}</div>` : ""}</div>${btnHtml("honua-btn-ghost", 'data-drawer-close aria-label="Close drawer" style="width:30px;padding:0"', ICONS.close)}</div><div class="honua-drawer-body"><dl class="honua-kv-list">${rowsHtml}</dl></div><div class="honua-drawer-foot">${feature ? btnHtml("", "data-drawer-clear", "Clear selection") : ""}${btnHtml("honua-btn-primary", "data-drawer-close", "Done")}</div></aside>`;
+    const fid = feature ? storedIdOf(feature) : "";
+    this.paint(
+      `<div class="honua-drawer-backdrop${isOpen ? " is-open" : ""}" data-drawer-close></div><aside class="honua-drawer${isOpen ? " is-open" : ""}" role="dialog" aria-label="Feature inspection" aria-hidden="${isOpen ? "false" : "true"}"><div class="honua-drawer-head"><div><h2 class="honua-drawer-title">${titleHtml}</h2>${coordMeta ? `<div class="honua-drawer-sub">${escapeHtml(fid ? `${fid} · ${coordMeta}` : coordMeta)}</div>` : ""}</div>${btnHtml("honua-btn-ghost", 'data-drawer-close aria-label="Close drawer" style="width:30px;padding:0"', ICONS.close)}</div><div class="honua-drawer-body"><dl class="honua-kv-list">${rowsHtml}</dl></div><div class="honua-drawer-foot">${feature ? btnHtml("", "data-drawer-clear", "Clear selection") : ""}${btnHtml("honua-btn-primary", "data-drawer-close", "Done")}</div></aside>`,
+    );
     this.on("[data-drawer-close]", () => this.cx?.closeDrawer(this.ao));
     this.on("[data-drawer-clear]", () => this.cx?.selectFeature(null, { ...this.ao, openDrawer: false }));
   }

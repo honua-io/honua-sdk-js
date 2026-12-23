@@ -138,7 +138,12 @@ it("connect-data: inspects, reads every row and totals the whole Layer", async (
   expect(read.some).toBe(await storedCount("points_50k", "category = 'group-3' AND amount >= 900"));
   const byCategory = (a: { category: string }, b: { category: string }) => a.category.localeCompare(b.category);
   expect(read.groups.sort(byCategory)).toEqual(
-    GROUPS.map(({ category, count, amountSum }: any) => ({ category, count, value: amountSum })),
+    GROUPS.map(({ category, count, amountSum }: any) => ({
+      category,
+      storedValues: [category],
+      count,
+      value: amountSum,
+    })),
   );
 });
 

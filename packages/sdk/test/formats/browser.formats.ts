@@ -4,6 +4,7 @@ import { join, resolve } from "node:path";
 import { type Browser, type Page, chromium } from "@playwright/test";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from "vitest";
 import { bundlePage } from "../../../../scripts/lib/page-bundle.mjs";
+import { filter } from "../../src/index.js";
 import { prepareExtensions } from "./duckdb-extension.js";
 import { type FileServer, startFileServer } from "./file-server.js";
 import type {} from "./page.js";
@@ -92,6 +93,53 @@ it("the SQL engine returns and compares whole numbers and dates as every source 
   ] as const);
   expect(rows).toEqual(VISITS);
   expect(matches).toEqual(Object.fromEntries(VISIT_CASES.map(({ name, ids }) => [name, ids])));
+});
+
+it.each([
+  ...(["id", "amount", "day", "seen"] as const).map((field) => [field, "visits.parquet", VISITS] as const),
+  ...(["price", "units"] as const).map((field) => [field, "prices.parquet", PRICES] as const),
+  // A number cannot hold every digit of these, and a filter must find the row.
+  ["total", "prices.parquet", [{ total: "90071992547409.93" }, { total: -1.1 }, { total: null }]] as const,
+  ["share", "prices.parquet", [{ share: "0.1234567890123456789" }, { share: -2.5 }, { share: null }]] as const,
+])("the SQL engine groups rows by the values that they hold in %s of %s", async (field, file, held) => {
+  const stored = await page.evaluate(
+    async ([root, url, name]) => {
+      const table = await formats.openTable(root, url);
+      const answer = await table.provider.aggregate({ kind: "groupBy", field: name });
+      return answer?.groups?.flatMap(({ storedValues }) => storedValues);
+    },
+    [server.origin, addressOf(file), field] as const,
+  );
+  expect(new Set(stored)).toEqual(new Set(held.map((row) => (row as Record<string, unknown>)[field])));
+});
+
+it.each([
+  ["FLOAT", "0.1"],
+  ["DOUBLE", "0.1"],
+  ["DECIMAL(9,2)", "0.1"],
+  ["DECIMAL(38,18)", "0.0070123456789"],
+])("the SQL engine finds each group of a %s again, in steps of %s", async (...column) => {
+  const found = await page.evaluate(([root, url, numbers]) => formats.readMissedGroups(root, url, numbers), [
+    server.origin,
+    addressOf("visits.parquet"),
+    column,
+  ] as const);
+  expect(found).toEqual({ groups: 4000, missed: [] });
+});
+
+it.each([
+  [filter.eq("depth", 4.7), 1],
+  [filter.gte("depth", 4.7), 2],
+  [filter.gt("depth", 0.1), 2],
+  [filter.neq("depth", 4.7), 2],
+  [filter.in("depth", [4.7, 0.1]), 2],
+])("the SQL engine compares 32-bit numbers with what a person typed, for %j", async (where, count) => {
+  const found = await page.evaluate(([root, url, expr]) => formats.findDepths(root, url, expr), [
+    server.origin,
+    addressOf("visits.parquet"),
+    where,
+  ] as const);
+  expect(found).toBe(count);
 });
 
 it("the SQL engine answers a widget with pages and totals", async () => {

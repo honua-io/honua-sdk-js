@@ -2,6 +2,7 @@ import { createHonua, escapeHtml } from "@honua/sdk";
 import type { FilterExpr, HonuaClient, VisualizationPreset } from "@honua/sdk";
 import type { QueryFeature } from "@honua/sdk/query";
 import { isTruthyAttr, openRing, parseLoadMode } from "../cartography.js";
+import { isStoredId } from "../context-aggregation.js";
 import {
   type ContextRequestEvent,
   HONUA_EXPLORATION_CONTEXT_KEY,
@@ -11,6 +12,7 @@ import {
 } from "../context-protocol.js";
 import { type ExplorationContext, createExplorationContext, getFeatureId } from "../context.js";
 import { ICONS, btnHtml, renderPartialPill } from "../format.js";
+import { paintHtml } from "../paint.js";
 import { ensureHonuaTheme } from "../theme.js";
 import type { ExplorationSnapshot, InteractionRule, RegisteredSourceInput } from "../types.js";
 import { BaseHTMLElement } from "./base.js";
@@ -96,10 +98,8 @@ export class HonuaExplorationElement extends BaseHTMLElement {
     if (previous) this.#context = createExplorationContext();
     this.addEventListener("context-request", this.#onContextRequest as EventListener);
     this.addEventListener("click", this.#onToggleClick);
-    if (typeof document !== "undefined") {
-      document.addEventListener("keydown", this.#onKeyDown);
-      document.addEventListener("click", this.#onDocClick);
-    }
+    document.addEventListener("keydown", this.#onKeyDown);
+    document.addEventListener("click", this.#onDocClick);
     const colorField = this.getAttribute("color-field");
     if (colorField) {
       this.#context.setColorField(colorField);
@@ -115,10 +115,8 @@ export class HonuaExplorationElement extends BaseHTMLElement {
   disconnectedCallback(): void {
     this.removeEventListener("context-request", this.#onContextRequest as EventListener);
     this.removeEventListener("click", this.#onToggleClick);
-    if (typeof document !== "undefined") {
-      document.removeEventListener("keydown", this.#onKeyDown);
-      document.removeEventListener("click", this.#onDocClick);
-    }
+    document.removeEventListener("keydown", this.#onKeyDown);
+    document.removeEventListener("click", this.#onDocClick);
     this.#sourceWait?.();
     this.#sourceWait = null;
     this.#selOff?.();
@@ -158,10 +156,8 @@ export class HonuaExplorationElement extends BaseHTMLElement {
   }
 
   #stopUrlSync(): void {
-    if (this.#urlTimer) {
-      clearTimeout(this.#urlTimer);
-      this.#urlTimer = null;
-    }
+    clearTimeout(this.#urlTimer ?? undefined);
+    this.#urlTimer = null;
     this.#urlCleanup?.();
     this.#urlCleanup = null;
   }
@@ -170,7 +166,7 @@ export class HonuaExplorationElement extends BaseHTMLElement {
     this.#stopUrlSync();
     const sync = isTruthyAttr(this, "sync-url");
     const share = isTruthyAttr(this, "share-toggle");
-    if ((!sync && !share) || typeof window === "undefined") return;
+    if (!sync && !share) return;
 
     this.#readUrl();
     if (!sync) return;
@@ -184,7 +180,7 @@ export class HonuaExplorationElement extends BaseHTMLElement {
     const unsub = this.#context.subscribe(
       (snap) => {
         if (this.#syncingUrl || !this.isConnected) return;
-        if (this.#urlTimer) clearTimeout(this.#urlTimer);
+        clearTimeout(this.#urlTimer ?? undefined);
         this.#urlTimer = setTimeout(() => {
           this.#urlTimer = null;
           this.#saveUrl(snap);
@@ -228,14 +224,13 @@ export class HonuaExplorationElement extends BaseHTMLElement {
       const { values: _omit, ...serializable } = v;
       params.set("viz", JSON.stringify(serializable));
     }
-    if (snap.selectedFeatureId) params.set("sel", snap.selectedFeatureId);
+    if (isStoredId(snap.selectedFeatureId)) params.set("sel", snap.selectedFeatureId!);
     return params;
   }
 
   getShareUrl(): string {
     const q = this.#toParams(this.#context.getSnapshot()).toString();
     const hash = q ? `#${q}` : "";
-    if (typeof window === "undefined") return hash;
     return `${window.location.origin}${window.location.pathname}${window.location.search}${hash}`;
   }
 
@@ -274,7 +269,7 @@ export class HonuaExplorationElement extends BaseHTMLElement {
     if (!sel) return;
     this.#selOff?.();
     const pick = () => {
-      const hit = this.#context.getSnapshot().allFeatures.find((f, i) => getFeatureId(f, i) === sel);
+      const hit = this.#context.getSnapshot().allFeatures.find((f) => getFeatureId(f) === sel);
       if (!hit) return false;
       this.#context.selectFeature(hit, { actorId: "url-sync", openDrawer: false });
       return true;
@@ -291,7 +286,6 @@ export class HonuaExplorationElement extends BaseHTMLElement {
   }
 
   #readUrl(): void {
-    if (typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.hash.slice(1) || window.location.search.slice(1));
     if (!["basemap", "search", "cam", "filters", "draw", "viz", "sel"].some((k) => params.has(k))) return;
     this.#syncingUrl = true;
@@ -329,7 +323,6 @@ export class HonuaExplorationElement extends BaseHTMLElement {
   }
 
   #saveUrl(snap: ExplorationSnapshot): void {
-    if (typeof window === "undefined" || typeof history === "undefined") return;
     const qs = this.#toParams(snap).toString();
     const next = qs ? `#${qs}` : "";
     if (window.location.hash !== next)
@@ -365,7 +358,10 @@ export class HonuaExplorationElement extends BaseHTMLElement {
       hasS && this.#shareOpen
         ? `<div class="honua-share-pop" role="menu">${btnHtml("honua-btn-sm", 'data-honua-share="link"', "Copy Link")}${btnHtml("honua-btn-sm", 'data-honua-share="embed"', "Copy Embed")}${renderPartialPill(this.#context.getSnapshot().loadedRows)}</div>`
         : "";
-    this.#widgetBar.innerHTML = `${hasD ? btnHtml("", `data-honua-toggle="${side}" aria-expanded="${exp}" aria-label="Toggle panel" title="Toggle panel"`, ICONS.menu) : ""}${hasV ? btnHtml(hid ? "is-active" : "", `data-honua-toggle="widgets" aria-pressed="${hid}" aria-label="${visLbl}" title="${visLbl}"`, hid ? ICONS.eyeOff : ICONS.eye) : ""}${hasS ? btnHtml(this.#shareOpen ? "is-active" : "", `data-honua-toggle="share" aria-expanded="${this.#shareOpen}" aria-label="Share map" title="Share map"`, ICONS.share) : ""}${pop}`;
+    paintHtml(
+      this.#widgetBar,
+      `${hasD ? btnHtml("", `data-honua-toggle="${side}" aria-expanded="${exp}" aria-label="Toggle panel" title="Toggle panel"`, ICONS.menu) : ""}${hasV ? btnHtml(hid ? "is-active" : "", `data-honua-toggle="widgets" aria-pressed="${hid}" aria-label="${visLbl}" title="${visLbl}"`, hid ? ICONS.eyeOff : ICONS.eye) : ""}${hasS ? btnHtml(this.#shareOpen ? "is-active" : "", `data-honua-toggle="share" aria-expanded="${this.#shareOpen}" aria-label="Share map" title="Share map"`, ICONS.share) : ""}${pop}`,
+    );
   }
 
   #togglePresentation(): void {
@@ -413,7 +409,7 @@ export class HonuaExplorationElement extends BaseHTMLElement {
     } else if (target === "widgets") {
       this.toggleAttribute("data-widgets-hidden");
       this.#syncWidgets();
-    } else if (target === "left" || target === "right" || target === "top" || target === "bottom") {
+    } else if (target) {
       this.toggleAttribute(`data-collapsed-${target}`);
       this.#syncWidgets();
     }

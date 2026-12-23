@@ -46,8 +46,8 @@ function createSyncProvider(calls: WidgetAggregationRequest[]): WidgetAggregatio
       if (req.kind === "groupBy") {
         return {
           groups: [
-            { category: "Residential", value: 300_000, count: 300_000 },
-            { category: "Agriculture", value: 150_000, count: 150_000 },
+            { category: "Residential", storedValues: ["R"], value: 300_000, count: 300_000 },
+            { category: "Agriculture", storedValues: ["A"], value: 150_000, count: 150_000 },
           ],
         };
       }

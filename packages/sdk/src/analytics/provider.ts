@@ -1,10 +1,13 @@
 import type { BBox, Geometry } from "geojson";
 import { aggregateMetric, filterFeaturesBySearch } from "../cartography/format.js";
+import { type GroupSummary, mergeAnswers, summarizeGroups } from "../cartography/stored-values.js";
+import { instantText } from "../cell-value.js";
 import { HonuaCapabilityNotSupportedError, isHonuaError } from "../errors.js";
 import { filter } from "../filter.js";
 import { sourceAccess } from "../http.js";
 import { moreRowsRemain } from "../page-signals.js";
 import { trackPages } from "../page-tracker.js";
+import { dateFieldsOf } from "../protocols-result.js";
 import { readRequest } from "../read-request.js";
 import type { FilterExpr, HonuaQuery, HonuaSource, QueryFeature, QueryResult } from "../types.js";
 
@@ -40,7 +43,7 @@ export interface SourceAggregationResult {
   readonly baseline?: number;
   readonly count?: number;
   readonly totalCount?: number;
-  readonly groups?: readonly { readonly category: string; readonly value: number; readonly count: number }[];
+  readonly groups?: readonly GroupSummary[];
   readonly bins?: readonly { readonly min: number; readonly max: number; readonly count: number }[];
   readonly points?: readonly {
     readonly time: number;
@@ -153,7 +156,8 @@ async function buildStatsUrl(source: HonuaSource<any>, request: AggReq, config: 
   return url.toString();
 }
 
-function parseStatsResponse(rawRows: readonly unknown[], request: AggReq): AggRes | null {
+function parseStatsResponse(body: Props, request: AggReq): AggRes | null {
+  const rawRows = body.features as readonly unknown[];
   if (!rawRows.length)
     return request.kind === "groupBy" ? { groups: [], count: 0, totalCount: 0 } : { value: 0, count: 0, totalCount: 0 };
   const first = readRowAttrs(rawRows[0]);
@@ -167,16 +171,18 @@ function parseStatsResponse(rawRows: readonly unknown[], request: AggReq): AggRe
   }
   if (!findAttrKey(first, STAT_COUNT)) return null;
   const stat = request.stat ?? "count";
-  const groups = rawRows.flatMap((row) => {
-    const attrs = readRowAttrs(row);
-    if (!attrs) return [];
-    const catKey = findAttrKey(attrs, request.field ?? "");
-    const rawCat = catKey ? attrs[catKey] : undefined;
-    const count = numOf(attrs, findAttrKey(attrs, STAT_COUNT));
-    const value = stat === "count" ? count : request.valueField ? numOf(attrs, findAttrKey(attrs, STAT_VALUE)) : 0;
-    return [{ category: rawCat == null || rawCat === "" ? "Unknown" : String(rawCat), value, count }];
-  });
-  groups.sort((left, right) => right.value - left.value || left.category.localeCompare(right.category));
+  const isDate = dateFieldsOf(body.fields).some((name) => name.toLowerCase() === request.field?.toLowerCase());
+  const answers = rawRows
+    .map(readRowAttrs)
+    .filter((attrs) => attrs !== null)
+    .map((attrs) => {
+      const raw = attrs[findAttrKey(attrs, request.field ?? "") ?? ""];
+      const stored = isDate && typeof raw === "number" ? instantText(raw) : raw;
+      const count = numOf(attrs, findAttrKey(attrs, STAT_COUNT));
+      const value = stat === "count" ? count : request.valueField ? numOf(attrs, findAttrKey(attrs, STAT_VALUE)) : 0;
+      return { stored, count, value };
+    });
+  const groups = mergeAnswers(answers, stat);
   const totalCount = groups.reduce((sum, group) => sum + group.count, 0);
   return { groups, count: totalCount, totalCount };
 }
@@ -195,7 +201,7 @@ async function tryServerStatistics<P extends Props>(
     const { retries } = transport;
     const body = await transport.json<Props | null>(address, { ...options, headers, signal: request.signal, retries });
     return body && typeof body === "object" && !body.error && Array.isArray(body.features) && !moreRowsRemain(body)
-      ? parseStatsResponse(body.features, request)
+      ? parseStatsResponse(body, request)
       : null;
   } catch (error) {
     if (isReported(error)) throw error;
@@ -205,20 +211,8 @@ async function tryServerStatistics<P extends Props>(
 
 function computeGroupBy(features: readonly QueryFeature[], request: AggReq): AggRes {
   if (!request.field) return { groups: [], count: 0, totalCount: features.length };
-  const buckets = new Map<string, QueryFeature[]>();
-  for (const feature of features) {
-    const raw = propOf(feature, request.field);
-    const cat = raw == null || raw === "" ? "Unknown" : String(raw);
-    (buckets.get(cat) ?? buckets.set(cat, []).get(cat)!).push(feature);
-  }
-  const stat = request.stat ?? "count";
-  const groups = [...buckets.entries()]
-    .map(([category, items]) => ({
-      category,
-      count: items.length,
-      value: aggregateMetric(items, stat, request.valueField),
-    }))
-    .sort((left, right) => right.value - left.value || left.category.localeCompare(right.category));
+  const { field, stat = "count", valueField } = request;
+  const groups = summarizeGroups(features, { field, stat, valueField });
   return { groups, count: features.length, totalCount: features.length };
 }
 

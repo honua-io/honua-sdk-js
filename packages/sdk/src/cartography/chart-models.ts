@@ -1,6 +1,7 @@
 import { filter } from "../filter.js";
 import type { FilterExpr, QueryFeature } from "../types.js";
 import { extractNumericValue } from "./color.js";
+import { formatTick } from "./format.js";
 
 export interface NumericBinModelItem {
   readonly lo: number;
@@ -42,7 +43,6 @@ export interface NumericBinsOptions {
   readonly binCount: number;
   readonly activeClause?: { readonly expr: FilterExpr; readonly label?: string };
   readonly fieldLabel: string;
-  readonly formatCompact: (n: number) => string;
 }
 
 function buildBinItems(
@@ -55,7 +55,7 @@ function buildBinItems(
   return counts.map((count, i) => {
     const lo = domain.min + domain.step * i;
     const hi = i === lastIdx ? domain.max : domain.min + domain.step * (i + 1);
-    const lbl = `${options.formatCompact(lo)}–${options.formatCompact(hi)}`;
+    const lbl = `${formatTick(lo)}–${formatTick(hi)}`;
     const filterLabel = `${options.fieldLabel}: ${lbl}`;
     const expr =
       i === lastIdx

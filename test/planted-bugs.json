@@ -602,11 +602,131 @@
   {
     "name": "A dashboard popup shows a value as markup",
     "file": "packages/ui/src/elements/map.ts",
-    "search": "<dd>${escapeHtml(formatCellValue(props[f], f))}</dd>",
-    "replacement": "<dd>${formatCellValue(props[f], f)}</dd>",
+    "search": "<dd>${escapeHtml(fieldText(props, f, snapshot.fields))}</dd>",
+    "replacement": "<dd>${fieldText(props, f, snapshot.fields)}</dd>",
     "test": {
       "file": "packages/ui/test/browser/popup.browser.ts",
       "name": "shows the values and the title of a dashboard map's popup as plain text"
+    }
+  },
+  {
+    "name": "New data replaces a control that the user is using",
+    "file": "packages/ui/src/paint.ts",
+    "search": "const shown = reusable.get(keyOf(child))?.shift();",
+    "replacement": "const shown = undefined as ChildNode | undefined;",
+    "test": {
+      "file": "packages/ui/test/browser/editor.browser.ts",
+      "name": "saves with the first click on Save after typing"
+    }
+  },
+  {
+    "name": "New data clears a negative number of which only the sign is typed",
+    "file": "packages/ui/src/paint.ts",
+    "search": "control.validity.badInput || ",
+    "replacement": "",
+    "test": {
+      "file": "packages/ui/test/browser/editor.browser.ts",
+      "name": "keeps depth with -5 half typed while the data refreshes"
+    }
+  },
+  {
+    "name": "Only one text of an instant has a color",
+    "file": "packages/sdk/src/cartography/color.ts",
+    "search": "for (const value of group.storedValues) colorMap[`${value}`] = color;",
+    "replacement": "colorMap[key] = color;",
+    "test": {
+      "file": "packages/sdk/test/stored-values.test.ts",
+      "name": "gives every text of one instant the color of its legend entry"
+    }
+  },
+  {
+    "name": "A rule filters by the label of a category",
+    "file": "packages/sdk/src/cartography/interactions.ts",
+    "search": "CHOSEN_CATEGORY.test(`${value}`) ? payload.storedValues : undefined",
+    "replacement": "undefined as readonly StoredValue[] | undefined",
+    "test": {
+      "file": "packages/sdk/test/stored-values.test.ts",
+      "name": "leaves the rows of Unknown out with a rule for all others"
+    }
+  },
+  {
+    "name": "A mounted map keeps the classes of its first rows",
+    "file": "packages/sdk/src/mount.ts",
+    "search": "for (const [layerId, name, value] of entry.changedPaint()) map.setPaintProperty?.(layerId, name, value);",
+    "replacement": "",
+    "test": {
+      "file": "packages/sdk/test/visualization-presets.test.ts",
+      "name": "rows of a mounted map works out the classes and sizes of a mounted map again when it gets other rows"
+    }
+  },
+  {
+    "name": "Each style of the app adds the click handlers of a mounted map again",
+    "file": "packages/sdk/src/mount.ts",
+    "search": "    this.releaseLayers();\n    const layers",
+    "replacement": "    const layers",
+    "test": {
+      "file": "packages/sdk/test/visualization-presets.test.ts",
+      "name": "handlers of a mounted map handles a click once after the app has changed the style five times, with features of the app"
+    }
+  },
+  {
+    "name": "A map ignores its attributes when its context arrives later",
+    "file": "packages/ui/src/elements/map.ts",
+    "search": "if (cx !== this.#setUpCx) this.#setUp(cx);",
+    "replacement": "",
+    "test": {
+      "file": "packages/ui/test/group-choice.test.ts",
+      "name": "applies the attributes of a map that stands before its exploration"
+    }
+  },
+  {
+    "name": "A scatter chart shows both values in the format of one field",
+    "file": "packages/ui/src/elements/chart.ts",
+    "search": "this.#formatOf(snap, c.xf)",
+    "replacement": "this.#formatOf(snap, c.yf)",
+    "test": {
+      "file": "packages/ui/test/field-formats.test.ts",
+      "name": "shows each value of a scatter chart in the format of its own field"
+    }
+  },
+  {
+    "name": "The editor sends an id that the page made up",
+    "file": "packages/ui/src/context-aggregation.ts",
+    "search": "id && !id.startsWith(MADE_UP_ID)",
+    "replacement": "id",
+    "test": {
+      "file": "packages/ui/test/editor-save.test.ts",
+      "name": "sends no change of a record of the context without an id"
+    }
+  },
+  {
+    "name": "A map takes a field for its colors before the rows name one",
+    "file": "packages/ui/src/elements/map.ts",
+    "search": "(this.ga(\"field\") || colorField || allFeatures.length)",
+    "replacement": "allFeatures",
+    "test": {
+      "file": "packages/ui/test/group-choice.test.ts",
+      "name": "colors a map with a source of its own by the field that comes with the rows"
+    }
+  },
+  {
+    "name": "Two rows without an id get the same one",
+    "file": "packages/ui/src/context-aggregation.ts",
+    "search": "${++madeUpIds}",
+    "replacement": "${madeUpIds}",
+    "test": {
+      "file": "packages/ui/test/field-formats.test.ts",
+      "name": "does not mix the values of rows without an id"
+    }
+  },
+  {
+    "name": "New classes go to the layer that had the id first",
+    "file": "packages/sdk/src/mount.ts",
+    "search": "this.#idsOnMap.get(id) ?? id",
+    "replacement": "id",
+    "test": {
+      "file": "packages/sdk/test/visualization-presets.test.ts",
+      "name": "colors new rows in the layer that got another id because its own was taken"
     }
   }
 ]

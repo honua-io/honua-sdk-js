@@ -406,3 +406,18 @@ it.each(["online", "offline"])(
     expect(edits.updates).toMatchObject([{ id: 1 }]);
   },
 );
+
+it.each(["the context", "a page of the table"])("sends no change of a record of %s without an id", async (origin) => {
+  const { server, context, editor } = await openEditor();
+  const record: Feature = { type: "Feature", geometry: point, properties: { name: "Pump C" } };
+  if (origin === "the context") context.setFeatures([record]);
+  context.selectFeature(origin === "the context" ? context.getSnapshot().allFeatures[0] : record);
+  await vi.waitFor(() => expect(editor.draftProperties).toMatchObject({ name: "Pump C" }));
+  editor.setFieldValue("name", "Pump D");
+  const refused = { ok: false, outcome: "failed", error: expect.stringContaining("no id") };
+  expect(await editor.save()).toMatchObject(refused);
+  expect(await editor.deleteSelected()).toMatchObject(refused);
+  expect(server.requests).toEqual([]);
+  expect(editor.textContent).toContain("no id");
+  expect(editor.draftProperties).toMatchObject({ name: "Pump D" });
+});

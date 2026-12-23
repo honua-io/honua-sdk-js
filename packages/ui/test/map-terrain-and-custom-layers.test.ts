@@ -136,7 +136,7 @@ it("omits rows without geometry from MapLibre while retaining the original row i
   triggerStyleLoad();
   expect(features).toHaveLength(2);
   expect(mock.sources.get("honua-primary")?.data).toMatchObject({
-    features: [{ properties: { __honuaId: "feature-1" } }],
+    features: [{ properties: { __honuaId: features[1].id } }],
   });
   expect(mock.sources.get("honua-ctx-other")?.data).toMatchObject({
     features: [{ properties: { __honuaLayerIndex: 1 } }],

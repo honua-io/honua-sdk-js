@@ -51,7 +51,7 @@ function ensureWorkerUrl(mapLibre: MapLibreModule): void {
 
 export class MapGlController {
   readonly #host: MapGlHost;
-  readonly layers: MapGlLayerManager;
+  layers: MapGlLayerManager;
   #autoPitched = false;
   #explicitPitch = false;
   #offlineFallback = false;
@@ -103,7 +103,7 @@ export class MapGlController {
       safeRun(() => host.ml?.remove?.());
       host.ml = null;
     }
-    this.layers.reset();
+    this.layers = new MapGlLayerManager(host);
   }
 
   #runExternalCamera(options: {

@@ -184,13 +184,25 @@ it("pushes GeoServices groupBy statistics via groupByFieldsForStatistics and sor
   expect(params.get("groupByFieldsForStatistics")).toBe("zone");
   expect(result).toEqual({
     groups: [
-      { category: "South", value: 900, count: 25 },
-      { category: "North", value: 400, count: 10 },
-      { category: "Unknown", value: 150, count: 3 },
+      { category: "South", storedValues: ["South"], value: 900, count: 25 },
+      { category: "North", storedValues: ["North"], value: 400, count: 10 },
+      { category: "Unknown", storedValues: [null], value: 150, count: 3 },
     ],
     count: 38,
     totalCount: 38,
   });
+});
+
+it("groups a date of a server by the text that its rows have", async () => {
+  const answer = {
+    fields: [{ name: "Seen", type: "esriFieldTypeDate" }],
+    features: [{ attributes: { Seen: Date.UTC(2026, 0, 5), stat_count: 2 } }],
+  };
+  const { source } = createSpySource({ fetch: async () => makeJsonResponse(answer) });
+  const result = await createSourceAggregationProvider(source).aggregate({ kind: "groupBy", field: "seen" });
+  expect(result?.groups).toEqual([
+    { category: "2026-01-05T00:00:00Z", storedValues: ["2026-01-05T00:00:00Z"], value: 2, count: 2 },
+  ]);
 });
 
 it("adds up every row when the server shortened its list of groups", async () => {
@@ -221,7 +233,7 @@ it("falls back cleanly to source.query with projected fields when GeoServices st
     stat: "sum",
     valueField: "value",
   });
-  expect(groupResult?.groups?.[0]).toEqual({ category: "South", value: 60, count: 2 });
+  expect(groupResult?.groups?.[0]).toEqual({ category: "South", storedValues: ["South"], value: 60, count: 2 });
 });
 
 it("respects enableServerStatistics: false and uses source.query directly", async () => {
@@ -372,8 +384,8 @@ it("counts rows with * or configured objectIdField in GeoServices groupBy so nul
     { statisticType: "count", onStatisticField: "*", outStatisticFieldName: "stat_count" },
   ]);
   expect(defaultResult?.groups).toEqual([
-    { category: "North", value: 10, count: 10 },
-    { category: "Unknown", value: 4, count: 4 },
+    { category: "North", storedValues: ["North"], value: 10, count: 10 },
+    { category: "Unknown", storedValues: [null], value: 4, count: 4 },
   ]);
 
   const oidProvider = createSourceAggregationProvider(source, { objectIdField: "OBJECTID" });

@@ -1,7 +1,8 @@
 import { createHonua } from "@honua/sdk";
-import type { VisualizationPreset } from "@honua/sdk";
+import type { MountedMap, VisualizationPreset } from "@honua/sdk";
 import type { Feature, Point } from "geojson";
 import { describe, expect, it, vi } from "vitest";
+import { fitPresetToRows, resolveFeatureFillColor } from "../src/cartography/color.js";
 import {
   DEFAULT_NULL_COLOR,
   DEFAULT_OTHER_COLOR,
@@ -14,6 +15,7 @@ import {
   resolveMutedBasemapPalette,
   resolvePalette,
 } from "../src/style.js";
+import type { QueryFeature } from "../src/types.js";
 
 const SAMPLE_POINTS: Feature<Point>[] = [
   {
@@ -66,6 +68,9 @@ function createMockMapLibre() {
     getLayer(id: string) {
       return layers.get(id);
     }
+    setPaintProperty(id: string, name: string, value: unknown) {
+      layers.get(id).paint[name] = value;
+    }
     fitBounds = vi.fn();
     on(event: string, layerOrFn: any, fn?: any) {
       const key = typeof layerOrFn === "string" ? `${event}:${layerOrFn}` : event;
@@ -84,7 +89,7 @@ function createMockMapLibre() {
     remove = vi.fn();
   }
 
-  return { Map: MockMap, sources, layers };
+  return { Map: MockMap, sources, layers, handlers };
 }
 
 describe("@honua/sdk cartographic visualization presets", () => {
@@ -389,4 +394,169 @@ describe("@honua/sdk cartographic visualization presets", () => {
     expect(choroCircle.paint["circle-radius"][0]).toBe("interpolate");
     expect(choroCircle.paint["circle-radius"][2]).toEqual(["zoom"]);
   });
+});
+
+describe("rows of a mounted map", () => {
+  it("works out the classes and sizes of a mounted map again when it gets other rows", async () => {
+    const mock = createMockMapLibre();
+    await using honua = createHonua();
+    const rowsWith = (values: readonly number[]) =>
+      values.map((rainfall, id) => ({ ...SAMPLE_POINTS[0], id, properties: { rainfall } }));
+    const mounted = await honua.mount({} as HTMLElement, {
+      source: { id: "gauges", features: rowsWith([]) },
+      maplibre: mock,
+      visualization: { kind: "choropleth", field: "rainfall", palette: ["#111", "#222"] },
+    });
+    const color = () => mock.layers.get("gauges-choropleth-circle").paint["circle-color"][2];
+    expect(color()).toBe("#222");
+    mounted.setFeatures(rowsWith([1, 2, 3, 4]));
+    expect(color()).toEqual(["step", ["to-number", ["get", "rainfall"]], "#111", 3, "#222"]);
+    mounted.setFeatures(rowsWith([1_000, 2_000, 3_000, 4_000]));
+    expect(color()).toEqual(["step", ["to-number", ["get", "rainfall"]], "#111", 3_000, "#222"]);
+
+    mounted.setVisualization({ kind: "proportional-symbol", field: "rainfall" });
+    const radius = () => JSON.stringify(mock.layers.get("gauges-prop-circle").paint["circle-radius"]);
+    expect(radius()).toContain('["coalesce",["to-number",["get","rainfall"]],1000]');
+    mounted.setFeatures(rowsWith([5, 25]));
+    expect(radius()).toContain('["coalesce",["to-number",["get","rainfall"]],5]');
+    await mounted.dispose();
+  });
+
+  it("takes rows for a layer that is still being added", async () => {
+    const mock = createMockMapLibre();
+    await using honua = createHonua();
+    const mounted = await honua.mount({} as HTMLElement, { source: { id: "gauges", features: [] }, maplibre: mock });
+    const wells = await honua.open({ id: "wells", features: SAMPLE_POINTS });
+    const adding = mounted.addLayer(wells, { visualization: { kind: "choropleth", field: "rainfall" } });
+    mounted.setFeatures([SAMPLE_POINTS[1]], "wells");
+    await adding;
+    expect(mock.sources.get("wells").data.features).toEqual([SAMPLE_POINTS[1]]);
+    expect(mock.layers.has("wells-choropleth-circle")).toBe(true);
+    await mounted.dispose();
+  });
+});
+
+describe("style of a mounted map", () => {
+  it.each<VisualizationPreset>([
+    { kind: "choropleth", field: "rainfall" },
+    { kind: "choropleth", field: "rainfall", breaks: [50] },
+    { kind: "cluster" },
+  ])("leaves the paint that the app set when the rows change, with %o", async (visualization) => {
+    const mock = createMockMapLibre();
+    await using honua = createHonua();
+    const source = { id: "gauges", features: SAMPLE_POINTS };
+    const mounted = await honua.mount({} as HTMLElement, { source, maplibre: mock, visualization });
+    const layer = [...mock.layers.values()].find(({ type }) => type === "circle");
+    mounted.map.setPaintProperty?.(layer.id, "circle-stroke-width", 7);
+    mounted.setFeatures([SAMPLE_POINTS[1]]);
+    expect(layer.paint["circle-stroke-width"]).toBe(7);
+    await mounted.dispose();
+  });
+
+  it("keeps the color of a category when the rows change", async () => {
+    const mock = createMockMapLibre();
+    await using honua = createHonua();
+    const rowsOf = (zones: string) => [...zones].map((zone, id) => ({ ...SAMPLE_POINTS[0], id, properties: { zone } }));
+    const mounted = await honua.mount({} as HTMLElement, {
+      source: { id: "gauges", features: rowsOf("AAABB") },
+      maplibre: mock,
+      visualization: { kind: "categorical", field: "zone", palette: ["#111", "#222", "#333"] },
+    });
+    const color = () => JSON.stringify(mock.layers.get("gauges-categorical-circle").paint["circle-color"]);
+    expect(color()).toContain('"A","#111","B","#222"');
+    mounted.setFeatures(rowsOf("BBBBA"));
+    expect(color()).toContain('"A","#111","B","#222"');
+    mounted.setFeatures([]);
+    mounted.setFeatures(rowsOf("CCCBB"));
+    expect(color()).toContain('"B","#222","C","#333"');
+    mounted.setVisualization({ kind: "categorical", field: "zone", palette: ["#111", "#222"], maxCategories: 2 });
+    expect(color()).toContain('"C","#111","B","#222"');
+    mounted.setFeatures(rowsOf("DDDBB"));
+    expect(color()).toContain('"B","#222","D","#111"');
+    await mounted.dispose();
+  });
+});
+
+it("colors new rows in the layer that got another id because its own was taken", async () => {
+  const mock = createMockMapLibre();
+  const taken = { id: "gauges-choropleth-circle", type: "circle", paint: { "circle-color": "#123456" } };
+  mock.layers.set(taken.id, taken);
+  await using honua = createHonua();
+  const mounted = await honua.mount({} as HTMLElement, {
+    source: { id: "gauges", features: SAMPLE_POINTS },
+    maplibre: mock,
+    visualization: { kind: "choropleth", field: "rainfall" },
+  });
+  const color = () => JSON.stringify(mock.layers.get(`${taken.id}-2`).paint["circle-color"]);
+  const before = color();
+  mounted.setFeatures(SAMPLE_POINTS.map((row, index) => ({ ...row, properties: { rainfall: 1000 + index } })));
+  expect(color()).not.toBe(before);
+  expect(taken.paint["circle-color"]).toBe("#123456");
+  await mounted.dispose();
+});
+
+describe("handlers of a mounted map", () => {
+  it.each<[string, (map: MountedMap) => unknown]>([
+    ["features of the app", (map) => map.setFeatures(SAMPLE_POINTS)],
+    ["a filter", (map) => map.setFilter(null)],
+    [
+      "a visualization",
+      async (map) => {
+        await map.setFilter(null);
+        map.setVisualization({ kind: "categorical", field: "category" });
+      },
+    ],
+  ])("handles a click once after the app has changed the style five times, with %s", async (_name, show) => {
+    const mock = createMockMapLibre();
+    await using honua = createHonua();
+    const source = { id: "gauges", features: SAMPLE_POINTS };
+    const mounted = await honua.mount({} as HTMLElement, { source, maplibre: mock });
+    const counts = () => [...mock.handlers].filter(([key, { size }]) => key.includes(":") && size);
+    const once = counts().length;
+    expect(once).toBeGreaterThan(0);
+    for (let change = 0; change < 5; change += 1) {
+      mock.sources.clear();
+      mock.layers.clear();
+      await show(mounted);
+    }
+    expect(counts()).toHaveLength(once);
+    expect(counts().every(([, { size }]) => size === 1)).toBe(true);
+    await mounted.dispose();
+    expect(counts()).toEqual([]);
+  });
+});
+
+it("draws the latest rows once the style that the app has set is ready", async () => {
+  const mock = createMockMapLibre();
+  let style: object | undefined = { layers: [] };
+  class RestylingMap extends mock.Map {
+    getStyle = () => style;
+    loaded = () => Boolean(style);
+    isStyleLoaded = () => Boolean(style);
+  }
+  await using honua = createHonua();
+  const source = { id: "gauges", features: SAMPLE_POINTS };
+  const mounted = await honua.mount({} as HTMLElement, { source, maplibre: { Map: RestylingMap } });
+  mock.sources.clear();
+  mock.layers.clear();
+  style = undefined;
+  mounted.setFeatures(SAMPLE_POINTS);
+  mounted.setFeatures(SAMPLE_POINTS.slice(1));
+  expect(mock.sources.size).toBe(0);
+  style = { layers: [] };
+  for (const ready of mock.handlers.get("style.load")!) ready();
+  await vi.waitFor(() => expect(mock.layers.size).toBeGreaterThan(0));
+  expect(mock.sources.get("gauges").data.features).toHaveLength(1);
+  await mounted.dispose();
+});
+
+it("reads each row a fixed number of times when the field of a choropleth has no numbers", () => {
+  const read = vi.fn(() => null);
+  const rows = Array.from({ length: 200 }, (_, id): QueryFeature => {
+    const properties = Object.defineProperty({}, "v", { get: read });
+    return { type: "Feature", id, geometry: null, properties };
+  });
+  const viz = fitPresetToRows({ kind: "choropleth", field: "v" } as const, rows);
+  for (const row of rows) resolveFeatureFillColor(row, rows, { viz });
+  expect(read.mock.calls.length).toBeLessThan(rows.length * 5);
 });

@@ -117,6 +117,17 @@ it("colors lines with the visualization of the caller", async () => {
   expect(JSON.stringify(line?.paint?.["line-color"])).toContain('"home","#ff0000"');
 });
 
+it("sizes symbols by the range that the archive describes", async () => {
+  const visualization = { kind: "proportional-symbol", field: "value" } as const;
+  const radiusIn = async (range: Partial<Record<"minValue" | "maxValue", number>>) => {
+    const { library } = await mountArchive({ metadata: METADATA }, { visualization: { ...visualization, ...range } });
+    return library.layers.find(({ type }) => type === "circle")?.paint?.["circle-radius"];
+  };
+  const described = await radiusIn({});
+  expect(described).toEqual(await radiusIn({ minValue: 0, maxValue: 1000 }));
+  expect(described).not.toEqual(await radiusIn({ minValue: 0, maxValue: 100 }));
+});
+
 it("raises the areas of a layer that its archive describes by its many lines", async () => {
   const mostlyLines = {
     vector_layers: [{ id: "sites" }],

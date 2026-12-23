@@ -1,7 +1,8 @@
-import { escapeHtml } from "@honua/sdk";
+import { type SourceField, escapeHtml } from "@honua/sdk";
 import { formatCellValue, formatLabel } from "@honua/sdk/cartography";
 import type { QueryFeature } from "@honua/sdk/query";
 import type { ExplorationContext, TablePageResult, WidgetAggregationProvider } from "../context.js";
+import { paintHtml } from "../paint.js";
 import type { ExplorationSnapshot } from "../types.js";
 
 const [OVERSCAN, DEFAULT_VP, DEFAULT_RH] = [5, 320, 34];
@@ -11,7 +12,7 @@ type VArgs = readonly [
   ExplorationSnapshot,
   readonly QueryFeature[],
   readonly string[],
-  ReadonlySet<string>,
+  ReadonlyMap<string, SourceField>,
   number,
   number,
   string,
@@ -65,16 +66,13 @@ function computeWindow(total: number, scrollTop: number, metrics: readonly [numb
 
 function renderRowHtml(row: readonly [QueryFeature, number, readonly string[]], env: HostEnv): string {
   const [feature, gi, cols] = row;
-  const [snap, , , nf, , flags] = env[4][1];
+  const [snap, , , numeric, , flags] = env[4][1];
   const fid = env[4][7](feature, gi);
   const sel = (flags & 2) !== 0 && snap.selectedFeatureId === fid;
   const cells = cols
     .map((col) => {
       const val = feature.properties?.[col];
-      if (col === "status" && (val === "Alert" || val === "Active")) {
-        return `<td><span class="honua-status-pill ${val === "Alert" ? "honua-status-alert" : "honua-status-active"}">${val}</span></td>`;
-      }
-      return `<td class="${nf.has(col) || typeof val === "number" ? "is-num" : ""}">${escapeHtml(formatCellValue(val, col))}</td>`;
+      return `<td class="${numeric.has(col) || typeof val === "number" ? "is-num" : ""}">${escapeHtml(formatCellValue(val, numeric.get(col)))}</td>`;
     })
     .join("");
   return `<tr data-row-id="${escapeHtml(fid)}" data-row-index="${gi}" class="${sel ? "is-selected" : ""}" style="height:${env[2]}px" tabindex="0">${cells}</tr>`;
@@ -82,6 +80,10 @@ function renderRowHtml(row: readonly [QueryFeature, number, readonly string[]], 
 
 const spacerRow = (pos: "top" | "bottom", h: number, cols: number): string =>
   `<tr aria-hidden="true" data-virtual-spacer="${pos}" style="height:${h}px"><td colspan="${cols}" style="padding:0;border:0;height:${h}px"></td></tr>`;
+
+/** The controls that every widget has stay next to the numbers of the table. */
+const paintMetaHtml = (metaEl: Element, html: string): void =>
+  paintHtml(metaEl, html, metaEl.querySelector(".honua-wc-bar"));
 
 function formatRange(start: number, end: number, total: number): string {
   if (total <= 0) return "0 rows";
@@ -228,13 +230,13 @@ class VirtualTableController {
     const nextKey = `${cols.join(",")}|${sortField ?? ""}|${sortDir}|${env[3]}`;
     if (this.#dom[0] && nextKey !== this.#headerKey) {
       this.#headerKey = nextKey;
-      const nf = env[4][1][3];
+      const numeric = env[4][1][3];
       this.#dom[0].innerHTML = cols
         .map((col) => {
           const arrow = sortField === col ? (sortDir === "asc" ? " ↑" : " ↓") : "";
           const lbl = escapeHtml(formatLabel(col));
           const inner = env[3] ? `<button type="button" data-sort="${escapeHtml(col)}">${lbl}${arrow}</button>` : lbl;
-          return `<th class="${nf.has(col) ? "is-num" : ""}">${inner}</th>`;
+          return `<th class="${numeric.has(col) ? "is-num" : ""}">${inner}</th>`;
         })
         .join("");
     }
@@ -302,10 +304,10 @@ class VirtualTableController {
     }
     const tbody = this.#ensureTableDom(cols, env);
     const [cls, text] = hasFailed ? ["honua-error", "These rows could not be read."] : ["honua-empty", "Loading…"];
-    if (tbody) tbody.innerHTML = `<tr><td colspan="${cols.length || 1}" class="${cls}">${text}</td></tr>`;
+    if (tbody) paintHtml(tbody, `<tr><td colspan="${cols.length || 1}" class="${cls}">${text}</td></tr>`);
     this.#rows = [];
     const retry = '<button type="button" class="honua-btn honua-btn-sm" data-retry>Try again</button>';
-    if (metaEl) metaEl.innerHTML = `${badge}${hasFailed ? retry : `<span class="honua-panel-meta">${text}</span>`}`;
+    if (metaEl) paintMetaHtml(metaEl, `${badge}${hasFailed ? retry : `<span class="honua-panel-meta">${text}</span>`}`);
   }
 
   #paintProviderPage(env: HostEnv, page: TablePageResult, vh: number): void {
@@ -331,13 +333,13 @@ class VirtualTableController {
     if (total === 0 || rows.length === 0) {
       this.#rows = [];
       const hint = env[4][1][5] & 1 && env[4][1][0].extent ? " in view" : "";
-      tbody.innerHTML = `<tr><td colspan="${colSpan}" class="honua-empty">No matching features${hint}.</td></tr>`;
+      paintHtml(tbody, `<tr><td colspan="${colSpan}" class="honua-empty">No matching features${hint}.</td></tr>`);
       return;
     }
     const idOf = env[4][7];
     this.#rows = rows.map((feat, idx) => [idOf(feat, base + idx), feat] as const);
     const html = rows.map((feat, idx) => renderRowHtml([feat, base + idx, cols], env)).join("");
-    tbody.innerHTML = `${spacerRow("top", topH, colSpan)}${html}${spacerRow("bottom", botH, colSpan)}`;
+    paintHtml(tbody, `${spacerRow("top", topH, colSpan)}${html}${spacerRow("bottom", botH, colSpan)}`);
   }
 
   #paintMeta(env: HostEnv, range: readonly [number, number, number], paging?: readonly [number, number, number]): void {
@@ -349,8 +351,11 @@ class VirtualTableController {
     if (paging && range[2] > paging[1]) {
       const pDis = paging[0] <= 0 ? " disabled" : "";
       const nDis = paging[0] + paging[2] >= range[2] ? " disabled" : "";
-      metaEl.innerHTML = `${badge}<button type="button" class="honua-btn honua-btn-sm" data-vpage="-1"${pDis}>Prev</button>${info}<button type="button" class="honua-btn honua-btn-sm" data-vpage="1"${nDis}>Next</button>`;
-    } else metaEl.innerHTML = `${badge}${info}`;
+      paintMetaHtml(
+        metaEl,
+        `${badge}<button type="button" class="honua-btn honua-btn-sm" data-vpage="-1"${pDis}>Prev</button>${info}<button type="button" class="honua-btn honua-btn-sm" data-vpage="1"${nDis}>Next</button>`,
+      );
+    } else paintMetaHtml(metaEl, `${badge}${info}`);
   }
 }
 

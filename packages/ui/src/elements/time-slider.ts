@@ -25,9 +25,10 @@ function readDomain(cx: ExplorationContext, field: string, step: number | null):
   const type = cx.getSnapshot().fields.find(({ name }) => name === field)?.type;
   const each = type === "date" ? null : cx.readGroups(field, "count", undefined, undefined, everyRow);
   if (each && each.status !== "failed") {
-    const names = each.groups.map(({ category }) => category).filter((name) => name !== "Unknown");
-    const areNumbers = type !== "string" && names.every((name) => name !== "" && Number.isFinite(Number(name)));
-    const values = areNumbers ? names.map(Number) : names;
+    const stored = each.groups.flatMap(({ storedValues }) => storedValues);
+    const values = stored.filter(
+      (value): value is DomainValue => typeof value === "number" || (typeof value === "string" && value !== ""),
+    );
     return { status: each.status, values: sortValues(values) };
   }
   if (type === "string") return { status: "failed", values: [] };
@@ -187,7 +188,7 @@ export class HonuaTimeSliderElement extends HonuaBaseElement {
     const loadBody = this.#pendingBody(snapshot, domain);
     if (loadBody) {
       if (snapshot.error || domain.status === "failed") this.#stopTimer();
-      this.innerHTML = panelHtml(escapeHtml(label), loadBody, "", "honua-time-body");
+      this.paint(panelHtml(escapeHtml(label), loadBody, "", "honua-time-body"));
       return;
     }
     const domainKey = nextDomain.join("|");
@@ -225,11 +226,13 @@ export class HonuaTimeSliderElement extends HonuaBaseElement {
             `${this.#spd}x`,
           )
         : "";
-    this.innerHTML = panelHtml(
-      escapeHtml(label),
-      `<div class="honua-time-controls">${btnHtml(this.#playing ? "honua-btn-primary" : "", `data-time-toggle ${canFilter ? "" : "disabled"} aria-label="${this.#playing ? "Pause playback" : "Play timeline"}"`, this.#playing ? "Pause" : "Play")}${speedBtn}<input type="range" class="honua-range" data-time-range min="0" max="${Math.max(0, this.#domain.length - 1)}" step="1" value="${idx}" aria-label="${escapeHtml(label)} range" ${canFilter ? "" : "disabled"} />${hasActiveClause ? btnHtml("honua-btn-ghost honua-btn-sm", "data-time-reset", "All") : ""}</div>${this.#domain.length > 1 ? `<div class="honua-time-bounds"><span>${escapeHtml(String(this.#domain[0]))}</span><span>${this.#activeCount(snapshot)} active</span><span>${escapeHtml(String(this.#domain[this.#domain.length - 1]))}</span></div>` : ""}`,
-      `<span class="honua-panel-meta">${escapeHtml(rangeText)}</span>`,
-      "honua-time-body",
+    this.paint(
+      panelHtml(
+        escapeHtml(label),
+        `<div class="honua-time-controls">${btnHtml(this.#playing ? "honua-btn-primary" : "", `data-time-toggle ${canFilter ? "" : "disabled"} aria-label="${this.#playing ? "Pause playback" : "Play timeline"}"`, this.#playing ? "Pause" : "Play")}${speedBtn}<input type="range" class="honua-range" data-time-range min="0" max="${Math.max(0, this.#domain.length - 1)}" step="1" value="${idx}" aria-label="${escapeHtml(label)} range" ${canFilter ? "" : "disabled"} />${hasActiveClause ? btnHtml("honua-btn-ghost honua-btn-sm", "data-time-reset", "All") : ""}</div>${this.#domain.length > 1 ? `<div class="honua-time-bounds"><span>${escapeHtml(String(this.#domain[0]))}</span><span>${this.#activeCount(snapshot)} active</span><span>${escapeHtml(String(this.#domain[this.#domain.length - 1]))}</span></div>` : ""}`,
+        `<span class="honua-panel-meta">${escapeHtml(rangeText)}</span>`,
+        "honua-time-body",
+      ),
     );
     this.on("[data-time-toggle]", () => (this.#playing ? this.pause() : this.play()));
     this.on(

@@ -1,22 +1,32 @@
-import { escapeHtml } from "@honua/sdk";
+import { type SourceField, escapeHtml } from "@honua/sdk";
 import {
+  interpolateFeatureTemplate as fillTemplate,
   formatCellValue,
   formatLabel,
   formatMetricValue,
-  interpolateFeatureTemplate,
+  formatTick,
   parseCsvList,
 } from "@honua/sdk/cartography";
 import { computeGeometryCentroid } from "@honua/sdk/geometry";
-import type { LoadedRows } from "@honua/sdk/query";
+import type { LoadedRows, QueryFeature } from "@honua/sdk/query";
+import { storedIdOf } from "./context-aggregation.js";
 
-export {
-  computeGeometryCentroid,
-  formatCellValue,
-  formatLabel,
-  formatMetricValue,
-  interpolateFeatureTemplate,
-  parseCsvList,
-};
+export { computeGeometryCentroid, formatCellValue, formatLabel, formatMetricValue, formatTick, parseCsvList };
+
+/** Fill in a template. An id that the page made up is left out. */
+export const interpolateFeatureTemplate = (template: string, row: QueryFeature): string =>
+  fillTemplate(template, { ...row, id: storedIdOf(row) });
+
+/** The value of a field, in the format that its source gives. */
+export const fieldText = (
+  row: Readonly<Record<string, unknown>>,
+  name: string,
+  fields: readonly SourceField[],
+): string =>
+  formatCellValue(
+    row[name],
+    fields.find((field) => field.name === name),
+  );
 
 export function renderScopePill(extentActive: boolean, shown: number, total: number): string {
   return extentActive
@@ -60,8 +70,11 @@ export const emptyHtml = (text: string): string => `<div class="honua-empty">${t
 export const swatchHtml = (color: string, cls = ""): string =>
   `<span class="honua-swatch${cls ? ` ${cls}` : ""}" style="background:${escapeHtml(color)}"></span>`;
 
+/** A page without drawing and without downloads, as a unit test has it. */
+export const isSimulatedPage = typeof navigator !== "undefined" && /jsdom/i.test(navigator.userAgent);
+
 export function downloadHref(href: string, name: string): void {
-  if (typeof navigator !== "undefined" && /jsdom/i.test(navigator.userAgent)) return;
+  if (isSimulatedPage) return;
   try {
     Object.assign(document.createElement("a"), { href, download: name }).click();
   } catch {}

@@ -1,7 +1,7 @@
 import { escapeHtml } from "../redaction.js";
 import type { QueryFeature, SourceField } from "../types.js";
 
-const ACRONYMS = new Set(["tmk", "id", "crs", "utc", "gps", "ais", "pct"]);
+const ACRONYMS = new Set(["id", "crs", "utc", "gps", "ais", "pct"]);
 
 export interface MetricFormatOptions {
   readonly format?: string | null;
@@ -30,8 +30,9 @@ function formatNumber(value: number, options: Intl.NumberFormatOptions): string 
   return new Intl.NumberFormat("en-US", options).format(value);
 }
 
+/** Format a number the way its options say, and without options with every digit that it has. */
 export function formatMetricValue(value: number, options?: MetricFormatOptions): string {
-  const fmt = options?.format ?? "number";
+  const fmt = options?.format;
   const dec =
     options?.decimals != null && Number.isFinite(options.decimals)
       ? Math.max(0, Math.min(6, Math.floor(options.decimals)))
@@ -49,7 +50,8 @@ export function formatMetricValue(value: number, options?: MetricFormatOptions):
     core = formatNumber(value, { notation: "compact", maximumFractionDigits: dec ?? 1 });
   } else if (fmt === "percent") {
     core = `${value.toFixed(dec ?? 1)}%`;
-  } else {
+  } else if (!fmt && dec === null) core = String(value);
+  else {
     core = formatNumber(value, {
       minimumFractionDigits: dec ?? 0,
       maximumFractionDigits: dec ?? (fmt === "decimal" ? 2 : Number.isInteger(value) ? 0 : 1),
@@ -58,20 +60,16 @@ export function formatMetricValue(value: number, options?: MetricFormatOptions):
   return `${options?.prefix ?? ""}${core}${options?.suffix ?? ""}`;
 }
 
-export function formatCellValue(value: unknown, fieldName?: string): string {
+/** A short number for an axis or a class. A small one, such as a year, keeps its digits. */
+export const formatTick = (value: number): string =>
+  Math.abs(value) < 1e4
+    ? formatNumber(value, { maximumSignificantDigits: 4, useGrouping: false })
+    : formatMetricValue(value, { format: "compact" });
+
+export function formatCellValue(value: unknown, field?: Pick<SourceField, "format">): string {
   if (value == null || value === "") return "—";
   if (typeof value === "boolean") return value ? "Yes" : "No";
-  if (typeof value === "number") {
-    const lower = (fieldName ?? "").toLowerCase();
-    if (lower.includes("year")) return String(Math.round(value));
-    if (lower.includes("heading")) return `${Math.round(value)}°`;
-    if (/pct|percent/.test(lower)) return `${Math.round(value)}%`;
-    if (/value|price|tax|cost/.test(lower)) {
-      return formatNumber(value, { style: "currency", currency: "USD", maximumFractionDigits: 0 });
-    }
-    return formatNumber(value, { maximumFractionDigits: 2 });
-  }
-  return String(value);
+  return typeof value === "number" ? formatMetricValue(value, field) : String(value);
 }
 
 export function interpolateFeatureTemplate(template: string, feature: QueryFeature): string {

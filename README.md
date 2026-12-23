@@ -73,7 +73,7 @@ One `<honua-exploration>` owns a single `ExplorationContext` store. Controls dis
   </div>
   <div slot="right">
     <honua-indicator stat="count" follow-extent label="In View"></honua-indicator>
-    <honua-chart group-by="zone" stat="avg" value-field="assessed_value" follow-extent cross-filter="true"></honua-chart>
+    <honua-chart group-by="zone" stat="avg" value-field="assessed_value" format="currency" follow-extent cross-filter="true"></honua-chart>
     <honua-legend title="Assessed Value" interactive follow-extent></honua-legend>
   </div>
   <honua-feature-inspection title="Parcel {tmk}" fields="zone,assessed_value"></honua-feature-inspection>
@@ -247,12 +247,12 @@ All 18 built-in custom elements register automatically when importing `@honua/ui
 
 | Subpath | Purpose |
 | --- | --- |
-| `@honua/sdk` | Core client (`createHonua`), typed `HonuaError` hierarchy, `filter.*` AST, events, GeoParquet metadata, `escapeHtml` / redaction |
+| `@honua/sdk` | Core client (`createHonua`), typed `HonuaError` hierarchy, `filter.*` AST, events, `escapeHtml` / redaction |
 | `@honua/sdk/query` | Collect paged queries with a total limit, offset and cancellation |
 | `@honua/sdk/geometry` | Zero-dep geodesic distance/area, point buffers, intersections, centroids, bboxes. `buffer` of a line or an area needs `@turf/turf` |
 | `@honua/sdk/spatial` | Zero-dep spatial ops (`convexHull`, `simplifyGeometry`, `nearestPoint`, `spatialJoinLocal`) + optional `@turf/turf` engine |
 | `@honua/sdk/cartography` | Perceptually uniform palettes, legend/chart models, TOC state, PNG cartouche snapshots |
-| `@honua/sdk/cloud-native` | Static STAC v1.1 catalogs, Honua exports, dual-asset layer bundles, FlatGeobuf, COPC headers |
+| `@honua/sdk/cloud-native` | Static STAC v1.1 catalogs, Honua exports, dual-asset layer bundles, FlatGeobuf, COPC headers, GeoParquet metadata |
 | `@honua/sdk/cog` | Cloud Optimized GeoTIFF raster statistics & MapLibre COG tile protocol |
 | `@honua/sdk/zarr` | Zarr store and chunk access |
 | `@honua/sdk/coverages` | OGC API Coverages client |

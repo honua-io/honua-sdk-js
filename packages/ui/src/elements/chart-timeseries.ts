@@ -1,19 +1,22 @@
 import { escapeHtml, filter } from "@honua/sdk";
-import { aggregateMetric, formatLabel, formatMetricValue } from "@honua/sdk/cartography";
+import { aggregateMetric, formatLabel, formatMetricValue, formatTick } from "@honua/sdk/cartography";
 import type { QueryFeature } from "@honua/sdk/query";
 import type { WidgetAggregationResult } from "../context-aggregation.js";
 import type { ExplorationContext } from "../context.js";
+import type { PartHandler } from "../paint.js";
 import type { ExplorationSnapshot, MetricStat } from "../types.js";
 
 export interface TimeseriesChartCfg {
   readonly vf?: string;
   readonly st: MetricStat;
   readonly l: string;
-  readonly f: string;
+  readonly f: string | undefined;
   readonly ow: string;
   readonly xo: boolean;
   readonly ig: boolean;
 }
+
+type ListenToParts = <Part extends Element>(selector: string, handler: PartHandler<Part>, type: string) => void;
 
 export type TimeseriesRenderRuntime = readonly [
   el: HTMLElement,
@@ -25,6 +28,7 @@ export type TimeseriesRenderRuntime = readonly [
   vis: readonly QueryFeature[],
   paint: (body: string, act: string) => void,
   answer: WidgetAggregationResult | null,
+  on: ListenToParts,
 ];
 
 interface TimeseriesRenderHost {
@@ -36,7 +40,7 @@ interface TimeseriesRenderHost {
   readonly stat: MetricStat;
   readonly bins: number;
   readonly label: string;
-  readonly format: string;
+  readonly format: string | undefined;
   readonly owner: string;
   readonly actorId: string;
   readonly crossFilter: boolean;
@@ -44,6 +48,7 @@ interface TimeseriesRenderHost {
   readonly vis: readonly QueryFeature[];
   readonly paint: (body: string, act: string) => void;
   readonly answer: WidgetAggregationResult | null;
+  readonly on: ListenToParts;
 }
 
 type TsPoint = readonly [number, number, string?];
@@ -74,10 +79,6 @@ type ApplyRangeFn = (a: number, b: number) => void;
 
 function parseTimeValue(raw: unknown): number {
   return typeof raw === "number" ? (Number.isFinite(raw) ? raw : Number.NaN) : Date.parse(String(raw ?? ""));
-}
-
-function formatNum(value: number, fmt: string): string {
-  return formatMetricValue(value, { format: fmt });
 }
 
 function collectLocalPoints(host: TimeseriesRenderHost): TsPoint[] {
@@ -180,10 +181,10 @@ function buildTimeseriesSvg(host: TimeseriesRenderHost, model: TsPlotModel): str
   const circles = model.coords
     .map(
       ([x, y, p]) =>
-        `<circle class="honua-ts-pt" cx="${x}" cy="${y}" r="2.8" stroke="none"><title>${escapeHtml(`${p[2] ?? model.formatTime(p[0])}: ${formatNum(p[1], host.format)}`)}</title></circle>`,
+        `<circle class="honua-ts-pt" cx="${x}" cy="${y}" r="2.8" stroke="none"><title>${escapeHtml(`${p[2] ?? model.formatTime(p[0])}: ${formatMetricValue(p[1], { format: host.format })}`)}</title></circle>`,
     )
     .join("");
-  return `<svg class="honua-scatter honua-ts-svg" viewBox="0 0 240 128" role="img" aria-label="${escapeHtml(host.label)}"><path class="honua-scatter-ax" d="M36 8V104H230" fill="none"/><text class="honua-scatter-tick" x="32" y="15" text-anchor="end">${escapeHtml(formatNum(model.maxV, "compact"))}</text><text class="honua-scatter-tick" x="32" y="104" text-anchor="end">${escapeHtml(formatNum(model.minV, "compact"))}</text><text class="honua-scatter-tick" x="36" y="117">${escapeHtml(startLabel)}</text><text class="honua-scatter-tick" x="230" y="117" text-anchor="end">${escapeHtml(endLabel)}</text><g style="color:var(--honua-accent)" fill="currentColor" stroke="currentColor"><path class="honua-ts-area" d="${lineD} L${model.coords.at(-1)![0]} 104 L${model.coords[0][0]} 104 Z" fill-opacity=".18" stroke="none"/><path class="honua-ts-line" d="${lineD}" fill="none" stroke-width="1.8"/><rect class="honua-ts-brush" x="${model.bx0}" y="10" width="${brushW}" height="94" fill-opacity=".22"/>${circles}</g></svg>`;
+  return `<svg class="honua-scatter honua-ts-svg"${canBrush(host, model) ? " data-ts-brush" : ""} viewBox="0 0 240 128" role="img" aria-label="${escapeHtml(host.label)}"><path class="honua-scatter-ax" d="M36 8V104H230" fill="none"/><text class="honua-scatter-tick" x="32" y="15" text-anchor="end">${escapeHtml(formatTick(model.maxV))}</text><text class="honua-scatter-tick" x="32" y="104" text-anchor="end">${escapeHtml(formatTick(model.minV))}</text><text class="honua-scatter-tick" x="36" y="117">${escapeHtml(startLabel)}</text><text class="honua-scatter-tick" x="230" y="117" text-anchor="end">${escapeHtml(endLabel)}</text><g style="color:var(--honua-accent)" fill="currentColor" stroke="currentColor"><path class="honua-ts-area" d="${lineD} L${model.coords.at(-1)![0]} 104 L${model.coords[0][0]} 104 Z" fill-opacity=".18" stroke="none"/><path class="honua-ts-line" d="${lineD}" fill="none" stroke-width="1.8"/><rect class="honua-ts-brush" x="${model.bx0}" y="10" width="${brushW}" height="94" fill-opacity=".22"/>${circles}</g></svg>`;
 }
 
 function buildRangeSliders(host: TimeseriesRenderHost, model: TsPlotModel): string {
@@ -196,14 +197,12 @@ function buildRangeSliders(host: TimeseriesRenderHost, model: TsPlotModel): stri
   return `<div class="honua-range-sliders"><span class="honua-range-track"><span class="honua-range-fill" style="left:${lp.toFixed(1)}%;width:${Math.max(0, hp - lp).toFixed(1)}%"></span></span><input type="range" class="honua-range-in" data-ts-thumb="min" min="${model.minT}" max="${model.maxT}" step="${stepAttr}" value="${model.curLo}" aria-label="Minimum ${fieldLabel}"${dis}/><input type="range" class="honua-range-in" data-ts-thumb="max" min="${model.minT}" max="${model.maxT}" step="${stepAttr}" value="${model.curHi}" aria-label="Maximum ${fieldLabel}"${dis}/></div>`;
 }
 
+const canBrush = (host: TimeseriesRenderHost, { minT, maxT }: TsPlotModel): boolean => host.crossFilter && maxT > minT;
+
 function bindSliderEvents(host: TimeseriesRenderHost, apply: ApplyRangeFn): void {
-  for (const inp of host.el.querySelectorAll<HTMLInputElement>("input[data-ts-thumb]")) {
-    inp.addEventListener("change", () => {
-      const loEl = host.el.querySelector<HTMLInputElement>('input[data-ts-thumb="min"]');
-      const hiEl = host.el.querySelector<HTMLInputElement>('input[data-ts-thumb="max"]');
-      if (loEl && hiEl) apply(Number(loEl.value), Number(hiEl.value));
-    });
-  }
+  const read = (end: "min" | "max") =>
+    Number(host.el.querySelector<HTMLInputElement>(`input[data-ts-thumb="${end}"]`)?.value);
+  host.on("input[data-ts-thumb]", () => apply(read("min"), read("max")), "change");
 }
 
 function releaseCapture(svgEl: SVGSVGElement, pointerId: number | null): void {
@@ -234,10 +233,9 @@ function resetBrushRect(rectEl: SVGRectElement, model: TsPlotModel): void {
 }
 
 function bindSvgBrushEvents(host: TimeseriesRenderHost, model: TsPlotModel, apply: ApplyRangeFn): void {
-  const svgEl = host.el.querySelector<SVGSVGElement>(".honua-ts-svg");
-  const rectEl = svgEl?.querySelector<SVGRectElement>(".honua-ts-brush");
-  if (!svgEl || !rectEl) return;
   const winEvents = ["pointermove", "pointerup", "pointercancel"] as const;
+  const svgEl = host.el.querySelector<SVGSVGElement>(".honua-ts-svg")!;
+  const rectEl = svgEl.querySelector<SVGRectElement>(".honua-ts-brush")!;
   let startX: number | null = null;
   let pointerId: number | null = null;
   const cleanup = () => {
@@ -262,13 +260,14 @@ function bindSvgBrushEvents(host: TimeseriesRenderHost, model: TsPlotModel, appl
       apply(model.minT + ((origin - 36) / 194) * model.spanT, model.minT + ((x - 36) / 194) * model.spanT);
     }
   };
-  svgEl.addEventListener("pointerdown", (ev) => {
+  const onDown = (ev: PointerEvent) => {
     startX = toPlotSvgX(svgEl, ev);
     pointerId = capturePointer(svgEl, ev);
     rectEl.setAttribute("x", String(startX));
     rectEl.setAttribute("width", "0");
     for (const type of winEvents) window.addEventListener(type, onWin);
-  });
+  };
+  host.on("[data-ts-brush]", (_svg, ev) => onDown(ev as PointerEvent), "pointerdown");
 }
 
 function toRenderHost(cfg: TimeseriesChartCfg, rt: TimeseriesRenderRuntime): TimeseriesRenderHost {
@@ -282,6 +281,7 @@ function toRenderHost(cfg: TimeseriesChartCfg, rt: TimeseriesRenderRuntime): Tim
     vis: rt[6],
     paint: rt[7],
     answer: rt[8],
+    on: rt[9],
     valueField: cfg.vf,
     stat: cfg.st,
     label: cfg.l,
@@ -310,7 +310,7 @@ export function renderTimeseriesChart(cfg: TimeseriesChartCfg, rt: TimeseriesRen
     `${buildTimeseriesSvg(host, model)}${buildRangeSliders(host, model)}`,
     model.hasActive ? resetBtn : `<span class="honua-panel-meta">${points.length} pts</span>`,
   );
-  if (!host.crossFilter || model.maxT <= model.minT) return;
+  if (!canBrush(host, model)) return;
   const encodeTime = (t: number) =>
     model.timeFormat.numeric ? t : new Date(t).toISOString().slice(0, model.timeFormat.dateOnly ? 10 : 24);
   const apply: ApplyRangeFn = (a, b) => {
