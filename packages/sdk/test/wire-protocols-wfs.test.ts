@@ -117,11 +117,11 @@ it("serializes XML-escaped OGC WFS-T 2.0 Transaction with GML 3.2 geometries and
   expect(xml).toContain('xmlns:fes="http://www.opengis.net/fes/2.0"');
   expect(xml).toContain('xmlns:gml="http://www.opengis.net/gml/3.2"');
   expect(xml).toContain("<owner>A &amp; B &lt;Corp&gt; &quot;East&quot; &#39;Lot&#39;</owner>");
-  expect(xml).toContain('<gml:Point srsName="EPSG:4326"><gml:pos>-156.4 20.8</gml:pos></gml:Point>');
+  expect(xml).toContain('<gml:Point srsName="urn:ogc:def:crs:EPSG::4326"><gml:pos>20.8 -156.4</gml:pos></gml:Point>');
   expect(xml).toContain('<wfs:Update typeName="parcels">');
   expect(xml).toContain("<wfs:Value>active &amp; verified</wfs:Value>");
   expect(xml).toContain(
-    '<gml:Polygon srsName="EPSG:4326"><gml:exterior><gml:LinearRing><gml:posList>-156.5 20.7 -156.3 20.7 -156.3 20.9 -156.5 20.7</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon>',
+    '<gml:Polygon srsName="urn:ogc:def:crs:EPSG::4326"><gml:exterior><gml:LinearRing><gml:posList>20.7 -156.5 20.7 -156.3 20.9 -156.3 20.7 -156.5</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon>',
   );
   expect(xml).toContain('<fes:Filter><fes:ResourceId rid="parcels.12"/></fes:Filter>');
   expect(xml).toContain(

@@ -164,6 +164,9 @@ async function postWfs(
 export async function postEdits(edits: FeatureEdits, editOpts: EditOptions, ctx: EditContext): Promise<EditResult> {
   const { base, id, protocol, field, transport, options } = ctx;
   const rollbackOnFailure = editOpts.rollbackOnFailure ?? true;
+  if (!edits.adds?.length && !edits.updates?.length && !edits.deletes?.length) {
+    return { rollbackOnFailure, committed: true, adds: [], updates: [], deletes: [] };
+  }
   const signal = editOpts.signal ?? options.signal;
   const headers: Record<string, string> = {
     ...options.headers,

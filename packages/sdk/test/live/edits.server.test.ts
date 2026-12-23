@@ -1,0 +1,193 @@
+import { type EditResult, type HonuaClient, HonuaError, type HonuaSource } from "@honua/sdk";
+import { createOfflineQueue, createReplica, createReplicaStore, syncReplica } from "@honua/sdk/offline";
+import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
+import { INDETERMINATE_EDIT, LOST_REPLY, REFUSED_ONCE, UNAVAILABLE_ONCE, rowNamed } from "./edit-cases.js";
+import { LAYERS, type LayerName, SERVICE, expected, resetData, storedCount, storedRows } from "./environment.js";
+import { type Fault, armFault, clearFaults, clearLogs, distinctKeys, editRequests } from "./fault-proxy.js";
+import { connect, objectIdOf, openLayer } from "./sources.js";
+
+const { count: seededCount, firstRow } = expected.layers.editable;
+const MISSING_ROW = 726999999;
+const [UPDATED, DELETED] = [firstRow.id, firstRow.id + 1];
+
+const FAULTS: readonly { readonly name: string; readonly fault: Fault; readonly savedAtFirst: number }[] = [
+  { name: "loses the reply after saving", fault: LOST_REPLY, savedAtFirst: 1 },
+  { name: "is unavailable once", fault: UNAVAILABLE_ONCE, savedAtFirst: 0 },
+  { name: "cuts the connection before saving", fault: REFUSED_ONCE, savedAtFirst: 0 },
+];
+
+let client: HonuaClient;
+beforeAll(() => {
+  client = connect();
+});
+beforeEach(async () => {
+  await clearFaults();
+  resetData();
+  await clearLogs();
+});
+afterAll(async () => {
+  await clearFaults();
+  resetData();
+  await client.dispose();
+});
+
+const openEditable = (transport: "geoservices-rest" | "wfs" = "geoservices-rest") =>
+  openLayer({ transport, layer: "editable", client });
+
+const wfsId = (objectId: number) => `${SERVICE}.editable.${objectId}`;
+const idOnServer = (transport: "geoservices-rest" | "wfs", objectId: number) =>
+  transport === "wfs" ? wfsId(objectId) : objectId;
+
+const update = (id: string | number, properties: Record<string, unknown>) => ({
+  type: "Feature" as const,
+  id,
+  properties,
+});
+
+const attributesOf = async (id: number | string, layer: LayerName = "editable") =>
+  (await storedRows(layer, `objectid = ${id}`))[0]?.attributes;
+
+const outcomesOf = ({ adds, updates, deletes }: EditResult) => [...adds, ...updates, ...deletes];
+
+it.each(["geoservices-rest", "wfs"] as const)("saves adds, updates and deletes over %s", async (transport) => {
+  const source = await openEditable(transport);
+  const { committed, adds, updates, deletes } = await source.applyEdits({
+    adds: [rowNamed("O'Brien & <Sons>")],
+    updates: [update(idOnServer(transport, UPDATED), { status: "closed" })],
+    deletes: [idOnServer(transport, DELETED)],
+  });
+  expect(committed).toBe(true);
+  expect([...adds, ...updates, ...deletes].map(({ success }) => success)).toEqual([true, true, true]);
+
+  const [added] = await storedRows("editable", "name = 'O''Brien & <Sons>'");
+  expect(String(added.attributes.objectid)).toBe(objectIdOf(adds[0]));
+  expect(added.attributes).toMatchObject({ status: "new", amount: 1 });
+  expect(added.geometry?.x).toBeCloseTo(-157.8, 9);
+  expect(added.geometry?.y).toBeCloseTo(21.3, 9);
+  expect(await attributesOf(UPDATED)).toMatchObject({ status: "closed", name: firstRow.name, amount: firstRow.amount });
+  expect(await attributesOf(DELETED)).toBeUndefined();
+  expect(await storedCount("editable")).toBe(seededCount);
+});
+
+it("moves a row over WFS", async () => {
+  const source = await openEditable("wfs");
+  const moved = { ...update(wfsId(UPDATED), {}), geometry: { type: "Point" as const, coordinates: [-155.5, 19.6] } };
+  await source.applyEdits({ updates: [moved] });
+  const [{ geometry }] = await storedRows("editable", `objectid = ${UPDATED}`);
+  expect(geometry?.x).toBeCloseTo(-155.5, 9);
+  expect(geometry?.y).toBeCloseTo(19.6, 9);
+});
+
+const BATCH_WITH_BAD_ROW = {
+  adds: [rowNamed("beside a bad row")],
+  updates: [update(UPDATED, { status: "closed" }), update(MISSING_ROW, { status: "closed" })],
+  deletes: [DELETED],
+};
+
+it("rolls a batch back when one row is refused", async () => {
+  const result = await (await openEditable()).applyEdits(BATCH_WITH_BAD_ROW);
+  expect(result.committed).toBe(false);
+  expect(result.updates[1]).toMatchObject({ id: MISSING_ROW, success: false });
+  expect(await storedCount("editable")).toBe(seededCount);
+  expect(await storedCount("editable", "name = 'beside a bad row'")).toBe(0);
+  expect((await attributesOf(UPDATED)).status).toBe(firstRow.status);
+});
+
+it("saves the good rows of a batch without rollback and names the bad one", async () => {
+  const result = await (await openEditable()).applyEdits(BATCH_WITH_BAD_ROW, { rollbackOnFailure: false });
+  expect(result.committed).toBe(true);
+  const refused = outcomesOf(result).filter(({ success }) => !success);
+  expect(refused.map(({ id }) => Number(id))).toEqual([MISSING_ROW]);
+  expect(await storedCount("editable", "name = 'beside a bad row'")).toBe(1);
+  expect((await attributesOf(UPDATED)).status).toBe("closed");
+  expect(await attributesOf(DELETED)).toBeUndefined();
+});
+
+it("reports a refused WFS transaction and leaves the layer as it was", async () => {
+  const source = await openEditable("wfs");
+  const refused = source.applyEdits({
+    adds: [rowNamed("in a refused transaction")],
+    updates: [update(wfsId(UPDATED), { no_such_field: 1 })],
+  });
+  await expect(refused).rejects.toBeInstanceOf(HonuaError);
+  expect(await storedCount("editable")).toBe(seededCount);
+});
+
+const addOnce = (source: HonuaSource, name: string, idempotencyKey?: string) =>
+  source.applyEdits({ adds: [rowNamed(name)] }, { idempotencyKey });
+
+it.each(
+  (["geoservices-rest", "wfs"] as const).flatMap((transport) => FAULTS.map((entry) => ({ transport, ...entry }))),
+)("never repeats an edit without a key when $transport $name", async ({ transport, fault, savedAtFirst }) => {
+  const source = await openEditable(transport);
+  if (transport === "wfs") await armFault({ ...fault, match: { method: "POST", path: "/wfs$" } });
+  else await armFault(fault);
+  await expect(addOnce(source, "sent once")).rejects.toMatchObject({ code: INDETERMINATE_EDIT });
+  expect(await storedCount("editable", "name = 'sent once'")).toBe(savedAtFirst);
+});
+
+it.each(FAULTS)("saves a keyed edit once when the server $name", async ({ fault, savedAtFirst }) => {
+  const source = await openEditable();
+  const key = crypto.randomUUID();
+  await armFault(fault);
+  await expect(addOnce(source, "keyed", key)).rejects.toMatchObject({ retryable: true });
+  expect(await storedCount("editable", "name = 'keyed'")).toBe(savedAtFirst);
+  const { adds } = await addOnce(source, "keyed", key);
+  const rows = await storedRows("editable", "name = 'keyed'");
+  expect(rows.map(({ attributes }) => String(attributes.objectid))).toEqual([String(adds[0].id)]);
+});
+
+it.each(FAULTS)("replays queued edits in order and once when the server $name", async ({ fault }) => {
+  const source = await openEditable();
+  const queue = createOfflineQueue({ storage: null });
+  queue.enqueue(source.id, { adds: [rowNamed("queued")] });
+  queue.enqueue(source.id, { updates: [update(UPDATED, { status: "first" })] });
+  queue.enqueue(source.id, { updates: [update(UPDATED, { status: "second" })], deletes: [DELETED] });
+  await armFault(fault);
+  await expect(queue.replay(source)).rejects.toMatchObject({ retryable: true });
+  expect(queue.size()).toBe(3);
+  await queue.replay(source);
+
+  expect(queue.size()).toBe(0);
+  expect(await storedCount("editable", "name = 'queued'")).toBe(1);
+  expect((await attributesOf(UPDATED)).status).toBe("second");
+  expect(await storedCount("editable")).toBe(seededCount);
+  expect(distinctKeys(await editRequests())).toBe(3);
+});
+
+async function startReplica() {
+  const store = createReplicaStore({ storage: null });
+  const { replicaId, initialLayers } = await createReplica(client, SERVICE, {
+    replicaName: `edits ${crypto.randomUUID()}`,
+    layers: [LAYERS.replica],
+    syncModel: "perLayer",
+    store,
+  });
+  return { store, replicaId, rows: initialLayers[0].features as { attributes: { objectid: number } }[] };
+}
+
+const REPLICA_ROW = 727000100;
+
+it.each(FAULTS)("uploads replica edits once when the server $name", async ({ fault }) => {
+  const { store, replicaId, rows } = await startReplica();
+  expect(rows).toHaveLength(expected.layers.replica.count);
+  const added = { attributes: { globalid: crypto.randomUUID(), name: "offline", status: "new", amount: 1 } };
+  const edits = [
+    {
+      id: LAYERS.replica,
+      adds: [{ ...added, geometry: { x: -157.8, y: 21.3 } }],
+      updates: [{ attributes: { objectid: REPLICA_ROW, status: "offline" } }],
+      deletes: [REPLICA_ROW + 1],
+    },
+  ];
+  await armFault(fault);
+  await expect(syncReplica(client, SERVICE, { replicaId, store, edits })).rejects.toBeInstanceOf(HonuaError);
+  expect(store.get(replicaId)?.pendingUpload).toBeDefined();
+  await syncReplica(client, SERVICE, { replicaId, store });
+
+  expect(store.get(replicaId)?.pendingUpload).toBeUndefined();
+  expect(await storedCount("replica", "name = 'offline'")).toBe(1);
+  expect((await attributesOf(REPLICA_ROW, "replica")).status).toBe("offline");
+  expect(await attributesOf(REPLICA_ROW + 1, "replica")).toBeUndefined();
+  expect(distinctKeys(await editRequests())).toBe(1);
+});
