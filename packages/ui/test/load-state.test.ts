@@ -313,35 +313,18 @@ it("stops asking for the total of an area or a filter that a newer one replaces"
   expect(signals.map((signal) => signal?.aborted)).toEqual([true, true, true, false]);
 });
 
-it.each<[string, (map: HTMLElement & { context: ExplorationContext }, context: ExplorationContext) => unknown]>([
-  [
-    "before it is on the page",
-    (map, context) => {
-      map.context = context;
-      document.body.append(map);
-    },
-  ],
-  [
-    "after it is on the page",
-    async (map, context) => {
-      document.body.append(map);
-      await settle();
-      map.context = context;
-    },
-  ],
-  [
-    "instead of another one",
-    async (map, context) => {
-      map.context = new ExplorationContext();
-      document.body.append(map);
-      await settle();
-      map.context = context;
-    },
-  ],
-])("loads the rows of a large layer for a map that gets its context %s", async (_name, connect) => {
+it.each([
+  ["before it is on the page", ["context", "page"]],
+  ["after it is on the page", ["page", "context"]],
+  ["instead of another one", ["other context", "page", "context"]],
+])("loads the rows of a large layer for a map that gets its context %s", async (_name, steps) => {
   const context = new ExplorationContext();
-  await connect(document.createElement("honua-map") as HTMLElement & { context: ExplorationContext }, context);
-  await settle();
+  const map = document.createElement("honua-map") as HTMLElement & { context: ExplorationContext };
+  for (const step of steps) {
+    if (step === "page") document.body.append(map);
+    else map.context = step === "context" ? context : new ExplorationContext();
+    await settle();
+  }
   await context.attachSource(openPointLayer(LARGE).source);
   await vi.waitFor(() => expect(context.getSnapshot().features.length).toBeGreaterThan(0));
   expect(context.getSnapshot().refreshing).toBe(false);
