@@ -13,34 +13,26 @@ function paintAttributes(shown: Element, wanted: Element): void {
   }
 }
 
-/** An input or a select on the page. Its attributes only give it a first value. Its current one is a property. */
-class ShownControl {
-  constructor(readonly control: HTMLInputElement) {}
+/** Text that the user is typing, or a slider that is being dragged, and that no handler has seen yet. */
+const isBeingEdited = (control: HTMLInputElement): boolean =>
+  control.localName === "input" &&
+  control.type !== "checkbox" &&
+  control.value !== control.getAttribute("value") &&
+  control.matches(":focus");
 
-  /** Text that the user is typing, or a slider that is being dragged, and that no handler has seen yet. */
-  isBeingEdited(): boolean {
-    const { control } = this;
-    return (
-      control.localName === "input" &&
-      control.type !== "checkbox" &&
-      control.value !== control.getAttribute("value") &&
-      control.matches(":focus")
-    );
-  }
-
-  take(wanted: HTMLInputElement): void {
-    this.control.checked = wanted.checked;
-    const isGiven = wanted.hasAttribute("value") || wanted.querySelector("[selected]") !== null;
-    if (isGiven && this.control.value !== wanted.value) this.control.value = wanted.value;
-  }
+/** The attributes only give a control its first state. Its current one is in its properties. */
+function givenState(control: HTMLInputElement): Partial<HTMLInputElement> {
+  const { checked, value } = control;
+  return control.hasAttribute("value") || control.querySelector("[selected]") ? { checked, value } : { checked };
 }
 
 function paintElement(shown: Element, wanted: Element, kept: Element | null): void {
-  const control = shown.matches("input,select") ? new ShownControl(shown as HTMLInputElement) : null;
-  const keepsValue = control?.isBeingEdited();
+  const takesState = shown.matches("input,select") && !isBeingEdited(shown as HTMLInputElement);
+  // Painting moves new choices out of `wanted`, so its state is read first.
+  const state = takesState ? givenState(wanted as HTMLInputElement) : {};
   paintAttributes(shown, wanted);
   paintChildren(shown, wanted, kept);
-  if (!keepsValue) control?.take(wanted as HTMLInputElement);
+  Object.assign(shown, state);
 }
 
 function paintChildren(parent: Node, wanted: Node, kept: Element | null): void {
