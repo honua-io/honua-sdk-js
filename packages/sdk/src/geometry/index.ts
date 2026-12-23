@@ -1,124 +1,51 @@
 /**
- * Distances, areas, buffers, intersections, centroids and bounding boxes without a dependency.
+ * Distances, areas, buffers, intersections, centroids and bounding boxes. Only the buffer of a line or an area needs
+ * `@turf/turf`.
  * @packageDocumentation
  */
 
-import type { BBox, Feature, Geometry, Polygon, Position } from "geojson";
+import type { BBox, Feature, Geometry, MultiPolygon, Polygon, Position } from "geojson";
 import {
   computeFeaturesBBox,
   computeGeometryBBox,
   geometryIntersects,
   hasGeometry,
   pointInPolygon,
-  visitPositions,
 } from "../filter.js";
 import { loadLibrary } from "../optional-peer.js";
+import { bufferWithTurf } from "../spatial/turf-buffer.js";
+import type { TurfModuleLike } from "../spatial/types.js";
 import { decodeWkb } from "../wkb.js";
+import {
+  DEG_TO_RAD,
+  EARTH_RADIUS_M,
+  bufferPoint,
+  computeConvexHullRing,
+  computeGeometryCentroid,
+  haversineDistanceMeters,
+} from "./points.js";
 
-export { computeFeaturesBBox, computeGeometryBBox, decodeWkb, geometryIntersects, hasGeometry, pointInPolygon };
+export {
+  bufferPoint,
+  computeConvexHullRing,
+  computeFeaturesBBox,
+  computeGeometryBBox,
+  computeGeometryCentroid,
+  decodeWkb,
+  geometryIntersects,
+  hasGeometry,
+  haversineDistanceMeters,
+  pointInPolygon,
+};
 
-const EARTH_RADIUS_M = 6_371_008.8;
-const DEG_TO_RAD = Math.PI / 180;
-const RAD_TO_DEG = 180 / Math.PI;
-
-export function haversineDistanceMeters(a: readonly number[], b: readonly number[]): number {
-  const dLat = (b[1] - a[1]) * DEG_TO_RAD;
-  const dLon = (b[0] - a[0]) * DEG_TO_RAD;
-  const lat1 = a[1] * DEG_TO_RAD;
-  const lat2 = b[1] * DEG_TO_RAD;
-  const h = Math.sin(dLat / 2) ** 2 + Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) ** 2;
-  return 2 * EARTH_RADIUS_M * Math.asin(Math.min(1, Math.sqrt(h)));
-}
-
-function destinationPoint(center: readonly number[], radiusMeters: number, bearingRad: number): [number, number] {
-  const lat1 = center[1] * DEG_TO_RAD;
-  const lon1 = center[0] * DEG_TO_RAD;
-  const angDist = radiusMeters / EARTH_RADIUS_M;
-  const sinLat1 = Math.sin(lat1);
-  const cosLat1 = Math.cos(lat1);
-  const sinDist = Math.sin(angDist);
-  const cosDist = Math.cos(angDist);
-  const lat2 = Math.asin(sinLat1 * cosDist + cosLat1 * sinDist * Math.cos(bearingRad));
-  const lon2 = lon1 + Math.atan2(Math.sin(bearingRad) * sinDist * cosLat1, cosDist - sinLat1 * Math.sin(lat2));
-  return [lon2 * RAD_TO_DEG, lat2 * RAD_TO_DEG];
-}
-
-function cross2d(o: readonly number[], a: readonly number[], b: readonly number[]): number {
-  return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
-}
-
-function dedupeSortedPoints(points: readonly [number, number][]): [number, number][] {
-  const sorted = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-  const unique: [number, number][] = [];
-  for (const p of sorted) {
-    const prev = unique[unique.length - 1];
-    if (!prev || prev[0] !== p[0] || prev[1] !== p[1]) unique.push(p);
-  }
-  return unique;
-}
-
-export function computeConvexHullRing(points: readonly [number, number][]): [number, number][] {
-  const unique = dedupeSortedPoints(points);
-  if (unique.length < 3) return unique;
-  const lower: [number, number][] = [];
-  for (const p of unique) {
-    while (lower.length >= 2 && cross2d(lower[lower.length - 2], lower[lower.length - 1], p) <= 0) {
-      lower.pop();
-    }
-    lower.push(p);
-  }
-  const upper: [number, number][] = [];
-  for (let i = unique.length - 1; i >= 0; i -= 1) {
-    const p = unique[i];
-    while (upper.length >= 2 && cross2d(upper[upper.length - 2], upper[upper.length - 1], p) <= 0) {
-      upper.pop();
-    }
-    upper.push(p);
-  }
-  lower.pop();
-  upper.pop();
-  return [...lower, ...upper];
-}
-
-/**
- * Create a geodesic circular GeoJSON `Polygon` buffer around a `[lng, lat]` coordinate.
- */
-export function bufferPoint(center: readonly number[], radiusMeters: number, steps = 48): Polygon {
-  const segments = Math.max(8, Math.floor(steps));
-  const r = Math.max(0, radiusMeters);
-  const ring: Position[] = [];
-  for (let i = 0; i < segments; i += 1) {
-    const bearing = (2 * Math.PI * i) / segments;
-    ring.push(destinationPoint(center, r, bearing));
-  }
-  ring.push([...ring[0]]);
-  return { type: "Polygon", coordinates: [ring] };
-}
-
-/**
- * Create a geodesic GeoJSON `Polygon` buffer around any GeoJSON `Geometry` (`Point`, `LineString`, `Polygon`, `Multi*`).
- */
-export function buffer(geometry: Geometry, radiusMeters: number, steps = 48): Polygon {
-  if (geometry.type === "Point") {
-    return bufferPoint(geometry.coordinates, radiusMeters, steps);
-  }
-  const r = Math.max(0, radiusMeters);
-  const perVertexSteps = Math.max(12, Math.min(24, Math.floor(steps / 2)));
-  const cloud: [number, number][] = [];
-  visitPositions(geometry, (pos) => {
-    for (let i = 0; i < perVertexSteps; i += 1) {
-      cloud.push(destinationPoint(pos, r, (2 * Math.PI * i) / perVertexSteps));
-    }
+/** Every place within a distance of a geometry. A geometry other than a point needs the optional `@turf/turf` package. */
+export async function buffer(geometry: Geometry, radiusMeters: number, steps = 48): Promise<Polygon | MultiPolygon> {
+  const options = { radiusMeters, steps };
+  if (geometry.type === "Point") return bufferWithTurf(undefined, geometry, options).geometry;
+  const library = await loadLibrary<TurfModuleLike & { readonly default?: TurfModuleLike }>("@turf/turf", {
+    protocol: "geometry",
   });
-  if (cloud.length === 0) {
-    return { type: "Polygon", coordinates: [[]] };
-  }
-  const hull = computeConvexHullRing(cloud);
-  if (hull.length === 0) {
-    return { type: "Polygon", coordinates: [[]] };
-  }
-  hull.push([...hull[0]]);
-  return { type: "Polygon", coordinates: [hull] };
+  return bufferWithTurf(library.default ?? library, geometry, options).geometry;
 }
 
 function ringAreaSqMeters(ring: readonly (readonly number[])[]): number {
@@ -174,20 +101,6 @@ export async function reprojectPoint(
   const proj4 = library.default ?? library;
   const [x, y] = proj4(fromCrs, toCrs, [point[0], point[1]]);
   return [x, y];
-}
-
-export function computeGeometryCentroid(geometry: Geometry | null | undefined): [number, number] | null {
-  if (!geometry) return null;
-  if (geometry.type === "Point") return [geometry.coordinates[0], geometry.coordinates[1]];
-  let sx = 0;
-  let sy = 0;
-  let count = 0;
-  visitPositions(geometry, (pt) => {
-    sx += pt[0];
-    sy += pt[1];
-    count += 1;
-  });
-  return count > 0 ? [sx / count, sy / count] : null;
 }
 
 export function bboxFromCenterZoom(center: readonly [number, number], zoom: number, aspect = 800 / 520): BBox {

@@ -108,7 +108,7 @@ it("draws the features of a vector archive at their places", async () => {
       const tiles = await formats.openArchive(formats.maplibre, url);
       const map = new formats.maplibre.Map({ container: "map", style, center: [-156.5, 20.5], zoom: 6 });
       await map.once("load");
-      map.addSource("places", { type: "vector", url: tiles });
+      map.addSource("places", tiles);
       map.addLayer({ id: "places", type: "circle", source: "places", "source-layer": "places" });
       await map.once("idle");
       return places.map(({ position }) =>
@@ -126,7 +126,8 @@ it("reads the images of a raster archive", async () => {
   const colors = await page.evaluate(async (url) => {
     const host = new formats.TileHost();
     const tiles = await formats.openArchive(host, url);
-    const read = async (tile: string) => formats.middlePixel(await host.readTile(`${tiles}/${tile}`));
+    const read = async (tile: string) =>
+      formats.middlePixel(await host.readTile(tiles.tiles[0].replace("{z}/{x}/{y}", tile)));
     return { world: await read("0/0/0"), northEast: await read("1/1/0"), southWest: await read("1/0/1") };
   }, addressOf("colors.pmtiles"));
   expect(colors).toEqual({ world: [255, 0, 0, 255], northEast: [0, 0, 255, 255], southWest: [255, 255, 0, 255] });
@@ -154,33 +155,64 @@ it("reads the values and the empty part of an image at the zoom of a tile", asyn
   expect(readsOf("quarters.tif").filter(({ range }) => !range)).toEqual([]);
 });
 
+type Visualization = NonNullable<Parameters<ReturnType<typeof formats.createHonua>["mount"]>[1]["visualization"]>;
+
 /** Mount the file, wait until the map is still, and read what it drew at one place. */
-const mountAndReadAt = (name: string, position: readonly [number, number]) =>
+const mountAndReadAt = (name: string, position: readonly [number, number], visualization?: Visualization) =>
   page.evaluate(
-    async ([url, style, [longitude, latitude]]) => {
+    async ([url, style, [longitude, latitude], preset]) => {
       const { map: mounted } = await formats.createHonua().mount("#map", {
         maplibre: formats.maplibre,
         source: url,
         style,
         center: [longitude, latitude],
         zoom: 6,
+        visualization: preset,
       });
       const map = mounted as InstanceType<typeof formats.maplibre.Map>;
       await new Promise<void>((resolve) => void map.once("idle", () => resolve()).triggerRepaint());
-      const names = map.queryRenderedFeatures(map.project([longitude, latitude])).map((f) => f.properties.name);
-      return { color: await formats.middleColor(map), names };
+      const found = map.queryRenderedFeatures(map.project([longitude, latitude]));
+      return {
+        color: await formats.middleColor(map),
+        names: found.map(({ properties }) => properties.name ?? properties.kind),
+        types: found.map(({ layer }) => layer.type),
+      };
     },
-    [addressOf(name), EMPTY_STYLE, position] as const,
+    [addressOf(name), EMPTY_STYLE, position, visualization] as const,
   );
 
 it("mounting an address draws an image", async () => {
   expect((await mountAndReadAt("quarters.tif", [-156.5, 21])).color).toEqual([255, 255, 255, 255]);
 });
 
-it.fails("mounting an address draws a vector archive", async () => {
-  expect((await mountAndReadAt("places.pmtiles", [-155.09, 19.72])).names).toContain("Museum");
+it.each([
+  { what: "points", name: "places.pmtiles", position: [-155.09, 19.72], found: "Museum", type: "circle" },
+  { what: "lines", name: "paths.pmtiles", position: [-156, 20.5], found: "west", type: "line" },
+  { what: "areas", name: "areas.pmtiles", position: [-155.5, 21], found: "east", type: "fill" },
+] as const)("mounting an address draws an archive of $what", async ({ name, position, found, type }) => {
+  const { names, types } = await mountAndReadAt(name, position);
+  expect(new Set(names)).toEqual(new Set([found]));
+  expect(types).toContain(type);
 });
 
-it.fails("mounting an address draws a raster archive", async () => {
+it("mounting an address colors an archive the way the caller asks", async () => {
+  const categories = { west: "#ff0000", east: "#0000ff" };
+  const visualization = { kind: "categorical", field: "kind", categories, opacity: 1 } as const;
+  expect((await mountAndReadAt("areas.pmtiles", [-155.5, 21], visualization)).color).toEqual([0, 0, 255, 255]);
+  expect((await mountAndReadAt("areas.pmtiles", [-157.5, 21], visualization)).color).toEqual([255, 0, 0, 255]);
+});
+
+it("mounting an address colors the lines of an archive the way the caller asks", async () => {
+  const colorWith = async (west: string) => {
+    const visualization = { kind: "categorical", field: "kind", categories: { west }, opacity: 1 } as const;
+    return (await mountAndReadAt("paths.pmtiles", [-156, 20.5], visualization)).color;
+  };
+  const [red, , blue] = await colorWith("#ff0000");
+  expect(red).toBeGreaterThan(blue);
+  const [redOfBlue, , blueOfBlue] = await colorWith("#0000ff");
+  expect(blueOfBlue).toBeGreaterThan(redOfBlue);
+});
+
+it("mounting an address draws a raster archive", async () => {
   expect((await mountAndReadAt("colors.pmtiles", [-155.09, 19.72])).color).toEqual([0, 128, 0, 255]);
 });

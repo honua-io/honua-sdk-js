@@ -156,6 +156,18 @@ def write_flatgeobuf_local():
                      crs="+proj=laea +lat_0=20.8 +lon_0=-156.4 +units=m")
 
 
+def write_shape_tiles():
+    """Shapes in tiles, in a layer that is not named after its file: two areas, and one line."""
+    west, east = (shapely.box(x, 20, x + 1, 22) for x in (-158, -156))
+    for name, layer, geometry_type, shapes in (("areas.pmtiles", "districts", "Polygon", [west, east]),
+                                               ("paths.pmtiles", "roads", "LineString", [shapely.LineString(LINE)])):
+        (HERE / name).unlink(missing_ok=True)
+        kinds = np.array(["west", "east"][:len(shapes)], object)
+        pyogrio.raw.write(HERE / name, np.array([shapely.to_wkb(shape) for shape in shapes], object), [kinds], ["kind"],
+                          geometry_type=geometry_type, crs="EPSG:4326", driver="PMTiles", layer=layer,
+                          dataset_options={"MINZOOM": 0, "MAXZOOM": 4, "NAME": name.removesuffix(".pmtiles")})
+
+
 def png(color):
     image = io.BytesIO()
     Image.new("RGB", (256, 256), color).save(image, "PNG")
@@ -201,5 +213,6 @@ write_flatgeobuf_local()
 write_places("places.fgb", "FlatGeobuf")
 write_places("places-utm.fgb", "FlatGeobuf", crs="EPSG:32604")
 write_places("places.pmtiles", "PMTiles", dataset_options={"MINZOOM": 0, "MAXZOOM": 4, "NAME": "places"})
+write_shape_tiles()
 write_raster_tiles()
 write_cog()
