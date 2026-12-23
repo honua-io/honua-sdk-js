@@ -4,7 +4,7 @@ type HeaderMap = Readonly<Record<string, string>>;
 const RELATIVE_ADDRESS_BASE = "http://relative.invalid/";
 
 /** Headers that describe the request and never identify the caller. */
-const DESCRIPTIVE_HEADERS = new Set(["accept", "content-type", "last-event-id", "range", "x-grpc-web"]);
+const DESCRIPTIVE_HEADERS = new Set(["accept", "content-type", "range", "x-grpc-web"]);
 
 function originOf(address: string): string | undefined {
   const base = globalThis.document?.baseURI ?? globalThis.location?.href ?? RELATIVE_ADDRESS_BASE;
