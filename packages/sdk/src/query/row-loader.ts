@@ -120,6 +120,7 @@ export class RowLoader<P extends Record<string, unknown> = Record<string, unknow
   readonly #source: HonuaSource<P>;
   readonly #query: HonuaQuery;
   #mode: LoadMode | null;
+  #hasOwnArea: boolean;
   #current: AbortController | null = null;
   #counted: Count | null = null;
 
@@ -127,11 +128,17 @@ export class RowLoader<P extends Record<string, unknown> = Record<string, unknow
     this.#source = source;
     this.#query = query;
     this.#mode = load ?? null;
+    this.#hasOwnArea = hasGeometryFilter(query);
   }
 
   /** Null until the first load has settled how much to load. */
   get mode(): LoadMode | null {
     return this.#mode;
+  }
+
+  /** Rows inside an area of the query itself stay the same when the map moves. */
+  get followsVisibleArea(): boolean {
+    return this.#mode === "viewport" && !this.#hasOwnArea;
   }
 
   cancel(): void {
@@ -173,9 +180,10 @@ export class RowLoader<P extends Record<string, unknown> = Record<string, unknow
     const mode = await this.settleMode(signal);
     signal.throwIfAborted();
     const query = this.#narrow(scope);
+    this.#hasOwnArea = hasGeometryFilter(query);
     const reader = { source: this.#source, query, signal, countRows: () => this.#countRows(query, signal, caller) };
     if (mode === "all") return readAll(reader);
-    if (mode === "viewport" && hasGeometryFilter(query)) {
+    if (mode === "viewport" && this.#hasOwnArea) {
       return readAll({ ...reader, query: { ...query, limit: query.limit ?? VISIBLE_AREA_ROW_LIMIT } });
     }
     return mode === "viewport" && scope.visibleArea ? readVisibleArea(reader, scope.visibleArea) : readPage(reader);

@@ -332,6 +332,50 @@ it("shows the layer list as loading while the next source loads", async () => {
   expect(document.querySelector("honua-layer-list .honua-skeleton")).not.toBeNull();
 });
 
+it("takes the layer of the source before out of the list when another source is attached", async () => {
+  const context = new ExplorationContext();
+  context.setFeatures([], { sourceId: "before" });
+  expect(context.getSnapshot().layers.map(({ id }) => id)).toEqual(["before"]);
+  const { source } = openPointLayer(420);
+  await context.attachSource(source);
+  expect(context.getSnapshot().layers.map(({ id }) => id)).toEqual([source.id]);
+});
+
+it("shows no count of rows that the provider of the app did not give", async () => {
+  show(`${NUMBERS}<honua-indicator stat="sum" field="amount"></honua-indicator>`, {
+    aggregate: ({ kind }) => (kind === "count" || kind === "sum" ? { value: 77 } : null),
+  });
+  await settle();
+  const [count, sum] = document.querySelectorAll("honua-indicator .honua-kpi-sub");
+  expect(count?.textContent).toBe("77 total records");
+  expect(sum?.textContent).toBe("");
+});
+
+it("does not load rows inside a drawn area again when the map moves", async () => {
+  const { source } = openPointLayer(LARGE);
+  const context = new ExplorationContext();
+  await context.attachSource(source);
+  const area = {
+    type: "Polygon" as const,
+    coordinates: [
+      [
+        [-60, -60],
+        [60, -60],
+        [60, 60],
+        [-60, -60],
+      ],
+    ],
+  };
+  context.setSpatialFilter("drawn", area);
+  await vi.waitFor(() => expect(context.getSnapshot().refreshing).toBe(false));
+  const query = vi.spyOn(source, "query");
+  context.setExtent([-150, -40, -140, -30]);
+  await settle();
+  expect(query).not.toHaveBeenCalled();
+  context.setSpatialFilter("drawn", null);
+  await vi.waitFor(() => expect(query).toHaveBeenCalled());
+});
+
 it("stops asking for the totals of a source that was left", async () => {
   const { source } = openPointLayer(LARGE);
   const { context } = show("<honua-indicator></honua-indicator>");

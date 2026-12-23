@@ -432,7 +432,7 @@ export class HonuaLayerListElement extends HonuaBaseElement {
     list.innerHTML = renderTocBodyHtml(norm, { ...opts, icons: ICONS });
     if (hasN) nestTocGroups(list, snapshot.layers as readonly NestedLayerEntry[], this.#c);
     this.#am = mountLayerActions({ list, layers: snapshot.layers, cb: this.#ac, sl: this.#sl });
-    list.insertAdjacentHTML("afterbegin", loadBody || partialPill);
+    list.insertAdjacentHTML("afterbegin", loadBody + partialPill);
   }
 }
 

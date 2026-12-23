@@ -85,14 +85,16 @@ export class HonuaIndicatorElement extends HonuaBaseElement {
       }
       if (m.status === "loading") busy = ' aria-busy="true"';
       formatted = formatMetricValue(m.value, fmtOpts);
-      const isSubset = m.count !== m.totalCount;
+      const isCounted = !Number.isNaN(m.totalCount);
+      const isSubset = isCounted && m.count !== m.totalCount;
       const extentActive = followExtent && snapshot.extent !== null;
       const scopeText = extentActive ? "in view" : "active";
-      scopePillHtml = renderScopePill(extentActive, m.count, m.totalCount);
+      if (isCounted) scopePillHtml = renderScopePill(extentActive, m.count, m.totalCount);
+      const totalText = isCounted ? `${m.totalCount} ${extentActive ? "in view" : "total records"}` : "";
       const showDelta = m.deltaPct !== null && (where ? Math.abs(m.deltaPct) >= 0.5 : isSubset);
       subHtml = showDelta
         ? `<span class="honua-kpi-badge">${m.deltaPct! > 0 ? "+" : ""}${m.deltaPct!.toFixed(0)}%</span><span>${m.count} of ${m.totalCount} ${scopeText}</span>`
-        : `<span>${isSubset ? `${m.count} of ${m.totalCount} ${scopeText}` : deltaLabel ? escapeHtml(deltaLabel) : `${m.totalCount} ${extentActive ? "in view" : "total records"}`}</span>`;
+        : `<span>${isSubset ? `${m.count} of ${m.totalCount} ${scopeText}` : escapeHtml(deltaLabel || totalText)}</span>`;
     }
 
     this.innerHTML = `<div class="honua-kpi"${busy}><div class="honua-kpi-head"><div class="honua-kpi-label">${escapeHtml(label)}</div>${scopePillHtml}</div><div class="honua-kpi-value">${escapeHtml(formatted)}</div><div class="honua-kpi-sub">${subHtml}</div></div>`;

@@ -279,6 +279,11 @@ export class ExplorationContext implements Disposable {
     this.#resetAggregation("clear");
   }
 
+  #forgetRows(): void {
+    this.#allFeatures = [];
+    this.#layers = this.#layers.filter(({ id, kind }) => kind !== "primary" || id !== this.#sourceId);
+  }
+
   /** Attach a source that must be opened first. Until then the dashboard is loading, and a failure is its error. */
   async openSource(open: () => Promise<HonuaSource<any>>, options: AttachSourceOptions = {}): Promise<void> {
     if (this.#disposed) return;
@@ -294,6 +299,7 @@ export class ExplorationContext implements Disposable {
       if (isCurrent()) await this.attachSource(source, options);
     } catch (err) {
       if (!isCurrent()) return;
+      this.#forgetRows();
       Object.assign(this.#state, { loading: false, error: errMsg(err) });
       this.#commit();
       throw err;
@@ -306,7 +312,7 @@ export class ExplorationContext implements Disposable {
     const attached = { source, options };
     this.#attached = attached;
     this.#hasData = false;
-    if (this.#sourceId !== source.id) this.#allFeatures = [];
+    if (this.#sourceId !== source.id) this.#forgetRows();
     this.#sourceId = source.id;
     Object.assign(this.#state, { loading: true, refreshing: false, error: null });
     if (options.colorField) this.#colorField = options.colorField;
@@ -928,7 +934,8 @@ export class ExplorationContext implements Disposable {
     const agg = this.aggregateWidget(query);
     const status = this.#statusOf(query, typeof agg?.value === "number");
     if (typeof agg?.value === "number") {
-      const counts = [agg.count ?? 0, agg.totalCount ?? agg.count ?? 0] as const;
+      const count = agg.count ?? (stat === "count" ? agg.value : Number.NaN);
+      const counts = [count, agg.totalCount ?? count] as const;
       return { status, ...makeMetric(agg.value, agg.baseline ?? agg.value, counts) };
     }
     if (status !== "ready") return { status, ...makeMetric(Number.NaN, Number.NaN, [Number.NaN, Number.NaN]) };

@@ -123,7 +123,7 @@ export class LayerFeed {
   }
 
   get followsVisibleArea(): boolean {
-    return this.#loader.mode === "viewport";
+    return this.#loader.followsVisibleArea;
   }
 
   /** Where the Layer is, including the rows that are not loaded. */

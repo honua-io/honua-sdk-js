@@ -75,7 +75,7 @@ export class MountedRows {
   }
 
   readonly #onMoveEnd = (): void => {
-    if (!this.#loadedRows || this.#loader.mode !== "viewport") return;
+    if (!this.#loadedRows || !this.#loader.followsVisibleArea) return;
     clearTimeout(this.#moveTimer);
     if (isSameArea(this.#requestedArea, this.#visibleArea())) return;
     this.#moveTimer = setTimeout(() => void this.refresh().catch(ignoreReported), MOVE_SETTLE_MS);
