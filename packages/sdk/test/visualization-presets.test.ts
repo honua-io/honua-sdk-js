@@ -1,5 +1,5 @@
 import { createHonua } from "@honua/sdk";
-import type { VisualizationPreset } from "@honua/sdk";
+import type { MountedMap, VisualizationPreset } from "@honua/sdk";
 import type { Feature, Point } from "geojson";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -87,7 +87,7 @@ function createMockMapLibre() {
     remove = vi.fn();
   }
 
-  return { Map: MockMap, sources, layers };
+  return { Map: MockMap, sources, layers, handlers };
 }
 
 describe("@honua/sdk cartographic visualization presets", () => {
@@ -468,5 +468,34 @@ describe("style of a mounted map", () => {
     mounted.setFeatures(rowsOf("CCCBB"));
     expect(color()).toContain('"B","#222","C","#333"');
     await mounted.dispose();
+  });
+
+  it.each<[string, (map: MountedMap) => unknown]>([
+    ["features of the app", (map) => map.setFeatures(SAMPLE_POINTS)],
+    ["a filter", (map) => map.setFilter(null)],
+    [
+      "a visualization",
+      async (map) => {
+        await map.setFilter(null);
+        map.setVisualization({ kind: "categorical", field: "category" });
+      },
+    ],
+  ])("handles a click once after the app has changed the style five times, with %s", async (_name, show) => {
+    const mock = createMockMapLibre();
+    await using honua = createHonua();
+    const source = { id: "gauges", features: SAMPLE_POINTS };
+    const mounted = await honua.mount({} as HTMLElement, { source, maplibre: mock });
+    const counts = () => [...mock.handlers].filter(([key, { size }]) => key.includes(":") && size);
+    const once = counts().length;
+    expect(once).toBeGreaterThan(0);
+    for (let change = 0; change < 5; change += 1) {
+      mock.sources.clear();
+      mock.layers.clear();
+      await show(mounted);
+    }
+    expect(counts()).toHaveLength(once);
+    expect(counts().every(([, { size }]) => size === 1)).toBe(true);
+    await mounted.dispose();
+    expect(counts()).toEqual([]);
   });
 });

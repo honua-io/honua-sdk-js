@@ -254,6 +254,17 @@ class MountedSource {
       .flatMap(paintOf)
       .filter((value) => !earlier.has(JSON.stringify(value)));
   }
+
+  /** Add the layers to the map, which has none of this source. */
+  draw(map: HonuaMapLike, attachInteractions: ReturnType<typeof layerInteractions>): void {
+    this.releaseLayers();
+    this.layerIds = addVizLayers(map, this.describeLayers());
+    this.layerCleanups = attachInteractions(this.source.id, this.layerIds, this.layerOpts);
+  }
+
+  releaseLayers(): void {
+    this.layerCleanups = runCleanups(this.layerCleanups);
+  }
 }
 
 const presetForTiles = (preset: VisualizationPreset | undefined, { listed, spread }: ArchiveLayers) =>
@@ -282,13 +293,20 @@ function requireDrawable({ source: { protocol, id }, tileLayers }: MountedSource
     throw new HonuaCapabilityNotSupportedError(`${visualization} without \`breaks\` or \`categories\``, protocol, id);
 }
 
-/** Draw tiles that are images, and return the ids of the added layers. */
-function addImageLayers(map: HonuaMapLike, sourceId: string, spec: Readonly<Record<string, unknown>>): string[] {
-  map.addSource?.(sourceId, spec);
+function addVizLayers(map: HonuaMapLike, specs: readonly Record<string, unknown>[]): string[] {
   if (typeof map.addLayer !== "function") return [];
-  const id = `${sourceId}-raster`;
-  map.addLayer({ id, type: "raster", source: sourceId });
-  return [id];
+  const labelBeforeId = findFirstLabelLayerId(map);
+  return specs.map((spec) => {
+    const below = spec.type === "fill" || spec.type === "line" || spec.type === "heatmap";
+    map.addLayer?.(spec, below ? labelBeforeId : undefined);
+    return String(spec.id);
+  });
+}
+
+/** Draw tiles that are images. */
+function addImageLayer(map: HonuaMapLike, sourceId: string, spec: Readonly<Record<string, unknown>>): void {
+  map.addSource?.(sourceId, spec);
+  map.addLayer?.({ id: `${sourceId}-raster`, type: "raster", source: sourceId });
 }
 
 /** Whether the map is still there. The app can dispose it while a source is being added to it. */
@@ -349,20 +367,6 @@ export async function mountMap(
 
   const attachLayerInteractions = layerInteractions(map, maplibre, bus);
 
-  /** Add the layers of a source that is on the map. */
-  function drawLayers(entry: MountedSource): void {
-    entry.layerIds = [];
-    if (typeof map.addLayer === "function") {
-      const labelBeforeId = findFirstLabelLayerId(map);
-      for (const spec of entry.describeLayers()) {
-        const below = spec.type === "fill" || spec.type === "line" || spec.type === "heatmap";
-        map.addLayer(spec, below ? labelBeforeId : undefined);
-        entry.layerIds.push(String(spec.id));
-      }
-    }
-    entry.layerCleanups = attachLayerInteractions(entry.source.id, entry.layerIds, entry.layerOpts);
-  }
-
   async function mountSingleSource(source: HonuaSource<any>, layerOpts: LayerOptions): Promise<string> {
     lifetime.requireMap();
     const sourceId = source.id;
@@ -375,11 +379,13 @@ export async function mountMap(
     mountedSources.set(sourceId, entry);
     try {
       if (source.protocol === "pmtiles" && source.url) {
-        drawArchive(entry, await openArchive(source));
+        const tiles = await openArchive(source);
+        entry.tileLayers = tiles.layers ?? "images";
+        drawArchive(entry, tiles);
       } else if (isImage) {
         requireDrawable(entry, entry.preset);
         const tiles = await imageTilesOf(source);
-        entry.layerIds = addImageLayers(map, sourceId, { type: "raster", tiles, tileSize: 256 });
+        addImageLayer(map, sourceId, { type: "raster", tiles, tileSize: 256 });
       } else await mountRows(source, layerOpts);
       lifetime.requireMap();
       return sourceId;
@@ -400,16 +406,14 @@ export async function mountMap(
 
   function drawArchive(entry: MountedSource, tiles: ArchiveTiles): void {
     const { source } = entry;
-    entry.tileLayers = tiles.layers ?? "images";
     try {
       requireDrawable(entry, entry.preset);
       if (mustFit(source)) fitTo(tiles.bounds ?? null);
-      if (!tiles.layers) {
-        entry.layerIds = addImageLayers(map, source.id, tiles.source);
-        return;
+      if (!tiles.layers) addImageLayer(map, source.id, tiles.source);
+      else {
+        map.addSource?.(source.id, tiles.source);
+        entry.draw(map, attachLayerInteractions);
       }
-      map.addSource?.(source.id, tiles.source);
-      drawLayers(entry);
     } catch (error) {
       tiles.close();
       throw error;
@@ -472,7 +476,7 @@ export async function mountMap(
       return;
     }
     map.addSource?.(sourceId, { type: "geojson", data: drawable, ...clusterOptsFor(entry.preset) });
-    drawLayers(entry);
+    entry.draw(map, attachLayerInteractions);
   }
 
   const ready = basemapReady(map, options).then(async () => {
@@ -524,7 +528,6 @@ export async function mountMap(
         return;
       }
 
-      entry.layerCleanups = runCleanups(entry.layerCleanups);
       for (const lid of entry.layerIds) {
         if (map.getLayer?.(lid)) map.removeLayer?.(lid);
       }
@@ -535,7 +538,7 @@ export async function mountMap(
       }
 
       entry.preset = nextPreset;
-      drawLayers(entry);
+      entry.draw(map, attachLayerInteractions);
     },
 
     fitBounds(bbox: BBox, fitOpts) {
@@ -562,7 +565,7 @@ export async function mountMap(
       lifetime.end();
       for (const entry of mountedSources.values()) {
         entry.rows?.dispose();
-        entry.layerCleanups = runCleanups(entry.layerCleanups);
+        entry.releaseLayers();
       }
       bus.clear();
       mountedSources.clear();
