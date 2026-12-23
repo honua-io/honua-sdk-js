@@ -87,9 +87,6 @@ async function upload(run: ScenarioRun, { sync, layerId }: Replica, edits: Omit<
 }
 
 export async function replicaLosesReply(run: ScenarioRun, row: Feature<Point, Attributes>): Promise<string> {
-  if (run.parameters.key === "absent") {
-    run.notes.push("The SDK has no upload without an idempotency key, so this runs the upload with a generated one");
-  }
   const replica = await startReplica(run, "replica");
   await armFault(LOST_REPLY);
   const [x, y] = row.geometry.coordinates;

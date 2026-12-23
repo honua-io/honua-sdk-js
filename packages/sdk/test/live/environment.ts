@@ -24,6 +24,7 @@ export const LAYERS = {
   points_filtered: 72005,
   editable: 72006,
   replica: 72007,
+  points_900: 72008,
 } as const;
 export type LayerName = keyof typeof LAYERS;
 export const SERVICE = "sdk_conformance";

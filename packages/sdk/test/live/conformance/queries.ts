@@ -5,7 +5,7 @@ import type { Geometry, Position } from "geojson";
 import { expected, storedCount } from "../environment.js";
 import { editRequests } from "../fault-proxy.js";
 import { idsHash, numbersHash, objectIdField, objectIdOf, sha256, sortedIds } from "../sources.js";
-import { openExport } from "./files.js";
+import { openLayerOrFile, readIdentified } from "./files.js";
 import { type Observations, type Scenario, type ScenarioRun, describeError, raisesTypedError } from "./scenario-run.js";
 
 const GROUP_3 = filter.eq("category", "group-3");
@@ -52,9 +52,9 @@ export const readWindows: Scenario = async (run) => {
 };
 
 export const readBigNumbers: Scenario = async (run) => {
-  const source = run.parameters.source === "live" ? await run.open("edge") : await openExport(run, "edge");
+  const source = await openLayerOrFile(run, "edge");
   await run.step("read every row", async () => {
-    const rows = [...(await queryAll(source)).features].sort((a, b) =>
+    const rows = [...(await readIdentified(run, source))].sort((a, b) =>
       BigInt(objectIdOf(a)) < BigInt(objectIdOf(b)) ? -1 : 1,
     );
     return {
@@ -64,7 +64,9 @@ export const readBigNumbers: Scenario = async (run) => {
     };
   });
   await run.step("select the largest value", async () => {
-    const { features } = await queryAll(source, { filter: filter.eq("big_value", expected.layers.edge.maxInt64) });
+    const features = await readIdentified(run, source, {
+      filter: filter.eq("big_value", expected.layers.edge.maxInt64),
+    });
     if (features.length !== 1) return { matchCount: features.length };
     const [row] = features;
     return { matchCount: 1, matchedId: objectIdOf(row), matchedValue: String(row.properties.big_value) };
@@ -184,10 +186,10 @@ export const sendLargeFilters: Scenario = async (run) => {
 };
 
 export const combineConditions: Scenario = async (run) => {
-  const { bbox, timeFrom, timeTo } = expected.queries.combined;
   const isLive = run.parameters.source === "live";
-  const source = isLive ? await run.open("points_50k") : await openExport(run, "points_50k");
-  const { features } = await queryAll(source, {
+  const { bbox, timeFrom, timeTo } = isLive ? expected.queries.combined : expected.queries.combinedInFile;
+  const source = await openLayerOrFile(run, isLive ? "points_50k" : "points_900");
+  const features = await readIdentified(run, source, {
     filter: GROUP_3,
     bbox,
     time: [timeFrom, timeTo],
