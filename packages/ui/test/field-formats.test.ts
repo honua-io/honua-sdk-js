@@ -87,6 +87,21 @@ it("keeps the column of the table filter when a column is added before it", asyn
   expect(column.value).toBe("rate");
 });
 
+it("filters by an endless number, and not by the rows without a number", async () => {
+  document.body.innerHTML = '<honua-exploration><honua-chart group-by="ratio"></honua-chart></honua-exploration>';
+  const { context } = document.querySelector<HonuaExplorationElement>("honua-exploration")!;
+  const rows = [null, null, Number.POSITIVE_INFINITY].map((ratio, id) => ({
+    type: "Feature" as const,
+    id,
+    geometry: null,
+    properties: { ratio },
+  }));
+  context.setFeatures(rows);
+  await vi.waitFor(() => expect(document.querySelector('[data-category="Infinity"]')).not.toBeNull());
+  document.querySelector<HTMLElement>('[data-category="Infinity"]')!.click();
+  expect(context.getSnapshot().features.map(({ id }) => id)).toEqual([2]);
+});
+
 it("tells rows without an id apart and shows nothing special for their status", async () => {
   document.body.innerHTML = "<honua-exploration><honua-feature-table></honua-feature-table></honua-exploration>";
   const { context } = document.querySelector<HonuaExplorationElement>("honua-exploration")!;

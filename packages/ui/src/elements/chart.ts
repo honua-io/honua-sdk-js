@@ -48,6 +48,10 @@ interface Cfg {
 
 const ST_RE = /^(count|sum|avg|min|max)$/;
 
+/** Tells the groups of a chart apart, also those that share a label. */
+const groupKey = ({ storedValues }: ChartGroupDatum): string =>
+  storedValues.map((value) => `${typeof value} ${value}`).join("|");
+
 /**
  * `<honua-chart>` — Interactive bar chart, histogram (`type="histogram"`),
  * SVG scatterplot (`type="scatter"`), lazy-loaded time-series trend (`type="timeseries"`),
@@ -399,13 +403,13 @@ export class HonuaChartElement extends HonuaBaseElement {
           .map((g) => {
             const col = escapeHtml(g.color);
             const cat = escapeHtml(g.category);
-            return `<button type="button" class="honua-chart-row${hasA && !g.active ? " is-dimmed" : ""}" data-category="${cat}" data-stored="${escapeHtml(JSON.stringify(g.storedValues))}" aria-pressed="${g.active}"${c.xo ? "" : " disabled"}><span class="honua-chart-row-head"><span class="honua-chart-cat">${swatchHtml(g.color)}<span>${cat}</span></span><span class="honua-chart-val">${escapeHtml(this.#fm(g.value, c.f))}</span></span><span class="honua-chart-track"><span class="honua-chart-bar" style="width:${mx > 0 ? Math.max(4, Math.round((g.value / mx) * 100)) : 0}%;background:${col}"></span></span></button>`;
+            return `<button type="button" class="honua-chart-row${hasA && !g.active ? " is-dimmed" : ""}" data-category="${cat}" data-stored="${escapeHtml(groupKey(g))}" aria-pressed="${g.active}"${c.xo ? "" : " disabled"}><span class="honua-chart-row-head"><span class="honua-chart-cat">${swatchHtml(g.color)}<span>${cat}</span></span><span class="honua-chart-val">${escapeHtml(this.#fm(g.value, c.f))}</span></span><span class="honua-chart-track"><span class="honua-chart-bar" style="width:${mx > 0 ? Math.max(4, Math.round((g.value / mx) * 100)) : 0}%;background:${col}"></span></span></button>`;
           })
           .join("");
     this.#paint(c, body, hasA ? this.#rst : metaHtml(status === "loading" ? "Updating…" : `${groups.length} groups`));
     if (!c.xo) return;
     this.on("button[data-category]", ({ dataset }) => {
-      const group = groups.find(({ storedValues }) => JSON.stringify(storedValues) === dataset.stored);
+      const group = groups.find((group) => groupKey(group) === dataset.stored);
       if (group) this.#chooseGroup(group, c);
     });
   }
