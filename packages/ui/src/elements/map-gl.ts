@@ -272,9 +272,10 @@ export class MapGlController {
 
   /** Without a chosen view, the map shows where the data is as soon as that is known. */
   #frameData(snapshot: ExplorationSnapshot): void {
-    if (this.#hasView || snapshot.loading || !this.fitData(snapshot, "instant")) return;
+    if (this.#hasView || snapshot.loading) return;
     this.#hasView = true;
-    this.#publishExtent();
+    this.#hasView = this.fitData(snapshot, "instant");
+    if (this.#hasView) this.#publishExtent();
   }
 
   #applyStyleSnapshot(snapshot: ExplorationSnapshot): void {

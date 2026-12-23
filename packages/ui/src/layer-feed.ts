@@ -43,6 +43,9 @@ function searchedBy(text: string, fields: readonly SourceField[]): FilterExpr | 
 
 type Aggregate = ReturnType<typeof createSourceAggregationProvider>["aggregate"];
 
+/** Server statistics have no answer for these. A chart draws them from the loaded rows. */
+const isDistribution = ({ kind }: WidgetAggregationRequest) => kind === "histogram" || kind === "timeseries";
+
 const withBaseline = (answer: SourceAggregationResult, whole: SourceAggregationResult | null) => ({
   ...answer,
   baseline: whole?.value,
@@ -83,6 +86,19 @@ export class LayerFeed {
         const filters = allOf([request.filters, searchedBy(request.searchText ?? "", this.#fields)]);
         return provider.queryPage({ offset, limit, sortBy, sortDir, fields, extent, spatialFilters, signal, filters });
       },
+    };
+  }
+
+  /** The provider of the app, with the server statistics where it has no answer. */
+  complete(own: WidgetAggregationProvider | null): WidgetAggregationProvider {
+    if (!own) return this.statistics;
+    const { aggregate, queryPage } = this.statistics;
+    return {
+      aggregate: async (request) => {
+        const answer = await own.aggregate?.(request);
+        return answer ?? (isDistribution(request) ? null : (aggregate?.(request) ?? null));
+      },
+      queryPage: own.queryPage?.bind(own) ?? queryPage,
     };
   }
 
@@ -166,7 +182,7 @@ export class LayerFeed {
     if (known) return known;
     const asked = aggregate(question);
     this.#unfiltered.set(key, asked);
-    asked.catch(() => this.#unfiltered.delete(key));
+    asked.catch(() => this.#unfiltered.get(key) === asked && this.#unfiltered.delete(key));
     return asked;
   }
 }

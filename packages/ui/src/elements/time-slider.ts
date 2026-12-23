@@ -245,7 +245,7 @@ export class HonuaTimeSliderElement extends HonuaBaseElement {
     if (!this.cx?.readsStatistics) return String(snapshot.features.length);
     const { status, value } = this.cx.computeMetric("count");
     if (status === "failed") return "unknown number";
-    return Number.isNaN(value) ? "…" : value.toLocaleString("en-US");
+    return status === "loading" ? "…" : value.toLocaleString("en-US");
   }
 
   #setTimeFlt(): void {

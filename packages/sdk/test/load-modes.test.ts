@@ -1,5 +1,5 @@
 import { filter } from "@honua/sdk";
-import { type LoadMode, VISIBLE_AREA_ROW_LIMIT, loadFeatures, queryAll } from "@honua/sdk/query";
+import { type LoadMode, RowLoader, VISIBLE_AREA_ROW_LIMIT, loadFeatures, queryAll } from "@honua/sdk/query";
 import type { BBox } from "geojson";
 import { expect, it } from "vitest";
 import { openPointLayer, rowRequests } from "./support/point-layer.js";
@@ -62,4 +62,32 @@ it("asks the last page only for the rows that are still wanted", async () => {
   const { features, truncated } = await queryAll(source, { limit: 1_250 });
   expect([features.length, truncated]).toEqual([1_250, true]);
   expect(rowRequests(layer).map(({ searchParams }) => searchParams.get("resultRecordCount"))).toEqual(["1250", "250"]);
+});
+
+it("does not let an overtaken load take the count away from the newer one", async () => {
+  const { layer, source } = openPointLayer(12_000);
+  const loader = new RowLoader(source, { load: "page" });
+  const query = source.query.bind(source);
+  let isFirst = true;
+  let answerFirst = () => {};
+  source.query = async (request, options) => {
+    if (!isFirst) return query(request, options);
+    isFirst = false;
+    const page = await query(request);
+    await new Promise<void>((done) => {
+      answerFirst = done;
+    });
+    return page;
+  };
+  const count = source.count.bind(source);
+  source.count = async (request, options) => {
+    answerFirst();
+    await new Promise((done) => setTimeout(done, 10));
+    return count(request, options);
+  };
+  const first = loader.load({ filter: filter.eq("rank", 1) });
+  await new Promise((done) => setTimeout(done, 10));
+  const second = await loader.load({ filter: filter.eq("rank", 2) });
+  expect(await first).toBeNull();
+  expect(second?.loadedRows.rowsTotal).toBe(layer.select(({ rank }) => rank === 2).length);
 });

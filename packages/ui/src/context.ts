@@ -158,6 +158,7 @@ export class ExplorationContext implements Disposable {
   #state: ContextUiState;
   #ownProvider: WidgetAggregationProvider | null;
   #attached: { readonly source: HonuaSource<any>; readonly options: AttachSourceOptions } | null = null;
+  #opening: object | null = null;
   #feed: LayerFeed | null = null;
   /** How much of the Layer is loaded, when that is only a part. */
   #window: LoadedRows | null = null;
@@ -271,8 +272,29 @@ export class ExplorationContext implements Disposable {
   /** Stop following the source, so that nothing it still sends can replace what comes next. */
   #leaveSource(): void {
     this.#feed?.stop();
-    this.#attached = this.#feed = this.#window = null;
+    this.#attached = this.#feed = this.#window = this.#opening = null;
     this.#aggregation[0] = this.#ownProvider;
+  }
+
+  /** Attach a source that must be opened first. Until then the dashboard is loading, and a failure is its error. */
+  async openSource(open: () => Promise<HonuaSource<any>>, options: AttachSourceOptions = {}): Promise<void> {
+    if (this.#disposed) return;
+    this.#leaveSource();
+    const opening = {};
+    this.#opening = opening;
+    const isCurrent = () => !this.#disposed && this.#opening === opening;
+    this.#hasData = false;
+    Object.assign(this.#state, { loading: true, refreshing: false, error: null });
+    this.#commit();
+    try {
+      const source = await open();
+      if (isCurrent()) await this.attachSource(source, options);
+    } catch (err) {
+      if (!isCurrent()) return;
+      Object.assign(this.#state, { loading: false, error: errMsg(err) });
+      this.#commit();
+      throw err;
+    }
   }
 
   async attachSource(source: HonuaSource<any>, options: AttachSourceOptions = {}): Promise<void> {
@@ -305,16 +327,21 @@ export class ExplorationContext implements Disposable {
       if (metadata) this.#capabilities = { ...DEFAULT_CAPABILITIES, ...metadata.capabilities };
       const isFirst = this.#state.loading;
       this.#window = feed.isWindow ? loadedRows : null;
-      this.#aggregation[0] = this.#ownProvider ?? (feed.isWindow ? feed.statistics : null);
+      this.#aggregation[0] = this.#effectiveProvider(feed);
       this.#applyFeatures(features, metadata?.fields, feed.label ?? metadata?.name);
       this.#state.refreshing = this.#isWaitingForMap = layer.isWaiting;
       if (isFirst) this.#commit();
       else this.#commitKeepingAggregation();
     } catch (err) {
       if (this.#feed !== feed) return;
+      this.#isWaitingForMap = false;
       Object.assign(this.#state, { loading: false, refreshing: false, error: errMsg(err) });
       this.#commit();
     }
+  }
+
+  #effectiveProvider(feed: LayerFeed): WidgetAggregationProvider | null {
+    return this.#window ? feed.complete(this.#ownProvider) : this.#ownProvider;
   }
 
   #feedScope() {
@@ -334,7 +361,7 @@ export class ExplorationContext implements Disposable {
   }
 
   #refreshRows(): void {
-    if (!this.#feed?.isWindow) return;
+    if (!this.#feed || (!this.#feed.isWindow && !this.#state.error)) return;
     if (!this.#state.loading) this.#state.refreshing = true;
     void this.#loadRows(this.#feed);
   }
@@ -663,7 +690,7 @@ export class ExplorationContext implements Disposable {
   setAggregationProvider(provider: WidgetAggregationProvider | null, options?: MutationOptions): void {
     if (this.#disposed) return;
     this.#ownProvider = provider;
-    this.#aggregation[0] = provider ?? (this.#window && this.#feed ? this.#feed.statistics : null);
+    this.#aggregation[0] = this.#feed ? this.#effectiveProvider(this.#feed) : provider;
     this.#resetAggregation("clear");
     this.#commitKeepingAggregation(options);
   }
@@ -703,18 +730,13 @@ export class ExplorationContext implements Disposable {
 
   /** Totals come from the server, because the rows here are only a part of the Layer. */
   get readsStatistics(): boolean {
-    return this.#window !== null && this.#ownProvider === null;
+    return this.#window !== null;
   }
 
   aggregateWidget(req: WidgetAggregationQuery): WidgetAggregationResult | null {
     const isDistribution = req.kind === "histogram" || req.kind === "timeseries";
-    if (this.#disposed || (isDistribution && this.readsStatistics)) return null;
+    if (this.#disposed || (isDistribution && this.#window && !this.#ownProvider)) return null;
     return runWidgetAggregation(this.#aggregation, req, () => this.#aggScope(req));
-  }
-
-  /** An app can keep its rows in its provider and give the context none. */
-  get #hasEveryRow(): boolean {
-    return !this.#window && (this.#ownProvider === null || this.#allFeatures.length > 0);
   }
 
   /** How far the provider has come with a question. Ready without an answer means that it has none to give. */
@@ -722,9 +744,8 @@ export class ExplorationContext implements Disposable {
     return readingStatus(this.#aggregation, widgetSlot(query));
   }
 
-  /** Whether a total is known. The loaded rows answer when they are all of them. */
+  /** Whether a total is known. Without an answer the loaded rows give it, unless they are only a part of the Layer. */
   #statusOf(query: WidgetAggregationQuery, hasAnswer: boolean): ReadingStatus {
-    if (!hasAnswer && this.#hasEveryRow) return "ready";
     const status = this.aggregationStatus(query);
     return status === "ready" && !hasAnswer && this.#window ? "failed" : status;
   }

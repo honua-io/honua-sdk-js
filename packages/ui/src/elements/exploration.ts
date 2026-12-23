@@ -490,12 +490,10 @@ export class HonuaExplorationElement extends BaseHTMLElement {
       this.#clientEndpoint = normalizedEndpoint;
     }
     const loc = parseSourceLocator(ep, src);
+    const client = this.#client;
     try {
-      const source = await this.#client.open(loc, { signal: abort.signal });
-      await this.#context.attachSource(source, {
-        ...this.#attachOptions(),
-        signal: abort.signal,
-      });
+      const options = { ...this.#attachOptions(), signal: abort.signal };
+      await this.#context.openSource(() => client.open(loc, { signal: abort.signal }), options);
     } catch (err) {
       if (!abort.signal.aborted)
         this.#context.notify({

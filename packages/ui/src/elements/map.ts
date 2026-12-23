@@ -726,7 +726,8 @@ export class HonuaMapElement extends HonuaBaseElement {
     if (reg) return hydrateSourceInput(ctx, reg, sourceName, options);
     this.#sc = createHonua();
     try {
-      await ctx.attachSource(await this.#sc.open(sourceName), options);
+      const client = this.#sc;
+      await ctx.openSource(() => client.open(sourceName), options);
     } catch (e) {
       ctx.notify({ severity: "error", title: "Map source failed", detail: e instanceof Error ? e.message : String(e) });
     }

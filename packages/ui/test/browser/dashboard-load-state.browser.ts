@@ -62,7 +62,7 @@ it("shows no number and no 'all clear' while the layer does not answer, and an e
   await trafficSettles(page, async () => giveUp());
   expect(await visibleText()).not.toMatch(UNTRUE);
   expect(await page.locator("#count .honua-error").count()).toBe(1);
-  opened.problems.length = 0;
+  expect(opened.problems.splice(0).filter((problem) => !problem.includes("ERR_TIMED_OUT"))).toEqual([]);
 });
 
 it("keeps the newest filter when the replies arrive in another order", async () => {

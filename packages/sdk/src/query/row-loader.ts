@@ -35,6 +35,13 @@ type RowReader<P extends Record<string, unknown>> = {
   readonly countRows: () => Promise<number | null>;
 };
 
+interface Count {
+  readonly key: string;
+  readonly total: Promise<number | null>;
+  readonly stop: AbortController;
+  readonly signal: AbortSignal;
+}
+
 const hasGeometryFilter = ({ intersects, within, contains }: HonuaQuery) => Boolean(intersects ?? within ?? contains);
 
 const either = (caller: AbortSignal | undefined, own: AbortSignal) => (caller ? AbortSignal.any([caller, own]) : own);
@@ -114,8 +121,7 @@ export class RowLoader<P extends Record<string, unknown> = Record<string, unknow
   readonly #query: HonuaQuery;
   #mode: LoadMode | null;
   #current: AbortController | null = null;
-  #counted: { readonly key: string; readonly total: Promise<number | null>; readonly stop: AbortController } | null =
-    null;
+  #counted: Count | null = null;
 
   constructor(source: HonuaSource<P>, { load, ...query }: HonuaQuery & LoadOptions = {}) {
     this.#source = source;
@@ -160,8 +166,9 @@ export class RowLoader<P extends Record<string, unknown> = Record<string, unknow
 
   async #read(scope: RowScope, signal: AbortSignal, caller?: AbortSignal): Promise<LoadedFeatures<P>> {
     const mode = await this.settleMode(signal);
+    signal.throwIfAborted();
     const query = this.#narrow(scope);
-    const reader = { source: this.#source, query, signal, countRows: () => this.#countRows(query, caller) };
+    const reader = { source: this.#source, query, signal, countRows: () => this.#countRows(query, signal, caller) };
     if (mode === "all") return readAll(reader);
     if (mode === "viewport" && hasGeometryFilter(query)) {
       return readAll({ ...reader, query: { ...query, limit: query.limit ?? VISIBLE_AREA_ROW_LIMIT } });
@@ -176,13 +183,16 @@ export class RowLoader<P extends Record<string, unknown> = Record<string, unknow
   }
 
   /** Moving the visible area does not change the total, so one count serves until the filter changes. */
-  #countRows(query: HonuaQuery, caller?: AbortSignal): Promise<number | null> {
+  async #countRows(query: HonuaQuery, current: AbortSignal, caller?: AbortSignal): Promise<number | null> {
+    // A load that was overtaken must not take the count away from the newer one.
+    current.throwIfAborted();
     const key = JSON.stringify([query.filter, query.intersects]);
-    if (this.#counted?.key !== key) {
+    if (this.#counted?.key !== key || this.#counted.signal.aborted) {
       this.#counted?.stop.abort();
       const stop = new AbortController();
-      const total = countOf(this.#source, query, either(caller, stop.signal));
-      const counted = { key, total, stop };
+      const signal = either(caller, stop.signal);
+      const total = countOf(this.#source, query, signal);
+      const counted = { key, total, stop, signal };
       this.#counted = counted;
       total.catch(() => {
         if (this.#counted === counted) this.#counted = null;

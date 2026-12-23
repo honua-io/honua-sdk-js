@@ -104,3 +104,35 @@ it("keeps the provider of the app when the dashboard is put back on the page", a
   await settle();
   expect(textOf("honua-indicator .honua-kpi-value")).toBe("77");
 });
+
+it("shows no number while the source of an attribute opens, and an error when it does not open", async () => {
+  let refuse = () => {};
+  const reply = new Promise<never>((_, reject) => {
+    refuse = () => reject(new TypeError("unreachable"));
+  });
+  vi.stubGlobal("fetch", () => reply);
+  document.body.innerHTML = `<honua-exploration source="https://layers.test/rest/services/a/FeatureServer/0">${NUMBERS}</honua-exploration>`;
+  await settle();
+  expect(document.querySelector("honua-indicator [aria-busy=true]")).not.toBeNull();
+  refuse();
+  await vi.waitFor(() => expect(document.querySelectorAll("honua-indicator .honua-error")).toHaveLength(1), 9_000);
+  vi.unstubAllGlobals();
+}, 10_000);
+
+it("takes the server statistics where the provider of the app has no answer", async () => {
+  const dashboard = show(NUMBERS, { aggregate: ({ kind }) => (kind === "count" ? { value: 77 } : null) });
+  await dashboard.context.attachSource(openPointLayer(LARGE).source);
+  await vi.waitFor(() => expect(textOf("honua-chart")).toContain("zone-4"));
+  expect(textOf("honua-indicator .honua-kpi-value")).toBe("77");
+});
+
+it("reads the layer again for the next filter after a first load that failed", async () => {
+  const { source } = openPointLayer(LARGE);
+  const context = new ExplorationContext();
+  vi.spyOn(source, "count").mockRejectedValueOnce(new HonuaNetworkError("connection lost"));
+  await context.attachSource(source);
+  expect(context.getSnapshot().error).toBe("connection lost");
+  context.setSearch("Mill");
+  await vi.waitFor(() => expect(context.getSnapshot().features.length).toBeGreaterThan(0));
+  expect(context.getSnapshot().error).toBeNull();
+});

@@ -160,7 +160,7 @@ export class HonuaChartElement extends HonuaBaseElement {
   #rRows(snap: ExplorationSnapshot, c: Cfg): void {
     const query = this.#distributionQuery(c);
     const answer = query && this.cx ? this.cx.aggregateWidget(query) : null;
-    const status = query && !answer && !snap.allFeatures.length ? this.cx?.aggregationStatus(query) : "ready";
+    const status = query && !answer ? this.cx?.aggregationStatus(query) : "ready";
     const body =
       status === "failed" ? errorHtml(UNREADABLE) : this.#rowsOrProviderBody(snap, status === "loading", answer);
     if (body) {
@@ -452,7 +452,7 @@ export class HonuaChartElement extends HonuaBaseElement {
             return `<button type="button" class="honua-chart-row${hasA && !g.active ? " is-dimmed" : ""}" data-category="${cat}" aria-pressed="${g.active}"${c.xo ? "" : " disabled"}><span class="honua-chart-row-head"><span class="honua-chart-cat">${swatchHtml(g.color)}<span>${cat}</span></span><span class="honua-chart-val">${escapeHtml(this.#fm(g.value, c.f))}</span></span><span class="honua-chart-track"><span class="honua-chart-bar" style="width:${mx > 0 ? Math.max(4, Math.round((g.value / mx) * 100)) : 0}%;background:${col}"></span></span></button>`;
           })
           .join("");
-    this.#paint(c, body, hasA ? this.#rst : metaHtml(`${groups.length} groups`));
+    this.#paint(c, body, hasA ? this.#rst : metaHtml(status === "loading" ? "Updating…" : `${groups.length} groups`));
     if (!c.xo) return;
     this.on<HTMLButtonElement>("button[data-category]", (btn) => {
       const cat = btn.dataset.category;
