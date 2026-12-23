@@ -8,7 +8,8 @@ import {
   geometryWithin,
   getProperty,
 } from "./filter.js";
-import type { HonuaQuery } from "./types.js";
+import { type TimedRows, timeAsFilter } from "./time-filter.js";
+import type { HonuaQuery, QueryFeature } from "./types.js";
 import { compileWherePredicate } from "./where-clause.js";
 
 /** Answer a query from features that were all read. */
@@ -81,3 +82,19 @@ export function applyQueryInMemory<P extends Record<string, unknown>>(
     ...(truncated && limit !== undefined ? { nextOffset: offset + limit } : {}),
   };
 }
+
+/** Answer a query from every row of a source, its time included. */
+export const answerInMemory = <P extends Record<string, unknown>>(
+  source: TimedRows & { readonly rows: readonly QueryFeature<P>[] },
+  query: HonuaQuery,
+) => applyQueryInMemory(source.rows, timeAsFilter(query, source));
+
+/** Whether nothing in the query leaves a row out, apart from its page. */
+export const matchesEveryRow = (query: HonuaQuery): boolean =>
+  !query.where?.trim() &&
+  !query.filter &&
+  !query.time &&
+  !query.bbox &&
+  !query.intersects &&
+  !query.within &&
+  !query.contains;

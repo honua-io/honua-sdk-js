@@ -41,6 +41,9 @@ function comparableInstant(text: string): string | undefined {
   return seconds && /^\d/.test(seconds) ? `${seconds}.${fraction.padEnd(9, "0")}Z` : undefined;
 }
 
+export const isInstantText = (value: unknown): value is string =>
+  typeof value === "string" && comparableInstant(value) !== undefined;
+
 /** The same instant in UTC, or the text itself when it does not name one. */
 export function utcText(text: string): string {
   const instant = text.includes("T") ? comparableInstant(text) : undefined;

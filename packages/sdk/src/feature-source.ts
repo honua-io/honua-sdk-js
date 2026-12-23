@@ -163,8 +163,9 @@ function memoryReads<P extends Props>(
     async query(query = {}) {
       requireCap("query", ctx);
       const start = performance.now();
-      const { applyQueryInMemory } = await loadMemoryQuery();
-      return makeQueryResult({ sourceId: id, protocol, start, pushdown: [] }, applyQueryInMemory(store, query));
+      const { answerInMemory } = await loadMemoryQuery();
+      const page = answerInMemory({ id, protocol, fields, rows: store }, query);
+      return makeQueryResult({ sourceId: id, protocol, start, pushdown: [] }, page);
     },
     async count(query) {
       return (await this.query({ ...query, includeGeometry: false })).features.length;
@@ -372,8 +373,8 @@ function remoteReads<P extends Props>(ctx: RemoteContext): Pick<HonuaSource<P>, 
       if (protocol === "geojson") {
         const meta = { sourceId: id, protocol, start: performance.now(), pushdown: [] };
         const features = extractFeatures<P>((await getJson(base, opts?.signal)).payload);
-        const { applyQueryInMemory } = await loadMemoryQuery();
-        return makeQueryResult(meta, applyQueryInMemory(features, query ?? {}));
+        const { answerInMemory } = await loadMemoryQuery();
+        return makeQueryResult(meta, answerInMemory({ id, protocol, rows: features }, query ?? {}));
       }
       const { readQuery } = await import("./protocols-pages.js");
       return readQuery<P>(query ?? {}, { ...ctx, signal: opts?.signal });

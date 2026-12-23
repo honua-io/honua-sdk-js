@@ -30,6 +30,9 @@ export function headerCrs({ crs }: FlatGeobufHeader, sourceId: string): string |
 export const headerExtent = ({ envelope }: FlatGeobufHeader): BBox | undefined =>
   envelope?.length === 4 && Array.from(envelope).every(Number.isFinite) ? (Array.from(envelope) as BBox) : undefined;
 
+export const headerFields = ({ columns }: FlatGeobufHeader): SourceField[] =>
+  (columns ?? []).map(({ name, type }) => ({ name, type: fieldType(type) }));
+
 export const headerMetadata = (
   header: FlatGeobufHeader,
   sourceId: string,
@@ -37,5 +40,5 @@ export const headerMetadata = (
   crs: headerCrs(header, sourceId) ?? undefined,
   bbox: headerExtent(header),
   ...(header.featuresCount > 0 && { featureCount: header.featuresCount }),
-  fields: (header.columns ?? []).map(({ name, type }) => ({ name, type: fieldType(type) })),
+  fields: headerFields(header),
 });

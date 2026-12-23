@@ -190,6 +190,7 @@ export interface HonuaQuery {
   readonly intersects?: Geometry;
   readonly within?: Geometry;
   readonly contains?: Geometry;
+  /** From and to, both included. A file or rows in memory need exactly one field with dates. */
   readonly time?: readonly [string | Date, string | Date];
   readonly orderBy?: readonly { readonly field: string; readonly dir?: "asc" | "desc" }[];
   readonly limit?: number;

@@ -3,7 +3,7 @@ import { crsName, declaredCrs, requestedEpsg, resultCrs } from "./crs.js";
 import { HonuaValidationError } from "./errors.js";
 import { computeFeaturesBBox } from "./filter.js";
 import { countedRows, readPartPages, splitLongList, sumParts, unionBBox } from "./list-parts.js";
-import { applyQueryInMemory } from "./memory-query.js";
+import { answerInMemory } from "./memory-query.js";
 import { splitObjectIds } from "./object-id-list.js";
 import { rowToFeature } from "./odata/codec.js";
 import { buildItemsRequest } from "./ogc-items.js";
@@ -153,7 +153,8 @@ async function readPage<P extends Record<string, unknown>>(
   const { payload, effectiveUrl, contentCrs, seen, requested } = await fetchPage(url, ctx, state);
   const rows = await pageFeatures<P>(payload, effectiveUrl, ctx);
   seen?.add(requested).add(effectiveUrl);
-  if (ctx.isStatic) return { result: makeQueryResult(meta, applyQueryInMemory(rows, query)) };
+  if (ctx.isStatic)
+    return { result: makeQueryResult(meta, answerInMemory({ id: ctx.id, protocol: ctx.protocol, rows }, query)) };
   const fields = pushdown.includes("fields") ? undefined : query.fields;
   const features = rows.map((row) => trimFeature(row, { fields, includeGeometry: query.includeGeometry }));
 

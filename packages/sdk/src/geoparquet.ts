@@ -13,10 +13,11 @@ import {
   toBBox,
 } from "./geoparquet-meta.js";
 import type { HttpTransport } from "./http.js";
-import { applyQueryInMemory } from "./memory-query.js";
+import { applyQueryInMemory, matchesEveryRow } from "./memory-query.js";
 import { loadLibrary } from "./optional-peer.js";
 import { makeQueryResult } from "./protocols-result.js";
 import { readBytes } from "./server-reply.js";
+import { timeAsFilter } from "./time-filter.js";
 import type {
   FilterExpr,
   HonuaQuery,
@@ -645,10 +646,11 @@ export function createGeoParquetSource<P extends Record<string, unknown> = Recor
       return header.metadata;
     },
 
-    async query(query: HonuaQuery = {}, opts?: { readonly signal?: AbortSignal }): Promise<QueryResult<P>> {
+    async query(requested: HonuaQuery = {}, opts?: { readonly signal?: AbortSignal }): Promise<QueryResult<P>> {
       const start = performance.now();
       const opSignal = opts?.signal ?? options.signal;
       const header = await getHeader(opSignal);
+      const query = timeAsFilter(requested, { id, protocol: "geoparquet", fields: header.metadata.fields });
       const pushdown = [...(header.ranged ? ["http-range"] : [])];
       const meta = {
         sourceId: id,
@@ -678,15 +680,7 @@ export function createGeoParquetSource<P extends Record<string, unknown> = Recor
     },
 
     async count(query, opts) {
-      if (
-        !query?.filter &&
-        !query?.where &&
-        !query?.bbox &&
-        !query?.intersects &&
-        !query?.within &&
-        !query?.contains &&
-        !query?.time
-      ) {
+      if (matchesEveryRow(query ?? {})) {
         const total = statNum((await getHeader(opts?.signal)).fileMeta.num_rows);
         if (total !== undefined) return total;
       }
@@ -694,7 +688,7 @@ export function createGeoParquetSource<P extends Record<string, unknown> = Recor
     },
 
     async extent(query, opts) {
-      if (!query?.filter && !query?.where) {
+      if (matchesEveryRow(query ?? {})) {
         const meta = await this.inspect({ signal: opts?.signal });
         if (meta.bbox) return meta.bbox;
       }

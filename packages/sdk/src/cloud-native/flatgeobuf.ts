@@ -3,13 +3,14 @@ import { CRS84, resultCrs } from "../crs.js";
 import { HonuaCapabilityNotSupportedError } from "../errors.js";
 import { computeFeaturesBBox, computeGeometryBBox } from "../filter.js";
 import { type HttpTransport, clientTransport } from "../http.js";
-import { applyQueryInMemory } from "../memory-query.js";
+import { applyQueryInMemory, matchesEveryRow } from "../memory-query.js";
 import { loadLibrary } from "../optional-peer.js";
 import { makeQueryResult } from "../protocols-result.js";
 import { openRemoteBytes } from "../remote-bytes.js";
+import { timeAsFilter } from "../time-filter.js";
 import type { HonuaClient, HonuaQuery, HonuaSource, SourceMetadata } from "../types.js";
 import { type FlatGeobufFile, openFlatGeobufFile } from "./flatgeobuf-file.js";
-import { headerCrs, headerExtent, headerMetadata } from "./flatgeobuf-header.js";
+import { headerCrs, headerExtent, headerFields, headerMetadata } from "./flatgeobuf-header.js";
 import type { FlatGeobufDriverLike, FlatGeobufHeader, FlatGeobufOptions } from "./types.js";
 
 interface FlatGeobufSource {
@@ -36,9 +37,6 @@ async function openFile(
 /** The box around everything that can match, or null when the query looks everywhere. */
 const queryBox = ({ bbox, intersects, within, contains }: HonuaQuery): BBox | null =>
   bbox ?? computeGeometryBBox(intersects ?? within ?? contains);
-
-const matchesEveryRow = (query: HonuaQuery): boolean =>
-  !query.where?.trim() && !query.filter && !query.bbox && !query.intersects && !query.within && !query.contains;
 
 /** Every row that matches, wherever the query starts or stops. */
 async function readMatches(file: FlatGeobufFile, { offset, limit, ...query }: HonuaQuery) {
@@ -111,6 +109,9 @@ export function createFlatGeobufSource<P extends Record<string, unknown> = Recor
   const identity = { id, protocol: "flatgeobuf", url } as const;
   let inspected: SourceMetadata | undefined;
 
+  const timed = (query: HonuaQuery, { header }: FlatGeobufFile) =>
+    timeAsFilter(query, { id, protocol: identity.protocol, fields: header && headerFields(header) });
+
   return {
     ...identity,
     async inspect(opts) {
@@ -124,18 +125,18 @@ export function createFlatGeobufSource<P extends Record<string, unknown> = Recor
       const start = performance.now();
       const file = await openFile(source, opts.signal);
       const crs = rowsCrs(source, file.header, query.crs);
-      const page = await readPage(file, query);
+      const page = await readPage(file, timed(query, file));
       return makeQueryResult({ sourceId: id, protocol: identity.protocol, start, pushdown: page.pushdown, crs }, page);
     },
     async count(query = {}, opts = {}) {
       const file = await openFile(source, opts.signal);
       const declared = matchesEveryRow(query) && file.header?.featuresCount;
-      return declared || (await readMatches(file, query)).length;
+      return declared || (await readMatches(file, timed(query, file))).length;
     },
     async extent(query = {}, opts = {}) {
       const file = await openFile(source, opts.signal);
       const declared = matchesEveryRow(query) && file.header && headerExtent(file.header);
-      return declared || computeFeaturesBBox(await readMatches(file, query));
+      return declared || computeFeaturesBBox(await readMatches(file, timed(query, file)));
     },
     stream: () => {
       throw new HonuaCapabilityNotSupportedError("stream", "flatgeobuf", id);
