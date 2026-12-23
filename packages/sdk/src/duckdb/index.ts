@@ -1,4 +1,5 @@
 import type { Feature, Geometry } from "geojson";
+import { cellValue, dayText, instantText } from "../cell-value.js";
 import { HonuaValidationError, assertNotAborted } from "../errors.js";
 import {
   type DuckDbAggregationKind,
@@ -44,6 +45,9 @@ export {
 
 export interface DuckDbResultTableLike {
   toArray(): unknown[];
+  readonly schema?: {
+    readonly fields: readonly { readonly name: string; readonly type: { readonly typeId: number } }[];
+  };
 }
 export interface DuckDbConnectionLike {
   query(sql: string): Promise<DuckDbResultTableLike | readonly Record<string, unknown>[]>;
@@ -121,13 +125,23 @@ const GEOJSON_TYPES = new Set([
   "GeometryCollection",
 ]);
 
-function normalizeCellValue(value: unknown): unknown {
-  if (typeof value !== "bigint") return value;
-  const asNumber = Number(value);
-  return Number.isSafeInteger(asNumber) ? asNumber : value.toString();
+/** Numbers by which an Arrow table marks the columns whose cells are milliseconds. */
+const ARROW_DATE = 8;
+const ARROW_TIMESTAMP = 10;
+
+type DateColumns = ReadonlyMap<string, (milliseconds: number) => string>;
+
+function dateColumnsOf(result: unknown): DateColumns {
+  const { fields = [] } = (result as DuckDbResultTableLike | undefined)?.schema ?? {};
+  return new Map(
+    fields.flatMap(({ name, type }) => {
+      if (type.typeId === ARROW_DATE) return [[name, dayText] as const];
+      return type.typeId === ARROW_TIMESTAMP ? [[name, instantText] as const] : [];
+    }),
+  );
 }
 
-function normalizeRow(raw: unknown): Record<string, unknown> {
+function normalizeRow(raw: unknown, dateColumns: DateColumns): Record<string, unknown> {
   const safe: Record<string, unknown> = Object.create(null);
   if (!raw || typeof raw !== "object") return safe;
   const candidate =
@@ -135,7 +149,10 @@ function normalizeRow(raw: unknown): Record<string, unknown> {
   if (!candidate || typeof candidate !== "object") return safe;
   const record = candidate as Record<string, unknown>;
   for (const key of Object.keys(record)) {
-    if (!UNSAFE_ROW_KEYS.has(key)) safe[key] = normalizeCellValue(record[key]);
+    if (UNSAFE_ROW_KEYS.has(key)) continue;
+    const value = record[key];
+    const writeDate = typeof value === "number" || typeof value === "bigint" ? dateColumns.get(key) : undefined;
+    safe[key] = writeDate ? writeDate(Number(value)) : cellValue(value);
   }
   return safe;
 }
@@ -153,7 +170,8 @@ async function runQueryRows(
     : result && typeof (result as DuckDbResultTableLike).toArray === "function"
       ? (result as DuckDbResultTableLike).toArray()
       : [];
-  return rawRows.map(normalizeRow);
+  const dateColumns = dateColumnsOf(result);
+  return rawRows.map((row) => normalizeRow(row, dateColumns));
 }
 
 function toFiniteNumber(raw: unknown, fallback = 0): number {

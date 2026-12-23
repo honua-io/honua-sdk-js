@@ -350,9 +350,9 @@ describe("honua.mount() and realtime geofence streams", () => {
     const alerts: string[] = [];
     stream.onZoneEnter(zones, (ev) => alerts.push(`${ev.data.featureId}@${ev.data.zone.properties.name}`));
 
-    // Allow zones.query() microtask to resolve
-    await Promise.resolve();
-    await Promise.resolve();
+    // Watching starts when the zones have been read.
+    await zones.query();
+    await new Promise((resolve) => setTimeout(resolve));
 
     stream.push({
       kind: "upsert",

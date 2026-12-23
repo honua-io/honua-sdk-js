@@ -9,6 +9,7 @@ import { prepareExtensions } from "./duckdb-extension.js";
 import { type FileServer, startFileServer } from "./file-server.js";
 import type {} from "./page.js";
 import { FIXTURES, MAPPED_PLACES, PLACES } from "./places.js";
+import { VISITS, VISIT_CASES } from "./visits.js";
 
 const ROOT = resolve(import.meta.dirname, "../../../..");
 /** The SDK asks the browser for these libraries by their bare names. */
@@ -88,6 +89,15 @@ it("the SQL engine reads every value of a GeoParquet file", async () => {
 it("the SQL engine finds a row by a whole number above 2^53", async () => {
   expect(await readTable("SELECT name FROM places WHERE id = 9007199254740993")).toEqual([{ name: "Museum" }]);
   expect(await readTable("SELECT name FROM places WHERE id = 9007199254740992")).toEqual([]);
+});
+
+it("the SQL engine returns and compares whole numbers and dates as every source does", async () => {
+  const { rows, matches } = await page.evaluate(([root, url]) => formats.readVisitCases(root, url), [
+    server.origin,
+    addressOf("visits.parquet"),
+  ] as const);
+  expect(rows).toEqual(VISITS);
+  expect(matches).toEqual(Object.fromEntries(VISIT_CASES.map(({ name, ids }) => [name, ids])));
 });
 
 it("the SQL engine answers a widget with pages and totals", async () => {

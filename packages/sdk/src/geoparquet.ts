@@ -1,6 +1,7 @@
 import type { BBox, Feature, Geometry } from "geojson";
+import { cellValues, dayText } from "./cell-value.js";
 import { HonuaCapabilityNotSupportedError } from "./errors.js";
-import { applyQueryInMemory, bboxesIntersect, computeFeaturesBBox } from "./filter.js";
+import { bboxesIntersect, computeFeaturesBBox } from "./filter.js";
 import {
   type ParameterizedGeometryType,
   type ParquetColumnSchema,
@@ -12,6 +13,7 @@ import {
   toBBox,
 } from "./geoparquet-meta.js";
 import type { HttpTransport } from "./http.js";
+import { applyQueryInMemory } from "./memory-query.js";
 import { makeQueryResult } from "./protocols-result.js";
 import { readBytes } from "./server-reply.js";
 import type {
@@ -59,10 +61,8 @@ function rowToFeature<P extends Record<string, unknown>>(
   }
   if (!geometry) return null;
 
-  const props: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(row)) {
-    if (k !== geomCol) props[k] = v;
-  }
+  const { [geomCol]: _shape, ...cells } = row;
+  const props = cellValues(cells);
   const id = typeof props.id === "string" || typeof props.id === "number" ? props.id : index;
   return { type: "Feature", id, geometry, properties: props as P };
 }
@@ -110,6 +110,10 @@ interface ParquetFileMeta {
   readonly row_groups?: readonly ParquetRowGroupMeta[];
 }
 
+const DAY_MS = 86_400_000;
+/** A date without a time stays a date; the library's own reader makes it an instant. */
+const PARSERS = { dateFromDays: (days: number) => dayText(days * DAY_MS) };
+
 interface HyparquetDriver {
   parquetMetadata(buffer: ArrayBuffer | Uint8Array): ParquetFileMeta;
   parquetMetadataAsync?(file: ParquetAsyncBuffer): Promise<ParquetFileMeta>;
@@ -119,6 +123,7 @@ interface HyparquetDriver {
     columns?: readonly string[];
     rowStart?: number;
     rowEnd?: number;
+    parsers?: typeof PARSERS;
   }): Promise<Record<string, unknown>[]>;
   parquetRead(options: {
     file: ArrayBuffer | ParquetAsyncBuffer;
@@ -126,6 +131,7 @@ interface HyparquetDriver {
     columns?: readonly string[];
     rowStart?: number;
     rowEnd?: number;
+    parsers?: typeof PARSERS;
     rowFormat: "object";
     onComplete: (rows: Record<string, unknown>[]) => void;
   }): Promise<void>;
@@ -274,6 +280,7 @@ function readParquetRows(hyparquet: HyparquetDriver, req: ParquetReadRequest): P
   const baseOpts = {
     file: req.file,
     metadata: req.metadata,
+    parsers: PARSERS,
     ...(req.rowStart !== undefined ? { rowStart: req.rowStart } : {}),
     ...(req.rowEnd !== undefined ? { rowEnd: req.rowEnd } : {}),
     ...(req.columns?.length ? { columns: [...req.columns] } : {}),

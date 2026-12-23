@@ -1,4 +1,5 @@
 import type { BBox, Feature, FeatureCollection, GeoJsonProperties, Geometry, Position } from "geojson";
+import { cellValue, comparableCell, compareCells } from "../cell-value.js";
 import { bboxesIntersect, geometryWithin } from "../filter.js";
 import {
   computeGeometryBBox,
@@ -26,33 +27,39 @@ function featurePoint(feature: Feature): Position | null {
   return geom.type === "Point" ? geom.coordinates : computeGeometryCentroid(geom);
 }
 
-function aggregateNumericValues(values: readonly number[], stat: SpatialJoinAggregation["stat"]): number | null {
+/** A finite number, or the digits of a whole number too large for one. */
+const isNumeric = (value: unknown): value is number | string =>
+  typeof value === "number" ? Number.isFinite(value) : typeof comparableCell(value) === "bigint";
+
+function sumOf(values: readonly (number | string)[]): number | string {
+  const isExact = values.every((value) => typeof value === "string" || Number.isSafeInteger(value));
+  if (!isExact) return values.reduce<number>((sum, value) => sum + Number(value), 0);
+  return cellValue(values.reduce((sum, value) => sum + BigInt(value), 0n)) as number | string;
+}
+
+function aggregateNumericValues(
+  values: readonly (number | string)[],
+  stat: SpatialJoinAggregation["stat"],
+): number | string | null {
   if (values.length === 0) return null;
-  if (stat === "sum" || stat === "avg") {
-    let sum = 0;
-    for (const value of values) sum += value;
-    return stat === "sum" ? sum : sum / values.length;
-  }
-  let best = values[0];
-  for (let i = 1; i < values.length; i += 1) {
-    const value = values[i];
-    if (stat === "min" ? value < best : value > best) best = value;
-  }
-  return best;
+  if (stat === "sum") return sumOf(values);
+  if (stat === "avg") return Number(sumOf(values)) / values.length;
+  const isBetter = (order: number) => (stat === "min" ? order < 0 : order > 0);
+  return values.reduce((best, value) => (isBetter(compareCells(value, best)) ? value : best));
 }
 
 function computeAggregations(
   matched: readonly Feature[],
   aggregations: readonly SpatialJoinAggregation[] | undefined,
-): Record<string, number | null> {
-  const out: Record<string, number | null> = {};
+): Record<string, number | string | null> {
+  const out: Record<string, number | string | null> = {};
   if (!aggregations || aggregations.length === 0) return out;
   for (const agg of aggregations) {
     const key = agg.as ?? `${agg.stat}_${agg.field}`;
-    const values: number[] = [];
+    const values: (number | string)[] = [];
     for (const f of matched) {
-      const v = (f.properties as Record<string, unknown> | null)?.[agg.field];
-      if (typeof v === "number" && Number.isFinite(v)) values.push(v);
+      const v = cellValue(f.properties?.[agg.field]);
+      if (isNumeric(v)) values.push(v);
     }
     out[key] = aggregateNumericValues(values, agg.stat);
   }

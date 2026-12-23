@@ -1,7 +1,8 @@
 import type { BBox } from "geojson";
 import { HonuaCapabilityNotSupportedError } from "../errors.js";
-import { applyQueryInMemory, computeFeaturesBBox } from "../filter.js";
+import { computeFeaturesBBox } from "../filter.js";
 import { type HttpTransport, clientTransport } from "../http.js";
+import { applyQueryInMemory } from "../memory-query.js";
 import { makeQueryResult } from "../protocols-result.js";
 import { readBytes } from "../server-reply.js";
 import type { HonuaClient, HonuaQuery, HonuaSource, QueryFeature, SourceMetadata } from "../types.js";

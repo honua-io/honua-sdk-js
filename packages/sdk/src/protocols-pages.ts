@@ -1,8 +1,9 @@
 import type { BBox, Feature, Geometry } from "geojson";
 import { crsName, declaredCrs, requestedEpsg, resultCrs } from "./crs.js";
 import { HonuaValidationError } from "./errors.js";
-import { applyQueryInMemory, computeFeaturesBBox } from "./filter.js";
+import { computeFeaturesBBox } from "./filter.js";
 import { readPartPages, splitLongList, sumParts, unionBBox } from "./list-parts.js";
+import { applyQueryInMemory } from "./memory-query.js";
 import { splitObjectIds } from "./object-id-list.js";
 import { rowToFeature } from "./odata/codec.js";
 import { buildItemsRequest } from "./ogc-items.js";

@@ -60,7 +60,7 @@ it("GeoParquet: finds rows by text and by area", async () => {
   expect(namesOf((await source.query({ bbox: [-158, 21, -157, 22] })).features)).toEqual(["Harbor", "Market"]);
 });
 
-it.fails("GeoParquet: finds rows by a 64-bit whole number", async () => {
+it("GeoParquet: finds rows by a 64-bit whole number", async () => {
   const source = await honua.geoparquet(addressOf("places-wkb.parquet"));
   expect(namesOf((await source.query({ filter: filter.eq("id", 3) })).features)).toEqual(["Market"]);
   expect(namesOf((await source.query({ filter: filter.eq("id", "9007199254740993") })).features)).toEqual(["Museum"]);

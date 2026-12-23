@@ -6,6 +6,7 @@ python packages/sdk/test/fixtures/formats/generate.py
 
 import io
 import json
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 import numpy as np
@@ -30,18 +31,61 @@ PLACES = [
 SHAPES = [shapely.Point(position) if position else None for *_, position in PLACES]
 
 
-def write_geoparquet(name, geometry, encoding):
+def write_geoparquet(name, columns, **column):
+    geo = {"version": "1.1.0", "primary_column": "geometry", "columns": {"geometry": column}}
+    pq.write_table(pa.table(columns, metadata={"geo": json.dumps(geo)}), HERE / name, row_group_size=2)
+
+
+def write_geoparquet_places(name, geometry, encoding):
     ids, names, visitors, is_open, _ = zip(*PLACES)
-    table = pa.table({
+    write_geoparquet(name, {
         "id": pa.array(ids, pa.int64()),
         "name": pa.array(names),
         "visitors": pa.array(visitors, pa.int64()),
         "open": pa.array(is_open, pa.bool_()),
         "geometry": geometry,
-    })
-    column = {"encoding": encoding, "geometry_types": ["Point"], "bbox": [-157.87, 19.72, -155.09, 21.31]}
-    geo = {"version": "1.1.0", "primary_column": "geometry", "columns": {"geometry": column}}
-    pq.write_table(table.replace_schema_metadata({"geo": json.dumps(geo)}), HERE / name, row_group_size=2)
+    }, encoding=encoding, geometry_types=["Point"], bbox=[-157.87, 19.72, -155.09, 21.31])
+
+
+def write_visits():
+    """Whole numbers on both sides of 2^53, dates and times."""
+    noon = datetime(2026, 2, 28, 12, 30, 0, 250000, timezone.utc)
+    visits = [
+        (1, 5, date(2026, 1, 1), datetime(2026, 1, 1, tzinfo=timezone.utc)),
+        (2, 2**53 - 1, date(2026, 2, 28), noon),
+        (3, 2**53, None, None),
+        (2**53 + 1, 2**53 + 1, date(2026, 3, 1), datetime(2026, 3, 1, 8, tzinfo=timezone.utc)),
+        (2**53 + 3, -(2**53 + 1), date(1969, 12, 31), datetime(1969, 12, 31, 23, 59, 59, tzinfo=timezone.utc)),
+    ]
+    ids, amounts, days, times = zip(*visits)
+    write_geoparquet("visits.parquet", {
+        "id": pa.array(ids, pa.int64()),
+        "amount": pa.array(amounts, pa.int64()),
+        "day": pa.array(days, pa.date32()),
+        "seen": pa.array(times, pa.timestamp("ms", tz="UTC")),
+        "geometry": pa.array([shapely.to_wkb(shapely.Point(-157, 21))] * len(visits), pa.binary()),
+    }, encoding="WKB", geometry_types=["Point"])
+
+
+LINE = [(-157, 21), (-156, 20.5), (-155, 20)]
+RING = [(-157, 20), (-155, 20), (-155, 22), (-157, 20)]
+HOLE = [(-156, 20.5), (-155.5, 20.5), (-155.5, 21), (-156, 20.5)]
+
+
+def write_native_shapes():
+    """One shape in each native encoding, and one row without a shape."""
+    shapes = {"linestring": LINE, "polygon": [RING, HOLE], "multipoint": LINE,
+              "multilinestring": [LINE, HOLE], "multipolygon": [[RING, HOLE], [HOLE]]}
+    depths = {"linestring": 1, "polygon": 2, "multipoint": 1, "multilinestring": 2, "multipolygon": 3}
+    for encoding, coordinates in shapes.items():
+        to_struct = lambda part: [to_struct(item) for item in part] if isinstance(part, list) else dict(zip("xy", part))
+        column = POINT
+        for _ in range(depths[encoding]):
+            column = pa.list_(column)
+        write_geoparquet(f"shapes-{encoding}.parquet", {
+            "id": pa.array([1, 2], pa.int32()),
+            "geometry": pa.array([to_struct(coordinates), None], column),
+        }, encoding=encoding, geometry_types=[])
 
 
 MAPPED = [place for place in PLACES if place[4]]
@@ -87,10 +131,12 @@ def write_cog():
         image.write(pixels, 1)
 
 
-write_geoparquet("places-wkb.parquet", pa.array(shapely.to_wkb(SHAPES), pa.binary()), "WKB")
+write_geoparquet_places("places-wkb.parquet", pa.array(shapely.to_wkb(SHAPES), pa.binary()), "WKB")
 POINT = pa.struct([("x", pa.float64()), ("y", pa.float64())])
-write_geoparquet("places-point.parquet",
+write_geoparquet_places("places-point.parquet",
                  pa.array([place[4] and dict(zip("xy", place[4])) for place in PLACES], POINT), "point")
+write_visits()
+write_native_shapes()
 write_places("places.fgb", "FlatGeobuf")
 write_places("places-utm.fgb", "FlatGeobuf", crs="EPSG:32604")
 write_places("places.pmtiles", "PMTiles", dataset_options={"MINZOOM": 0, "MAXZOOM": 4, "NAME": "places"})
