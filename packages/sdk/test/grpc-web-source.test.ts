@@ -8,17 +8,12 @@ import { HonuaCapabilityNotSupportedError, HonuaValidationError, createHonua, fi
 import { GRPC_WEB_TRAILER_FLAG, decodeGrpcWebFrames, encodeGrpcWebFrame } from "@honua/sdk/grpc-web";
 import { queryAll } from "@honua/sdk/query";
 import { expect, it, vi } from "vitest";
-import fixture from "./fixtures/sdk-contract/behavior.v1.json";
 
 const baseUrl = "https://host.example/test";
-const {
-  extent,
-  odata: { largeId },
-  identity: {
-    services: [service],
-    serviceLayerIndex: layer,
-  },
-} = fixture;
+const extent = { xmin: 1, ymin: 2, xmax: 5, ymax: 6 };
+const largeId = "9007199254740993";
+const service = "parks";
+const layer = 0;
 
 function reply(request: QueryFeaturesRequest) {
   const first = request.resultOffsetLong === 0n;

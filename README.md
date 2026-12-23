@@ -153,7 +153,7 @@ A cancelled call always rejects with `HonuaAbortError`.
 
 ### Remote queries and offline edits
 
-Use `queryAll` when a server can cap each page below your requested total. It applies the initial offset once, follows continuation links and returns a GeoJSON collection. It rejects pages that repeat IDs from earlier pages. A zero limit skips network access. Supply an abort signal to cancel between pages or during a request.
+Use `queryAll` when a server can cap each page below your requested total. It applies the initial offset once, follows continuation links and returns a GeoJSON collection. When your limit ends the collection early, its `truncated` field is `true`. It rejects pages that repeat IDs from earlier pages. A zero limit skips network access. Supply an abort signal to cancel between pages or during a request.
 
 Both `source.query` and `queryAll` retain rows with no geometry. Use `feature.geometry?.type` or check for `null` before reading coordinates. For spatial operations, import `hasGeometry` from `@honua/sdk/geometry` and use `features.filter(hasGeometry)`. Map layers and geofences skip rows without geometry.
 

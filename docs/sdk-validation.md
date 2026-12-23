@@ -30,20 +30,25 @@ dependency without changing its text.
   release testing. Keep the client version and package names synchronized with
   the package manifests. Historical evidence for a different client cannot
   certify this package.
-- The live tests below say which operations work
+- The live tests and the conformance scenarios below say which operations work
   against a real server. Licensed realtime scenarios and UI interactions
   require their own evidence.
 
 ## Testing against a real server
 
 Every pull request starts the server image, the database and the fault proxy that
-the conformance suite in honua-server pins. 
+the conformance suite in honua-server pins. Two CI jobs use them.
 
 **Real server** runs `packages/sdk/test/live/*.server.test.ts` on the workspace
 sources. The files read each protocol, compile filters and edit the writable layer
 while the proxy drops replies, answers 503 or refuses connections. A case that the
 SDK still gets wrong is listed as an expected failure. When it starts to pass, the
 job fails until the case leaves that list. A failed job uploads the server log.
+
+**SDK conformance** packs both packages, installs them in an empty project, bundles
+the runner for production and plays every scenario that the suite lists for this
+SDK. The suite decides from the observations what passed. Known gaps are listed in
+honua-server only.
 
 To run them, start the environment from a honua-server checkout as its
 `tests/sdk-conformance/README.md` describes, then use the `environment.json` in its
@@ -52,4 +57,6 @@ state directory:
 ```sh
 npm run build
 SDK_CONFORMANCE_ENVIRONMENT=/path/to/environment.json npm run test:live
+node scripts/run-conformance.mjs /path/to/environment.json results.json
+node scripts/run-conformance.mjs /path/to/environment.json results.json R04,W01
 ```

@@ -3,14 +3,13 @@ import { queryODataCollection } from "@honua/sdk/odata";
 import { createOfflineQueue } from "@honua/sdk/offline";
 import { queryAll } from "@honua/sdk/query";
 import { expect, it, vi } from "vitest";
-import contract from "./fixtures/sdk-contract/behavior.v1.json";
 
-const { paging, identity, edit, odata } = contract;
-const {
-  services: [parks, roads],
-  serviceLayerIndex: index,
-  storageId,
-} = identity;
+const [parks, roads] = ["parks", "roads"];
+const index = 0;
+const storageId = 37;
+const largeId = "9007199254740993";
+const parkIds = [1, 2, 3, 4, 5, 6];
+const serverCap = 2;
 const baseUrl = "https://api.example.org/prefix";
 const layerUrl = `${baseUrl}/rest/services/${parks}/FeatureServer/${index}`;
 
@@ -60,7 +59,7 @@ it("rejects an error on a continuation instead of returning a partial collection
 });
 
 it("preserves unquoted Int64 IDs in GeoServices edit receipts and reads", async () => {
-  const id = odata.largeId;
+  const id = largeId;
   const fetch = vi
     .fn()
     .mockResolvedValueOnce(new Response(`{"addResults":[{"objectId":${id},"success":true}]}`))
@@ -75,37 +74,43 @@ it("preserves unquoted Int64 IDs in GeoServices edit receipts and reads", async 
 });
 
 it.each(["geojson", "ogc"] as const)("preserves unquoted Int64 IDs in %s reads", async (protocol) => {
-  const id = odata.largeId;
+  const id = largeId;
   const body = `{"type":"FeatureCollection","features":[{"type":"Feature","id":${id},"properties":{},"geometry":null}]}`;
   await using client = createHonua({ baseUrl, fetch: async () => new Response(body) });
   const source = await client.open(`${baseUrl}/collections/parks`, { protocol });
   expect((await source.query()).features[0].id).toBe(id);
 });
 
-it.each(paging.cases)(
-  "collects capped pages with offset $offset and limit $limit",
-  async ({ offset, limit, expectedIds }) => {
-    const requests: number[] = [];
-    await using client = createHonua({
-      baseUrl,
-      fetch: async (input) => {
-        const url = new URL(String(input));
-        expect(url.href.startsWith(`${layerUrl}/query?`)).toBe(true);
-        const start = Number(url.searchParams.get("resultOffset"));
-        requests.push(start);
-        const size = Math.min(paging.serverCap, Number(url.searchParams.get("resultRecordCount") ?? paging.serverCap));
-        const ids = paging.ids.slice(start, start + size);
-        return Response.json({
-          features: ids.map((id) => ({ attributes: { OBJECTID: id } })),
-          exceededTransferLimit: start + ids.length < paging.ids.length,
-        });
-      },
-    });
-    const result = await queryAll(client.layer(parks, index), { offset, limit: limit ?? undefined });
-    expect(result.features.map((f) => f.id)).toEqual(expectedIds);
-    expect(requests.length).toBe(limit === 0 ? 0 : Math.max(1, Math.ceil(expectedIds.length / paging.serverCap)));
-  },
-);
+it.each([
+  { offset: 0, limit: undefined, expectedIds: parkIds, truncated: false },
+  { offset: 0, limit: 0, expectedIds: [], truncated: true },
+  { offset: 1, limit: 3, expectedIds: [2, 3, 4], truncated: true },
+  { offset: 2, limit: 2, expectedIds: [3, 4], truncated: true },
+  { offset: 4, limit: 2, expectedIds: [5, 6], truncated: false },
+  { offset: 4, limit: 9, expectedIds: [5, 6], truncated: false },
+  { offset: 6, limit: undefined, expectedIds: [], truncated: false },
+])("collects capped pages with offset $offset and limit $limit", async ({ offset, limit, expectedIds, truncated }) => {
+  const requests: number[] = [];
+  await using client = createHonua({
+    baseUrl,
+    fetch: async (input) => {
+      const url = new URL(String(input));
+      expect(url.href.startsWith(`${layerUrl}/query?`)).toBe(true);
+      const start = Number(url.searchParams.get("resultOffset"));
+      requests.push(start);
+      const size = Math.min(serverCap, Number(url.searchParams.get("resultRecordCount") ?? serverCap));
+      const ids = parkIds.slice(start, start + size);
+      return Response.json({
+        features: ids.map((id) => ({ attributes: { OBJECTID: id } })),
+        exceededTransferLimit: start + ids.length < parkIds.length,
+      });
+    },
+  });
+  const result = await queryAll(client.layer(parks, index), { offset, limit });
+  expect(result.truncated).toBe(truncated);
+  expect(result.features.map((f) => f.id)).toEqual(expectedIds);
+  expect(requests.length).toBe(limit === 0 ? 0 : Math.max(1, Math.ceil(expectedIds.length / serverCap)));
+});
 
 it("inspected capabilities can narrow and refresh the set of writable actions", async () => {
   const fetch = vi
@@ -125,31 +130,29 @@ it("inspected capabilities can narrow and refresh the set of writable actions", 
 
 it("keeps offline batches tied to the service and requires reconciliation after an incomplete receipt", async () => {
   const replies = [
-    ...edit.committedIds.map((objectId) => ({ objectId, success: true })),
-    ...edit.failedIds.map((objectId) => ({ objectId, success: false })),
+    { objectId: 1, success: true },
+    { objectId: 2, success: false },
   ];
   const fetch = vi.fn().mockResolvedValueOnce(Response.json({ deleteResults: replies }));
   await using client = createHonua({ baseUrl, fetch });
   const queue = createOfflineQueue({ storage: null });
   const source = await client.open(layerUrl);
-  queue.enqueue(source.id, { deletes: edit.requestedIds });
+  queue.enqueue(source.id, { deletes: [1, 2, 3] });
   await expect(queue.flush(() => client.layer(roads, index))).rejects.toThrow(/mismatch/);
   expect(fetch).not.toHaveBeenCalled();
-  expect(edit.requestedIds.filter((id) => !replies.some((r) => r.objectId === id))).toEqual(edit.unconfirmedIds);
   await expect(queue.flush(source, { rollbackOnFailure: false })).rejects.toThrow();
   expect(queue.pending()[0].needsReconciliation).toBe(true);
   await expect(queue.flush(source)).rejects.toThrow();
-  expect(fetch.mock.calls.slice(1)).toEqual(edit.automaticReplayIds);
+  expect(fetch).toHaveBeenCalledTimes(1);
 });
 
 it("shares OData filter encoding, composite keys, exact Int64 IDs and geometry across both APIs", async () => {
   const geometry = { type: "Point", coordinates: [1, 2] };
-  const [layerKey, objectKey] = odata.key;
   const rows = [
-    { [layerKey]: storageId, [objectKey]: odata.largeId, [odata.geometryField]: geometry },
-    { [layerKey]: storageId + 1, [objectKey]: odata.largeId, [odata.geometryField]: null },
+    { LayerId: storageId, ObjectId: largeId, Geometry: geometry },
+    { LayerId: storageId + 1, ObjectId: largeId, Geometry: null },
   ];
-  const body = JSON.stringify({ value: rows }).replaceAll(JSON.stringify(odata.largeId), odata.largeId);
+  const body = JSON.stringify({ value: rows }).replaceAll(JSON.stringify(largeId), largeId);
   const fetch = vi.fn(async (input: RequestInfo | URL) => {
     const url = new URL(String(input));
     expect(url.pathname).toBe("/prefix/odata/Features");
@@ -164,10 +167,10 @@ it("shares OData filter encoding, composite keys, exact Int64 IDs and geometry a
   const result = await source.query(query);
   const dedicated = await queryODataCollection(client, "Features", query);
   expect(result.features).toEqual(dedicated.features);
-  expect(result.features.map((f) => f.id)).toEqual(rows.map((row) => `${row[layerKey]}:${odata.largeId}`));
+  expect(result.features.map((f) => f.id)).toEqual(rows.map((row) => `${row.LayerId}:${largeId}`));
   expect(result.features[0].geometry).toEqual(geometry);
-  expect(result.features[0].properties[objectKey]).toBe(odata.largeId);
-  expect(result.features[0].properties).not.toHaveProperty(odata.geometryField);
+  expect(result.features[0].properties.ObjectId).toBe(largeId);
+  expect(result.features[0].properties).not.toHaveProperty("Geometry");
   expect(result.features[1].geometry).toBeNull();
   await expect(source.applyEdits({ deletes: [1] })).rejects.toBeInstanceOf(HonuaCapabilityNotSupportedError);
   expect(fetch).toHaveBeenCalledTimes(2);
@@ -247,4 +250,14 @@ it("permits valid empty continuations and stops at a non-advancing offset", asyn
   expect((await queryAll(odata)).features[0].id).toBe(`${storageId}:3`);
   await expect(queryAll(client.layer(parks, index))).rejects.toThrow(/did not advance/);
   expect(fetch).toHaveBeenCalledTimes(3);
+});
+
+it("answers an edit without rows itself instead of asking the server", async () => {
+  const fetch = vi.fn();
+  await using client = createHonua({ baseUrl, fetch });
+  const empty = { committed: true, adds: [], updates: [], deletes: [] };
+  await expect(client.layer(parks, index).applyEdits({ deletes: [] })).resolves.toMatchObject(empty);
+  const wfs = await client.open(`${baseUrl}/wfs?typeName=parks`);
+  await expect(wfs.applyEdits({})).resolves.toMatchObject(empty);
+  expect(fetch).not.toHaveBeenCalled();
 });
