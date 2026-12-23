@@ -1,4 +1,4 @@
-import { HonuaAbortError, HonuaTimeoutError, HonuaValidationError, createHonua } from "@honua/sdk";
+import { HonuaTimeoutError, HonuaValidationError, createHonua } from "@honua/sdk";
 import { createOfflineQueue } from "@honua/sdk/offline";
 import type { Feature, Polygon } from "geojson";
 import { describe, expect, it, vi } from "vitest";
@@ -201,10 +201,10 @@ describe("SDK review and security fixes", () => {
       fetch: slowJsonFetch as unknown as typeof fetch,
       retries: 0,
     });
-    const pending = transport.json("/slow", { signal: abortController.signal, timeoutMs: 5_000 });
+    const pending = transport.json("/slow", { signal: abortController.signal, timeoutMs: 0 });
     await new Promise((r) => setTimeout(r, 10));
     abortController.abort();
-    await expect(pending).rejects.toThrow(HonuaAbortError);
+    await expect(pending).rejects.toMatchObject({ kind: "aborted", retryable: false });
 
     // JSON body read also enforces timeoutMs during body consumption
     const timeoutTransport = createHttpTransport({

@@ -91,9 +91,12 @@ function createSpySource(
 ) {
   const protocol = config.protocol ?? "geoservices";
   const features = config.features ?? SAMPLE_FEATURES;
-  const query = vi.fn(async (_q?: HonuaQuery, _opts?: { readonly signal?: AbortSignal }) =>
-    makeQueryResult(features, protocol),
-  );
+  const query = vi.fn(async (request: HonuaQuery = {}, _opts?: { readonly signal?: AbortSignal }) => {
+    const { offset = 0, limit = features.length } = request;
+    const nextOffset = offset + limit;
+    const more = nextOffset < features.length ? { truncated: true, nextOffset } : {};
+    return makeQueryResult(features.slice(offset, nextOffset), protocol, more);
+  });
   const count = vi.fn(
     async (_q?: HonuaQuery, _opts?: { readonly signal?: AbortSignal }) => config.countValue ?? features.length,
   );
@@ -111,6 +114,7 @@ it("createSourceAggregationProvider is structurally assignable to @honua/ui Widg
   expect(typeof uiProvider.aggregate).toBe("function");
   expect(typeof uiProvider.queryPage).toBe("function");
   const page = await uiProvider.queryPage?.({ offset: 0, limit: 2, filters: filter.eq("zone", "North"), extent: null });
+  expect(page?.features).toHaveLength(2);
   expect(page?.totalCount).toBe(3);
 });
 

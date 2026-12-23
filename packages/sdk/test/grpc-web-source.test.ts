@@ -79,12 +79,18 @@ it("blocks unsupported gRPC operations without dispatch", async () => {
   const fetch = vi.fn();
   await using client = createHonua({ baseUrl, transport: "grpc-web", fetch });
   const source = client.layer(service, layer);
-  expect((await source.inspect()).capabilities).toMatchObject({ edit: false, stream: true, spatialFilter: true });
+  expect((await source.inspect()).capabilities).toMatchObject({ edit: false, spatialFilter: true });
   await expect(source.applyEdits({ deletes: [1] })).rejects.toBeInstanceOf(HonuaCapabilityNotSupportedError);
   await expect(source.query({ time: ["2026-01-01", "2026-02-01"] })).rejects.toBeInstanceOf(
     HonuaCapabilityNotSupportedError,
   );
   expect(fetch).not.toHaveBeenCalled();
+});
+
+// Issue #3163: the capability is taken from the address.
+it.fails("does not claim a stream that the server has not described", async () => {
+  await using client = createHonua({ baseUrl, transport: "grpc-web", fetch: vi.fn() });
+  expect((await client.layer(service, layer).inspect()).capabilities.stream).toBe(false);
 });
 
 it("rejects missing gRPC status, unsupported frame flags and non-terminal trailers", async () => {
