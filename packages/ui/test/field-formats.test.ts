@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import type { SourceField } from "@honua/sdk";
 import { formatCellValue, formatMetricValue, formatTick } from "@honua/sdk/cartography";
-import { type HonuaExplorationElement, defineHonuaElements, getFeatureId } from "@honua/ui";
+import { type HonuaExplorationElement, createExplorationContext, defineHonuaElements, getFeatureId } from "@honua/ui";
 import { beforeEach, expect, it, vi } from "vitest";
 
 const ROW = {
@@ -119,4 +119,12 @@ it("knows a feature by its id only", () => {
   const properties = { name: "Harbor", code: "H1" };
   expect(getFeatureId({ type: "Feature", geometry: null, properties }, 3)).toBe("feature-3");
   expect(getFeatureId({ type: "Feature", geometry: null, properties: { ...properties, id: 9 } }, 3)).toBe("9");
+});
+
+it("leaves the ids that it made up out of an export", () => {
+  const row = { type: "Feature" as const, geometry: null, properties: { name: "Pier" } };
+  const context = createExplorationContext();
+  context.setFeatures([row, { ...row, id: "p-1" }]);
+  expect(JSON.parse(context.exportGeoJson()).features).toEqual([row, { ...row, id: "p-1" }]);
+  context.dispose();
 });

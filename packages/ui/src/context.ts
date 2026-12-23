@@ -122,6 +122,8 @@ export class ExplorationContext implements Disposable {
   #colorField: string | null;
   #categoryColors: Record<string, string> = {};
   #storedValues = new Map<string, StoredValue>();
+  /** Rows that came without an id are told apart by their place. Nobody else should see that as their id. */
+  #rowsWithoutId = new Set<unknown>();
   #rules: readonly InteractionRule[] = [];
   #version = 0;
   #disposed = false;
@@ -234,6 +236,9 @@ export class ExplorationContext implements Disposable {
 
   #applyFeatures(features: readonly QueryFeature[], fields: readonly SourceField[] | undefined, label?: string): void {
     this.#allFeatures = features.map((row, index) => (getFeatureId(row) ? row : { ...row, id: `feature-${index}` }));
+    this.#rowsWithoutId = new Set(
+      this.#allFeatures.filter((row, index) => row !== features[index]).map(({ id }) => id),
+    );
     this.#fields = fields?.length ? [...fields] : inferFields(this.#allFeatures);
     this.#hasData = true;
     Object.assign(this.#state, { loading: false, refreshing: false, error: null });
@@ -876,7 +881,10 @@ export class ExplorationContext implements Disposable {
   }
 
   exportGeoJson(options?: { readonly followExtent?: boolean; readonly ignoreFilters?: boolean }): string {
-    return JSON.stringify({ type: "FeatureCollection", features: this.getVisibleFeatures(options) }, null, 2);
+    const features = this.getVisibleFeatures(options).map((row) =>
+      this.#rowsWithoutId.has(row.id) ? { ...row, id: undefined } : row,
+    );
+    return JSON.stringify({ type: "FeatureCollection", features }, null, 2);
   }
 
   dispose(): void {
