@@ -22,21 +22,24 @@ const toEpochMs = (v: string | Date): string => {
   return Number.isFinite(ms) ? String(ms) : String(v);
 };
 
-export interface QueryContext {
+interface AddressContext {
   readonly protocol: SourceProtocol;
   readonly base: string;
   readonly id: string;
-  readonly wfsTypeName: string;
+  readonly wfsTypeName?: string;
   readonly isStatic: boolean;
-  readonly isNextPage?: boolean;
   readonly geometryProperty?: string;
   /** Object ids to select beside the conditions of the query. */
   readonly ids?: readonly string[];
+}
+
+export interface QueryContext extends AddressContext {
+  readonly isNextPage?: boolean;
   /** Conformance classes that an OGC API server declares, read once. */
   readonly conformance: () => Promise<readonly string[]>;
 }
 
-function requireSupportedQuery(query: HonuaQuery, { protocol, id }: QueryContext): void {
+function requireSupportedQuery(query: HonuaQuery, { protocol, id }: AddressContext): void {
   const reject = (option: string): never => {
     throw new HonuaCapabilityNotSupportedError(option, protocol, id);
   };
@@ -60,7 +63,7 @@ function odataConditions(query: HonuaQuery, geometryProperty = "Geometry"): stri
 
 type SetParam = (key: string, value: string, tag?: string) => void;
 
-function setFilters(query: HonuaQuery, { protocol, geometryProperty }: QueryContext, set: SetParam): void {
+function setFilters(query: HonuaQuery, { protocol, geometryProperty }: AddressContext, set: SetParam): void {
   const gs = protocol === "geoservices";
   const where =
     protocol === "odata"
@@ -120,7 +123,7 @@ function setGeoServicesSpatial(query: HonuaQuery, id: string, set: SetParam): vo
   set("spatialRel", `esriSpatialRel${relation}`);
 }
 
-function setGeoServices(query: HonuaQuery, { id, ids }: QueryContext, set: SetParam): void {
+function setGeoServices(query: HonuaQuery, { id, ids }: AddressContext, set: SetParam): void {
   set("f", "geojson");
   if (ids?.length) set("objectIds", ids.join(","), "filter");
   if (query.includeGeometry === false) set("returnGeometry", "false");
@@ -130,7 +133,7 @@ function setGeoServices(query: HonuaQuery, { id, ids }: QueryContext, set: SetPa
 
 export function buildQueryUrl(
   query: HonuaQuery,
-  context: QueryContext,
+  context: AddressContext,
 ): { readonly url: string; readonly pushdown: string[] } {
   const { protocol, base, wfsTypeName, isStatic } = context;
   if (isStatic) return { url: base, pushdown: [] };
@@ -146,7 +149,7 @@ export function buildQueryUrl(
   setOrder(query, protocol, set);
   if (protocol === "wfs") {
     parsed.searchParams.delete("typeName");
-    setWfs(query, wfsTypeName, set);
+    setWfs(query, wfsTypeName ?? context.id, set);
   } else if (protocol === "geoservices") {
     setGeoServices(query, context, set);
   }
