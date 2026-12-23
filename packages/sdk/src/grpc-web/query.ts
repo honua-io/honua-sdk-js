@@ -12,12 +12,15 @@ import type {
 import type { BBox, Feature, Geometry } from "geojson";
 import { crsName, declaredCrs, requestedEpsg } from "../crs.js";
 import { HonuaCapabilityNotSupportedError, HonuaValidationError, isHonuaError } from "../errors.js";
+import { readPartPages, splitLongList, sumParts, unionBBox } from "../list-parts.js";
+import { splitObjectIds } from "../object-id-list.js";
 import { moreRowsRemain } from "../page-signals.js";
 import { loadOnce } from "../page-tracker.js";
 import { makeQueryResult } from "../protocols-result.js";
 import { buildWhereClause } from "../protocols.js";
 import type { HonuaQuery, QueryResult } from "../types.js";
 import type { GrpcContext } from "./source.js";
+import { spatialFilter } from "./spatial-filter.js";
 import { sendUnary } from "./unary.js";
 
 const INVALID_ARGUMENT = "honua.grpc.3";
@@ -104,9 +107,9 @@ async function execute(query: HonuaQuery, ctx: GrpcContext, mode: Mode): Promise
 }
 
 async function send(query: HonuaQuery, ctx: GrpcContext, mode: Mode) {
-  for (const key of ["time", "bbox", "intersects", "within", "contains"] as const) {
-    if (query[key] !== undefined) throw new HonuaCapabilityNotSupportedError(key, "grpc", ctx.id);
-  }
+  if (query.time) throw new HonuaCapabilityNotSupportedError("time", "grpc", ctx.id);
+  const readField = async () => ctx.options.objectIdField ?? (await ctx.describe()).objectIdField;
+  const { query: conditions, objectIds } = await splitObjectIds(query, readField);
   const {
     layer: { serviceId, layerId, baseUrl },
     transport,
@@ -115,7 +118,9 @@ async function send(query: HonuaQuery, ctx: GrpcContext, mode: Mode) {
   const request = create(QueryFeaturesRequestSchema, {
     serviceId,
     layerId,
-    where: buildWhereClause(query, "sql") ?? "",
+    where: buildWhereClause(conditions, "sql") ?? "",
+    objectIds: objectIds.map(BigInt),
+    spatialFilter: spatialFilter(query, ctx.id),
     orderBy: query.orderBy?.map(({ field, dir = "asc" }) => `${field} ${dir.toUpperCase()}`).join(","),
     outFields: [...(query.fields ?? [])],
     outSr: { wkid: requestedEpsg(query) },
@@ -135,7 +140,10 @@ async function send(query: HonuaQuery, ctx: GrpcContext, mode: Mode) {
   return fromBinary(QueryFeaturesResponseSchema, response.data);
 }
 
-export async function queryFeatures<P extends Record<string, unknown>>(
+export const queryFeatures = <P extends Record<string, unknown>>(query: HonuaQuery, ctx: GrpcContext) =>
+  readPartPages<P>(splitLongList(query, "grpc"), (part) => readFeatures<P>(part, ctx));
+
+async function readFeatures<P extends Record<string, unknown>>(
   query: HonuaQuery,
   ctx: GrpcContext,
 ): Promise<QueryResult<P>> {
@@ -150,10 +158,13 @@ export async function queryFeatures<P extends Record<string, unknown>>(
   const nextOffset = truncated ? (query.offset ?? 0) + features.length : undefined;
   const page = makeQueryResult({ ...meta, crs }, { features, truncated, nextOffset });
   if (!truncated) return page;
-  return { ...page, nextPage: loadOnce(() => queryFeatures<P>({ ...query, offset: nextOffset }, ctx)) };
+  return { ...page, nextPage: loadOnce(() => readFeatures<P>({ ...query, offset: nextOffset }, ctx)) };
 }
 
-export async function countFeatures(query: HonuaQuery, ctx: GrpcContext) {
+export const countFeatures = (query: HonuaQuery, ctx: GrpcContext): Promise<number> =>
+  sumParts(splitLongList(query, "grpc"), (part) => countRows(part, ctx));
+
+async function countRows(query: HonuaQuery, ctx: GrpcContext) {
   const { count } = await execute(query, ctx, "count");
   if (count < 0n || !Number.isSafeInteger(Number(count)))
     throw new HonuaValidationError("gRPC count outside safe integer range");
@@ -161,6 +172,10 @@ export async function countFeatures(query: HonuaQuery, ctx: GrpcContext) {
 }
 
 export async function featureExtent(query: HonuaQuery, ctx: GrpcContext): Promise<BBox | null> {
-  const { extent } = await execute(query, ctx, "extent");
-  return extent ? [extent.xmin, extent.ymin, extent.xmax, extent.ymax] : null;
+  let bbox: BBox | null = null;
+  for (const part of splitLongList(query, "grpc")) {
+    const { extent } = await execute(part, ctx, "extent");
+    bbox = unionBBox(bbox, extent ? [extent.xmin, extent.ymin, extent.xmax, extent.ymax] : null);
+  }
+  return bbox;
 }

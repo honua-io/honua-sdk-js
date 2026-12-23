@@ -1,10 +1,12 @@
 import type { Geometry } from "geojson";
+import { bboxToGeometry } from "./bbox-geometry.js";
 import { requestedEpsg } from "./crs.js";
 import { HonuaCapabilityNotSupportedError } from "./errors.js";
 import { compileFilter } from "./filter.js";
 import { operationUrl } from "./http.js";
 import { compileODataFilter } from "./odata/codec.js";
 import type { HonuaQuery, SourceField, SourceProtocol } from "./types.js";
+import { toWkt } from "./wkt.js";
 
 export function buildWhereClause(query: HonuaQuery, dialect: "sql" | "cql2" | "odata"): string | undefined {
   const parts: string[] = [];
@@ -26,6 +28,7 @@ export interface QueryContext {
   readonly id: string;
   readonly wfsTypeName: string;
   readonly isStatic: boolean;
+  readonly isNextPage?: boolean;
   readonly geometryProperty?: string;
   /** Conformance classes that an OGC API server declares, read once. */
   readonly conformance: () => Promise<readonly string[]>;
@@ -43,17 +46,26 @@ function requireSupportedQuery(query: HonuaQuery, { protocol, id }: QueryContext
   if (query.within) reject("within");
   if (query.contains) reject("contains");
   if (protocol === "odata" || protocol === "wfs") {
-    if (query.intersects) reject("intersects");
+    if (query.intersects && protocol === "wfs") reject("intersects");
     if (query.time) reject("time");
-    if (protocol === "odata" && query.bbox) reject("bbox");
   } else if (query.orderBy?.length) reject("orderBy");
+}
+
+/** OData writes shapes as geography literals, in longitude and latitude. */
+function odataConditions(query: HonuaQuery, geometryProperty = "Geometry"): string | undefined {
+  const shapes = [query.intersects, query.bbox && bboxToGeometry(query.bbox)].filter((shape) => !!shape);
+  const spatial = shapes.map((shape) => `geo.intersects(${geometryProperty},geography'SRID=4326;${toWkt(shape)}')`);
+  return [buildWhereClause(query, "odata"), ...spatial].filter(Boolean).join(" and ") || undefined;
 }
 
 type SetParam = (key: string, value: string, tag?: string) => void;
 
-function setFilters(query: HonuaQuery, protocol: SourceProtocol, set: SetParam): void {
+function setFilters(query: HonuaQuery, { protocol, geometryProperty }: QueryContext, set: SetParam): void {
   const gs = protocol === "geoservices";
-  const where = buildWhereClause(query, protocol === "odata" ? "odata" : protocol === "wfs" ? "cql2" : "sql");
+  const where =
+    protocol === "odata"
+      ? odataConditions(query, geometryProperty)
+      : buildWhereClause(query, protocol === "wfs" ? "cql2" : "sql");
   const fields = query.fields?.join(",");
   const [wKey, fKey, lKey, oKey] =
     protocol === "odata"
@@ -69,7 +81,7 @@ function setFilters(query: HonuaQuery, protocol: SourceProtocol, set: SetParam):
   else if (gs) set(fKey, "*");
   if (query.limit !== undefined) set(lKey, String(query.limit), "limit");
   if (query.offset !== undefined) set(oKey, String(query.offset), "offset");
-  if (!gs && query.bbox) set("bbox", query.bbox.join(","), "bbox");
+  if (protocol === "wfs" && query.bbox) set("bbox", query.bbox.join(","), "bbox");
 }
 
 function setOrder(query: HonuaQuery, protocol: SourceProtocol, set: SetParam): void {
@@ -142,7 +154,7 @@ export function buildQueryUrl(
     parsed.searchParams.set(k, v);
     if (tag) pushdown.push(tag);
   };
-  setFilters(query, protocol, set);
+  setFilters(query, context, set);
   setOrder(query, protocol, set);
   if (protocol === "wfs") {
     parsed.searchParams.delete("typeName");

@@ -51,7 +51,6 @@ export function remoteCapabilities(protocol: SourceProtocol, base: string, id: s
   const writable = protocol === "honua" || protocol === "wfs" || (gs && !/\/MapServer\//i.test(base));
   const supported = {
     ...DEFAULT_CAPS,
-    spatialFilter: protocol !== "odata",
     edit: writable,
     stream: protocol === "honua",
   };

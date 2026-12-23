@@ -2,6 +2,8 @@ import type { BBox, Feature, Geometry } from "geojson";
 import { crsName, declaredCrs, requestedEpsg } from "./crs.js";
 import { HonuaCapabilityNotSupportedError, HonuaValidationError } from "./errors.js";
 import { applyQueryInMemory, computeFeaturesBBox } from "./filter.js";
+import { readPartPages, splitLongList, sumParts, unionBBox } from "./list-parts.js";
+import { splitObjectIds } from "./object-id-list.js";
 import { rowToFeature } from "./odata/codec.js";
 import { buildItemsRequest } from "./ogc-items.js";
 import { firstCount, linkHrefs, matchedRows, moreRowsRemain, nextPageHref } from "./page-signals.js";
@@ -19,6 +21,7 @@ interface Reply {
 
 interface PageContext extends QueryContext {
   readonly objectIdField?: string;
+  readonly readObjectIdField: () => Promise<string | undefined>;
   readonly getJson: (url: string, signal?: AbortSignal) => Promise<Reply>;
   readonly signal?: AbortSignal;
 }
@@ -91,10 +94,20 @@ function continuation(
   return { offset, truncated, nextOffset };
 }
 
+async function buildLayerRequest(query: HonuaQuery, ctx: PageContext) {
+  const { query: conditions, objectIds } = await splitObjectIds(query, ctx.readObjectIdField);
+  const { url, pushdown } = buildQueryUrl(conditions, ctx);
+  if (!objectIds.length) return { url, pushdown };
+  const address = new URL(url);
+  address.searchParams.set("objectIds", objectIds.join(","));
+  return { url: address.href, pushdown: [...new Set(["filter", ...pushdown])] };
+}
+
 function buildRequest(query: HonuaQuery, ctx: PageContext, state: PageState) {
-  const isItems = !ctx.isStatic && (ctx.protocol === "ogc" || ctx.protocol === "stac");
-  if (!isItems) return buildQueryUrl(query, ctx);
-  return buildItemsRequest(state.link ? { ...query, offset: undefined } : query, ctx);
+  if (ctx.isStatic) return buildQueryUrl(query, ctx);
+  if (ctx.protocol === "geoservices") return buildLayerRequest(query, ctx);
+  if (ctx.protocol !== "ogc" && ctx.protocol !== "stac") return buildQueryUrl(query, ctx);
+  return buildItemsRequest(state.link ? { ...query, offset: undefined } : query, { ...ctx, isNextPage: !!state.track });
 }
 
 /** Leave out what the caller did not ask for, where the server sent it all the same. */
@@ -118,7 +131,7 @@ function resultCrs(query: HonuaQuery, ctx: PageContext, named: string | undefine
   return named ?? wanted;
 }
 
-export async function readPage<P extends Record<string, unknown>>(
+async function readPage<P extends Record<string, unknown>>(
   query: HonuaQuery,
   ctx: PageContext,
   state: PageState = {},
@@ -158,7 +171,13 @@ export async function readPage<P extends Record<string, unknown>>(
   return { result: { ...result, nextPage }, total };
 }
 
-export async function readCount(query: HonuaQuery, ctx: PageContext): Promise<number> {
+export const readQuery = <P extends Record<string, unknown>>(query: HonuaQuery, ctx: PageContext) =>
+  readPartPages<P>(splitLongList(query, ctx.protocol), async (part) => (await readPage<P>(part, ctx)).result);
+
+export const readCount = (query: HonuaQuery, ctx: PageContext): Promise<number> =>
+  sumParts(splitLongList(query, ctx.protocol), (part) => countRows(part, ctx));
+
+async function countRows(query: HonuaQuery, ctx: PageContext): Promise<number> {
   const counted = { ...query, fields: undefined, orderBy: undefined, includeGeometry: false };
   const { result, total } = await readPage(counted, ctx, { countOnly: true });
   if (total !== undefined) return total;
@@ -174,13 +193,9 @@ export async function readCount(query: HonuaQuery, ctx: PageContext): Promise<nu
 
 export async function readExtent(query: HonuaQuery, ctx: PageContext): Promise<BBox | null> {
   let bbox: BBox | null = null;
-  let { result: page } = await readPage(query, ctx);
+  let page = await readQuery(query, ctx);
   for (;;) {
-    const b = computeFeaturesBBox(page.features);
-    if (b)
-      bbox = bbox
-        ? [Math.min(bbox[0], b[0]), Math.min(bbox[1], b[1]), Math.max(bbox[2], b[2]), Math.max(bbox[3], b[3])]
-        : b;
+    bbox = unionBBox(bbox, computeFeaturesBBox(page.features));
     if (!page.nextPage) return bbox;
     page = await page.nextPage();
   }

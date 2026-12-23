@@ -55,8 +55,8 @@ it("rejects unsupported spatial filters before dispatch and pushes OData sort or
   await using client = createHonua({ fetch });
   const source = await client.open(odata);
   const orderBy = [{ field: "value", dir: "desc" }] as const;
-  await expect(source.query({ bbox: [0, 0, 1, 1], orderBy })).rejects.toBeInstanceOf(HonuaCapabilityNotSupportedError);
-  await expect(source.query({ intersects: polygon })).rejects.toBeInstanceOf(HonuaCapabilityNotSupportedError);
+  await expect(source.query({ contains: polygon, orderBy })).rejects.toBeInstanceOf(HonuaCapabilityNotSupportedError);
+  await expect(source.query({ within: polygon })).rejects.toBeInstanceOf(HonuaCapabilityNotSupportedError);
   expect(fetch).not.toHaveBeenCalled();
   await expect((await client.open(ogc)).query({ within: polygon })).rejects.toBeInstanceOf(
     HonuaCapabilityNotSupportedError,

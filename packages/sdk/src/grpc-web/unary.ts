@@ -1,6 +1,6 @@
 import { HonuaValidationError } from "../errors.js";
 import type { HttpTransport } from "../http.js";
-import { type RequestContext, foreignReply, readGrpcStatus } from "../server-reply.js";
+import { type RequestContext, explainReply, parseBody, readGrpcStatus } from "../server-reply.js";
 
 export const GRPC_WEB_DATA_FLAG = 0x00;
 export const GRPC_WEB_TRAILER_FLAG = 0x80;
@@ -103,8 +103,9 @@ export function sendUnary(transport: HttpTransport, url: string, request: UnaryR
     { method: "POST", headers, body, signal: request.signal, retries: request.retries },
     async (response, context) => {
       const bytes = new Uint8Array(await response.arrayBuffer());
+      // A proxy may answer with its own error page or object.
       if (bytes.length && !FRAME_FLAGS.has(bytes[0]))
-        throw await foreignReply(new TextDecoder().decode(bytes), context);
+        throw await explainReply({ status: 200, body: parseBody(new TextDecoder().decode(bytes)) }, context);
       const decoded = decodeGrpcWebFrames(bytes);
       await assertGrpcStatus(decoded, response, context);
       return { data: decoded.messages[0] ?? new Uint8Array(0), ...decoded, status: 0 };

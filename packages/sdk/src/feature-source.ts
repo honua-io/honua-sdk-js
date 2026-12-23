@@ -19,8 +19,10 @@ import type {
 
 import { parseFeatureJson } from "./feature-json.js";
 import { createGrpcSource } from "./grpc-web/source.js";
+import { layerDescription } from "./layer-description.js";
 import { layerAddress } from "./layer.js";
 import { loadOnce } from "./page-tracker.js";
+import { type ReadRequest, readRequest } from "./read-request.js";
 import { readReply } from "./server-reply.js";
 import { DEFAULT_CAPS, remoteCapabilities, requireCap } from "./source-capabilities.js";
 
@@ -236,18 +238,23 @@ function remoteReader(base: string, transport: HttpTransport, options: RemoteOpt
   const accept = isItems ? "application/geo+json, application/json;q=0.9" : "application/json";
   let objectIdField = options.objectIdField ?? "OBJECTID";
   const getJson = async (u: string, signal?: AbortSignal) => {
+    const read: ReadRequest = isFile ? { url: u, options: {} } : await readRequest(u, options.protocol);
     const { payload: p, ...reply } = await transport.request(
-      u,
+      read.url,
       {
-        headers: { Accept: accept, ...options.headers },
+        ...read.options,
+        headers: { Accept: accept, ...read.options.headers, ...options.headers },
         headersFor: base,
         signal: signal ?? options.signal,
+        retries: transport.retries,
       },
       async (response, request) => {
-        const payload = isFile
+        const body = isFile
           ? parseFeatureJson(await response.text())
           : await readReply<Record<string, unknown>>(response, request, parseFeatureJson);
-        return { payload, url: response.url || u, contentCrs: response.headers.get("Content-Crs") };
+        const payload = read.unwrap ? await read.unwrap(body, request) : body;
+        const url = read.url === u && response.url ? response.url : u;
+        return { payload, url, contentCrs: response.headers.get("Content-Crs") };
       },
     );
     const field = p.objectIdFieldName ?? p.objectIdField;
@@ -266,6 +273,7 @@ function remoteContext(url: string, transport: HttpTransport, options: RemoteOpt
   const capabilities = remoteCapabilities(protocol, base, id);
   const wfsTypeName = resolveWfsTypeName(base, id, options.typeName);
   const reader = remoteReader(base, transport, options);
+  const describe = layerDescription(base, transport, options);
   return {
     base,
     protocol,
@@ -273,6 +281,7 @@ function remoteContext(url: string, transport: HttpTransport, options: RemoteOpt
     wfsTypeName,
     isStatic: isStaticFile(protocol, base),
     ...reader,
+    readObjectIdField: async () => options.objectIdField ?? (await describe()).objectIdField,
     conformance: loadOnce(async () => (await import("./ogc-items.js")).readConformance(base, reader.getJson)),
     capabilities,
     get caps() {
@@ -341,8 +350,8 @@ function remoteReads<P extends Props>(ctx: RemoteContext): Pick<HonuaSource<P>, 
         const features = extractFeatures<P>((await getJson(base, opts?.signal)).payload);
         return makeQueryResult(meta, applyQueryInMemory(features, query ?? {}));
       }
-      const { readPage } = await import("./protocols-pages.js");
-      return (await readPage<P>(query ?? {}, { ...ctx, signal: opts?.signal })).result;
+      const { readQuery } = await import("./protocols-pages.js");
+      return readQuery<P>(query ?? {}, { ...ctx, signal: opts?.signal });
     },
     async count(query, opts) {
       requireCap("count", ctx);

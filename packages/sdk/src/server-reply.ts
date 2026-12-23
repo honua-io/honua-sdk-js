@@ -27,7 +27,7 @@ function describesFailure(body: unknown): boolean {
 
 /** Reject a failure that the server sent with a successful status. */
 export async function rejectFailure(body: unknown, request: RequestContext): Promise<void> {
-  if (describesFailure(body)) throw (await loadErrorReader()).serverError({ status: 200, body }, request);
+  if (describesFailure(body)) throw await explainReply({ status: 200, body }, request);
 }
 
 /** Read a JSON reply, rejecting a failure that the server sent with a successful status. */
@@ -57,9 +57,12 @@ export async function readRefusal(response: Response, request: RequestContext): 
   return (await loadErrorReader()).serverError({ status, statusText, body }, request);
 }
 
-/** Explain a reply that claims success but is not in the protocol of the request, such as an error page of a proxy. */
-export async function foreignReply(text: string, request: RequestContext): Promise<HonuaError> {
-  return (await loadErrorReader()).serverError({ status: 200, body: parseBody(text) }, request);
+/** Turn a failure found inside a successful reply into an error. */
+export async function explainReply(
+  reply: { readonly status: number; readonly body: unknown },
+  request: RequestContext,
+): Promise<HonuaError> {
+  return (await loadErrorReader()).serverError(reply, request);
 }
 
 export async function readGrpcStatus(status: number, message: string, request: RequestContext): Promise<HonuaError> {

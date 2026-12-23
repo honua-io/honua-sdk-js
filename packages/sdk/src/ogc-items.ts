@@ -82,8 +82,9 @@ export async function buildItemsRequest(query: HonuaQuery, ctx: QueryContext) {
     url.searchParams.set("filter-lang", "cql2-text");
   }
   if (order?.length) await requireDeclared("orderBy");
+  // A server that reports more rows without a link leaves the offset as the only way on.
   // A STAC API declares no class for the offset that its own next links may carry.
-  if (query.offset && ctx.protocol === "ogc") await requireDeclared("offset");
+  if (query.offset && ctx.protocol === "ogc" && !ctx.isNextPage) await requireDeclared("offset");
   // Items come as longitude and latitude by default, and asking for EPSG:4326 would turn the axes round.
   const epsg = requestedEpsg(query);
   if (epsg !== 4326) await requireDeclared("crs");

@@ -57,7 +57,7 @@ export function createGrpcSource<P extends Record<string, unknown>>(
         url,
         crs: "OGC:CRS84",
         fields: [],
-        capabilities: { ...DEFAULT_CAPS, edit: false, stream: false, spatialFilter: false },
+        capabilities: { ...DEFAULT_CAPS, edit: false, stream: false },
       };
     },
     ...grpcReads<P>(ctx),
