@@ -40,7 +40,9 @@ import "maplibre-gl/dist/maplibre-gl.css";
 | `proj4` | `^2.11.0` | Optional CRS transforms |
 | `@deck.gl/*` | `^9.0.0` | `@honua/sdk/deck` GPU overlays |
 
-All runtime peers are optional: install only the formats and renderers your app uses.
+All runtime peers are optional: install only the formats and renderers your app uses. The SDK loads an installed package when it first needs it, and an application builds without the others. When one is missing, the error names the package to install. To supply a format reader yourself, pass it as `driver`, for example `honua.open(url, { driver })`.
+
+Vite finds the worker of the map library by itself. With esbuild, add `maplibre-gl/dist/maplibre-gl-worker.mjs` as an entry point that keeps this path in the output folder.
 
 ---
 

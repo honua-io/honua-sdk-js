@@ -3,20 +3,11 @@ import { HonuaCapabilityNotSupportedError } from "../errors.js";
 import { computeFeaturesBBox } from "../filter.js";
 import { type HttpTransport, clientTransport } from "../http.js";
 import { applyQueryInMemory } from "../memory-query.js";
+import { loadLibrary } from "../optional-peer.js";
 import { makeQueryResult } from "../protocols-result.js";
 import { readBytes } from "../server-reply.js";
 import type { HonuaClient, HonuaQuery, HonuaSource, QueryFeature, SourceMetadata } from "../types.js";
 import type { FlatGeobufDriverLike, FlatGeobufOptions } from "./types.js";
-
-async function loadFlatGeobufDriver(id: string, driver?: FlatGeobufDriverLike): Promise<FlatGeobufDriverLike> {
-  if (driver) return driver;
-  const pkg = "flatgeobuf/lib/mjs/geojson.js";
-  const mod = (await import(/* @vite-ignore */ pkg).catch(() => null)) as FlatGeobufDriverLike | null;
-  if (!mod || typeof mod.deserialize !== "function") {
-    throw new HonuaCapabilityNotSupportedError("flatgeobuf", "flatgeobuf", id);
-  }
-  return mod;
-}
 
 interface FlatGeobufFile {
   readonly id: string;
@@ -29,7 +20,12 @@ async function readFlatGeobuf<P extends Record<string, unknown>>(
   { id, url, options, transport }: FlatGeobufFile,
   signal = options.signal,
 ): Promise<QueryFeature<P>[]> {
-  const driver = await loadFlatGeobufDriver(id, options.driver);
+  const driver = await loadLibrary<FlatGeobufDriverLike>("flatgeobuf", {
+    driver: options.driver,
+    member: "deserialize",
+    protocol: "flatgeobuf",
+    id,
+  });
   const bytes = await transport.request(
     url,
     { headers: options.headers, signal },

@@ -6,6 +6,7 @@ import { computeFeaturesBBox, hasGeometry } from "./filter.js";
 import { type HttpTransport, sourceAccess } from "./http.js";
 import { layerInteractions } from "./mount-interactions.js";
 import { MountedRows } from "./mounted-rows.js";
+import { loadLibrary } from "./optional-peer.js";
 import {
   MAX_QUALITATIVE_CATEGORIES,
   buildVisualizationLayers,
@@ -44,13 +45,9 @@ function ensureMapLibreWorkerUrl(maplibre: {
 }
 
 async function resolveMapLibre(override?: unknown): Promise<any> {
-  const candidate = override ?? (await import("maplibre-gl").catch(() => null));
-  const resolved = (candidate as any)?.default ?? candidate;
-  if (!resolved || typeof resolved.Map !== "function") {
-    throw new HonuaValidationError(
-      'Unable to resolve MapLibre GL. Install optional peer "maplibre-gl" or pass `options.maplibre`.',
-    );
-  }
+  const library = await loadLibrary<any>("maplibre-gl", { driver: override, protocol: "mount" });
+  const resolved = library.default ?? library;
+  if (typeof resolved.Map !== "function") throw new HonuaValidationError("`options.maplibre` has no `Map`");
   ensureMapLibreWorkerUrl(resolved);
   return resolved;
 }
@@ -236,7 +233,7 @@ export async function mountMap(
 
   if (primarySource.protocol === "pmtiles") {
     const { ensurePMTilesProtocol } = await import("./pmtiles.js");
-    await ensurePMTilesProtocol(maplibre);
+    await ensurePMTilesProtocol(maplibre, sourceAccess(primarySource)?.driver);
   }
 
   const mapStyle =

@@ -7,6 +7,7 @@ import {
   pointInPolygon,
   visitPositions,
 } from "../filter.js";
+import { loadLibrary } from "../optional-peer.js";
 import { decodeWkb } from "../wkb.js";
 
 export { computeFeaturesBBox, computeGeometryBBox, decodeWkb, geometryIntersects, hasGeometry, pointInPolygon };
@@ -159,12 +160,9 @@ export async function reprojectPoint(
   toCrs = "EPSG:4326",
 ): Promise<[number, number]> {
   if (fromCrs === toCrs) return [point[0], point[1]];
-  const proj4Pkg = "proj4";
-  const proj4Mod: any = await import(/* @vite-ignore */ proj4Pkg).catch(() => null);
-  const proj4 = proj4Mod?.default ?? proj4Mod;
-  if (typeof proj4 !== "function") {
-    throw new Error('Optional peer "proj4" is required for coordinate reprojection');
-  }
+  const { default: proj4 } = await loadLibrary<{
+    readonly default: (from: string, to: string, position: [number, number]) => [number, number];
+  }>("proj4", { member: "default", protocol: "geometry", id: `${fromCrs} to ${toCrs}` });
   const [x, y] = proj4(fromCrs, toCrs, [point[0], point[1]]);
   return [x, y];
 }

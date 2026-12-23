@@ -44,6 +44,8 @@ every unhandled rejection fails the test.
 **Real format files** reads small files with the real drivers over HTTP range requests:
 GeoParquet, FlatGeobuf, PMTiles and COG, and GeoParquet with the in-browser SQL engine.
 `packages/sdk/test/fixtures/formats/generate.py` writes the files with Arrow and GDAL.
+It also installs the packed SDK in a small application, with and without the format
+libraries, bundles it with Vite and with esbuild and opens the files in Chromium.
 
 ```sh
 npx playwright install --only-shell chromium

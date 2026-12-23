@@ -10,6 +10,7 @@ import type {
 } from "geojson";
 import { HonuaCapabilityNotSupportedError } from "../errors.js";
 import { buffer as builtinBuffer } from "../geometry/index.js";
+import { findLibrary, loadLibrary } from "../optional-peer.js";
 import {
   lineLengthMeters,
   nearestPoint,
@@ -245,12 +246,9 @@ export function createSpatialEngine(options: CreateSpatialEngineOptions = {}): S
  */
 export async function loadTurfSpatialEngine(options: LoadTurfSpatialEngineOptions = {}): Promise<SpatialEngine> {
   if (options.turf) return createSpatialEngine({ turf: options.turf });
-  const pkg = "@turf/turf";
-  const mod = (await import(/* @vite-ignore */ pkg).catch(() => null)) as Record<string, unknown> | null;
-  const resolved = (mod?.default && typeof mod.default === "object" ? mod.default : mod) as TurfModuleLike | null;
-  if (!resolved) {
-    if (options.fallback) return createSpatialEngine();
-    throw missingTurfCapability("turf", "buffer");
-  }
-  return createSpatialEngine({ turf: resolved });
+  if (options.fallback && !(await findLibrary("@turf/turf"))) return createSpatialEngine();
+  const library = await loadLibrary<TurfModuleLike & { readonly default?: TurfModuleLike }>("@turf/turf", {
+    protocol: "spatial",
+  });
+  return createSpatialEngine({ turf: typeof library.default === "object" ? library.default : library });
 }

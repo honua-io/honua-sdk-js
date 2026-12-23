@@ -14,6 +14,7 @@ import {
 } from "./geoparquet-meta.js";
 import type { HttpTransport } from "./http.js";
 import { applyQueryInMemory } from "./memory-query.js";
+import { loadLibrary } from "./optional-peer.js";
 import { makeQueryResult } from "./protocols-result.js";
 import { readBytes } from "./server-reply.js";
 import type {
@@ -374,16 +375,11 @@ async function loadGeoParquetHeader(ctx: {
   readonly options: OpenOptions;
   readonly signal?: AbortSignal;
 }): Promise<LoadedHeader> {
-  const hyparquetPkg = "hyparquet";
-  const hyparquet = (ctx.options.driver ??
-    (await import(/* @vite-ignore */ hyparquetPkg).catch(() => null))) as HyparquetDriver | null;
-  if (!hyparquet) {
-    throw new HonuaCapabilityNotSupportedError(
-      "geoparquet-decode (install optional peer `hyparquet`)",
-      "geoparquet",
-      ctx.id,
-    );
-  }
+  const hyparquet = await loadLibrary<HyparquetDriver>("hyparquet", {
+    driver: ctx.options.driver,
+    protocol: "geoparquet",
+    id: ctx.id,
+  });
   const { source, ranged } = await openParquetFile({
     url: ctx.url,
     transport: ctx.transport,
