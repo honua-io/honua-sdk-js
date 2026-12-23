@@ -1,5 +1,6 @@
-import { createHonua, parseGeoParquetMetadata } from "@honua/sdk";
+import { createHonua } from "@honua/sdk";
 import type { VisualizationPreset } from "@honua/sdk";
+import { parseGeoParquetMetadata } from "@honua/sdk/cloud-native";
 import { HonuaOfflineStorageError, createOfflineQueue } from "@honua/sdk/offline";
 import type { Feature, Point } from "geojson";
 import { describe, expect, it, vi } from "vitest";

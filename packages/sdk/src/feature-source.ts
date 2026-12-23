@@ -23,6 +23,7 @@ import { createGrpcSource } from "./grpc-web/source.js";
 import { layerDescription } from "./layer-description.js";
 import { layerAddress } from "./layer.js";
 import { loadOnce } from "./page-tracker.js";
+import { everyMatch } from "./query/page-bounds.js";
 import { type ReadRequest, readRequest } from "./read-request.js";
 import { type RequestContext, isExceptionReport, readReply, rejectFailure } from "./server-reply.js";
 import { DEFAULT_CAPS, remoteCapabilities, requireCap } from "./source-capabilities.js";
@@ -80,20 +81,18 @@ const plainFeature = <F extends { readonly id?: string | number; readonly proper
 
 const loadMemoryQuery = () => import("./memory-query.js");
 
+/** Gives a new feature the whole number after the largest one that is an id, or its digits above 2^53. */
 function createIdAllocator(store: readonly QueryFeature[]) {
-  let nextId = 1;
-  const bump = (v: unknown) => {
-    const n = v == null || v === "" ? 0 : +v;
-    if (Number.isInteger(n) && n >= nextId) nextId = n + 1;
+  let nextId = 1n;
+  const skip = (id: unknown) => {
+    const isWhole = typeof id === "string" ? /^\d+$/.test(id) : Number.isInteger(id);
+    const used = isWhole ? BigInt(id as string | number) : 0n;
+    if (used >= nextId) nextId = used + 1n;
   };
-  for (const f of store) bump(f.id);
-  return (id?: number | string) => {
-    if (id !== undefined) {
-      bump(id);
-      return id;
-    }
-    while (store.some((f) => String(f.id) === String(nextId))) nextId += 1;
-    return nextId++;
+  for (const { id } of store) skip(id);
+  return (id: number | string = cellValue(nextId) as number | string) => {
+    skip(id);
+    return id;
   };
 }
 
@@ -168,10 +167,10 @@ function memoryReads<P extends Props>(
       return makeQueryResult({ sourceId: id, protocol, start, pushdown: [] }, page);
     },
     async count(query) {
-      return (await this.query({ ...query, includeGeometry: false })).features.length;
+      return (await this.query(everyMatch(query))).features.length;
     },
     async extent(query) {
-      return computeFeaturesBBox((await this.query(query)).features);
+      return computeFeaturesBBox((await this.query(everyMatch(query))).features);
     },
   };
 }

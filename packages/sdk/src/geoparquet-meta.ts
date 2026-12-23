@@ -44,7 +44,7 @@ export function isPlainRecord(value: unknown): value is Record<string, unknown> 
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function extractCrsString(crs: unknown): string | null {
+export function extractCrsString(crs: unknown): string | null {
   if (crs === undefined) return "OGC:CRS84";
   if (crs === null) return null;
   if (typeof crs === "string") return crs.trim() || null;
@@ -89,7 +89,7 @@ function parseGeoFail(msg: string, cause?: unknown): never {
   throw new HonuaValidationError(msg, cause ? { cause } : undefined);
 }
 
-function parseGeoMetadataDoc(raw: string | object): Record<string, unknown> {
+export function parseGeoMetadataDoc(raw: string | object): Record<string, unknown> {
   let doc: unknown = raw;
   if (typeof raw === "string") {
     try {

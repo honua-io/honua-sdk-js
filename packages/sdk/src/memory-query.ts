@@ -8,6 +8,7 @@ import {
   geometryWithin,
   getProperty,
 } from "./filter.js";
+import { requirePageBounds } from "./query/page-bounds.js";
 import { type TimedRows, timeAsFilter } from "./time-filter.js";
 import type { HonuaQuery, QueryFeature } from "./types.js";
 import { compileWherePredicate } from "./where-clause.js";
@@ -52,6 +53,7 @@ export function applyQueryInMemory<P extends Props>(
   features: readonly Row<P>[],
   query: HonuaQuery = {},
 ): { readonly features: Row<P>[]; readonly truncated: boolean; readonly nextOffset?: number } {
+  requirePageBounds(query);
   const { orderBy, offset = 0, limit } = query;
   const conditions = conditionsOf(query);
   const matching = features.filter((row) => conditions.every((matches) => matches(row)));

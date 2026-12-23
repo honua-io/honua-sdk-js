@@ -1,9 +1,9 @@
 import type { BBox, Geometry } from "geojson";
-import { crsName, requestedEpsg } from "../crs.js";
 import { HonuaCapabilityNotSupportedError, HonuaValidationError } from "../errors.js";
 import { filter } from "../filter.js";
 import type { FilterExpr, HonuaQuery, HonuaSource, LoadMode, LoadedRows, SourceMetadata } from "../types.js";
 import { type CollectedFeatures, queryAll } from "./collect.js";
+import { fitsDegrees, isLonLat } from "./degrees.js";
 
 /** A Layer with more rows than this is not loaded whole unless `load` is `all`. */
 export const WHOLE_LAYER_ROW_LIMIT = 10_000;
@@ -47,8 +47,10 @@ const hasGeometryFilter = ({ intersects, within, contains }: HonuaQuery) => Bool
 const either = (caller: AbortSignal | undefined, own: AbortSignal) => (caller ? AbortSignal.any([caller, own]) : own);
 
 /** The extent that a source declares, when it is in longitude and latitude. */
-export const lonLatExtent = (metadata: SourceMetadata | null): BBox | null =>
-  metadata?.bbox && (!metadata.crs || /(?:CRS84|\b4326)$/i.test(metadata.crs)) ? metadata.bbox : null;
+export function lonLatExtent(metadata: SourceMetadata | null): BBox | null {
+  const { bbox, crs } = metadata ?? {};
+  return bbox && (crs ? isLonLat(crs) : fitsDegrees(bbox)) ? bbox : null;
+}
 
 /** A view that reaches over the edge of the world reads the full width, so no row on the other side is missed. */
 function withinWorld([west, south, east, north]: BBox): BBox {
@@ -105,9 +107,11 @@ async function readVisibleArea<P extends Record<string, unknown>>(
   const { source, query, signal, countRows } = reader;
   const bbox = overlap(withinWorld(area), query.bbox);
   const areaQuery = { ...query, limit: query.limit ?? VISIBLE_AREA_ROW_LIMIT, ...(bbox && { bbox }) };
-  const crs = crsName(requestedEpsg(query));
-  const nothing: CollectedFeatures<P> = { type: "FeatureCollection", features: [], truncated: false, crs };
-  const [rows, rowsTotal] = await Promise.all([bbox ? queryAll(source, areaQuery, { signal }) : nothing, countRows()]);
+  const readNothing = async () => ({ ...(await source.query({ ...query, limit: 0 }, { signal })), truncated: false });
+  const [rows, rowsTotal] = await Promise.all([
+    bbox ? queryAll(source, areaQuery, { signal }) : readNothing(),
+    countRows(),
+  ]);
   const isWhole = !rows.truncated && rows.features.length === rowsTotal;
   return describe(rows, rowsTotal, isWhole ? null : rows.truncated ? "limit" : "viewport");
 }

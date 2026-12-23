@@ -6,6 +6,7 @@
 import type { Feature, Geometry } from "geojson";
 import { type GroupSummary, mergeAnswers } from "../cartography/stored-values.js";
 import { cellValue, dayText, instantText, utcText } from "../cell-value.js";
+import { decimalValue, joinParts } from "../decimal-value.js";
 import { HonuaValidationError, assertNotAborted } from "../errors.js";
 import {
   type DuckDbAggregationKind,
@@ -52,7 +53,10 @@ export {
 export interface DuckDbResultTableLike {
   toArray(): unknown[];
   readonly schema?: {
-    readonly fields: readonly { readonly name: string; readonly type: { readonly typeId: number } }[];
+    readonly fields: readonly {
+      readonly name: string;
+      readonly type: { readonly typeId: number; readonly scale?: number };
+    }[];
   };
 }
 export interface DuckDbConnectionLike {
@@ -126,23 +130,39 @@ const GEOJSON_TYPES = new Set([
   "GeometryCollection",
 ]);
 
-/** Numbers by which an Arrow table marks the columns whose cells are milliseconds. */
+/** Numbers by which an Arrow table marks the type of a column. */
+const ARROW_DECIMAL = 7;
 const ARROW_DATE = 8;
 const ARROW_TIMESTAMP = 10;
 
-type DateColumns = ReadonlyMap<string, (milliseconds: number) => string | null>;
+type CellReader = (cell: unknown) => unknown;
 
-function dateColumnsOf(result: unknown): DateColumns {
+const readMilliseconds =
+  (writeDate: (milliseconds: number) => string | null): CellReader =>
+  (cell) =>
+    typeof cell === "number" || typeof cell === "bigint" ? writeDate(Number(cell)) : cellValue(cell);
+
+/** A decimal arrives as words of 32 bits, the lowest first. */
+const readDecimal =
+  (scale: number): CellReader =>
+  (cell) =>
+    ArrayBuffer.isView(cell)
+      ? decimalValue(joinParts(Array.from(cell as Uint32Array).reverse(), 32), scale)
+      : cellValue(cell);
+
+/** The columns whose cells mean nothing without their type. */
+function cellReadersOf(result: unknown): ReadonlyMap<string, CellReader> {
   const { fields = [] } = (result as DuckDbResultTableLike | undefined)?.schema ?? {};
-  return new Map(
-    fields.flatMap(({ name, type }) => {
-      if (type.typeId === ARROW_DATE) return [[name, dayText] as const];
-      return type.typeId === ARROW_TIMESTAMP ? [[name, instantText] as const] : [];
-    }),
-  );
+  const readers = new Map<string, CellReader>();
+  for (const { name, type } of fields) {
+    if (type.typeId === ARROW_DATE) readers.set(name, readMilliseconds(dayText));
+    if (type.typeId === ARROW_TIMESTAMP) readers.set(name, readMilliseconds(instantText));
+    if (type.typeId === ARROW_DECIMAL) readers.set(name, readDecimal(type.scale ?? 0));
+  }
+  return readers;
 }
 
-function normalizeRow(raw: unknown, dateColumns: DateColumns): Record<string, unknown> {
+function normalizeRow(raw: unknown, readers: ReadonlyMap<string, CellReader>): Record<string, unknown> {
   const safe: Record<string, unknown> = Object.create(null);
   if (!raw || typeof raw !== "object") return safe;
   const candidate =
@@ -151,9 +171,7 @@ function normalizeRow(raw: unknown, dateColumns: DateColumns): Record<string, un
   const record = candidate as Record<string, unknown>;
   for (const key of Object.keys(record)) {
     if (UNSAFE_ROW_KEYS.has(key)) continue;
-    const value = record[key];
-    const writeDate = typeof value === "number" || typeof value === "bigint" ? dateColumns.get(key) : undefined;
-    safe[key] = writeDate ? writeDate(Number(value)) : cellValue(value);
+    safe[key] = (readers.get(key) ?? cellValue)(record[key]);
   }
   return safe;
 }
@@ -171,8 +189,8 @@ async function runQueryRows(
     : result && typeof (result as DuckDbResultTableLike).toArray === "function"
       ? (result as DuckDbResultTableLike).toArray()
       : [];
-  const dateColumns = dateColumnsOf(result);
-  return rawRows.map((row) => normalizeRow(row, dateColumns));
+  const readers = cellReadersOf(result);
+  return rawRows.map((row) => normalizeRow(row, readers));
 }
 
 function toFiniteNumber(raw: unknown, fallback = 0): number {
@@ -261,7 +279,7 @@ function mapMetricResult(rows: readonly Record<string, unknown>[]): DuckDbAggreg
   return { value, count, totalCount, ...(baseline !== undefined ? { baseline } : {}) };
 }
 
-const WHOLE_NUMBER_TYPE = /^U?(?:TINY|SMALL|BIG|HUGE)?INT(?:EGER)?$/;
+const WHOLE_NUMBER_TYPE = /^(?:U?(?:TINY|SMALL|BIG|HUGE)?INT(?:EGER)?$|DECIMAL)/;
 const FRACTION_TYPE = /^(?:DOUBLE|FLOAT|DECIMAL)/;
 
 /** DuckDB writes a space before the time, and leaves out the zone of UTC and the zero minutes of another zone. */
@@ -274,11 +292,12 @@ const readInstant = (text: string): string =>
   );
 
 /** The value that a row holds, from its text. A fraction that would lose digits stays a text. */
-function readStoredValue(text: unknown, type: string): unknown {
-  if (typeof text !== "string") return null;
-  if (type === "BOOLEAN") return text === "true";
-  if (WHOLE_NUMBER_TYPE.test(type)) return cellValue(BigInt(text));
-  if (type.startsWith("TIMESTAMP")) return readInstant(text);
+function readStoredValue(raw: unknown, type: string): unknown {
+  if (typeof raw !== "string") return null;
+  if (type === "BOOLEAN") return raw === "true";
+  if (type.startsWith("TIMESTAMP")) return readInstant(raw);
+  const text = type.startsWith("DECIMAL") ? raw.replace(/\.0+$|(\.\d*[1-9])0+$/, "$1") : raw;
+  if (WHOLE_NUMBER_TYPE.test(type) && /^-?\d+$/.test(text)) return cellValue(BigInt(text));
   const number = FRACTION_TYPE.test(type) ? Number(text) : Number.NaN;
   const isExact = String(number) === text || text.replace(/\D/g, "").length <= 15;
   return Number.isFinite(number) && isExact ? number : text;

@@ -1,5 +1,6 @@
 import type { BBox } from "geojson";
 import { loadOnce } from "./page-tracker.js";
+import { everyMatch } from "./query/page-bounds.js";
 import type { FilterExpr, HonuaQuery, QueryResult, SourceProtocol } from "./types.js";
 
 /** The longest list that one request can carry: a limit of the service, or of the address for OGC API Features. */
@@ -38,10 +39,7 @@ export async function readPartPages<P extends Record<string, unknown>>(
 
 /** The rows a count or an extent covers, in parts and without what only shapes a page of them. */
 export const splitMatches = (query: HonuaQuery, protocol: SourceProtocol): readonly HonuaQuery[] =>
-  splitLongList(
-    { ...query, fields: undefined, orderBy: undefined, limit: undefined, offset: undefined, includeGeometry: false },
-    protocol,
-  );
+  splitLongList({ ...everyMatch(query), includeGeometry: false }, protocol);
 
 export async function sumParts(parts: readonly HonuaQuery[], count: (part: HonuaQuery) => Promise<number>) {
   let total = 0;

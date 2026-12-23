@@ -1,17 +1,18 @@
 import type { BBox } from "geojson";
-import { CRS84, resultCrs } from "../crs.js";
+import { CRS84, requireRowsCrs } from "../crs.js";
 import { HonuaCapabilityNotSupportedError } from "../errors.js";
 import { computeFeaturesBBox, computeGeometryBBox } from "../filter.js";
 import { type HttpTransport, clientTransport } from "../http.js";
 import { applyQueryInMemory, matchesEveryRow } from "../memory-query.js";
 import { loadLibrary } from "../optional-peer.js";
 import { makeQueryResult } from "../protocols-result.js";
+import { everyMatch, requirePageBounds } from "../query/page-bounds.js";
 import { openRemoteBytes } from "../remote-bytes.js";
 import { timeAsFilter } from "../time-filter.js";
 import type { HonuaClient, HonuaQuery, HonuaSource, SourceMetadata } from "../types.js";
 import { type FlatGeobufFile, openFlatGeobufFile } from "./flatgeobuf-file.js";
 import { headerCrs, headerExtent, headerFields, headerMetadata } from "./flatgeobuf-header.js";
-import type { FlatGeobufDriverLike, FlatGeobufHeader, FlatGeobufOptions } from "./types.js";
+import type { FlatGeobufDriverLike, FlatGeobufOptions } from "./types.js";
 
 interface FlatGeobufSource {
   readonly id: string;
@@ -39,7 +40,8 @@ const queryBox = ({ bbox, intersects, within, contains }: HonuaQuery): BBox | nu
   bbox ?? computeGeometryBBox(intersects ?? within ?? contains);
 
 /** Every row that matches, wherever the query starts or stops. */
-async function readMatches(file: FlatGeobufFile, { offset, limit, ...query }: HonuaQuery) {
+async function readMatches(file: FlatGeobufFile, wanted: HonuaQuery) {
+  const query = everyMatch(wanted);
   const box = queryBox(query);
   const rows = await file.readRows(box ? { box } : undefined);
   return applyQueryInMemory(rows, query).features;
@@ -50,8 +52,7 @@ async function readPage(file: FlatGeobufFile, query: HonuaQuery) {
   const pushdown = (...parts: string[]) => (file.readsParts ? ["http-range", ...parts] : []);
   const box = queryBox(query);
   if (box) return { ...applyQueryInMemory(await file.readRows({ box }), query), pushdown: pushdown("bbox-index") };
-  const isPage = Number.isInteger(limit) && Number(limit) >= 0 && Number.isInteger(offset) && offset >= 0;
-  if (!file.readsParts || limit === undefined || !isPage || query.orderBy?.length || !matchesEveryRow(query)) {
+  if (!file.readsParts || limit === undefined || query.orderBy?.length || !matchesEveryRow(query)) {
     return { ...applyQueryInMemory(await file.readRows(), query), pushdown: pushdown() };
   }
   // One row more shows whether the page is the last one.
@@ -74,18 +75,12 @@ const CAPABILITIES = {
   rasterTiles: false,
 };
 
-/** The name of the coordinate system of the rows, refusing a query that asks for another one. */
-function rowsCrs({ id }: FlatGeobufSource, header: FlatGeobufHeader | undefined, wanted: HonuaQuery["crs"]) {
-  const crs = header && headerCrs(header, id);
-  if (wanted !== undefined) resultCrs({ crs: wanted }, { protocol: "flatgeobuf", id }, crs ?? "undefined");
-  return crs;
-}
-
 /** The file, and what to look for in it once the file can answer that. */
 async function openFor(source: FlatGeobufSource, query: HonuaQuery, signal?: AbortSignal) {
   const file = await openFile(source, signal);
   const { header } = file;
-  const crs = rowsCrs(source, header, query.crs);
+  const crs = header && headerCrs(header, source.id);
+  requireRowsCrs(query, { protocol: "flatgeobuf", id: source.id }, crs);
   const fields = header && headerFields(header);
   return { file, crs, wanted: timeAsFilter(query, { id: source.id, protocol: "flatgeobuf", fields }) };
 }
@@ -95,6 +90,7 @@ function flatGeobufReads<P extends Record<string, unknown>>(
 ): Pick<HonuaSource<P>, "query" | "count" | "extent"> {
   return {
     async query(query = {}, opts = {}) {
+      requirePageBounds(query);
       const start = performance.now();
       const { file, crs, wanted } = await openFor(source, query, opts.signal);
       const page = await readPage(file, wanted);

@@ -124,7 +124,6 @@ export class ExplorationContext implements Disposable {
   #colorField: string | null;
   #categoryColors: Record<string, string> = {};
   #storedValues = new Map<string, StoredValue>();
-  /** Rows that came without an id are told apart by their place. Nobody else should see that as their id. */
   #rules: readonly InteractionRule[] = [];
   #version = 0;
   #disposed = false;

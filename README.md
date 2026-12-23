@@ -129,6 +129,8 @@ Register `honua.on("map.ready", handler)` before mounting. The client receives e
 - For a source on another host, set headers on that source: `honua.open(url, { headers })`. They go only to the origin of that address. `openFlatGeobufSource` and a catalogue's `openAsset` accept `headers` for the same purpose. For a catalogue, bundle or store on another host that needs a sign-in, create a second client with that host as its `baseUrl`.
 - `honua.open("https://…/places.fgb")` and `openFlatGeobufSource` share the client's requests. In a file with a spatial index, a query for an area or for one page reads only that part of the file; `count()`, `extent()` and `inspect()` read its header. A query by attributes reads the whole file, and so does every query of a file without an index: use GeoParquet for large files of that kind.
 - A FlatGeobuf file keeps its own coordinate system, which `inspect()` and every result name. Write a `bbox` in that system. A file whose coordinate system has no code is refused.
+- A GeoParquet file keeps its own coordinate system too, and refuses a query for another `crs`. `inspect()` gives no `crs` when the file leaves it undefined.
+- A map draws only coordinates in degrees that agree with WGS 84. It refuses a file in a projected system, so convert such a file first. A dashboard without a map shows its rows without their shapes.
 - Reads follow redirects. Writes do not: any `POST` that is redirected fails with `honua.http.redirect_refused`, so set `baseUrl` to the final address.
 - Browsers hide redirect addresses from scripts. A redirected read that carries an API key or custom headers is followed only when the page and the server share an origin and the redirect stays there; otherwise it fails with the same code. Bearer tokens are not affected, because the browser removes them when a redirect leaves the origin. `openHonuaExport` avoids the redirect when you pass `version`.
 
@@ -245,12 +247,12 @@ All 18 built-in custom elements register automatically when importing `@honua/ui
 
 | Subpath | Purpose |
 | --- | --- |
-| `@honua/sdk` | Core client (`createHonua`), typed `HonuaError` hierarchy, `filter.*` AST, events, GeoParquet metadata, `escapeHtml` / redaction |
+| `@honua/sdk` | Core client (`createHonua`), typed `HonuaError` hierarchy, `filter.*` AST, events, `escapeHtml` / redaction |
 | `@honua/sdk/query` | Collect paged queries with a total limit, offset and cancellation |
 | `@honua/sdk/geometry` | Zero-dep geodesic distance/area, point buffers, intersections, centroids, bboxes. `buffer` of a line or an area needs `@turf/turf` |
 | `@honua/sdk/spatial` | Zero-dep spatial ops (`convexHull`, `simplifyGeometry`, `nearestPoint`, `spatialJoinLocal`) + optional `@turf/turf` engine |
 | `@honua/sdk/cartography` | Perceptually uniform palettes, legend/chart models, TOC state, PNG cartouche snapshots |
-| `@honua/sdk/cloud-native` | Static STAC v1.1 catalogs, Honua exports, dual-asset layer bundles, FlatGeobuf, COPC headers |
+| `@honua/sdk/cloud-native` | Static STAC v1.1 catalogs, Honua exports, dual-asset layer bundles, FlatGeobuf, COPC headers, GeoParquet metadata |
 | `@honua/sdk/cog` | Cloud Optimized GeoTIFF raster statistics & MapLibre COG tile protocol |
 | `@honua/sdk/zarr` | Zarr store and chunk access |
 | `@honua/sdk/coverages` | OGC API Coverages client |

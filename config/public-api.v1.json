@@ -20,7 +20,7 @@
     "HonuaHttpError": "372cc63a560f2126ba471ce4fa64e66577f1cd5c155012cfa4b1320b243db2c7",
     "HonuaNetworkError": "dcc964e3b433563be4e2c98ef4d36678cd0a4a2c185a666f47970b679f24cdd8",
     "HonuaOptions": "db8b4f2d0a995684d4c117f841579a1ddcabc8e2fb7599d846523a86900f5610",
-    "HonuaQuery": "8ac4fb580724700e69d2bdb47b418059090e74fe91f93de6835ee55f4f389ca2",
+    "HonuaQuery": "811c262172b087f2bb28d8d832ee923a0d992e31973b146bd4d5ec2d766debd1",
     "HonuaRateLimitError": "21481a3cd610f5af56d0015f793965380ca4f16403d1109a3ea561adeb211630",
     "HonuaSource": "77765f6b942456977604e6341edd8e8f66724ae2990004709f0793e0f0ffc24c",
     "HonuaStream": "d3943d057d06bafac4db96ac633ba7b1dc78f004ded417cdc4b0197ffcaa35b0",
@@ -46,8 +46,6 @@
     "evaluateFilter": "4f4a964b7bc70fe039bea86689abb5be82d3d3825cd812ec1c7de3231c149c68",
     "filter": "3995223e3d7f26b82d8104de9ebd43b0c0f861af1686f7b176a3104b49c3e17e",
     "isHonuaError": "054b06ed8367079486dcd7ba0fe9759c77490d0954112fc2b514ad42b1c23b9a",
-    "parseGeoParquetMetadata": "8c49b49ea5c8ce24fbbf73d1721d93e4f5a2524302386223c365601800ff1b80",
-    "parseParameterizedGeometryType": "d12ab883e9e059be9ddd3e1388ab4330c502aa4a2a3207575e8f3b8a28cfbf07",
     "redactHeaders": "f588435eb71a2795fbbba290f5c6ffd6c1126e83b94c283e41d40e71b5208065",
     "redactUrl": "da2b062bf240f2e8bf5aaf6a7fc05ed5b3e604993e6687ac94174cf6fd56771e"
   },
@@ -63,8 +61,9 @@
     "VISIBLE_AREA_ROW_LIMIT": "85633ec294abe402c35300087d412536fb1ee3e556db4e64783127f1ab9880bf",
     "WHOLE_LAYER_ROW_LIMIT": "380d26b26b5b8cd8409cfba3c4f6b31d4cf502756a693bb16abb52b831ff0893",
     "loadFeatures": "29e1142ccb3181d3b9135ccea6eb23f14482dc31579e1b32cdeeddb0b2dd3f80",
-    "lonLatExtent": "39dc1bebc40970b4c6bfb362a89665cdfd4d5cdf1dea876df95b9bc6e0c4c95a",
-    "queryAll": "dd40e5a78411464270b30af9b002bc6eb1ba64c25a73487df871828c5c4da1f3"
+    "lonLatExtent": "1d71ace405544e3201ce6ec3734ff0c2ded593a411ae8a7dd2d7ca06a31af41e",
+    "queryAll": "dd40e5a78411464270b30af9b002bc6eb1ba64c25a73487df871828c5c4da1f3",
+    "requireDrawable": "2a27414b811bfc8038191db036531b0af102d1bd679844418b8879c4768214ae"
   },
   "@honua/sdk/geometry": {
     "OverlayRect": "dc1e5fffe1b240f68e312d2df8c0e5396567d0aea96214cb352d24692fdcb1cf",
@@ -360,7 +359,7 @@
     "DuckDbPageRequest": "adfc727b76a501170e2132cc2cfadaaf1b3099551c954b73fc3ab3ba773c499a",
     "DuckDbPageResult": "b35ea158a4e7cf7d4a0d2a16801f13edf91f451496de1442b75ab52fe82b6978",
     "DuckDbPageSql": "8e37e499e85173fa938e14cf2c2c67b087add96e6df2ae43d1bd920e4f6b0f04",
-    "DuckDbResultTableLike": "71b6c3fcd4c87d8838e3b3add17cf258b2c4353b316648a2643596d2d52d7436",
+    "DuckDbResultTableLike": "e0c5de26c80a2395f2a3c210a45d53688b8055c711114fcb4acc157aae374a26",
     "DuckDbSourceFormat": "2558433dec59824574f67091a9d5d9c216da2abc2b5227721ee7d59f92a839f9",
     "DuckDbTimeseriesPoint": "1fb814e651286d74ee6c40ec052483b0740cb4c38b478da0e2c9ec8ff6b39ec2",
     "DuckDbVirtualTable": "5006be0e8202c0f717a085f0c231676796bc091eaf54b411fdcaa07d0a37059b",
@@ -487,6 +486,8 @@
     "openHonuaExport": "4a6b537987022ef3a815e0c8ecbe9f3741f79e9560134f1cd9303d45b8af350a",
     "openLayerBundle": "c61f3e013069d96450c7532db5285b08c96797c381f52426ee5df5a8c609701a",
     "openStaticCatalog": "f72979dec1253ab5977c10e6e0fd5430d25dbe5b08bb5c7fc53302f44dee3174",
+    "parseGeoParquetMetadata": "8c49b49ea5c8ce24fbbf73d1721d93e4f5a2524302386223c365601800ff1b80",
+    "parseParameterizedGeometryType": "d12ab883e9e059be9ddd3e1388ab4330c502aa4a2a3207575e8f3b8a28cfbf07",
     "resolveLayerBundle": "35fc35f062954176548b5cdb99d7f1ec308a3c0a741093437a786d7545002b6f"
   },
   "@honua/sdk/node": {

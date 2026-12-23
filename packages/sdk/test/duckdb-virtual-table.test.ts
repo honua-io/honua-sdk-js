@@ -252,6 +252,8 @@ it.each([
   ["1.500", "DECIMAL(18,3)", 1.5],
   ["0.30000000000000004", "DOUBLE", 0.30000000000000004],
   ["123456789012345.123", "DECIMAL(18,3)", "123456789012345.123"],
+  ["12345678901234567890.00", "DECIMAL(38,2)", "12345678901234567890"],
+  ["-7.000", "DECIMAL(18,3)", -7],
   ["Infinity", "DOUBLE", "Infinity"],
 ])("reads the stored value %s of the type %s", async (stored, type, expected) => {
   const { connection } = createMockConnection(() => asArrowTable([{ stored, type, value: 1, count: 1n }]));
