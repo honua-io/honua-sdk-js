@@ -1,4 +1,5 @@
 import type { FeatureEdits } from "../types.js";
+import { followEarlierCreates, releaseReusedIds } from "./assigned-ids.js";
 import {
   type QueuedEditBatch,
   type UnreadableQueueEntry,
@@ -56,7 +57,9 @@ export function createOfflineQueue(options: OfflineQueueOptions = {}): OfflineEd
       { idempotencyKey = createIdempotencyKey() }: EnqueueOptions = {},
     ) {
       const batch = { id: idempotencyKey, sourceId, edits, createdAt: new Date().toISOString() };
-      return records.append(batch as QueuedEditBatch) as QueuedEditBatch<P>;
+      const queued = records.append(followEarlierCreates(batch as QueuedEditBatch, records));
+      releaseReusedIds(queued, records);
+      return queued as QueuedEditBatch<P>;
     },
     list,
     pending: list,

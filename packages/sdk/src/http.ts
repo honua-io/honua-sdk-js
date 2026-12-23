@@ -133,6 +133,8 @@ export function clientTransport(client: HonuaClient): HttpTransport {
 
 /** How a source reaches its address, for tiles and statistics requested on its behalf. */
 export interface SourceAccess {
+  /** Attribute that holds the feature ID, as far as the source knows it now. */
+  readonly objectIdField?: () => string;
   readonly transport: HttpTransport;
   readonly headers?: Readonly<Record<string, string>>;
 }

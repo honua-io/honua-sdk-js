@@ -1,0 +1,101 @@
+import type { EditResult, FeatureEdits, FeatureUpdate } from "../types.js";
+import {
+  type AssignedId,
+  type BatchRecord,
+  type BatchRecords,
+  type QueuedEditBatch,
+  createIdempotencyKey,
+} from "./queue-records.js";
+
+/** Server IDs by the temporary ID, as text, that a feature was created with. */
+type AssignedIds = ReadonlyMap<string, AssignedId>;
+
+/** A copied feature can carry an ID like this of another row, so later edits with it may mean that row. */
+const LOOKS_LIKE_SERVER_ID = /(?:^|\.)\d+$/;
+
+function readAssignedIds({ adds = [] }: FeatureEdits, result: EditResult, idField: string): AssignedIds {
+  const ids = new Map<string, AssignedId>();
+  if (!result.committed) return ids;
+  for (const [index, { id: temporaryId }] of adds.entries()) {
+    const { success, id } = result.adds[index];
+    if (!success || id === undefined || temporaryId === undefined || String(id) === String(temporaryId)) continue;
+    ids.set(String(temporaryId), { id, idField });
+  }
+  return ids;
+}
+
+function followUpdate(update: FeatureUpdate, ids: AssignedIds): FeatureUpdate {
+  const { properties } = update;
+  const repeated = Object.entries(properties ?? {}).find(
+    ([name, value]) => ids.get(String(value))?.idField.toLowerCase() === name.toLowerCase(),
+  );
+  const temporaryId = update.id ?? repeated?.[1];
+  const assigned = temporaryId === undefined ? undefined : ids.get(String(temporaryId));
+  if (!assigned) return update;
+  if (!repeated) return { ...update, id: assigned.id };
+  return { ...update, id: assigned.id, properties: { ...properties, [repeated[0]]: assigned.id } };
+}
+
+/** Point updates and deletes at the assigned IDs. The changed batch is a new edit to the server, so it gets a new key. */
+export function followAssignedIds(batch: QueuedEditBatch, ids: AssignedIds): QueuedEditBatch {
+  const { adds = [], updates = [], deletes = [] } = batch.edits;
+  const createdAgain = new Set(adds.map(({ id }) => String(id)));
+  const known = new Map([...ids].filter(([temporaryId]) => !createdAgain.has(temporaryId)));
+  const followed = {
+    updates: updates.map((update) => followUpdate(update, known)),
+    deletes: deletes.map((id) => known.get(String(id))?.id ?? id),
+  };
+  const isUnchanged =
+    followed.updates.every((update, index) => update === updates[index]) &&
+    followed.deletes.every((id, index) => id === deletes[index]);
+  if (isUnchanged) return batch;
+  const edits = {
+    ...batch.edits,
+    ...(updates.length ? { updates: followed.updates } : {}),
+    ...(deletes.length ? { deletes: followed.deletes } : {}),
+  };
+  return { ...batch, edits, idempotencyKey: createIdempotencyKey() };
+}
+
+/** Before a created feature leaves the queue, point the edits queued after it at the ID the server assigned. */
+export function linkCreatedFeatures(
+  { key, batch }: BatchRecord,
+  result: EditResult,
+  { records, idField }: { readonly records: BatchRecords; readonly idField: string },
+): AssignedIds {
+  const { sourceId } = batch;
+  const assigned = readAssignedIds(batch.edits, result, idField);
+  const current = new Map(assigned);
+  for (const [temporaryId, entry] of assigned) {
+    if (!LOOKS_LIKE_SERVER_ID.test(temporaryId)) records.assignedIds.save(sourceId, temporaryId, entry);
+  }
+  for (const later of assigned.size ? records.list(sourceId).filter((record) => record.key > key) : []) {
+    const followed = followAssignedIds(later.batch, current);
+    if (followed !== later.batch) records.replace(later.key, followed);
+    for (const { id } of later.batch.edits.adds ?? []) {
+      if (current.delete(String(id))) records.assignedIds.forget(sourceId, String(id));
+    }
+  }
+  return assigned;
+}
+
+/** Edits queued after a created feature was sent may still carry its temporary ID. */
+export function followEarlierCreates(batch: QueuedEditBatch, { assignedIds }: BatchRecords): QueuedEditBatch {
+  const { updates = [], deletes = [] } = batch.edits;
+  const candidates = [
+    ...deletes,
+    ...updates.flatMap(({ id, properties }) => [id, ...(id === undefined ? Object.values(properties ?? {}) : [])]),
+  ];
+  const ids = new Map<string, AssignedId>();
+  for (const candidate of candidates) {
+    if (typeof candidate !== "string" && typeof candidate !== "number") continue;
+    const entry = assignedIds.read(batch.sourceId, String(candidate));
+    if (entry) ids.set(String(candidate), entry);
+  }
+  return ids.size ? followAssignedIds(batch, ids) : batch;
+}
+
+/** A temporary ID that is used again names the newer feature from now on. */
+export function releaseReusedIds({ sourceId, edits }: QueuedEditBatch, { assignedIds }: BatchRecords): void {
+  for (const { id } of edits.adds ?? []) if (id !== undefined) assignedIds.forget(sourceId, String(id));
+}

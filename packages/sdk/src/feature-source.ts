@@ -392,5 +392,5 @@ export function createRemoteFeatureSource<P extends Props = Props>(
       });
     },
   };
-  return withSourceAccess(source, { transport, headers: options.headers });
+  return withSourceAccess(source, { transport, headers: options.headers, objectIdField: ctx.field });
 }
