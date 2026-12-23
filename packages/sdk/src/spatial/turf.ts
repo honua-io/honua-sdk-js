@@ -8,8 +8,6 @@ import type {
   Point,
   Polygon,
 } from "geojson";
-import { HonuaCapabilityNotSupportedError } from "../errors.js";
-import { buffer as builtinBuffer } from "../geometry/index.js";
 import { findLibrary, loadLibrary } from "../optional-peer.js";
 import {
   lineLengthMeters,
@@ -19,13 +17,13 @@ import {
   simplifyGeometry,
   spatialJoinLocal,
 } from "./ops.js";
+import { bufferWithTurf, invokeUnionTurfOp, isFc, missingTurfCapability, toFeature } from "./turf-buffer.js";
 import type {
   CreateSpatialEngineOptions,
   LineInput,
   LoadTurfSpatialEngineOptions,
   PointInput,
   PolygonInput,
-  SpatialBufferOptions,
   SpatialDissolveOptions,
   SpatialEngine,
   SpatialFeatureInput,
@@ -33,26 +31,6 @@ import type {
   SpatialVoronoiOptions,
   TurfModuleLike,
 } from "./types.js";
-
-function missingTurfCapability(op: string, turfMethod: string): HonuaCapabilityNotSupportedError {
-  return new HonuaCapabilityNotSupportedError(
-    `spatial.${op} requires @turf/turf (install "@turf/turf" or pass { turf: { ${turfMethod} } } to createSpatialEngine)`,
-    "spatial",
-    op,
-  );
-}
-
-function isFeature<G extends Geometry>(value: G | Feature<G>): value is Feature<G> {
-  return value.type === "Feature";
-}
-
-function toFeature<G extends Geometry>(value: G | Feature<G>): Feature<G> {
-  return isFeature(value) ? value : { type: "Feature", geometry: value, properties: {} };
-}
-
-function isFc(value: unknown): value is FeatureCollection {
-  return typeof value === "object" && value !== null && (value as { type?: string }).type === "FeatureCollection";
-}
 
 function toPolygonFeatures(
   input: readonly PolygonInput[] | FeatureCollection<Polygon | MultiPolygon>,
@@ -91,49 +69,6 @@ function invokeBinaryTurfOp(
   } catch {
     return fn(a, b) ?? null;
   }
-}
-
-function foldUnionV6(
-  fn: (...args: any[]) => any,
-  polys: readonly Feature<Polygon | MultiPolygon>[],
-): Feature<Polygon | MultiPolygon> | null {
-  let acc: Feature<Polygon | MultiPolygon> = polys[0];
-  for (let i = 1; i < polys.length; i += 1) {
-    const merged = fn(acc, polys[i]);
-    if (!merged) return null;
-    acc = merged;
-  }
-  return acc;
-}
-
-function invokeUnionTurfOp(
-  fn: (...args: any[]) => any,
-  polys: readonly Feature<Polygon | MultiPolygon>[],
-): Feature<Polygon | MultiPolygon> | null {
-  if (polys.length === 0) return null;
-  if (polys.length === 1) return polys[0];
-  if (fn.length >= 2) return foldUnionV6(fn, polys);
-  const fc: FeatureCollection<Polygon | MultiPolygon> = { type: "FeatureCollection", features: [...polys] };
-  if (fn.length === 1) return fn(fc) ?? null;
-  try {
-    return fn(fc) ?? null;
-  } catch {
-    return foldUnionV6(fn, polys);
-  }
-}
-
-function runBuffer(
-  turf: TurfModuleLike | undefined,
-  input: Geometry | Feature,
-  options: SpatialBufferOptions,
-): Feature<Polygon | MultiPolygon> {
-  if (turf?.buffer) {
-    const opts = options.steps !== undefined ? { units: "kilometers", steps: options.steps } : { units: "kilometers" };
-    return turf.buffer(toFeature(input), options.radiusMeters / 1000, opts) as Feature<Polygon | MultiPolygon>;
-  }
-  const geom = isFeature(input) ? input.geometry : input;
-  const props = isFeature(input) ? { ...(input.properties ?? {}) } : {};
-  return { type: "Feature", geometry: builtinBuffer(geom, options.radiusMeters, options.steps), properties: props };
 }
 
 function runSimplify<G extends Geometry>(
@@ -214,7 +149,7 @@ function runPointsWithinPolygon<P extends Record<string, unknown>>(
 export function createSpatialEngine(options: CreateSpatialEngineOptions = {}): SpatialEngine {
   const turf = options.turf;
   return {
-    buffer: (input, opts) => runBuffer(turf, input, opts),
+    buffer: (input, opts) => bufferWithTurf(turf, input, opts),
     union: (features) => {
       if (!turf?.union) throw missingTurfCapability("union", "union");
       return invokeUnionTurfOp(turf.union, toPolygonFeatures(features));

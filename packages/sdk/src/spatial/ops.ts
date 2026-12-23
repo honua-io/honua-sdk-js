@@ -8,14 +8,8 @@ import type {
   Polygon,
   Position,
 } from "geojson";
-import { visitPositions } from "../filter.js";
-import {
-  computeConvexHullRing,
-  computeGeometryBBox,
-  computeGeometryCentroid,
-  haversineDistanceMeters,
-  pointInPolygon,
-} from "../geometry/index.js";
+import { computeGeometryBBox, pointInPolygon, visitPositions } from "../filter.js";
+import { computeConvexHullRing, computeGeometryCentroid, haversineDistanceMeters } from "../geometry/points.js";
 import { spatialJoinLocal } from "./join.js";
 import type { NearestPointResult, PointInput, PolygonInput, SpatialFeatureInput } from "./types.js";
 

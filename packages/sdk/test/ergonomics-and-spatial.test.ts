@@ -53,7 +53,7 @@ describe("SDK Round 1 empirical ergonomics, spatial geometry, and conflict recei
     expect(meters).toBeLessThan(1_600);
   });
 
-  it("computes geodesic buffers, polygon areas, and symmetric exact Polygon-Polygon intersections", () => {
+  it("computes geodesic buffers, polygon areas, and symmetric exact Polygon-Polygon intersections", async () => {
     const largeFloodZone: Polygon = {
       type: "Polygon",
       coordinates: [
@@ -73,7 +73,7 @@ describe("SDK Round 1 empirical ergonomics, spatial geometry, and conflict recei
     expect(geometryIntersects(smallBuffer, largeFloodZone)).toBe(true);
 
     // 1000m circle area ≈ pi * 1000^2 ≈ 3.1416e6 m^2
-    const kmCircle = buffer({ type: "Point", coordinates: [-156.45, 20.88] }, 1_000, 64);
+    const kmCircle = await buffer({ type: "Point", coordinates: [-156.45, 20.88] }, 1_000, 64);
     const area = geodesicAreaSqMeters(kmCircle);
     expect(area).toBeGreaterThan(3_050_000);
     expect(area).toBeLessThan(3_200_000);

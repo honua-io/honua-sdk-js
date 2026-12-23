@@ -242,7 +242,7 @@ All 18 built-in custom elements register automatically when importing `@honua/ui
 | --- | --- |
 | `@honua/sdk` | Core client (`createHonua`), typed `HonuaError` hierarchy, `filter.*` AST, events, GeoParquet metadata, `escapeHtml` / redaction |
 | `@honua/sdk/query` | Collect paged queries with a total limit, offset and cancellation |
-| `@honua/sdk/geometry` | Zero-dep geodesic distance/area, buffering, intersections, centroids, bboxes |
+| `@honua/sdk/geometry` | Zero-dep geodesic distance/area, point buffers, intersections, centroids, bboxes. `buffer` of a line or an area needs `@turf/turf` |
 | `@honua/sdk/spatial` | Zero-dep spatial ops (`convexHull`, `simplifyGeometry`, `nearestPoint`, `spatialJoinLocal`) + optional `@turf/turf` engine |
 | `@honua/sdk/cartography` | Perceptually uniform palettes, legend/chart models, TOC state, PNG cartouche snapshots |
 | `@honua/sdk/cloud-native` | Static STAC v1.1 catalogs, Honua exports, dual-asset layer bundles, FlatGeobuf, COPC headers |

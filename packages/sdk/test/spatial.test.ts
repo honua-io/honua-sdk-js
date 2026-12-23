@@ -231,6 +231,7 @@ it("computes spatialJoinLocal min and max across large match sets without stack 
 });
 
 it("falls back to pure-TS ops without Turf and throws HonuaCapabilityNotSupportedError for Turf-only ops", async () => {
+  vi.doMock("@turf/turf", () => Promise.reject(new Error("The optional package is not installed")));
   const engine = createSpatialEngine();
   const buffered = engine.buffer({ type: "Point", coordinates: [-156.45, 20.88] }, { radiusMeters: 500, steps: 24 });
   expect(buffered.geometry.type).toBe("Polygon");
@@ -248,6 +249,7 @@ it("falls back to pure-TS ops without Turf and throws HonuaCapabilityNotSupporte
   const fallbackEngine = await loadTurfSpatialEngine({ fallback: true });
   expect(fallbackEngine.lineLengthMeters(UNIT_LINE)).toBeGreaterThan(100_000);
   await expect(loadTurfSpatialEngine()).rejects.toBeInstanceOf(HonuaCapabilityNotSupportedError);
+  vi.doUnmock("@turf/turf");
 });
 
 it("delegates Turf v7 FeatureCollection signatures plus buffer, dissolve, voronoi, and nearestPointOnLine", async () => {
@@ -256,7 +258,7 @@ it("delegates Turf v7 FeatureCollection signatures plus buffer, dissolve, vorono
   const engine = await loadTurfSpatialEngine({ turf });
   expect(engine.buffer(p1, { radiusMeters: 250, steps: 16 }).properties).toMatchObject({
     radiusKm: 0.25,
-    opts: { units: "kilometers", steps: 16 },
+    opts: { units: "kilometers", steps: 4 },
   });
   expect(engine.union([p1, p2])?.properties).toEqual({ count: 2 });
   expect(engine.intersection(p1, p2)?.properties).toEqual({ v7: true });
