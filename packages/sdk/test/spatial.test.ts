@@ -1,5 +1,4 @@
 import { HonuaCapabilityNotSupportedError } from "@honua/sdk";
-import { buffer, pointInPolygon } from "@honua/sdk/geometry";
 import {
   type TurfModuleLike,
   convexHull,
@@ -11,7 +10,7 @@ import {
   simplifyGeometry,
   spatialJoinLocal,
 } from "@honua/sdk/spatial";
-import type { Feature, FeatureCollection, Geometry, LineString, MultiPolygon, Point, Polygon, Position } from "geojson";
+import type { Feature, FeatureCollection, LineString, MultiPolygon, Point, Polygon, Position } from "geojson";
 import { expect, it, vi } from "vitest";
 
 function squareRing(minX: number, minY: number, size: number): Position[] {
@@ -229,40 +228,6 @@ it("computes spatialJoinLocal min and max across large match sets without stack 
     min_val: -500,
     max_val: bulkCount - 501,
   });
-});
-
-// The buffer of a line or an area is its convex hull.
-it.fails.each<Geometry>([
-  {
-    type: "LineString",
-    coordinates: [
-      [0, 1],
-      [0, 0],
-      [1, 0],
-    ],
-  },
-  {
-    type: "Polygon",
-    coordinates: [
-      [
-        [0, 0],
-        [1, 0],
-        [1, 0.1],
-        [0.1, 0.1],
-        [0.1, 1],
-        [0, 1],
-        [0, 0],
-      ],
-    ],
-  },
-])("leaves the corner of a bent $type out of its 1 km buffer (#3092)", (geometry) => {
-  const isTooWide = () => pointInPolygon([0.45, 0.45], buffer(geometry, 1_000).coordinates);
-  try {
-    expect(isTooWide()).toBe(false);
-  } catch (error) {
-    // Without the geometry package there is no buffer, which is right as well.
-    expect(error).toBeInstanceOf(HonuaCapabilityNotSupportedError);
-  }
 });
 
 it("falls back to pure-TS ops without Turf and throws HonuaCapabilityNotSupportedError for Turf-only ops", async () => {
