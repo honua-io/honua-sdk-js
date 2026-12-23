@@ -64,7 +64,7 @@ const INTRODUCTION = [
   "",
   "> `@honua/sdk` reads, edits and maps Layers of a Honua Server and other open geospatial services. `@honua/ui` adds linked map, chart, table and filter elements.",
   "",
-  "Generated from the packages by `node scripts/check-api.mjs --write`. Do not edit it by hand.",
+  "Generated from the packages. Do not edit it by hand.",
   "",
   "- Install: `npm install @honua/sdk @honua/ui maplibre-gl`",
   "- Start: `createHonua({ baseUrl, apiKey })`, then `client.layer(service, layerId)`.",
@@ -73,6 +73,26 @@ const INTRODUCTION = [
   "- A request that fails or is not supported throws a `HonuaError`. It is not an empty result.",
   "",
 ];
+
+/** Functions and errors that hand-written text names and no module or core interface has. */
+export function findUnknownNames(text, known) {
+  const code = [...text.matchAll(/`([^`]+)`/g)].map(([, span]) => span).join("\n");
+  const names = [...code.matchAll(/(\w+)\(|\b(Honua[A-Z]\w*)/g)].map(([, call, type]) => call ?? type);
+  return names.filter((name) => !known.has(name));
+}
+
+/** Everything the introduction may name: each export, and each member of the core interfaces. */
+function knownNames(entries) {
+  const root = entries.get("@honua/sdk").exports;
+  const members = CORE_INTERFACES.flatMap((name) => interfaceMembers(root.get(name)).map((m) => m.replace(/\(.*/, "")));
+  return new Set([...members, ...[...entries.values()].flatMap(({ exports }) => [...exports.keys()])]);
+}
+
+function checkedIntroduction(entries) {
+  const unknown = findUnknownNames(INTRODUCTION.join("\n"), knownNames(entries));
+  if (unknown.length) throw new Error(`The introduction names ${unknown.join(", ")}, which no package has`);
+  return INTRODUCTION;
+}
 
 /**
  * Write the index that a coding agent reads first.
@@ -83,7 +103,7 @@ export function createAgentIndex({ checker, entries, elements, couplingAttribute
   const ui = entries.get("@honua/ui").exports;
   const summaryOf = ({ tag, ctor }) => elementSummary(checker, ui.get(ctor.name), tag);
   const lines = [
-    ...INTRODUCTION,
+    ...checkedIntroduction(entries),
     "## Skills",
     "",
     "Print one with `npx --package @honua/sdk honua-skills print <name>`.",

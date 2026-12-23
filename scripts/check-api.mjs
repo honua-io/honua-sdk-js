@@ -79,17 +79,13 @@ assert.deepEqual(findDeadLinks(agentIndex, resolve(".")), [], `Dead links in ${A
 const file = "config/public-api.v1.json";
 if (process.argv.includes("--write")) {
   writeFileSync(file, `${JSON.stringify(snapshot, null, 2)}\n`);
-  writeFileSync(AGENT_INDEX, agentIndex);
 } else {
   assert.deepEqual(
     snapshot,
     read(file),
     "Public API changed. Review the declaration diff and run node scripts/check-api.mjs --write",
   );
-  assert.equal(
-    readFileSync(AGENT_INDEX, "utf8"),
-    agentIndex,
-    `${AGENT_INDEX} is stale. Run node scripts/check-api.mjs --write`,
-  );
 }
+const indexOption = process.argv.indexOf("--index");
+if (indexOption > 0) writeFileSync(process.argv[indexOption + 1], agentIndex);
 console.log("Checked", entries.size, "public entry points and", keys.size, "source declarations.");

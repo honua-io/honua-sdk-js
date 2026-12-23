@@ -41,11 +41,10 @@ function testSkillsCommand() {
 
 /** Both packages carry the index, and every import in it exists in the packed packages. */
 function testAgentIndex() {
-  const index = readFileSync(join(root, AGENT_INDEX), "utf8");
-  for (const name of ["@honua/sdk", "@honua/ui"]) {
-    const installed = readFileSync(join(cwd, "node_modules", name, AGENT_INDEX), "utf8");
-    if (installed !== index) throw new Error(`Installed ${name} has another ${AGENT_INDEX}`);
-  }
+  const [index, other] = ["sdk", "ui"].map((name) =>
+    readFileSync(join(cwd, "node_modules/@honua", name, AGENT_INDEX), "utf8"),
+  );
+  if (index !== other) throw new Error(`The installed packages have different versions of ${AGENT_INDEX}`);
   writeFileSync(join(cwd, "agent-index.mts"), importsIn(index));
   execFileSync(
     process.execPath,

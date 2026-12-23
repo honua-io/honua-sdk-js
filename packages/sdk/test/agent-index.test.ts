@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
-import { findDeadLinks, importsIn } from "../../../scripts/lib/agent-index.mjs";
+import { findDeadLinks, findUnknownNames, importsIn } from "../../../scripts/lib/agent-index.mjs";
 
 const FILES = "https://github.com/honua-io/honua-sdk-js/blob/trunk/";
 
@@ -23,4 +23,9 @@ it("turns every import of the index into code that a compiler checks", () => {
     'import { a as i0_a, b as i0_b } from "one";\nvoid [i0_a,i0_b];\nimport { a as i1_a } from "two";\nvoid [i1_a];',
   );
   expect(() => importsIn("no import here")).toThrow("names no import");
+});
+
+it("finds calls and errors in hand-written text that the packages do not have", () => {
+  const text = "Use `client.layer(service)` or `client.gone()`. It throws a `HonuaGoneError`, not `HonuaError`.";
+  expect(findUnknownNames(text, new Set(["layer", "HonuaError"]))).toEqual(["gone", "HonuaGoneError"]);
 });

@@ -40,9 +40,10 @@ jobs:
 
       - name: Build, typecheck, lint, test, skills compile-gate, hygiene, and bundle budgets
         run: npm run verify
-      - name: Check public API, vocabulary and installed packages
+      - name: Check public API, vocabulary, the generated agent index and installed packages
         run: |
-          node scripts/check-api.mjs
+          node scripts/check-api.mjs --index "$RUNNER_TEMP/llms.txt"
+          node scripts/check-hygiene.mjs "$RUNNER_TEMP/llms.txt"
           node scripts/test-installed.mjs
 
       - name: Binary artifact policy

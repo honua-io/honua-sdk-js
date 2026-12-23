@@ -17,7 +17,6 @@ npm run verify:split-packages       # after changing exports or package layout
 npm run verify:bundle-budgets       # after growing a shipped entrypoint
 npm run docs:commands:check         # after editing a fenced npx command in docs
 npx --package @honua/sdk honua-skills list  # list bundled compile-gated skills
-node scripts/check-api.mjs --write   # after changing an export, element attribute or skill description; also writes llms.txt
 npm run demo:<name>                 # demo dev server; also :build, :preview, :typecheck, often :mock
 ```
 CI (`.github/workflows/ci.yml`) runs many more gates; run the one named in a failure, not the
@@ -49,7 +48,7 @@ whole workflow. Release-lineage, drift and network gates (`test:conformance`, pl
   `src/diagnostics/schema.ts`): update `release/component-versions.json` in the same PR.
 - **Required server capabilities**: update `release/sdk-capability-baseline.json` in the same PR.
   Both files: CONTRIBUTING.md "Release metadata files".
-- **Derived artifacts** (sample evidence, `samples/dist`, `docs/bundle-sizes.md`, ...):
+- **Derived artifacts** (sample evidence, `samples/dist`, `llms*.txt`, `docs/bundle-sizes.md`, ...):
   do not regenerate them in a PR; trunk does. CONTRIBUTING.md "What a feature PR should contain".
 - **A size ceiling**: change every file that holds it (CONTRIBUTING.md "Keeping a PR mergeable").
 - **Package layout or entrypoints**: docs/split-packages.md, `scripts/prepare-split-packages.mjs`. MapLibre peer:
