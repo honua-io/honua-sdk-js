@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 const ABORTED = { code: "honua.aborted" };
 const PLACE: Feature = { type: "Feature", id: 1, geometry: { type: "Point", coordinates: [0, 0] }, properties: {} };
 
-/** A map that writes down everything it is asked for once it was removed. */
+/** A map that writes down everything it is asked for after it is taken off the page. */
 function createMapLibrary() {
   const lateCalls: string[] = [];
   class RemovableMap {
