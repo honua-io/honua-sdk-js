@@ -206,6 +206,11 @@ export class ExplorationContext implements Disposable {
       : { ...(feature.properties ?? {}) };
   }
 
+  /** Whether the source gave the row its id. Rows without one get an id that only this page knows. */
+  hasStoredId({ id }: Pick<QueryFeature, "id">): boolean {
+    return !this.#rowsWithoutId.has(id);
+  }
+
   getCapturedProperties(featureId: string): Readonly<Record<string, unknown>> | undefined {
     return this.#propertyCache.get(featureId);
   }
@@ -887,7 +892,7 @@ export class ExplorationContext implements Disposable {
 
   exportGeoJson(options?: { readonly followExtent?: boolean; readonly ignoreFilters?: boolean }): string {
     const features = this.getVisibleFeatures(options).map((row) =>
-      this.#rowsWithoutId.has(row.id) ? { ...row, id: undefined } : row,
+      this.hasStoredId(row) ? row : { ...row, id: undefined },
     );
     return JSON.stringify({ type: "FeatureCollection", features }, null, 2);
   }

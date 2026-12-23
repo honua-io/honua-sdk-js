@@ -248,6 +248,13 @@ export class HonuaEditorElement extends EditorBaseEl {
       this.#emit("honua-edit-error", { ...detail, reason: detail.outcome === "unknown" ? "unknown" : "save", error });
   }
 
+  /** Why the edit cannot be sent, or nothing when it can. */
+  #obstacle(source: EditorSourceLike | null, { operation, featureId }: EditAttempt): string | undefined {
+    if (!source) return "No connected source";
+    const isNamed = operation === "create" || this.#cx?.hasStoredId({ id: featureId });
+    return isNamed ? undefined : "The source gives this record no id to change it by";
+  }
+
   async #submit(snapshot: ExplorationSnapshot, attempt: EditAttempt): Promise<EditorSaveResult> {
     const source = this.#resolveSource(snapshot);
     const { current } = this.#unanswered;
@@ -258,9 +265,10 @@ export class HonuaEditorElement extends EditorBaseEl {
     this.#saveError = null;
     if (this.isConnected) this.#render(snapshot);
     try {
-      const submitted: SubmittedEdit = source
-        ? await submitEdit(attempt, { source, queue: this.#offlineQueue, isRetry, needsReconciliation })
-        : { outcome: isRetry ? "unknown" : "failed", error: "No connected source", needsReconciliation };
+      const obstacle = this.#obstacle(source, attempt);
+      const submitted: SubmittedEdit = obstacle
+        ? { outcome: isRetry ? "unknown" : "failed", error: obstacle, needsReconciliation }
+        : await submitEdit(attempt, { source: source!, queue: this.#offlineQueue, isRetry, needsReconciliation });
       const isCurrent = draft === this.#draft;
       const result = this.#settle(attempt, submitted);
       if (result.outcome === "unknown" && !result.queued) {

@@ -131,7 +131,7 @@ export class HonuaChartElement extends HonuaBaseElement {
       yf,
       l,
       rm,
-      f: a("format") ?? (counts ? "number" : snapshot.fields.find(({ name }) => name === (vf ?? nf))?.format),
+      f: counts ? (a("format") ?? "number") : this.#formatOf(snapshot, vf ?? nf),
       xo: a("cross-filter") !== "false" && this.canPublish("filters") && snapshot.capabilities.filter,
       fe: this.followsSlice("extent"),
       ig: !this.followsSlice("filters"),
@@ -179,6 +179,10 @@ export class HonuaChartElement extends HonuaBaseElement {
 
   #pendingBody(snap: ExplorationSnapshot, status?: ReadingStatus): string {
     return status === "loading" ? this.loadBody({ ...snap, loading: true }) : this.rowsBody(snap);
+  }
+
+  #formatOf(snapshot: ExplorationSnapshot, field: string): string | undefined {
+    return this.ga("format") ?? snapshot.fields.find(({ name }) => name === field)?.format;
   }
 
   #fm(n: number, f: string | undefined): string {
@@ -234,13 +238,14 @@ export class HonuaChartElement extends HonuaBaseElement {
       getId: getFeatureId,
     });
     const pts: readonly ScatterPointItem[] = sm?.points ?? [];
+    const [xFormat, yFormat] = [this.#formatOf(snap, c.xf), this.#formatOf(snap, c.yf)];
     const tk = (n: number) => escapeHtml(formatTick(n));
     const body = !sm
       ? emptyHtml(`No numeric pairs for ${escapeHtml(formatLabel(c.xf))} & ${escapeHtml(formatLabel(c.yf))}.`)
       : `<svg class="honua-scatter" viewBox="0 0 240 128" role="img" aria-label="${escapeHtml(c.l)}"><path class="honua-scatter-ax" d="M36 8V104H230" fill="none"/><text class="honua-scatter-tick" x="32" y="15" text-anchor="end">${tk(sm.maxY)}</text><text class="honua-scatter-tick" x="32" y="104" text-anchor="end">${tk(sm.minY)}</text><text class="honua-scatter-tick" x="36" y="117">${tk(sm.minX)}</text><text class="honua-scatter-tick" x="133" y="117" text-anchor="middle">${tk((sm.minX + sm.maxX) / 2)}</text><text class="honua-scatter-tick" x="230" y="117" text-anchor="end">${tk(sm.maxX)}</text>${pts
           .map((p, i) => {
             const sel = snap.selectedFeatureId === p.id;
-            const tip = escapeHtml(`${p.id}: ${this.#fm(p.x, c.f)}, ${this.#fm(p.y, c.f)}`);
+            const tip = escapeHtml(`${p.id}: ${this.#fm(p.x, xFormat)}, ${this.#fm(p.y, yFormat)}`);
             return `<circle class="honua-scatter-pt${sel ? " is-selected" : ""}" data-scatter-idx="${i}" data-feature-id="${escapeHtml(p.id)}" cx="${p.cx}" cy="${p.cy}" r="${sel ? 5 : 3.5}" fill="${escapeHtml(p.color)}" tabindex="0" role="button" aria-label="${tip}"><title>${tip}</title></circle>`;
           })
           .join("")}</svg>`;

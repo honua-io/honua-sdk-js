@@ -141,3 +141,24 @@ it("tells the rows apart that a context starts with", () => {
   expect(context.getSnapshot().selectedFeatureId).toBe("feature-1");
   context.dispose();
 });
+
+it("shows each value of a scatter chart in the format of its own field", async () => {
+  const chart = (attributes: string) =>
+    show(`<honua-chart type="scatter" x-field="value" y-field="price" ${attributes}></honua-chart>`, FORMATS);
+  const tip = () => document.querySelector("[data-scatter-idx]")?.getAttribute("aria-label");
+  for (const attributes of ['value-field="price"', ""]) {
+    await chart(attributes);
+    await vi.waitFor(() => expect(tip()).toBe("7: 0.4326, $1,235"));
+  }
+});
+
+it("shows no id for a feature that has none", async () => {
+  const { context } = await show("<honua-feature-inspection></honua-feature-inspection>");
+  const subtitle = () => document.querySelector(".honua-drawer-sub")?.textContent;
+  const geometry = { type: "Point" as const, coordinates: [1, 2] };
+  context.setFeatures([{ type: "Feature", geometry, properties: ROW }]);
+  context.selectFeature(context.getSnapshot().allFeatures[0], { openDrawer: true });
+  await vi.waitFor(() => expect(subtitle()).toBe("2, 1"));
+  context.selectFeature({ type: "Feature", id: 7, geometry, properties: ROW }, { openDrawer: true });
+  await vi.waitFor(() => expect(subtitle()).toBe("7 · 2, 1"));
+});
