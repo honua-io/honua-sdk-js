@@ -110,6 +110,7 @@ function csvCell(value: unknown): string {
   return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
+/** Write the values as they are stored. A spreadsheet may take a cell that begins with `=`, `+`, `-` or `@` for a formula. */
 export function exportFeaturesCsv(features: readonly QueryFeature[], columns: readonly string[]): string {
   return [
     columns.map(csvCell).join(","),

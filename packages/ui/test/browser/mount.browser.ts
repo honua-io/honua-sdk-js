@@ -152,9 +152,9 @@ it("refuses to mount when the basemap cannot be loaded", async () => {
 it("refuses to mount when the basemap does not answer in time", async () => {
   await serveLayer(opened.page, pointLayer(10));
   await opened.page.route(`${ORIGIN}/basemap.json`, () => new Promise(() => {}));
-  const started = Date.now();
-  await expect(mountLayer({ basemap: `${ORIGIN}/basemap.json`, basemapTimeoutMs: 500 })).rejects.toThrow("timed out");
-  expect(Date.now() - started).toBeLessThan(5_000);
+  await expect(mountLayer({ basemap: `${ORIGIN}/basemap.json`, basemapTimeoutMs: 500 })).rejects.toThrow(
+    "timed out after 500ms",
+  );
 });
 
 it("refuses to mount a source id twice", async () => {

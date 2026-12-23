@@ -255,7 +255,7 @@ it.fails.each([
   ["neq", filter.neq("note", "note 1")],
   ["not", filter.not(filter.eq("note", "note 1"))],
   ["not in", filter.not(filter.in("note", ["note 1"]))],
-])("selects the same rows with missing values for %s", (_name, expr) => {
+])("selects the same rows with missing values for %s (#3182)", (_name, expr) => {
   expect(idsInMemory(expr)).toEqual(idsInDatabase(compileFilter(expr)));
 });
 

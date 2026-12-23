@@ -14,6 +14,7 @@ let server: ScriptedServer;
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance", "Date"] });
+  vi.spyOn(globalThis, "setTimeout");
 });
 
 afterEach(async () => {
@@ -26,6 +27,10 @@ async function until(reached: () => boolean): Promise<void> {
   for (let turn = 0; turn < 20_000 && !reached(); turn += 1) await new Promise((resolve) => setImmediate(resolve));
   expect(reached()).toBe(true);
 }
+
+/** Let real network events happen until the call has begun to wait this long before its next attempt. */
+const untilPausedFor = (ms: number) =>
+  until(() => vi.mocked(setTimeout).mock.calls.some(([, duration]) => duration === ms));
 
 const turns = async (count: number) => {
   for (let turn = 0; turn < count; turn += 1) await new Promise((resolve) => setImmediate(resolve));
@@ -68,8 +73,7 @@ it.each([401, 403, 404, 500])("asks once when the server answers %i", async (sta
 
 it("waits as long as the server asks before it tries again", async () => {
   const call = await send([rateLimited("3"), OK]);
-  await until(() => server.requests.length === 1);
-  await turns(200);
+  await untilPausedFor(3_000);
   await vi.advanceTimersByTimeAsync(2_900);
   await turns(200);
   expect(server.requests).toHaveLength(1);
@@ -214,17 +218,17 @@ it("ends at the timeout when no token arrives", async () => {
   expect(server.requests).toHaveLength(0);
 });
 
-it.each<[string, readonly Step[], number]>([
-  ["before the request", [OK], 0],
-  ["while waiting for the reply", ["hang"], 1],
-  ["while reading the reply", ["half-hang"], 1],
-  ["between two attempts", [rateLimited("5"), OK], 1],
-])("stops at once when cancelled %s", async (_case, steps, requests) => {
+it.each<[string, readonly Step[], { requests: number; pauseMs?: number }]>([
+  ["before the request", [OK], { requests: 0 }],
+  ["while waiting for the reply", ["hang"], { requests: 1 }],
+  ["while reading the reply", ["half-hang"], { requests: 1 }],
+  ["between two attempts", [rateLimited("5"), OK], { requests: 1, pauseMs: 5_000 }],
+])("stops at once when cancelled %s", async (_case, steps, { requests, pauseMs }) => {
   const controller = new AbortController();
   if (!requests) controller.abort();
   const call = await send(steps, {}, { signal: controller.signal });
   await until(() => server.requests.length === requests);
-  await turns(300);
+  await (pauseMs ? untilPausedFor(pauseMs) : turns(300));
   expect(call.settled).toBe(!requests);
   controller.abort(new Error("moved on"));
   await until(() => call.settled);

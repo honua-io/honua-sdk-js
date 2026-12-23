@@ -26,8 +26,8 @@ beforeEach(() => {
   ({ page, problems } = opened);
 });
 
-/** Show a map of the places, wait until it is drawn and record the events it sends to the page. */
-async function showMap(attributes = "", source = "places"): Promise<void> {
+/** Put a map of the places on the page and record the events it sends to the page. */
+async function placeMap(attributes = "", source = "places"): Promise<void> {
   await page.evaluate(
     ([html, places]) => {
       const features = Object.entries(places).map(([name, coordinates], index) => ({
@@ -49,6 +49,10 @@ async function showMap(attributes = "", source = "places"): Promise<void> {
       PLACES,
     ] as const,
   );
+}
+
+async function showMap(...options: Parameters<typeof placeMap>): Promise<void> {
+  await placeMap(...options);
   await mapIsStill();
 }
 
@@ -207,9 +211,10 @@ it("selects the feature under the mouse and shows it until it is closed", async 
 
 it("keeps the features when its basemap cannot be loaded", async () => {
   await page.route(`${ORIGIN}/missing-basemap.json`, (route) => route.fulfill({ status: 404 }));
-  await showMap(`basemap="${ORIGIN}/missing-basemap.json"`);
+  await placeMap(`basemap="${ORIGIN}/missing-basemap.json"`);
+  await expect.poll(() => inMap(({ map }) => map?.getStyle()?.layers[0].id)).toBe("honua-bg");
+  await mapIsStill();
   expect(problems.splice(0)).toEqual([expect.stringContaining("status of 404")]);
-  expect(await inMap(({ map }) => map.getStyle().layers[0].id)).toBe("honua-bg");
   expect(await drawnNames()).toEqual(EVERY_PLACE);
 });
 
