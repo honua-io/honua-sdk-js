@@ -1,5 +1,4 @@
 import { execFileSync } from "node:child_process";
-import type { HonuaClient, MountedMap } from "@honua/sdk";
 import type { ExplorationContext, HonuaExplorationElement } from "@honua/ui";
 import type { HonuaEditorElement } from "@honua/ui/editor";
 import type { Page } from "@playwright/test";
@@ -14,20 +13,10 @@ import {
   storedCount,
   storedRows,
 } from "../../../sdk/test/live/environment.js";
+import { drawnFeaturePosition, restyleAndFilter } from "./map-actions.js";
 import { type SkillPages, prepareSkillPages } from "./skill-page.js";
 
 /** Every snippet of every skill runs here, from the packed packages, against the seeded server. */
-declare const skills: Record<string, (...input: any[]) => any>;
-declare const skillExports: { readonly all: readonly string[]; readonly used: ReadonlySet<string> };
-declare const render: (element: Element, component: unknown, props: object) => void;
-declare const honua: { readonly filter: typeof import("@honua/sdk").filter };
-declare global {
-  var client: HonuaClient;
-  var mounted: MountedMap;
-  var seen: unknown[];
-  var stop: AbortController;
-}
-
 const { proxyUrl, apiKey } = environment;
 const POINTS = LAYERS.points_50k;
 const { count: ROWS, amountSum: TOTAL, groups: GROUPS } = expected.layers.points_50k;
@@ -210,37 +199,14 @@ it("build-a-map-app: mounts a Layer, keeps the click handler, says what is missi
   expect(shown.rows?.rowsTotal).toBe(ROWS);
   expect(shown.notice).toBe(`Showing ${shown.rows?.rowsLoaded} of ${ROWS} rows`);
 
-  const spot = await page.evaluate(async () => {
-    const map = mounted.map as import("maplibre-gl").Map;
-    map.jumpTo({ center: [-157.8, 21.3], zoom: 15 });
-    const canvas = map.getCanvas().getBoundingClientRect();
-    const circles = map.getStyle().layers.filter(({ type }) => type === "circle");
-    const drawn = () => map.queryRenderedFeatures({ layers: circles.map(({ id }) => id) });
-    while (map.isMoving() || !drawn().length)
-      await new Promise((resolve) => map.once("render", resolve).triggerRepaint());
-    const [feature] = drawn();
-    const { x, y } = map.project((feature.geometry as import("geojson").Point).coordinates as [number, number]);
-    return { x: canvas.left + x, y: canvas.top + y };
-  });
+  const spot = await drawnFeaturePosition(page);
   await page.mouse.click(spot.x, spot.y);
   await page.waitForFunction(() => document.querySelector(".honua-popup"), null, { timeout: 10_000 });
   expect(await page.locator(".honua-popup").innerText()).toMatch(/point \d+/);
   await page.mouse.click(spot.x, spot.y);
   await expect.poll(() => page.evaluate(() => seen)).toEqual([expect.any(Number), expect.any(Number)]);
 
-  const filtered = await page.evaluate(async () => {
-    const map = mounted.map as import("maplibre-gl").Map;
-    const styles = skills.presetsFor("category", "amount").map((preset: import("@honua/sdk").VisualizationPreset) => {
-      mounted.setVisualization(preset);
-      const layers = map.getStyle().layers.filter((layer) => "source" in layer && layer.source === mounted.sourceId);
-      return JSON.stringify(layers);
-    });
-    const total = new Promise((resolve) =>
-      mounted.on("layer.loaded", ({ data }) => resolve(data.loadedRows.rowsTotal)),
-    );
-    skills.showCategory(mounted, "category", "group-3");
-    return { styles: new Set(styles).size, total: await total };
-  });
+  const filtered = await restyleAndFilter(page, "group-3");
   expect(filtered).toEqual({ styles: 4, total: GROUP_3.count });
   await page.evaluate(() => mounted.dispose());
 });

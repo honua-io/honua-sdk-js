@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import type { HonuaClient, MountedMap } from "@honua/sdk";
 import { type Browser, type Page, chromium } from "@playwright/test";
 import { bundlePage } from "../../../../scripts/lib/page-bundle.mjs";
 import { readSkills } from "../../../../scripts/lib/skill-snippets.mjs";
@@ -65,10 +66,40 @@ Object.assign(globalThis, {
 });
 `;
 
+declare global {
+  var skills: Record<string, (...input: any[]) => any>;
+  var skillExports: { readonly all: readonly string[]; readonly used: ReadonlySet<string> };
+  var render: (element: Element, component: unknown, props: object) => void;
+  var honua: { readonly filter: typeof import("@honua/sdk").filter };
+  var client: HonuaClient;
+  var mounted: MountedMap;
+  var seen: unknown[];
+  var stop: AbortController;
+}
+
 export interface SkillPages {
   readonly skills: readonly Skill[];
   open(): Promise<{ page: Page; problems: string[] }>;
   close(): Promise<void>;
+}
+
+/** Write each snippet to its own file and compile them all. Returns the files. */
+function compileSnippets(directory: string, skills: readonly Skill[]): string[] {
+  mkdirSync(join(directory, "snippets"));
+  const files = skills.flatMap(({ name, blocks }) =>
+    blocks.filter(isScript).map(({ lang, code, line }) => {
+      const file = `snippets/${name}-line-${line}.${lang}`;
+      writeFileSync(join(directory, file), code);
+      return file;
+    }),
+  );
+  const tsc = fileURLToPath(import.meta.resolve("typescript/bin/tsc"));
+  const compiled = spawnSync(process.execPath, [tsc, ...STRICT, "--jsx", "react-jsx", ...files], {
+    cwd: directory,
+    encoding: "utf8",
+  });
+  if (compiled.status !== 0) throw new Error(`The skills do not compile:\n${compiled.stdout}${compiled.stderr}`);
+  return files;
 }
 
 /** Take the skills from the packed SDK, compile their code against the packed packages and bundle it for a browser. */
@@ -83,20 +114,7 @@ export async function prepareSkillPages(origin: string): Promise<SkillPages> {
     prepareConsumer(directory, ["sdk", "ui"], PEERS);
     execFileSync("npm", ["ci", "--ignore-scripts", "--offline"], { cwd: directory, stdio: "pipe" });
     const skills: readonly Skill[] = readSkills(join(directory, "node_modules/@honua/sdk/skills"));
-    mkdirSync(join(directory, "snippets"));
-    const files = skills.flatMap(({ name, blocks }) =>
-      blocks.filter(isScript).map(({ lang, code, line }) => {
-        const file = `snippets/${name}-line-${line}.${lang}`;
-        writeFileSync(join(directory, file), code);
-        return file;
-      }),
-    );
-    const tsc = fileURLToPath(import.meta.resolve("typescript/bin/tsc"));
-    const compiled = spawnSync(process.execPath, [tsc, ...STRICT, "--jsx", "react-jsx", ...files], {
-      cwd: directory,
-      encoding: "utf8",
-    });
-    if (compiled.status !== 0) throw new Error(`The skills do not compile:\n${compiled.stdout}${compiled.stderr}`);
+    const files = compileSnippets(directory, skills);
     const entry = join(directory, "page.js");
     writeFileSync(entry, pageSource(files));
     const outDir = join(directory, "page");

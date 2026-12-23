@@ -47,6 +47,33 @@ function elementSummary(checker, symbol, tag) {
   return required(comment?.replace(/^`<[^>]+>`\s*—\s*/, ""), `<${tag}>`);
 }
 
+function moduleLine([path, { sourceFile, exports }]) {
+  const values = [...exports].filter(([, symbol]) => isValue(symbol)).map(([name]) => name);
+  return `- \`import { ${values.sort().join(", ")} } from "${path}"\`: ${moduleSummary(sourceFile, path)}`;
+}
+
+function elementLine({ tag, observedAttributes }, summary, couplingAttributes) {
+  const couples = couplingAttributes.every((name) => observedAttributes.includes(name));
+  const own = observedAttributes.filter((name) => !couples || !couplingAttributes.includes(name));
+  const marker = couples ? "*" : "";
+  return `- \`<${tag}>\`${marker}: ${summary} Attributes: ${codeList(own)}`;
+}
+
+const INTRODUCTION = [
+  "# Honua JavaScript SDK",
+  "",
+  "> `@honua/sdk` reads, edits and maps Layers of a Honua Server and other open geospatial services. `@honua/ui` adds linked map, chart, table and filter elements.",
+  "",
+  "Generated from the packages by `node scripts/check-api.mjs --write`. Do not edit it by hand.",
+  "",
+  "- Install: `npm install @honua/sdk @honua/ui maplibre-gl`",
+  "- Start: `createHonua({ baseUrl, apiKey })`, then `client.layer(service, layerId)`.",
+  "- Take service names, Layer numbers and field names from the server. The skill `connect-data` shows how.",
+  "- `query()` returns one page. `queryAll()` reads every row, and `count()` checks it.",
+  "- A request that fails or is not supported throws a `HonuaError`. It is not an empty result.",
+  "",
+];
+
 /**
  * Write the index that a coding agent reads first.
  * `entries` maps each public module to its declaration file and its exports with their aliases resolved.
@@ -54,29 +81,8 @@ function elementSummary(checker, symbol, tag) {
 export function createAgentIndex({ checker, entries, elements, couplingAttributes, skills }) {
   const root = entries.get("@honua/sdk").exports;
   const ui = entries.get("@honua/ui").exports;
-  const modules = [...entries].map(([path, { sourceFile, exports }]) => {
-    const values = [...exports].filter(([, symbol]) => isValue(symbol)).map(([name]) => name);
-    return `- \`import { ${values.sort().join(", ")} } from "${path}"\`: ${moduleSummary(sourceFile, path)}`;
-  });
-  const elementLines = elements.map(({ tag, ctor, observedAttributes }) => {
-    const couples = couplingAttributes.every((name) => observedAttributes.includes(name));
-    const own = observedAttributes.filter((name) => !couples || !couplingAttributes.includes(name));
-    const marker = couples ? "*" : "";
-    return `- \`<${tag}>\`${marker}: ${elementSummary(checker, ui.get(ctor.name), tag)} Attributes: ${codeList(own)}`;
-  });
   const lines = [
-    "# Honua JavaScript SDK",
-    "",
-    "> `@honua/sdk` reads, edits and maps Layers of a Honua Server and other open geospatial services. `@honua/ui` adds linked map, chart, table and filter elements.",
-    "",
-    "Generated from the packages by `node scripts/check-api.mjs --write`. Do not edit it by hand.",
-    "",
-    "- Install: `npm install @honua/sdk @honua/ui maplibre-gl`",
-    "- Start: `createHonua({ baseUrl, apiKey })`, then `client.layer(service, layerId)`.",
-    "- Take service names, Layer numbers and field names from the server. The skill `connect-data` shows how.",
-    "- `query()` returns one page. `queryAll()` reads every row, and `count()` checks it.",
-    "- A request that fails or is not supported throws a `HonuaError`. It is not an empty result.",
-    "",
+    ...INTRODUCTION,
     "## Skills",
     "",
     "Print one with `npx --package @honua/sdk honua-skills print <name>`.",
@@ -93,7 +99,7 @@ export function createAgentIndex({ checker, entries, elements, couplingAttribute
     "",
     "Each line names every value that a module exports. Import the ones you need. The modules export their types too.",
     "",
-    ...modules,
+    ...[...entries].map(moduleLine),
     "",
     "## Elements",
     "",
@@ -101,7 +107,10 @@ export function createAgentIndex({ checker, entries, elements, couplingAttribute
     "",
     `An element with * also has ${codeList(couplingAttributes)}.`,
     "",
-    ...elementLines,
+    ...elements.map((element) => {
+      const summary = elementSummary(checker, ui.get(element.ctor.name), element.tag);
+      return elementLine(element, summary, couplingAttributes);
+    }),
     "",
     "## Guides",
     "",
