@@ -30,6 +30,8 @@ it("gives every text of one instant the color of its legend entry", () => {
   expect(primaryEntries.map(({ count }) => count)).toEqual([2, 1]);
   const [twice, once] = primaryEntries.map(({ color }) => color);
   expect(SEEN.map((seen) => colorMap[seen])).toEqual([twice, twice, once]);
+  const inScope = groupCategoriesWithOverflow(rows, "seen", { scopeFeatures: [rows[1]] });
+  expect(inScope.primaryEntries.map(({ count }) => count)).toEqual([1, 0]);
   const others = groupCategoriesWithOverflow(rows.toReversed(), "seen", { maxCategories: 1, otherColor: "#abc" });
   expect(Object.values(others.colorMap)).toHaveLength(3);
 });

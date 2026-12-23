@@ -228,9 +228,6 @@ export function resolveProportionalRadius(
   return computeAreaScaledRadius(num, valueRange[0], valueRange[1], radiusRange[0], radiusRange[1]);
 }
 
-/** What a palette and the features call a category. Its label can differ. */
-const colorKey = ({ storedValues }: StoredValueGroup): string => `${storedValues[0]}`;
-
 /** A configured category is a text. Its stored value has the type that the other values of the field have. */
 function configuredValue(key: string, [other]: readonly CategoryCount[]): StoredValue {
   const type = typeof other?.storedValues[0];
@@ -248,9 +245,13 @@ function listCategories(
     explicit.map((key) => [key, { category: key, storedValues: [configuredValue(key, layer)], count: 0 }]),
   );
   const counted = new Set<string>();
+  /** The category of each stored text, as a palette and the features call it. One instant can have many texts. */
+  const keys = new Map(explicit.map((key) => [key, key]));
   const uncounted = layer.map((group) => ({ ...group, count: 0 }));
   for (const { category, storedValues, count } of [...uncounted, ...scope]) {
-    const key = colorKey({ category, storedValues });
+    const texts = storedValues.map(String);
+    const key = keys.get(texts.find((text) => keys.has(text)) ?? "") ?? texts[0];
+    for (const text of texts) keys.set(text, key);
     const earlier = counted.has(key) ? listed.get(key) : undefined;
     counted.add(key);
     listed.set(key, {
