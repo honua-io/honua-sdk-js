@@ -6,6 +6,7 @@ import {
   HonuaValidationError,
 } from "./errors.js";
 import type { HttpTransport } from "./http.js";
+import { serverError } from "./server-error.js";
 import { type RequestContext, parseBody, rejectFailure } from "./server-reply.js";
 import { type StreamChange, type StreamMessage, createMessageReader } from "./stream-messages.js";
 import type { StreamOptions, StreamStateChange } from "./types.js";
@@ -28,6 +29,9 @@ interface Listener {
   readonly retryAfter: (delayMs: number) => void;
 }
 
+/** How a WebSocket says that a sign-in ended. It has no HTTP status to say so. */
+const POLICY_VIOLATION = 1008;
+const SIGN_IN_ENDED = "The server ended the sign-in of the stream";
 const LONGEST_WAIT_MS = 30_000;
 const LONGEST_TIMER_MS = 2 ** 31 - 1;
 
@@ -128,7 +132,8 @@ function listenToSocket({ url, signal, cursor }: StreamTarget, listener: Listene
     socket.addEventListener("error", () => fail(new HonuaNetworkError("WebSocket stream error", { url })));
     socket.addEventListener("close", ({ code, wasClean }) => {
       signal.removeEventListener("abort", disconnect);
-      if (wasClean) resolve();
+      if (code === POLICY_VIOLATION) fail(serverError({ status: 401, body: SIGN_IN_ENDED }, { url }));
+      else if (wasClean) resolve();
       else fail(new HonuaNetworkError(`WebSocket stream closed with code ${code}`, { url }));
     });
   });

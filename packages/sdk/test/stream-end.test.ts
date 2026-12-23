@@ -172,6 +172,31 @@ it("delivers nothing that a WebSocket receives after its error", async () => {
   expect(socket.isClosed).toBe(true);
 });
 
+it("does not connect a WebSocket again once the server has ended its sign-in", async () => {
+  const opened = vi.fn();
+  vi.stubGlobal(
+    "WebSocket",
+    class extends FakeWebSocket {
+      constructor(url: URL) {
+        super(url);
+        opened();
+      }
+    },
+  );
+  const stream = await openStream(fetch, { transport: "websocket", reconnectBaseMs: 1, maxReconnectAttempts: 1 });
+  const drained = drain(stream);
+  const socket = await vi.waitUntil(() => FakeWebSocket.last);
+  socket.receive(1);
+  socket.finish({ code: 1008, wasClean: true });
+  await vi.waitUntil(() => stream.state === "closed" || opened.mock.calls.length > 1);
+  await stream.close();
+  expect(opened).toHaveBeenCalledOnce();
+  expect(await drained).toMatchObject({
+    ids: [1],
+    error: { kind: "auth", message: "The server ended the sign-in of the stream" },
+  });
+});
+
 it("ends the iterator with an error where WebSocket is missing", async () => {
   vi.stubGlobal("WebSocket", undefined);
   const { error } = await drain(await openStream(fetch, { transport: "websocket" }));

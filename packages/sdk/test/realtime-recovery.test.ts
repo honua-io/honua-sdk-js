@@ -201,6 +201,20 @@ describe("connecting again", () => {
     ]);
   });
 
+  it("waits before it follows a stream that the server finished after an event", async () => {
+    const reconnectBaseMs = 80;
+    const arrivals: number[] = [];
+    const noting =
+      (connection: Connection): Connection =>
+      (response) => {
+        arrivals.push(performance.now());
+        connection(response);
+      };
+    const { stream } = follow([noting(send(change(1))), noting(stay(change(2)))], { reconnectBaseMs });
+    await take(stream, 2);
+    expect(arrivals[1] - arrivals[0]).toBeGreaterThanOrEqual(reconnectBaseMs - 1);
+  });
+
   it("starts with short waits again once an event arrived", async () => {
     const { states } = follow([refuse(503), refuse(503), send(heartbeat), stay()]);
     await vi.waitFor(() => expect(requests).toHaveLength(4));
@@ -228,6 +242,12 @@ describe("a refusal", () => {
     expect(await failure(stream)).toMatchObject({ status });
     expect(requests).toHaveLength(1);
     expect(states.at(-1)).toMatchObject({ state: "closed", error: { status } });
+  });
+
+  it.each([401, 403])("of the sign-in with status %i ends a stream that had been open", async (status) => {
+    const { stream } = follow([send(change(1)), refuse(status), stay()]);
+    expect(await failure(stream)).toMatchObject({ kind: "auth", status });
+    expect(requests).toHaveLength(2);
   });
 
   it("says that streaming is turned off", async () => {
