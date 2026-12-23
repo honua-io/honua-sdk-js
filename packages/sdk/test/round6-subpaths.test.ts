@@ -1,90 +1,12 @@
 import { createHonua, parseGeoParquetMetadata } from "@honua/sdk";
 import type { VisualizationPreset } from "@honua/sdk";
-import { haversineDistanceMeters, pointInPolygon } from "@honua/sdk/geometry";
 import { createOfflineQueue } from "@honua/sdk/offline";
 import type { OfflineStorageLike } from "@honua/sdk/offline";
-import { isochrone, route } from "@honua/sdk/routing";
 import type { Feature, Point } from "geojson";
 import { describe, expect, it, vi } from "vitest";
 import { buildVisualizationPreset, classifyBreaks } from "../src/style.js";
 
 describe("Round 6A SDK subpaths, STAC discovery & diverging breaks", () => {
-  it("generates deterministic, strictly nested isochrone polygons across walk/bike/drive modes", () => {
-    const origin = [-156.45, 20.88] as const;
-    const driveA = isochrone({ origin, minutes: [5, 10, 15], mode: "drive", steps: 48 });
-    const driveB = isochrone({ origin, minutes: [15, 5, 10, 10, -2], mode: "drive", steps: 48 });
-
-    expect(driveA.type).toBe("FeatureCollection");
-    expect(driveA.features).toHaveLength(3);
-    // Ordered largest-to-smallest minutes so outer catchments render beneath inner ones
-    expect(driveA.features.map((f) => f.properties.minutes)).toEqual([15, 10, 5]);
-    // Deterministic across invocations & duplicate/invalid minutes filtered out
-    expect(driveB).toEqual(driveA);
-
-    const [p15, p10, p5] = driveA.features;
-    expect(p15.properties.areaSqKm).toBeGreaterThan(p10.properties.areaSqKm);
-    expect(p10.properties.areaSqKm).toBeGreaterThan(p5.properties.areaSqKm);
-    expect(p15.properties.radiusMeters).toBeGreaterThan(p10.properties.radiusMeters);
-
-    // Every ring is closed and contains origin, and inner ring vertices lie inside outer ring
-    for (const feat of driveA.features) {
-      const ring = feat.geometry.coordinates[0];
-      expect(ring.length).toBe(49);
-      expect(ring[0]).toEqual(ring[ring.length - 1]);
-      expect(pointInPolygon(origin, feat.geometry.coordinates)).toBe(true);
-    }
-    for (const pt of p5.geometry.coordinates[0].slice(0, -1)) {
-      expect(pointInPolygon(pt, p10.geometry.coordinates)).toBe(true);
-      expect(pointInPolygon(pt, p15.geometry.coordinates)).toBe(true);
-    }
-
-    // Realistic speed ordering: drive > bike > walk
-    const walk = isochrone({ origin, minutes: [10], mode: "walk" });
-    const bike = isochrone({ origin, minutes: [10], mode: "bike" });
-    expect(p10.properties.areaSqKm).toBeGreaterThan(bike.features[0].properties.areaSqKm);
-    expect(bike.features[0].properties.areaSqKm).toBeGreaterThan(walk.features[0].properties.areaSqKm);
-    expect(walk.features[0].properties.mode).toBe("walk");
-  });
-
-  it("computes deterministic offline routes and delegates to remote /api/v1/route when baseUrl is provided", async () => {
-    const a = [-156.45, 20.88] as const;
-    const b = [-156.38, 20.92] as const;
-    const straight = haversineDistanceMeters(a, b);
-
-    const drive = await route([a, b], { mode: "drive" });
-    const walk = await route([a, b], { mode: "walk" });
-    expect(drive.geometry.type).toBe("LineString");
-    expect(drive.geometry.coordinates.length).toBeGreaterThan(2);
-    expect(drive.distanceMeters).toBeGreaterThan(straight);
-    expect(walk.durationSeconds).toBeGreaterThan(drive.durationSeconds);
-
-    const mockFetch = vi.fn(async () => ({
-      ok: true,
-      status: 200,
-      headers: new Headers({ "content-type": "application/json" }),
-      json: async () => ({
-        distanceMeters: 9420,
-        durationSeconds: 780,
-        geometry: {
-          type: "LineString",
-          coordinates: [
-            [-156.45, 20.88],
-            [-156.38, 20.92],
-          ],
-        },
-      }),
-    }));
-
-    const remote = await route([a, b], {
-      baseUrl: "https://routing.honua.io",
-      mode: "bike",
-      fetch: mockFetch as unknown as typeof globalThis.fetch,
-    });
-    expect(mockFetch).toHaveBeenCalledTimes(1);
-    expect(remote.distanceMeters).toBe(9420);
-    expect(remote.durationSeconds).toBe(780);
-  });
-
   it("persists browser-safe offline edit queues in storage and falls back gracefully to memory", async () => {
     const backing = new Map<string, string>();
     const storage: OfflineStorageLike = {

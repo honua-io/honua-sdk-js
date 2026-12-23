@@ -197,7 +197,7 @@ All 18 built-in custom elements register automatically when importing `@honua/ui
 | `@honua/sdk/deck` | deck.gl GPU overlay & layer helpers (`arcLayer`, `tripsLayer`, `h3Layer`, `quadbinLayer`, `hexbinLayer`, `bindDeckToContext`) |
 | `@honua/sdk/analytics` | Feature collection clustering, buffering, aggregation, and spatial joins |
 | `@honua/sdk/geocoding` | Forward & reverse geocoding client |
-| `@honua/sdk/routing` | Routing and drive/walk/cycle isochrones |
+| `@honua/sdk/routing` | Driving, walking and cycling routes from a Honua Server that offers routing; rejects with a "not supported" error otherwise |
 | `@honua/sdk/offline` | Offline edit queue (`localStorage` + memory fallback) & replica sync |
 | `@honua/sdk/admin` | Honua Server admin REST client |
 | `@honua/sdk/nl` | Natural-language filter/query translator |

@@ -266,16 +266,10 @@
     "createGeocoder": "84c7f8c10be340793284000b101f8817ae9238d0826ac016fc77d62df32a09a3"
   },
   "@honua/sdk/routing": {
-    "HonuaRouter": "74df30fbb3572c489e5cd049cc95ede12b331d19fa8b90e2f10c7554cc68eeb2",
-    "IsochroneOptions": "5d68f84f5372a184be74f0aa30bff1ec279a5fb57047dae3f03c309f19027def",
-    "IsochroneProperties": "c42b9477db7d50c455e3c9d0690ec9760ba40af59ea7440d3b0bda5cff643d6f",
-    "RouteOptions": "9f1992a237878a692e1a960186fa393d3a416f68f1521d12dfd56643d9187cdb",
+    "HonuaRouter": "7c53b5dc9e5e7de4b3fe26decf20da0ff44c31da278c9193e1ab1d68362a166c",
     "RouteProfile": "56dce0ae56b39bcd29e4cb9256a40bdb813493ba5601a25c7654591c1ee12228",
     "RouteResult": "1a59a967d0ac5dbb0309846c10ed9410973cd63d3dd5d79d03ad66d788d321f7",
-    "TravelMode": "c2474c8a843ac2f5d4d8f6a1d43bfb83a40d8fd9c18a4d76eed6a55c0090b5be",
-    "createRouter": "511f4ad8876b3ea02fa3f6e280c477b6b7edb48bab4f8f2932e0532781138291",
-    "isochrone": "4561919862d1f8aa2ef8d97f4f64d6ef3c43de52403e0edcd77bac1f6e505a4c",
-    "route": "dd86bef00d515adb4acf6b16f44a7b3127f69d75d8046b59e6516dbe3fbd0fb5"
+    "createRouter": "511f4ad8876b3ea02fa3f6e280c477b6b7edb48bab4f8f2932e0532781138291"
   },
   "@honua/sdk/deck": {
     "ArcLayerOptions": "747b77f860a1e8c2618d282b279dd2137c5b690c1a4cc5d5d2598e24069ffe6f",

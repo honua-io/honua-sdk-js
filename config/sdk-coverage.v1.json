@@ -100,10 +100,10 @@
       "status": "partial",
       "sinceVersion": "unreleased",
       "entrypoints": [
-        "route"
+        "createRouter"
       ],
       "evidence": [
-        "packages/sdk/test/round6-subpaths.test.ts"
+        "packages/sdk/test/routing.test.ts"
       ],
       "note": "Route requests."
     },

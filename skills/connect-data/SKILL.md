@@ -53,21 +53,21 @@ export async function runScalePushdown(conn: DuckDbConnectionLike): Promise<void
 }
 ```
 
-## 3. Routing, isochrones, geocoding & offline edit queue
+## 3. Routing, geocoding & offline edit queue
 ```ts
 import { createHonua } from "@honua/sdk";
 import { createGeocoder } from "@honua/sdk/geocoding";
 import { createOfflineQueue } from "@honua/sdk/offline";
-import { isochrone, route } from "@honua/sdk/routing";
+import { createRouter } from "@honua/sdk/routing";
 import type { Feature, Point } from "geojson";
 export async function planFieldWork(draft: Feature<Point, { siteId: string; notes: string }>): Promise<void> {
-  const origin = [-156.45, 20.88] as const; const mins = isochrone({ origin, minutes: [5, 10, 15], mode: "drive" }).features.map((f) => f.properties.minutes);
-  const { geometry, distanceMeters, durationSeconds } = await route([origin, [-156.42, 20.91]], { mode: "drive" });
+  // Routes come from the server; without a routing service the call rejects with HonuaCapabilityNotSupportedError. Never draw a substitute.
+  const { geometry, distanceMeters, durationSeconds } = await createRouter({ baseUrl: "https://demo.honua.io" }).route([[-156.45, 20.88], [-156.42, 20.91]], { profile: "driving" });
   const places = await createGeocoder({ baseUrl: "https://demo.honua.io" }).forward("Wailuku", { limit: 3 });
   const honua = createHonua({ baseUrl: "https://demo.honua.io" });
   const queue = createOfflineQueue({ storageKey: "honua:field-queue" }); // localStorage + in-memory fallback
   queue.enqueue("inspections", { adds: [draft] }); const pending = queue.pending();
-  try { if (pending.length > 0) await queue.flush(() => honua.layer("field", 0)); console.log(mins, geometry.type, distanceMeters, durationSeconds, pending[0]?.id, places.length); }
+  try { if (pending.length > 0) await queue.flush(() => honua.layer("field", 0)); console.log(geometry.type, distanceMeters, durationSeconds, pending[0]?.id, places.length); }
   finally { await honua.dispose(); }
 }
 ```
