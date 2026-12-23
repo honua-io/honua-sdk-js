@@ -13,12 +13,12 @@ const partOf: Reply = (first, end) =>
   });
 
 async function openWith(reply: Reply) {
-  const ranges: (string | null)[] = [];
+  const ranges: string[] = [];
   const honua = createHonua({
     fetch: async (_url, init) => {
-      const range = new Headers(init?.headers).get("range");
+      const range = new Headers(init?.headers).get("range")!;
       ranges.push(range);
-      const [, first, last] = /^bytes=(\d+)-(\d*)$/.exec(range ?? "bytes=0-")!;
+      const [, first, last] = /^bytes=(\d+)-(\d*)$/.exec(range)!;
       return reply(Number(first), last ? Number(last) + 1 : CONTENT.length);
     },
   });
@@ -40,16 +40,19 @@ it("reads the rest of a file once", async () => {
   expect(ranges).toEqual(["bytes=0-16383", "bytes=16384-99999"]);
 });
 
-it.each([4000, 16_384])("asks for the whole file when the server hides its size and sends %i bytes", async (sent) => {
-  const { file, ranges } = await openWith((first, end) =>
-    end - first === CONTENT.length
-      ? new Response(CONTENT)
-      : new Response(CONTENT.slice(first, Math.min(end, first + sent)), { status: 206 }),
-  );
-  expect(await file.read({ start: 20_000, end: 25_000 })).toEqual(CONTENT.slice(20_000, 25_000));
-  expect(await file.readAll()).toEqual(CONTENT);
-  expect(ranges.at(-1)).toBeNull();
-});
+it.each([4000, CONTENT.length])(
+  "reads to the end when the server hides the size and sends up to %i bytes",
+  async (cap) => {
+    const { file } = await openWith((first, end) =>
+      first < CONTENT.length
+        ? new Response(CONTENT.slice(first, Math.min(end, first + cap)), { status: 206 })
+        : new Response(null, { status: 416 }),
+    );
+    expect(await file.read({ start: 20_000, end: 25_000 })).toEqual(CONTENT.slice(20_000, 25_000));
+    expect(await file.read({ start: 90_000 })).toEqual(CONTENT.slice(90_000));
+    expect(await file.readAll()).toEqual(CONTENT);
+  },
+);
 
 it("uses the whole file when the server sends it", async () => {
   const { file, ranges } = await openWith(() => new Response(CONTENT));

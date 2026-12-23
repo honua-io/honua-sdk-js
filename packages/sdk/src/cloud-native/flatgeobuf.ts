@@ -109,8 +109,14 @@ export function createFlatGeobufSource<P extends Record<string, unknown> = Recor
   const identity = { id, protocol: "flatgeobuf", url } as const;
   let inspected: SourceMetadata | undefined;
 
-  const timed = (query: HonuaQuery, { header }: FlatGeobufFile) =>
-    timeAsFilter(query, { id, protocol: identity.protocol, fields: header && headerFields(header) });
+  /** The file and what to look for in it, once the file can answer that. */
+  const openFor = async (query: HonuaQuery, signal?: AbortSignal) => {
+    const file = await openFile(source, signal);
+    const { header } = file;
+    const crs = rowsCrs(source, header, query.crs);
+    const fields = header && headerFields(header);
+    return { file, crs, wanted: timeAsFilter(query, { id, protocol: identity.protocol, fields }) };
+  };
 
   return {
     ...identity,
@@ -123,20 +129,19 @@ export function createFlatGeobufSource<P extends Record<string, unknown> = Recor
     },
     async query(query = {}, opts = {}) {
       const start = performance.now();
-      const file = await openFile(source, opts.signal);
-      const crs = rowsCrs(source, file.header, query.crs);
-      const page = await readPage(file, timed(query, file));
+      const { file, crs, wanted } = await openFor(query, opts.signal);
+      const page = await readPage(file, wanted);
       return makeQueryResult({ sourceId: id, protocol: identity.protocol, start, pushdown: page.pushdown, crs }, page);
     },
     async count(query = {}, opts = {}) {
-      const file = await openFile(source, opts.signal);
+      const { file, wanted } = await openFor(query, opts.signal);
       const declared = matchesEveryRow(query) && file.header?.featuresCount;
-      return declared || (await readMatches(file, timed(query, file))).length;
+      return declared || (await readMatches(file, wanted)).length;
     },
     async extent(query = {}, opts = {}) {
-      const file = await openFile(source, opts.signal);
+      const { file, wanted } = await openFor(query, opts.signal);
       const declared = matchesEveryRow(query) && file.header && headerExtent(file.header);
-      return declared || computeFeaturesBBox(await readMatches(file, timed(query, file)));
+      return declared || computeFeaturesBBox(await readMatches(file, wanted));
     },
     stream: () => {
       throw new HonuaCapabilityNotSupportedError("stream", "flatgeobuf", id);

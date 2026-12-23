@@ -184,6 +184,8 @@ it("FlatGeobuf: refuses a coordinate system that has no code", async () => {
   const source = await honua.open(addressOf("local.fgb"));
   await expect(source.inspect()).rejects.toThrow("coordinate system without a code");
   await expect(source.query()).rejects.toThrow("coordinate system without a code");
+  await expect(source.count()).rejects.toThrow("coordinate system without a code");
+  await expect(source.extent()).rejects.toThrow("coordinate system without a code");
 });
 
 it("FlatGeobuf: describes a file from its header", async () => {
