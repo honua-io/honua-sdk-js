@@ -243,6 +243,7 @@ it.each([
   ["7", "VARCHAR", "7"],
   ["2026-01-05", "DATE", "2026-01-05"],
   ["1 day", "INTERVAL", "1 day"],
+  ["Infinity", "DOUBLE", "Infinity"],
 ])("reads the stored value %s of the type %s", async (stored, type, expected) => {
   const { connection } = createMockConnection(() => asArrowTable([{ stored, type, value: 1, count: 1n }]));
   const provider = createDuckDbAggregationProvider({ connection, tableName: "parcels" });

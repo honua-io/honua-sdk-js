@@ -21,7 +21,7 @@ const openEditor = () =>
       type: "Feature" as const,
       id: index + 1,
       geometry: { type: "Point" as const, coordinates: [10 + index, 50] },
-      properties: { name, status: "open", capacity: 12 },
+      properties: { name, status: index ? null : "open", capacity: 12, staffed: false },
     }));
     honua.registerHonuaSource("places", { id: "places", features });
     document.body.innerHTML =
@@ -31,6 +31,7 @@ const openEditor = () =>
       { name: "name", type: "string" },
       { name: "status", type: "select", options: ["open", "closed"] },
       { name: "capacity", type: "number" },
+      { name: "staffed", type: "boolean" },
     ];
     const sent: SentRow[] = [];
     const saves: EditorSaveResult[] = [];
@@ -101,7 +102,9 @@ it("moves from field to field with the keyboard and keeps each change", async ()
     name: "Pier",
     status: "closed",
     capacity: 7,
+    staffed: false,
   });
+  await page.keyboard.press("Tab");
   expect(await page.evaluate(() => document.activeElement?.textContent)).toBe("Undo");
 });
 
@@ -114,4 +117,31 @@ it("shows the stored values again after a click on Undo and on Reset", async () 
   await page.keyboard.press("Tab");
   await page.getByRole("button", { name: "Reset" }).click();
   expect(await field("capacity").inputValue()).toBe("12");
+});
+
+it("keeps the focus on a checkbox that the keyboard switches", async () => {
+  await field("staffed").focus();
+  await page.keyboard.press("Space");
+  await expect.poll(() => page.getByRole("button", { name: "Save" }).isEnabled()).toBe(true);
+  await refreshData(40);
+  await page.keyboard.press("Space");
+  expect(await field("staffed").evaluate((box) => box === document.activeElement)).toBe(true);
+  expect(await field("staffed").isChecked()).toBe(false);
+  await page.keyboard.press("Space");
+  await page
+    .locator("honua-editor")
+    .evaluate((editor) => (editor as HonuaEditorElement).setFieldValue("staffed", false));
+  expect(await field("staffed").isChecked()).toBe(false);
+});
+
+it("shows no choice for a place that has none", async () => {
+  await field("status").selectOption("closed");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect.poll(sentProperties).toEqual([{ status: "closed" }]);
+  await page.locator("honua-exploration").evaluate((element) => {
+    const { context } = element as HonuaExplorationElement;
+    context.selectFeature(context.getSnapshot().allFeatures[1]);
+  });
+  await expect.poll(() => field("name").inputValue()).toBe("Market");
+  expect(await field("status").inputValue()).toBe("");
 });

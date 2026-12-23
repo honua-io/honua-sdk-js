@@ -1,10 +1,10 @@
 /** What tells an element from its siblings: its tag and its data attributes. */
 const keyOf = (node: Node): string =>
-  [node.nodeName, ...((node as Element).attributes ?? [])]
-    .map((part) =>
-      typeof part === "string" ? part : part.name.startsWith("data-") ? `${part.name}=${part.value}` : "",
-    )
-    .join(" ");
+  [...((node as Element).attributes ?? [])]
+    .filter(({ name }) => name.startsWith("data-"))
+    .map(({ name, value }) => ` ${name}=${value}`)
+    .join("")
+    .concat(node.nodeName);
 
 function paintAttributes(shown: Element, wanted: Element): void {
   for (const { name } of [...shown.attributes]) if (!wanted.hasAttribute(name)) shown.removeAttribute(name);
@@ -15,7 +15,10 @@ function paintAttributes(shown: Element, wanted: Element): void {
 
 /** Text that the user is typing, or a slider that is being dragged, and that no handler has seen yet. */
 const isBeingEdited = (control: HTMLInputElement): boolean =>
-  control.localName === "input" && control.value !== control.getAttribute("value") && control.matches(":focus");
+  control.localName === "input" &&
+  control.type !== "checkbox" &&
+  control.value !== control.getAttribute("value") &&
+  control.matches(":focus");
 
 /** The attributes only give a control its first value. Its current one is a property. */
 function paintValue(shown: HTMLInputElement, wanted: HTMLInputElement): void {

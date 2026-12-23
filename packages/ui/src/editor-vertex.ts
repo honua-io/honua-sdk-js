@@ -192,7 +192,7 @@ function renderFieldHtml(f: EditorFieldSchema, val: unknown, meta: readonly [Edi
   if (f.type === "boolean") {
     ctrl = `<label class="honua-editor-check"><input type="checkbox" data-editor-field="${nm}"${val ? " checked" : ""}${dis}/><span>${lbl}</span></label>`;
   } else if (f.type === "select") {
-    ctrl = `<select class="honua-select" ${attrs}><option value="">—</option>${normOpts(f.options)
+    ctrl = `<select class="honua-select" ${attrs}><option value="" selected>—</option>${normOpts(f.options)
       .map(
         (o) =>
           `<option value="${escapeHtml(o.value)}"${o.value === sv ? " selected" : ""}>${escapeHtml(o.label ?? o.value)}</option>`,
