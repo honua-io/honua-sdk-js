@@ -208,6 +208,7 @@ export class HonuaMapElement extends HonuaBaseElement {
   protected ls: ExplorationSnapshot | null = null;
   #iSt = false;
   #giveNoArea: (() => void) | null = null;
+  #setUpCx: ExplorationContext | null = null;
   protected iLd = false;
   protected lBm: string | null = null;
   protected lCs = -1;
@@ -391,26 +392,31 @@ export class HonuaMapElement extends HonuaBaseElement {
 
   protected override onConnected(): void {
     this.#mkDom();
-    const cx = this.cx;
-    const onSel = this.ga("on-select");
-    if (onSel && cx)
-      this.addCleanup(cx.addRules(parseDeclarativeActionString("feature.selected", onSel, this.actorId)));
-    const cf = this.ga("color-field");
-    if (cf && cx) cx.setColorField(cf, this.ao);
-    const bm = this.ga("basemap");
-    if (bm && cx && this.canPublish("basemap") && cx.getSnapshot().basemap === "daylight") cx.setBasemap(bm, this.ao);
     const src = this.ga("source");
-    if (!cx && src) {
-      const localCtx = createExplorationContext({ sourceId: src, colorField: cf ?? undefined });
+    if (!this.cx && src) {
+      const localCtx = createExplorationContext({ sourceId: src });
       this.context = localCtx;
       void this.#lSolo(localCtx, src);
     }
-    this.#attrP();
-    if (this.canPublish("extent")) this.#giveNoArea = this.cx?.expectVisibleArea() ?? null;
     void this.#initR();
   }
 
+  /** Tell a context what the attributes say. It can arrive after the map is connected. */
+  #setUp(cx: ExplorationContext): void {
+    this.#setUpCx = cx;
+    const onSel = this.ga("on-select");
+    if (onSel) this.addCleanup(cx.addRules(parseDeclarativeActionString("feature.selected", onSel, this.actorId)));
+    const cf = this.ga("color-field");
+    if (cf) cx.setColorField(cf, this.ao);
+    const bm = this.ga("basemap");
+    if (bm && this.canPublish("basemap") && cx.getSnapshot().basemap === "daylight") cx.setBasemap(bm, this.ao);
+    this.#attrP();
+    this.#giveNoArea?.();
+    this.#giveNoArea = this.canPublish("extent") ? cx.expectVisibleArea() : null;
+  }
+
   protected override onDisconnected(): void {
+    this.#setUpCx = null;
     this.#giveNoArea?.();
     this.clearExtCam();
     cancelAnimationFrame(this.#pRf);
@@ -426,7 +432,10 @@ export class HonuaMapElement extends HonuaBaseElement {
     }
   }
 
-  protected override render(snapshot: ExplorationSnapshot): void {
+  protected override render(received: ExplorationSnapshot): void {
+    const isNew = this.cx && this.cx !== this.#setUpCx;
+    if (isNew) this.#setUp(this.cx!);
+    const snapshot = isNew ? this.cx!.getSnapshot() : received;
     this.ls = snapshot;
     this.#mkDom();
     const dg = snapshot.filterClauses.draw?.geometry;

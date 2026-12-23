@@ -48,3 +48,27 @@ it("shows that Unknown is chosen while another filter hides a part of its rows",
   await vi.waitFor(() => expect(pressed("data-category")).toEqual(["Unknown"]));
   expect(document.querySelector("[data-chart-reset]")).not.toBeNull();
 });
+
+it.each([
+  ["before", '<honua-map for="places" ATTRIBUTES></honua-map><honua-exploration id="places"></honua-exploration>'],
+  ["after", '<honua-exploration id="places"></honua-exploration><honua-map for="places" ATTRIBUTES></honua-map>'],
+])("applies the attributes of a map that stands %s its exploration", async (_name, page) => {
+  const attributes =
+    'preset="choropleth" field="zone" breaks="10,100" basemap="dark" color-field="status" on-select="filter:zone=$event.properties.zone"';
+  document.body.innerHTML = page.replace("ATTRIBUTES", attributes);
+  const { context } = document.querySelector<HonuaExplorationElement>("honua-exploration")!;
+  await vi.waitFor(() =>
+    expect(context.getSnapshot()).toMatchObject({
+      visualization: { kind: "choropleth", field: "zone", breaks: [10, 100] },
+      basemap: "dark",
+      colorField: "status",
+    }),
+  );
+  context.setFeatures([row("a", "open", 1), row("b", "open", 50)]);
+  const { actorId: from } = document.querySelector("honua-map") as unknown as { readonly actorId: string };
+  context.dispatchInteraction({ type: "feature.selected", from, feature: context.getSnapshot().allFeatures[1] });
+  await vi.waitFor(() => expect(context.getSnapshot().features.map(({ id }) => id)).toEqual(["b"]));
+  context.setVisualization({ kind: "heatmap" });
+  context.upsertFeature(row("c", "closed", 500));
+  await vi.waitFor(() => expect(context.getSnapshot().visualization).toEqual({ kind: "heatmap" }));
+});
