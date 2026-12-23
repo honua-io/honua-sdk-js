@@ -330,7 +330,8 @@ function onSegment(p: readonly number[], a: readonly number[], b: readonly numbe
   );
 }
 
-function segmentsIntersect(
+/** Whether two segments share a place, their ends included. */
+export function segmentsIntersect(
   a1: readonly number[],
   a2: readonly number[],
   b1: readonly number[],

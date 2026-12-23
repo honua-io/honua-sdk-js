@@ -3,7 +3,7 @@ import { HonuaCapabilityNotSupportedError, HonuaValidationError, assertNotAborte
 import type { SourceAccess } from "./http.js";
 import { imageWidth } from "./image-width.js";
 import { loadLibrary } from "./optional-peer.js";
-import { TILE_TYPE_NAMES } from "./pmtiles.js";
+import { TILE_TYPE_NAMES, declaredBounds } from "./pmtiles.js";
 import { discardReply, readBytes } from "./server-reply.js";
 
 interface TileRequest {
@@ -158,11 +158,8 @@ interface ArchiveHeader {
   readonly maxLat: number;
 }
 
-/** A header with nothing but zeros does not say where its tiles are. */
-function boundsOf({ minLon, minLat, maxLon, maxLat }: ArchiveHeader): BBox | undefined {
-  const bounds: BBox = [minLon, minLat, maxLon, maxLat];
-  return bounds.some(Boolean) ? bounds : undefined;
-}
+const boundsOf = ({ minLon, minLat, maxLon, maxLat }: ArchiveHeader): BBox | undefined =>
+  declaredBounds([minLon, minLat, maxLon, maxLat]);
 
 const DEFAULT_TILE_SIZE = 256;
 

@@ -788,5 +788,35 @@
       "file": "packages/sdk/test/memory-source.test.ts",
       "name": "ids of features that are added without one leave room for the ids that the application gives in the same batch"
     }
+  },
+  {
+    "name": "Decimals inside a list keep the words that the SQL engine stores",
+    "file": "packages/sdk/src/duckdb/index.ts",
+    "search": "  if (typeId === ARROW_LIST || typeId === ARROW_FIXED_SIZE_LIST) return readList(cellReaderOf(children[0]));\n",
+    "replacement": "",
+    "test": {
+      "file": "packages/sdk/test/duckdb-nested-values.test.ts",
+      "name": "reads the values inside lists, structs and maps like those of a column"
+    }
+  },
+  {
+    "name": "An archive without an area is placed at zero",
+    "file": "packages/sdk/src/pmtiles.ts",
+    "search": "(bounds.some(Boolean) ? bounds : undefined)",
+    "replacement": "bounds",
+    "test": {
+      "file": "packages/sdk/test/archive-bounds.test.ts",
+      "name": "the area of a tile archive is not known when its header has only zeros for it"
+    }
+  },
+  {
+    "name": "A polygon that crosses itself loses one side in a buffer",
+    "file": "packages/sdk/src/spatial/turf-buffer.ts",
+    "search": "geometry: untangled(turf, moveEast(geometry, -middle))",
+    "replacement": "geometry: moveEast(geometry, -middle)",
+    "test": {
+      "file": "packages/sdk/test/shape-buffer.test.ts",
+      "name": "keeps both sides of a polygon that crosses itself"
+    }
   }
 ]

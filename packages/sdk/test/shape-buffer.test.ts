@@ -352,3 +352,38 @@ it.each<[string, unknown, string]>([
     message: expect.stringContaining(problem),
   });
 });
+
+const crossing = (...ring: Position[]): Polygon => ({ type: "Polygon", coordinates: [[...ring, ring[0]]] });
+const [west, middle, east] = [-157, -156.95, -156.9];
+const lobe = (...ring: Position[]) => crossing([middle, 21.05], ...ring);
+const LOBES = [lobe([west, 21], [west, 21.1]), lobe([east, 21], [east, 21.1])];
+
+it.each<[string, Polygon]>([
+  ["crosses itself", crossing([west, 21], [east, 21.1], [east, 21], [west, 21.1])],
+  ["passes one of its corners twice", lobe([west, 21], [west, 21.1], [middle, 21.05], [east, 21], [east, 21.1])],
+])("keeps both sides of a polygon that %s", async (_what, bowTie) => {
+  const sides: MultiPolygon = { type: "MultiPolygon", coordinates: LOBES.map(({ coordinates }) => coordinates) };
+  const collection: Geometry = { type: "GeometryCollection", geometries: [bowTie] };
+  const parts: Geometry = { type: "MultiPolygon", coordinates: [bowTie.coordinates] };
+  for (const radius of [RADIUS, -RADIUS / 4]) {
+    const expected = geodesicAreaSqMeters(await buffer(sides, radius));
+    for (const shape of [bowTie, parts, collection])
+      expect(geodesicAreaSqMeters(await buffer(shape, radius)) / expected).toBeCloseTo(1, 2);
+  }
+  for (const [longitude] of [[west + 0.01], [east - 0.01]])
+    expect(pointInPolygon([longitude, 21.05], [ringsOf(await buffer(bowTie, RADIUS))[0]])).toBe(true);
+});
+
+it("keeps the middle of a star, which its line goes around twice", async () => {
+  const tips = [0, 2, 4, 1, 3].map((tip) => (tip * 2 * Math.PI) / 5);
+  const star = crossing(...tips.map((turn) => [middle + 0.05 * Math.sin(turn), 21 + 0.05 * Math.cos(turn)]));
+  expect((await buffer(star, RADIUS)).coordinates).toHaveLength(1);
+});
+
+it("refuses a polygon that crosses itself when the package cannot take it apart", async () => {
+  const { buffer: turfBuffer } = await import("@turf/turf");
+  const engine = createSpatialEngine({ turf: { buffer: turfBuffer } });
+  const bowTie = crossing([west, 21], [east, 21.1], [east, 21], [west, 21.1]);
+  expect(() => engine.buffer(bowTie, { radiusMeters: RADIUS })).toThrow("a polygon that crosses itself");
+  expect(engine.buffer(elbow(-157, 21, [0.1, 0.02]), { radiusMeters: RADIUS }).geometry.type).toBe("Polygon");
+});

@@ -39,6 +39,7 @@ export type {
   HonuaSource,
   HonuaStream,
   HonuaSubscription,
+  MatchingExtent,
   MountedMap,
   MountOptions,
   PopupConfig,

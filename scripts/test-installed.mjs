@@ -54,7 +54,7 @@ function testAgentIndex() {
 }
 
 const sdk = `
-import { createHonua, filter } from "@honua/sdk";
+import { type MatchingExtent, createHonua, filter } from "@honua/sdk";
 import { queryAll } from "@honua/sdk/query";
 const honua = createHonua({baseUrl:"https://demo.honua.io",fetch:async (url)=>{
   const target=new URL(String(url));
@@ -73,6 +73,8 @@ try{
   const result=await queryAll(source,{filter:where,limit:200});
   const place:(typeof result.features)[number]["geometry"]=result.features[0]?.geometry??null;
   if(result.features[0]?.id!==1||place?.type!=="Point")throw Error("invalid feature");
+  const isRead=(area:MatchingExtent|null)=>area?.isComputedByClient===true;
+  if(isRead([0,0,1,1]))throw Error("invalid extent");
 }finally{
   await honua.dispose();
 }`;
