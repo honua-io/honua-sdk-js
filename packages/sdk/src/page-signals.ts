@@ -43,6 +43,7 @@ function transferLimitFlags(payload: Payload): unknown[] {
 
 /** The one place that decides whether a reply left matching rows on the server. */
 export function moreRowsRemain(payload: Payload, page: PageProgress = COMPLETE): boolean {
+  if (page.received > 0) return false;
   const { offset = 0, received = 0, limit } = page;
   const flags = transferLimitFlags(payload);
   if (flags.some(Boolean) || nextPageHref(payload) !== undefined) return true;
