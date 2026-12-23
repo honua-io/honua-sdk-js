@@ -105,7 +105,9 @@ function layersOf({ vector_layers = [], tilestats }: ArchiveMetadata): ArchiveLa
   }));
 }
 
-const SCHEME = "pmtiles";
+/** The `pmtiles` peer reads addresses with its own scheme only, which an app may have given to a handler of its own. */
+const PEER_SCHEME = "pmtiles";
+const SCHEME = `honua-${PEER_SCHEME}`;
 const openArchives = new Map<string, TileHandler>();
 
 const readTile: TileHandler = async (request, abort) => {
@@ -113,7 +115,7 @@ const readTile: TileHandler = async (request, abort) => {
   const key = address.replace(/\/\d+\/\d+\/\d+$/, "");
   const read = openArchives.get(key);
   if (!read) throw new HonuaValidationError("The archive is no longer on a map");
-  return read(request, abort);
+  return read({ ...request, url: `${PEER_SCHEME}://${address}` }, abort);
 };
 
 function freeKey(url: string): string {

@@ -72,7 +72,7 @@ it.each(FORMATS)("stops serving $file when the map is disposed as soon as its ti
   const url = `https://gis.example.org${format.file}`;
   await expect(map.addLayer({ url, id: "late" })).rejects.toMatchObject({ code: "honua.aborted" });
   expect(library.sources.has("late")).toBe(false);
-  expect([...library.handlers.keys()].filter((scheme) => scheme !== "pmtiles")).toEqual([]);
+  expect([...library.handlers.keys()].filter((scheme) => scheme !== "honua-pmtiles")).toEqual([]);
 
   library.addProtocol = register;
   const later = await mountOn(client, library, url);
@@ -110,6 +110,20 @@ it("reads an image with the driver of the caller", async () => {
   await library.readTile(tileOf(library.sources.get("dem")));
   expect(driver.fromCustomClient).toHaveBeenCalled();
   await map.dispose();
+});
+
+it("leaves the handler that an app registered for its own archives in place", async () => {
+  const { serve } = rangeServer({ "/parcels.pmtiles": archiveWithOneTile(TILE) });
+  const library = createMapLibrary();
+  const ownHandler = async () => ({ data: "the app's own tile" });
+  library.addProtocol("pmtiles", ownHandler);
+  const client = createHonua({ baseUrl: "https://gis.example.org", fetch: serve });
+  const map = await mountOn(client, library, "https://gis.example.org/parcels.pmtiles");
+  expect(library.handlers.get("pmtiles")).toBe(ownHandler);
+  const [source] = library.sources.values();
+  expect((await library.readTile(tileOf(source))).data).toEqual(TILE);
+  await map.dispose();
+  expect(library.handlers.get("pmtiles")).toBe(ownHandler);
 });
 
 it("reads an archive again when it changed on the server", async () => {
