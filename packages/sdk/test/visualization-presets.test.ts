@@ -506,30 +506,30 @@ describe("handlers of a mounted map", () => {
     await mounted.dispose();
     expect(counts()).toEqual([]);
   });
+});
 
-  it("draws the latest rows once the style that the app has set is ready", async () => {
-    const mock = createMockMapLibre();
-    let style: object | undefined = { layers: [] };
-    class RestylingMap extends mock.Map {
-      getStyle = () => style;
-      loaded = () => Boolean(style);
-      isStyleLoaded = () => Boolean(style);
-    }
-    await using honua = createHonua();
-    const source = { id: "gauges", features: SAMPLE_POINTS };
-    const mounted = await honua.mount({} as HTMLElement, { source, maplibre: { Map: RestylingMap } });
-    mock.sources.clear();
-    mock.layers.clear();
-    style = undefined;
-    mounted.setFeatures(SAMPLE_POINTS);
-    mounted.setFeatures(SAMPLE_POINTS.slice(1));
-    expect(mock.sources.size).toBe(0);
-    style = { layers: [] };
-    for (const ready of mock.handlers.get("style.load")!) ready();
-    await vi.waitFor(() => expect(mock.layers.size).toBeGreaterThan(0));
-    expect(mock.sources.get("gauges").data.features).toHaveLength(1);
-    await mounted.dispose();
-  });
+it("draws the latest rows once the style that the app has set is ready", async () => {
+  const mock = createMockMapLibre();
+  let style: object | undefined = { layers: [] };
+  class RestylingMap extends mock.Map {
+    getStyle = () => style;
+    loaded = () => Boolean(style);
+    isStyleLoaded = () => Boolean(style);
+  }
+  await using honua = createHonua();
+  const source = { id: "gauges", features: SAMPLE_POINTS };
+  const mounted = await honua.mount({} as HTMLElement, { source, maplibre: { Map: RestylingMap } });
+  mock.sources.clear();
+  mock.layers.clear();
+  style = undefined;
+  mounted.setFeatures(SAMPLE_POINTS);
+  mounted.setFeatures(SAMPLE_POINTS.slice(1));
+  expect(mock.sources.size).toBe(0);
+  style = { layers: [] };
+  for (const ready of mock.handlers.get("style.load")!) ready();
+  await vi.waitFor(() => expect(mock.layers.size).toBeGreaterThan(0));
+  expect(mock.sources.get("gauges").data.features).toHaveLength(1);
+  await mounted.dispose();
 });
 
 it("reads each row a fixed number of times when the field of a choropleth has no numbers", () => {

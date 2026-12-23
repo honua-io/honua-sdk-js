@@ -692,8 +692,8 @@
   {
     "name": "The editor sends an id that the page made up",
     "file": "packages/ui/src/context-aggregation.ts",
-    "search": "id !== \"\" && !id.startsWith(MADE_UP_ID)",
-    "replacement": "id !== \"\"",
+    "search": "id && !id.startsWith(MADE_UP_ID)",
+    "replacement": "id",
     "test": {
       "file": "packages/ui/test/editor-save.test.ts",
       "name": "sends no change of a record of the context without an id"
