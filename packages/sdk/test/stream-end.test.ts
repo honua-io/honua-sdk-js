@@ -1,10 +1,8 @@
 import { HonuaCapabilityNotSupportedError, type HonuaStream, type StreamOptions, createHonua } from "@honua/sdk";
 import { afterEach, expect, it, vi } from "vitest";
+import { change, eventReply, streamReply } from "./support/event-stream.js";
 
 const url = "https://stream.example/events";
-const event = (id: number) => `id: ${id}\ndata: ${JSON.stringify({ kind: "delete", id })}\n\n`;
-const eventReply = (...ids: number[]) =>
-  new Response(ids.map(event).join(""), { headers: { "Content-Type": "text/event-stream" } });
 
 async function openStream(fetch: typeof globalThis.fetch, options: StreamOptions = {}): Promise<HonuaStream> {
   const client = createHonua({ fetch });
@@ -23,7 +21,7 @@ async function drain(stream: HonuaStream): Promise<{ readonly ids: unknown[]; re
 
 /** A reply that delivers events and then loses its connection. */
 function brokenReply(...ids: number[]): Response {
-  const chunks = ids.map((id) => new TextEncoder().encode(event(id)));
+  const chunks = ids.map((id) => new TextEncoder().encode(change(id)));
   const body = new ReadableStream<Uint8Array>({
     pull(controller) {
       const chunk = chunks.shift();
@@ -31,17 +29,21 @@ function brokenReply(...ids: number[]): Response {
       else controller.error(new TypeError("connection reset"));
     },
   });
-  return new Response(body, { headers: { "Content-Type": "text/event-stream" } });
+  return streamReply(body);
 }
 
 class FakeWebSocket extends EventTarget {
-  static last: FakeWebSocket;
+  static last: FakeWebSocket | undefined;
   constructor() {
     super();
     FakeWebSocket.last = this;
   }
   receive(id: number): void {
-    this.dispatchEvent(new MessageEvent("message", { data: JSON.stringify({ kind: "upsert", id, feature: {} }) }));
+    this.dispatchEvent(
+      new MessageEvent("message", {
+        data: JSON.stringify({ type: "feature-change", operation: "delete", objectId: id }),
+      }),
+    );
   }
   finish(outcome: { readonly code: number; readonly wasClean: boolean }): void {
     this.dispatchEvent(Object.assign(new Event("close"), outcome));
@@ -49,7 +51,10 @@ class FakeWebSocket extends EventTarget {
   close(): void {}
 }
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  FakeWebSocket.last = undefined;
+});
 
 it("ends the iterator with the error when a stream fails and reconnect is off", async () => {
   const refused = await openStream(async () => new Response("", { status: 403 }), { reconnect: false });
@@ -84,7 +89,9 @@ it("ends the iterator with the last error once the reconnect attempts are used u
 });
 
 it("ends the iterator without an error when the server finishes the stream", async () => {
-  expect(await drain(await openStream(async () => eventReply(1, 2)))).toEqual({ ids: [1, 2] });
+  expect(await drain(await openStream(async () => eventReply(change(1), change(2)), { reconnect: false }))).toEqual({
+    ids: [1, 2],
+  });
 });
 
 it("ends the iterator without an error when the stream is closed after a failure", async () => {
@@ -100,7 +107,7 @@ it("stops waiting to reconnect when the stream is closed", async () => {
   const fetch = vi.fn(async () => new Response("", { status: 503 }));
   const stream = await openStream(fetch, { reconnect: true, reconnectBaseMs: 30 });
   const drained = drain(stream);
-  await new Promise((resolve) => stream.on("reconnecting", resolve));
+  await new Promise((resolve) => stream.on("state", ({ data }) => data.state === "retrying" && resolve(data)));
   await stream.close();
   expect(await drained).toEqual({ ids: [] });
   await new Promise((resolve) => setTimeout(resolve, 60));
@@ -117,8 +124,9 @@ it.each([
   ["is finished by the server", (socket: FakeWebSocket) => socket.finish({ code: 1000, wasClean: true }), undefined],
 ])("ends the iterator when a WebSocket %s", async (_case, stop, error) => {
   vi.stubGlobal("WebSocket", FakeWebSocket);
-  const stream = await openStream(fetch, { transport: "websocket" });
+  const stream = await openStream(fetch, { transport: "websocket", reconnect: false });
   const drained = drain(stream);
+  await vi.waitFor(() => expect(FakeWebSocket.last).toBeDefined());
   FakeWebSocket.last.receive(1);
   stop(FakeWebSocket.last);
   const result = await drained;
@@ -145,26 +153,27 @@ it("reads a JSON or XML answer as no event stream, also when a blank line ends i
   }
 });
 
-it("does not ask again when the address answers with data that is no event stream", async () => {
+it("says so, and does not ask again, when the address answers with data that is no event stream", async () => {
   let requests = 0;
   const fetch = async () => {
     requests += 1;
     return requests > 1 ? new Response("", { status: 403 }) : Response.json({ features: [] });
   };
-  const stream = await openStream(fetch, { reconnect: true, maxReconnectAttempts: 0 });
-  expect(await drain(stream)).toEqual({ ids: [] });
+  const { ids, error } = await drain(await openStream(fetch));
+  expect(ids).toEqual([]);
+  expect(error).toMatchObject({ message: expect.stringContaining("application/json") });
   expect(requests).toBe(1);
 });
 
 it("is finished when its signal was aborted before it started", async () => {
-  const fetch = vi.fn(async () => eventReply(1));
+  const fetch = vi.fn(async () => eventReply(change(1)));
   expect(await drain(await openStream(fetch, { signal: AbortSignal.abort() }))).toEqual({ ids: [] });
   expect(fetch).not.toHaveBeenCalled();
 });
 
 it("finishes a waiting reader at once when closed, although the connection is slow to cancel", async () => {
   const body = new ReadableStream({ cancel: () => new Promise(() => {}) });
-  const stream = await openStream(async () => new Response(body, { headers: { "Content-Type": "text/event-stream" } }));
+  const stream = await openStream(async () => streamReply(body));
   const waiting = stream[Symbol.asyncIterator]().next();
   await new Promise((resolve) => setTimeout(resolve, 10));
   void stream.close();

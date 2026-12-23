@@ -1,4 +1,5 @@
 import { HonuaCapabilityNotSupportedError } from "./errors.js";
+import { layerAddress } from "./layer.js";
 import type { FeatureEdits, SourceCapabilities, SourceProtocol } from "./types.js";
 
 export const DEFAULT_CAPS: SourceCapabilities = {
@@ -52,7 +53,7 @@ export function remoteCapabilities(protocol: SourceProtocol, base: string, id: s
   const supported = {
     ...DEFAULT_CAPS,
     edit: writable,
-    stream: gs,
+    stream: gs && !!layerAddress(base),
   };
   let state = { caps: supported, allows: (_action: string) => true };
   return {

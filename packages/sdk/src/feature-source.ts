@@ -4,7 +4,7 @@ import { HonuaValidationError } from "./errors.js";
 import { applyQueryInMemory, computeFeaturesBBox } from "./filter.js";
 import { type HttpTransport, withSourceAccess } from "./http.js";
 import { extractFeatures, makeQueryResult } from "./protocols-result.js";
-import { createFeatureStream } from "./realtime.js";
+import { createFeatureStream, createLayerStream } from "./realtime.js";
 import type {
   EditItemResult,
   FeatureEdits,
@@ -392,7 +392,7 @@ export function createRemoteFeatureSource<P extends Props = Props>(
     inspect: remoteInspection(ctx, reads.query),
     stream(streamOpts) {
       requireCap("stream", ctx);
-      return createFeatureStream<P>(id, transport, { ...streamOpts, url: streamOpts?.url ?? base });
+      return createLayerStream<P>({ id, url: base, headers: options.headers }, transport, streamOpts);
     },
     async applyEdits(input, editOpts = {}) {
       ctx.capabilities.requireEdits(input);

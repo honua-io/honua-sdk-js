@@ -1,26 +1,41 @@
-import type { Feature, Geometry } from "geojson";
-import { HonuaCapabilityNotSupportedError, HonuaNetworkError } from "./errors.js";
 import { createEventBus } from "./events.js";
 import { createGeofences } from "./geofences.js";
 import type { HttpTransport } from "./http.js";
+import { streamAddress } from "./layer.js";
 import { PendingEvents } from "./pending-events.js";
-import { type RequestContext, isStructured, parseBody, readBytes, rejectFailure } from "./server-reply.js";
-import type { FeatureDelta, HonuaEvent, HonuaStream, StreamOptions } from "./types.js";
+import type { StreamChange } from "./stream-messages.js";
+import type { FeatureDelta, HonuaEvent, HonuaStream, StreamOptions, StreamState, StreamStateChange } from "./types.js";
 
-/** Resolves after the delay, or at once when the signal aborts. */
-function pause(delayMs: number, signal: AbortSignal): Promise<void> {
-  return new Promise((resolve) => {
-    const finish = () => {
-      clearTimeout(timer);
-      signal.removeEventListener("abort", finish);
-      resolve();
-    };
-    const timer = setTimeout(finish, delayMs);
-    signal.addEventListener("abort", finish, { once: true });
-    if (signal.aborted) finish();
+const REMEMBERED_CHANGES = 1_000;
+
+/** The server may deliver a change more than once, above all after a new connection. */
+function createRepeatCheck(): (eventId: string | undefined) => boolean {
+  const seen = new Set<string>();
+  return (eventId) => {
+    if (eventId === undefined) return false;
+    if (seen.has(eventId)) return true;
+    seen.add(eventId);
+    if (seen.size > REMEMBERED_CHANGES) seen.delete(seen.values().next().value as string);
+    return false;
+  };
+}
+
+/** Follow a feature layer at its own server, or at the address in the options. */
+export function createLayerStream<P extends Record<string, unknown>>(
+  layer: { readonly id: string; readonly url: string; readonly headers?: Readonly<Record<string, string>> },
+  transport: HttpTransport,
+  { url, ...options }: StreamOptions = {},
+): HonuaStream<P> {
+  if (url) return createFeatureStream(layer.id, transport, { ...options, url });
+  const headers = { ...layer.headers, ...options.headers };
+  return createFeatureStream(layer.id, transport, {
+    ...options,
+    headers,
+    url: streamAddress(layer.url, options.snapshot),
   });
 }
 
+/** A stream of the changes at `options.url`. Without an address it carries only what the caller pushes. */
 export function createFeatureStream<P extends Record<string, unknown> = Record<string, unknown>>(
   sourceId: string,
   transport: HttpTransport,
@@ -28,260 +43,78 @@ export function createFeatureStream<P extends Record<string, unknown> = Record<s
 ): HonuaStream<P> {
   const bus = createEventBus();
   const controller = new AbortController();
+  const { signal } = controller;
   const events = new PendingEvents<HonuaEvent<FeatureDelta<P>>>();
-  const { evaluateWatchers, registerZoneWatcher, clear } = createGeofences<P>(sourceId, bus, controller.signal);
-
-  let closed = false;
+  const { evaluateWatchers, registerZoneWatcher, clear } = createGeofences<P>(sourceId, bus, signal);
+  const isRepeated = createRepeatCheck();
+  let state: StreamState = options.url ? "connecting" : "live";
   let lastCursor = options.cursor;
-  let ws: WebSocket | undefined;
-  let activeReader: ReadableStreamDefaultReader<Uint8Array> | undefined;
 
-  if (options.signal) {
-    if (options.signal.aborted) {
-      closed = true;
-      controller.abort();
-      events.close();
-    } else {
-      options.signal.addEventListener(
-        "abort",
-        () => {
-          void close();
-        },
-        { once: true },
-      );
-    }
+  function setState(change: StreamStateChange): void {
+    if (state === "closed") return;
+    state = change.state;
+    if (state === "closed") options.signal?.removeEventListener("abort", close);
+    if (change.error) bus.emit("realtime.error", { error: change.error }, { sourceId });
+    bus.emit("realtime.state", change, { sourceId });
   }
 
-  function enqueue(delta: FeatureDelta<P>, cursor?: string): void {
-    if (closed) return;
-    if (cursor) lastCursor = cursor;
-    const topic = delta.kind === "snapshot" ? "realtime.snapshot" : "realtime.delta";
-    const event = bus.emit(topic, delta as any, { sourceId, cursor: lastCursor }) as HonuaEvent<FeatureDelta<P>>;
+  function push(delta: FeatureDelta<P>, cursor?: string): void {
+    if (state === "closed") return;
+    if (cursor || delta.kind === "reset") lastCursor = cursor;
+    const topic = delta.kind === "upsert" || delta.kind === "delete" ? "delta" : delta.kind;
+    const event = bus.emit(`realtime.${topic}`, delta as any, { sourceId, cursor: lastCursor });
     evaluateWatchers(delta, lastCursor);
-
-    events.push(event);
+    events.push(event as HonuaEvent<FeatureDelta<P>>);
   }
 
-  function reportError(cause: unknown): Error {
-    const error = cause instanceof Error ? cause : new Error(String(cause));
-    bus.emit("realtime.error", { error }, { sourceId });
-    return error;
+  function receive({ delta, cursor, eventId }: StreamChange): void {
+    if (!isRepeated(eventId)) push(delta as FeatureDelta<P>, cursor);
   }
 
-  function parseWirePayload(raw: string, eventType?: string, id?: string): void {
-    if (!raw.trim()) return;
+  async function follow(address: string): Promise<void> {
     try {
-      const parsed = JSON.parse(raw) as Record<string, unknown>;
-      if (parsed.type === "Feature") {
-        enqueue({ kind: "upsert", id: (parsed as any).id, feature: parsed as unknown as Feature<Geometry, P> }, id);
-      } else if (parsed.type === "FeatureCollection" && Array.isArray(parsed.features)) {
-        enqueue({ kind: "snapshot", features: parsed.features as Feature<Geometry, P>[] }, id);
-      } else if (parsed.kind === "delete" || eventType === "delete") {
-        enqueue({ kind: "delete", id: (parsed.id ?? id) as string | number }, id);
-      } else if (parsed.kind === "upsert" && parsed.feature) {
-        enqueue(
-          {
-            kind: "upsert",
-            id: (parsed.id ?? (parsed.feature as any).id) as string | number,
-            feature: parsed.feature as Feature<Geometry, P>,
-          },
-          (parsed.cursor as string | undefined) ?? id,
-        );
-      } else if (parsed.kind === "snapshot" && Array.isArray(parsed.features)) {
-        enqueue(
-          { kind: "snapshot", features: parsed.features as Feature<Geometry, P>[] },
-          (parsed.cursor as string | undefined) ?? id,
-        );
-      }
-    } catch (err) {
-      reportError(err);
-    }
-  }
-
-  /** What remains is an unfinished event, or an answer that is no event stream at all. */
-  async function processLastChunk(text: string, request: RequestContext): Promise<void> {
-    if (closed || !text.trim()) return;
-    await rejectFailure(parseBody(text), request);
-    processSseChunk(text);
-  }
-
-  /** Returns the text after the last complete event. */
-  async function readSseBody(body: ReadableStream<Uint8Array>): Promise<string> {
-    const reader = body.getReader();
-    activeReader = reader;
-    const decoder = new TextDecoder();
-    let buffer = "";
-    try {
-      while (!closed) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        const frames = buffer.split(/\r?\n\r?\n/);
-        buffer = frames.pop() ?? "";
-        for (const frame of frames) processSseChunk(frame);
-      }
-    } finally {
-      if (activeReader === reader) activeReader = undefined;
-      reader.releaseLock();
-    }
-    return buffer;
-  }
-
-  async function startSseLoop(streamUrl: string): Promise<void> {
-    const maxAttempts = options.maxReconnectAttempts ?? 5;
-    const baseMs = options.reconnectBaseMs ?? 500;
-    let attempt = 0;
-
-    while (!closed) {
-      try {
-        const headers: Record<string, string> = {
-          Accept: "text/event-stream",
-          ...options.headers,
-        };
-        if (lastCursor) headers["Last-Event-ID"] = lastCursor;
-
-        const response = await transport.request(streamUrl, {
-          headers,
-          signal: controller.signal,
-          timeoutMs: 0,
-          retries: 0,
-        });
-        attempt = 0;
-
-        if (closed) {
-          await response.body?.cancel().catch(() => {});
-          return;
-        }
-        const request = { url: response.url || streamUrl, method: "GET", headers };
-        if (isStructured(response)) {
-          await readBytes(response, request);
-          break;
-        }
-        if (!response.body) {
-          await processLastChunk(await response.text(), request);
-          break;
-        }
-        await processLastChunk(await readSseBody(response.body), request);
-        if (!options.reconnect) break;
-      } catch (cause) {
-        if (closed) return;
-        const error = reportError(cause);
-        if (options.reconnect === false || attempt >= maxAttempts) return events.end(error);
-        attempt += 1;
-        const delayMs = Math.min(10_000, baseMs * 2 ** (attempt - 1));
-        bus.emit("realtime.reconnecting", { attempt, delayMs }, { sourceId });
-        await pause(delayMs, controller.signal);
-      }
-    }
-    events.end();
-  }
-
-  function processSseChunk(frame: string): void {
-    let eventName: string | undefined;
-    let eventId: string | undefined;
-    const dataLines: string[] = [];
-    for (const line of frame.split(/\r?\n/)) {
-      if (line.startsWith(":")) continue;
-      if (line.startsWith("event:")) eventName = line.slice(6).trim();
-      else if (line.startsWith("id:")) eventId = line.slice(3).trim();
-      else if (line.startsWith("data:")) dataLines.push(line.slice(5).trimStart());
-    }
-    if (dataLines.length > 0) {
-      parseWirePayload(dataLines.join("\n"), eventName, eventId);
-    }
-  }
-
-  function startWebSocket(wsUrl: string): void {
-    if (typeof WebSocket === "undefined") {
-      events.end(new HonuaCapabilityNotSupportedError("websocket", "stream", sourceId));
-      return;
-    }
-    const url = lastCursor
-      ? `${wsUrl}${wsUrl.includes("?") ? "&" : "?"}cursor=${encodeURIComponent(lastCursor)}`
-      : wsUrl;
-    ws = new WebSocket(url);
-    ws.addEventListener("message", (msg) => {
-      if (typeof msg.data === "string") parseWirePayload(msg.data);
-    });
-    const fail = (reason: string) => {
-      if (!closed && !events.ended) events.end(reportError(new HonuaNetworkError(reason, { url: wsUrl })));
-    };
-    ws.addEventListener("error", () => fail("WebSocket stream error"));
-    ws.addEventListener("close", ({ code, wasClean }) => {
-      if (wasClean) events.end();
-      else fail(`WebSocket stream closed with code ${code}`);
-    });
-  }
-
-  if (options.url && !closed) {
-    const resolved = transport.resolveUrl(options.url);
-    const useWs = options.transport === "websocket" || (options.transport !== "sse" && /^wss?:\/\//i.test(resolved));
-    if (useWs) {
-      startWebSocket(resolved);
-    } else {
-      void startSseLoop(resolved);
+      const { followStream } = await import("./stream-connection.js");
+      const url = transport.resolveUrl(address);
+      await followStream({ url, transport, options, signal, cursor: () => lastCursor, receive, setState });
+      events.end();
+      setState({ state: "closed" });
+    } catch (cause) {
+      const error = cause as Error;
+      events.end(error);
+      setState({ state: "closed", error });
     }
   }
 
   async function close(): Promise<void> {
-    if (closed) return;
-    closed = true;
+    if (signal.aborted) return;
     controller.abort();
     events.close();
-    if (activeReader) {
-      const readerToCancel = activeReader;
-      activeReader = undefined;
-      try {
-        await readerToCancel.cancel();
-      } catch {
-        // ignore cancel error
-      }
-    }
-    if (ws) {
-      try {
-        ws.close();
-      } catch {
-        // ignore close error
-      }
-      ws = undefined;
-    }
+    setState({ state: "closed" });
     clear();
     bus.clear();
   }
 
+  options.signal?.addEventListener("abort", close, { once: true });
+  if (options.signal?.aborted) void close();
+  else if (options.url) void follow(options.url);
+
   return {
     sourceId,
-
-    on(topic, fn, subOpts) {
-      return bus.on(`realtime.${topic}`, fn, subOpts);
+    get state() {
+      return state;
     },
-
-    onZoneEnter(zones, fn, subOpts) {
-      return registerZoneWatcher(zones, { transition: "enter", handler: fn }, subOpts);
-    },
-
-    onZoneExit(zones, fn, subOpts) {
-      return registerZoneWatcher(zones, { transition: "exit", handler: fn }, subOpts);
-    },
-
-    push(delta, cursor) {
-      enqueue(delta, cursor);
-    },
-
+    on: (topic, fn, subOpts) => bus.on(`realtime.${topic}`, fn, subOpts),
+    onZoneEnter: (zones, handler, subOpts) => registerZoneWatcher(zones, { transition: "enter", handler }, subOpts),
+    onZoneExit: (zones, handler, subOpts) => registerZoneWatcher(zones, { transition: "exit", handler }, subOpts),
+    push,
     close,
-
-    async [Symbol.asyncDispose]() {
-      await close();
-    },
-
-    [Symbol.asyncIterator](): AsyncIterator<HonuaEvent<FeatureDelta<P>>> {
-      return {
-        next: () => events.next(),
-        async return() {
-          await close();
-          return { value: undefined as any, done: true };
-        },
-      };
-    },
+    [Symbol.asyncDispose]: close,
+    [Symbol.asyncIterator]: () => ({
+      next: () => events.next(),
+      async return() {
+        await close();
+        return { value: undefined as any, done: true };
+      },
+    }),
   };
 }

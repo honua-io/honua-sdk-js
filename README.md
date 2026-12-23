@@ -151,9 +151,27 @@ A cancelled call always rejects with `HonuaAbortError`.
 - When the server refuses a token (401, 498 or 499), a `token` callback is called once more with `{ rejectedToken }`. If it returns another token, the request is sent once more: `token: (refused) => (refused ? refreshToken() : currentToken())`.
 - A `nextPage()` call that failed can be made again.
 
-### When a stream ends
+### Live changes
 
-`for await (const event of stream)` finishes when you call `stream.close()` or the server ends the stream. With `reconnect: true` a stream that the server ended is opened again instead. It throws the error when the stream fails and will not reconnect: `reconnect` is `false`, the attempts are used up, or it is a WebSocket. Events that arrived before the failure are delivered first. A connection that is lost is opened again up to `maxReconnectAttempts` times (5 by default), and `stream.on("reconnecting", handler)` reports each attempt. A new connection resumes after the last event, also when the server redirects the stream to another origin; sign-in details still stay behind. In a browser that origin has to allow the `Last-Event-ID` header.
+`layer.stream()` follows a feature layer at its own server, for `geoservices` and `grpc` layers. The server must have streaming turned on; when it does not, the error says so.
+
+```ts
+import { createHonua } from "@honua/sdk";
+
+await using client = createHonua({ baseUrl: "https://demo.honua.io" });
+const stream = client.layer("maui-parcels", 0).stream();
+for await (const { data, cursor } of stream) {
+  if (data.kind === "reset") console.log("Changes were missed: read the features again");
+  else console.log(data.kind, data.id, cursor);
+}
+```
+
+- **Messages.** `upsert` and `delete` carry one feature, and `operation` says whether it was inserted, updated or deleted. With `snapshot: true` the stream starts with a `snapshot` of the whole layer. `reset` means that the server no longer has some of the changes you missed. A message the SDK does not know ends the stream with an error.
+- **State.** `stream.state` is `connecting`, `live`, `retrying` or `closed`, and `stream.on("state", handler)` reports each step with the error behind it.
+- **Lost connections.** The stream connects again after 500 ms, and waits twice as long after each attempt that brings no event, up to 30 seconds. A longer wait asked for by the server is honoured. It resumes after the last event, and an event that the server repeats is delivered once. After 10 attempts in a row without an event, or a refusal such as 401 or 404, the stream closes. `reconnect: false` closes it with the first connection.
+- **The end.** `for await` finishes when you call `stream.close()`, and throws the error when the stream closes because of one. Events that arrived before are delivered first.
+- **Slow readers.** At most 1,000 events wait for a `for await` loop. When more arrive, the loop gets those 1,000 and then an error. Handlers added with `stream.on` see every event.
+- **Resuming later.** Keep the `cursor` of the last event and pass it as `stream({ cursor })`. A redirect to another origin keeps the cursor and leaves sign-in details behind. In a browser that origin has to allow the `Last-Event-ID` header.
 
 ### Remote queries and offline edits
 

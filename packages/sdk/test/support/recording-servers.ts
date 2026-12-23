@@ -32,6 +32,12 @@ const place = {
   geometry: { type: "Point", coordinates: [0, 0] },
   properties: { name: "Park" },
 };
+const placeChange = {
+  operation: "update",
+  objectId: place.id,
+  geometry: place.geometry,
+  attributes: place.properties,
+};
 const places = { type: "FeatureCollection", features: [place] };
 
 function pmtilesHeader(): Uint8Array {
@@ -92,7 +98,7 @@ const CONTENT: Readonly<Record<string, Route>> = {
   "/api/v1/admin/services": () => json({ data: { items: [] } }),
   "/events": () => ({
     headers: { "Content-Type": "text/event-stream" },
-    body: `id: place-1\ndata: ${JSON.stringify(place)}\n\n`,
+    body: `event: feature-change\nid: place-1\ndata: ${JSON.stringify(placeChange)}\n\n`,
   }),
   "/ogc/coverages/collections/dem": () => json({ id: "dem" }),
   "/ogc/coverages/collections/dem/coverage": () => json({ type: "Coverage" }),

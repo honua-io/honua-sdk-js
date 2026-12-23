@@ -271,7 +271,14 @@ export interface HonuaEvent<T = unknown> {
 }
 
 export interface FeatureDelta<P extends Record<string, unknown> = Record<string, unknown>> {
-  readonly kind: "upsert" | "delete" | "snapshot";
+  /**
+   * `snapshot` replaces every feature known so far. `reset` means that changes were missed which the server
+   * no longer has, so read the features again.
+   */
+  readonly kind: "upsert" | "delete" | "snapshot" | "reset";
+  /** What the server did, on a change that came from it. */
+  readonly operation?: "insert" | "update" | "delete";
+  readonly reason?: string;
   readonly id?: string | number;
   readonly feature?: Feature<Geometry, P>;
   readonly features?: readonly Feature<Geometry, P>[];
@@ -291,9 +298,10 @@ export interface HonuaEventMap {
   readonly "map.ready": { readonly sourceId?: string };
   readonly "map.viewport": { readonly bbox: BBox; readonly zoom: number; readonly center: [number, number] };
   readonly "realtime.delta": FeatureDelta<Record<string, unknown>>;
-  readonly "realtime.snapshot": { readonly features: readonly Feature[] };
+  readonly "realtime.snapshot": FeatureDelta<Record<string, unknown>>;
+  readonly "realtime.reset": FeatureDelta<Record<string, unknown>>;
   readonly "realtime.error": { readonly error: Error };
-  readonly "realtime.reconnecting": { readonly attempt: number; readonly delayMs: number };
+  readonly "realtime.state": StreamStateChange;
   readonly "geofence.entered": GeofenceEvent<Record<string, unknown>>;
   readonly "geofence.exited": GeofenceEvent<Record<string, unknown>>;
   readonly [topic: string]: unknown;
@@ -308,14 +316,31 @@ export interface HonuaSubscription {
   [Symbol.dispose](): void;
 }
 
+export type StreamState = "connecting" | "live" | "retrying" | "closed";
+
+export interface StreamStateChange {
+  readonly state: StreamState;
+  /** Why the connection was lost, or the stream closed. */
+  readonly error?: Error;
+  /** Attempts in a row without an event, and the wait before the next one, while retrying. */
+  readonly attempt?: number;
+  readonly delayMs?: number;
+}
+
 export interface StreamOptions {
+  /** Another address with the server's feature stream, such as a proxy. A layer knows its own. */
   readonly url?: string;
-  readonly transport?: "auto" | "sse" | "websocket" | "poll";
+  readonly transport?: "auto" | "sse" | "websocket";
+  /** Resume after this cursor of an earlier stream. */
   readonly cursor?: string;
+  /** Start with a snapshot of the layer's features, unless the cursor can still be resumed. */
+  readonly snapshot?: boolean;
+  /** Connect again when the connection ends (default: true). */
   readonly reconnect?: boolean;
+  /** Shortest wait before connecting again (default: 500). It doubles with each attempt, up to 30 seconds. */
   readonly reconnectBaseMs?: number;
+  /** Attempts in a row that bring no event before the stream ends with an error (default: 10). */
   readonly maxReconnectAttempts?: number;
-  readonly pollIntervalMs?: number;
   readonly signal?: AbortSignal;
   readonly headers?: Readonly<Record<string, string>>;
 }
@@ -332,8 +357,9 @@ export interface HonuaStream<P extends Record<string, unknown> = Record<string, 
   extends AsyncIterable<HonuaEvent<FeatureDelta<P>>>,
     AsyncDisposable {
   readonly sourceId: string;
+  readonly state: StreamState;
   on(
-    topic: "delta" | "snapshot" | "error" | "reconnecting",
+    topic: "delta" | "snapshot" | "reset" | "error" | "state",
     fn: (event: HonuaEvent<any>) => void,
     options?: SubscribeOptions,
   ): HonuaSubscription;

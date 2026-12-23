@@ -119,6 +119,7 @@ export function createHonua(options: HonuaOptions = {}): HonuaClient {
       ensureActive();
       const s = source.stream(streamOpts);
       activeStreams.add(s);
+      s.on("state", ({ data }) => data.state === "closed" && activeStreams.delete(s));
       return s;
     },
 

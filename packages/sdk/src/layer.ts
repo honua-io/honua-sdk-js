@@ -34,6 +34,15 @@ export function resolveLayer(locator: LayerLocator, transport: HttpTransport, ov
   };
 }
 
+/** Where the server of a feature layer sends its changes. */
+export function streamAddress(url: string, snapshot = false): string | undefined {
+  const layer = layerAddress(url);
+  if (!layer) return undefined;
+  const params = new URLSearchParams({ serviceId: layer.serviceId, layers: String(layer.layerId) });
+  if (snapshot) params.set("mode", "snapshot-then-delta");
+  return `${layer.baseUrl}/api/v1/streaming/features?${params}`;
+}
+
 export function layerAddress(url: string) {
   const parsed = new URL(url, "https://local.invalid");
   const match = /\/rest\/services\/([^/]+)\/(?:FeatureServer|MapServer)\/(\d+)\/?$/i.exec(parsed.pathname);
