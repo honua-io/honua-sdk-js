@@ -25,6 +25,7 @@ export const LAYERS = {
   editable: 72006,
   replica: 72007,
   points_900: 72008,
+  zones_north_first: 72009,
 } as const;
 export type LayerName = keyof typeof LAYERS;
 export const SERVICE = "sdk_conformance";
@@ -89,6 +90,10 @@ export async function storedRows(layer: LayerName, where = "1=1"): Promise<reado
 export async function storedExtent(layer: LayerName): Promise<readonly [number, number, number, number]> {
   const { extent } = await queryServer(layer, { returnExtentOnly: "true", outSR: "4326" });
   return [extent.xmin, extent.ymin, extent.xmax, extent.ymax];
+}
+
+export async function storedIds(layer: LayerName): Promise<readonly number[]> {
+  return (await queryServer(layer, { returnIdsOnly: "true" })).objectIds;
 }
 
 export async function storedCount(layer: LayerName, where = "1=1"): Promise<number> {
