@@ -279,12 +279,13 @@ export function groupCategoriesWithOverflow(
   const primaryEntries = listed.slice(0, maxCats).map(([key, group], i) => {
     const fallback = fallbackColors?.[key];
     const own = fallback && fallback !== otherColor ? fallback : palette[i % palette.length];
-    colorMap[key] = explicitCategories[key] || own;
-    return { ...group, color: colorMap[key] };
+    const color = explicitCategories[key] || own;
+    for (const value of group.storedValues) colorMap[`${value}`] = color;
+    return { ...group, color };
   });
   const others = listed.slice(maxCats);
-  for (const [key] of others) colorMap[key] = otherColor;
   const otherCategories = others.map(([, group]) => group);
+  for (const value of otherCategories.flatMap(({ storedValues }) => storedValues)) colorMap[`${value}`] = otherColor;
   const otherCount = otherCategories.reduce((sum, { count }) => sum + count, 0);
   const unknown = scope.find(isUnknownGroup);
   return { primaryEntries, colorMap, otherCategories, otherCount, otherLabel, otherColor, unknown };
