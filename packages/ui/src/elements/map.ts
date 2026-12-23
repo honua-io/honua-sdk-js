@@ -209,6 +209,8 @@ export class HonuaMapElement extends HonuaBaseElement {
   #iSt = false;
   #giveNoArea: (() => void) | null = null;
   #setUpCx: ExplorationContext | null = null;
+  #presetCx: ExplorationContext | null = null;
+  #dropRules = () => {};
   protected iLd = false;
   protected lBm: string | null = null;
   protected lCs = -1;
@@ -405,17 +407,30 @@ export class HonuaMapElement extends HonuaBaseElement {
   /** Tell a context what the attributes say. It can arrive after the map is connected. */
   #setUp(cx: ExplorationContext): void {
     this.#setUpCx = cx;
-    const onSel = this.ga("on-select");
-    if (onSel) this.addCleanup(cx.addRules(parseDeclarativeActionString("feature.selected", onSel, this.actorId)));
+    this.#dropRules();
+    this.#dropRules = cx.addRules(
+      parseDeclarativeActionString("feature.selected", this.ga("on-select") ?? "", this.actorId),
+    );
     const cf = this.ga("color-field");
     if (cf) cx.setColorField(cf, this.ao);
     const bm = this.ga("basemap");
     if (bm && this.canPublish("basemap") && cx.getSnapshot().basemap === "daylight") cx.setBasemap(bm, this.ao);
-    this.#attrP();
+  }
+
+  /** Do what the attributes say, and get the snapshot after it. A preset without a field waits for the one of the rows. */
+  #applyAttributes(cx: ExplorationContext): ExplorationSnapshot {
+    if (cx !== this.#setUpCx) this.#setUp(cx);
+    const { colorField, allFeatures } = cx.getSnapshot();
+    if (cx !== this.#presetCx && (this.ga("field") || colorField || allFeatures.length)) {
+      this.#presetCx = cx;
+      this.#attrP();
+    }
+    return cx.getSnapshot();
   }
 
   protected override onDisconnected(): void {
-    this.#setUpCx = null;
+    this.#setUpCx = this.#presetCx = null;
+    this.#dropRules();
     this.#giveNoArea?.();
     this.clearExtCam();
     cancelAnimationFrame(this.#pRf);
@@ -432,9 +447,7 @@ export class HonuaMapElement extends HonuaBaseElement {
   }
 
   protected override render(received: ExplorationSnapshot): void {
-    const isNew = this.cx && this.cx !== this.#setUpCx;
-    if (isNew) this.#setUp(this.cx!);
-    const snapshot = isNew ? this.cx!.getSnapshot() : received;
+    const snapshot = this.cx && this.cx !== this.#presetCx ? this.#applyAttributes(this.cx) : received;
     this.ls = snapshot;
     this.#mkDom();
     const dg = snapshot.filterClauses.draw?.geometry;

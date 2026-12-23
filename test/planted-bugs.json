@@ -672,7 +672,7 @@
   {
     "name": "A map ignores its attributes when its context arrives later",
     "file": "packages/ui/src/elements/map.ts",
-    "search": "if (isNew) this.#setUp(this.cx!);",
+    "search": "if (cx !== this.#setUpCx) this.#setUp(cx);",
     "replacement": "",
     "test": {
       "file": "packages/ui/test/group-choice.test.ts",
@@ -697,6 +697,16 @@
     "test": {
       "file": "packages/ui/test/editor-save.test.ts",
       "name": "sends no change of a record of the context without an id"
+    }
+  },
+  {
+    "name": "A map takes a field for its colors before the rows name one",
+    "file": "packages/ui/src/elements/map.ts",
+    "search": "(this.ga(\"field\") || colorField || allFeatures.length)",
+    "replacement": "allFeatures",
+    "test": {
+      "file": "packages/ui/test/group-choice.test.ts",
+      "name": "colors a map with a source of its own by the field that comes with the rows"
     }
   }
 ]

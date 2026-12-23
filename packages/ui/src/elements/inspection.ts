@@ -23,12 +23,16 @@ export class HonuaFeatureInspectionElement extends HonuaBaseElement {
     super("inspection");
   }
 
+  readonly #onKeyDown = (ev: KeyboardEvent): void => {
+    if (ev.key === "Escape" && this.cx?.getSnapshot().drawerOpen) this.cx.closeDrawer(this.ao);
+  };
+
   protected override onConnected(): void {
-    const onKeyDown = (ev: KeyboardEvent) => {
-      if (ev.key === "Escape" && this.cx?.getSnapshot().drawerOpen) this.cx.closeDrawer({ actorId: this.actorId });
-    };
-    window.addEventListener("keydown", onKeyDown);
-    this.addCleanup(() => window.removeEventListener("keydown", onKeyDown));
+    window.addEventListener("keydown", this.#onKeyDown);
+  }
+
+  protected override onDisconnected(): void {
+    window.removeEventListener("keydown", this.#onKeyDown);
   }
 
   protected override render(snapshot: ExplorationSnapshot): void {

@@ -1,6 +1,12 @@
 // @vitest-environment jsdom
 import { filter } from "@honua/sdk";
-import { type HonuaExplorationElement, defineHonuaElements } from "@honua/ui";
+import {
+  ExplorationContext,
+  type HonuaExplorationElement,
+  type HonuaMapElement,
+  defineHonuaElements,
+  registerHonuaSource,
+} from "@honua/ui";
 import { beforeAll, expect, it, vi } from "vitest";
 
 beforeAll(() => defineHonuaElements());
@@ -71,4 +77,52 @@ it.each([
   context.setVisualization({ kind: "heatmap" });
   context.upsertFeature(row("c", "closed", 500));
   await vi.waitFor(() => expect(context.getSnapshot().visualization).toEqual({ kind: "heatmap" }));
+});
+
+it.each([
+  ["with a source of its own", '<honua-map source="zoned" preset="categorical"></honua-map>'],
+  [
+    "with a style of its own",
+    '<honua-exploration><honua-map isolated preset="categorical"></honua-map></honua-exploration>',
+  ],
+  ["that shares its style", '<honua-exploration><honua-map preset="categorical"></honua-map></honua-exploration>'],
+])("colors a map %s by the field that comes with the rows", async (_name, page) => {
+  const features = ["north", "south"].map((zone, index) => ({
+    ...row(zone, "open"),
+    geometry: { type: "Point" as const, coordinates: [index, index] },
+    properties: { zone },
+  }));
+  registerHonuaSource("zoned", { id: "zoned", features, colorField: "zone" });
+  document.body.innerHTML = page;
+  await vi.waitFor(() => expect(document.querySelector("honua-map svg")).not.toBeNull());
+  document
+    .querySelector<HonuaExplorationElement>("honua-exploration")
+    ?.context.setFeatures(features, { colorField: "zone" });
+  const fills = () => [...document.querySelectorAll("honua-map circle[fill]")].map((dot) => dot.getAttribute("fill"));
+  await vi.waitFor(() => expect(fills()).toEqual(expect.arrayContaining(["#0072b2", "#e69f00"])));
+});
+
+it("follows the rule of a map once when the map comes back to an earlier context", async () => {
+  document.body.innerHTML = '<honua-map on-select="notify:info:Chosen"></honua-map>';
+  const map = document.querySelector<HonuaMapElement>("honua-map")!;
+  const [first, second] = [new ExplorationContext(), new ExplorationContext()];
+  for (const context of [first, second, first]) map.context = context;
+  const { actorId: from } = map as unknown as { readonly actorId: string };
+  for (const context of [first, second]) context.dispatchInteraction({ type: "feature.selected", from });
+  expect(first.getSnapshot().alerts.map(({ title }) => title)).toEqual(["Chosen"]);
+  expect(second.getSnapshot().alerts).toEqual([]);
+});
+
+it("adds a typed filter once and clears its text", async () => {
+  const context = show('<honua-filter-builder fields="status"></honua-filter-builder>');
+  context.setFeatures([row("a", "open"), row("b", "closed")]);
+  await vi.waitFor(() => expect(document.querySelector("[data-fb-value]")).not.toBeNull());
+  const input = document.querySelector<HTMLInputElement>("[data-fb-value]")!;
+  input.focus();
+  input.value = "open";
+  for (let press = 0; press < 2; press += 1)
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  await vi.waitFor(() => expect(context.getSnapshot().features.map(({ id }) => id)).toEqual(["a"]));
+  expect(Object.keys(context.getSnapshot().filterClauses)).toHaveLength(1);
+  expect(input.value).toBe("");
 });

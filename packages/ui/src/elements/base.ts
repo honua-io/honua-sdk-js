@@ -58,7 +58,6 @@ export abstract class HonuaBaseElement extends BaseHTMLElement {
   protected readonly actorId: string;
   #ctxClean: (() => void) | null = null;
   #unsub: HonuaSubscription | null = null;
-  #cleanups: Array<() => void> = [];
   #manualCtx = false;
   #wCol = false;
   #wMenu = false;
@@ -166,7 +165,6 @@ export abstract class HonuaBaseElement extends BaseHTMLElement {
     this.#unsub = null;
     this.#ctxClean?.();
     this.#ctxClean = null;
-    for (const cleanup of this.#cleanups.splice(0)) cleanup();
   }
 
   attributeChangedCallback(_name: string, oldValue: string | null, newValue: string | null): void {
@@ -200,10 +198,6 @@ export abstract class HonuaBaseElement extends BaseHTMLElement {
 
   protected emit(name: string, detail: unknown): void {
     this.dispatchEvent(new CustomEvent(name, { bubbles: true, composed: true, detail }));
-  }
-
-  protected addCleanup(fn: () => void): void {
-    this.#cleanups.push(fn);
   }
 
   protected subscribeSelfEcho(): boolean {
