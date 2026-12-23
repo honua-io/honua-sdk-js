@@ -10,7 +10,7 @@ import type {
   Geometry as WireGeometry,
 } from "@honua/geospatial-grpc/geospatial/v1/spatial_types_pb.js";
 import type { BBox, Feature, Geometry } from "geojson";
-import { crsName, declaredCrs, requestedEpsg } from "../crs.js";
+import { crsName, declaredCrs, requestedEpsg, resultCrs } from "../crs.js";
 import { HonuaCapabilityNotSupportedError, HonuaValidationError, isHonuaError } from "../errors.js";
 import { readPartPages, splitLongList, sumParts, unionBBox } from "../list-parts.js";
 import { splitObjectIds } from "../object-id-list.js";
@@ -89,9 +89,10 @@ type Mode = "query" | "count" | "extent";
 
 /** Learn the largest page after the server refused a larger one. */
 async function exceedsPageLimit(limit: number, error: unknown, { describe, pageLimit }: GrpcContext) {
-  if (!isHonuaError(error) || error.code !== INVALID_ARGUMENT || pageLimit.maximum) return false;
-  pageLimit.maximum = (await describe().catch(() => undefined))?.rowLimit;
-  return pageLimit.maximum !== undefined && limit > pageLimit.maximum;
+  if (!isHonuaError(error) || error.code !== INVALID_ARGUMENT || pageLimit.maximum !== undefined) return false;
+  const { rowLimit = 0 } = (await describe().catch(() => undefined)) ?? {};
+  if (rowLimit > 0) pageLimit.maximum = rowLimit;
+  return rowLimit > 0 && limit > rowLimit;
 }
 
 async function execute(query: HonuaQuery, ctx: GrpcContext, mode: Mode): Promise<QueryFeaturesResponse> {
@@ -149,9 +150,10 @@ async function readFeatures<P extends Record<string, unknown>>(
 ): Promise<QueryResult<P>> {
   const pushdown = Object.keys(query).filter((k) => query[k as keyof HonuaQuery] !== undefined);
   const meta = { sourceId: ctx.id, protocol: "grpc" as const, start: performance.now(), pushdown };
-  if (query.limit === 0) return makeQueryResult<P>(meta, { features: [], truncated: false });
+  if (query.limit === 0)
+    return makeQueryResult<P>({ ...meta, crs: crsName(requestedEpsg(query)) }, { features: [], truncated: false });
   const response = await execute(query, ctx, "query");
-  const crs = declaredCrs(response) ?? crsName(requestedEpsg(query));
+  const crs = resultCrs(query, { protocol: "grpc", id: ctx.id }, declaredCrs(response));
   const features = response.features.map(toFeature<P>);
   const truncated = moreRowsRemain({ exceededTransferLimit: response.exceededTransferLimit });
   if (truncated && !features.length) throw new HonuaValidationError("Pagination did not advance");

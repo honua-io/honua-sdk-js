@@ -170,7 +170,7 @@ for await (const { data, cursor } of stream) {
 - **State.** `stream.state` is `connecting`, `live`, `retrying` or `closed`, and `stream.on("state", handler)` reports each step with the error behind it.
 - **Lost connections.** The stream connects again after 500 ms, and waits twice as long after each attempt that brings no event, up to 30 seconds. A longer wait asked for by the server is honoured. It resumes after the last event, and an event that the server repeats is delivered once. After 10 attempts in a row without an event, or a refusal such as 401 or 404, the stream closes. `reconnect: false` closes it with the first connection.
 - **The end.** `for await` finishes when you call `stream.close()`, and throws the error when the stream closes because of one. Events that arrived before are delivered first.
-- **Slow readers.** At most 1,000 events wait for a `for await` loop. When more arrive, the loop gets those 1,000 and then an error. Handlers added with `stream.on` see every event.
+- **Slow readers.** At most 1,000 events wait for a `for await` loop. When more arrive, the loop gets those 1,000 and then an error, and the stream closes. A stream without a loop is not limited: handlers added with `stream.on` see every event. A handler that throws ends the stream with its error.
 - **Resuming later.** Keep the `cursor` of the last event and pass it as `stream({ cursor })`. A redirect to another origin keeps the cursor and leaves sign-in details behind. In a browser that origin has to allow the `Last-Event-ID` header.
 
 ### Remote queries and offline edits

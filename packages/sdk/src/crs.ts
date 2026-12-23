@@ -1,4 +1,4 @@
-import { HonuaValidationError } from "./errors.js";
+import { HonuaCapabilityNotSupportedError, HonuaValidationError } from "./errors.js";
 
 /** WGS 84 with longitude before latitude, the order of every coordinate the SDK returns. */
 export const CRS84 = "OGC:CRS84";
@@ -28,6 +28,18 @@ export function requestedEpsg({ crs }: { readonly crs?: string | number }): numb
   const code = crs === undefined ? WGS84 : epsgCode(crs);
   if (!code) throw new HonuaValidationError(`Expected an EPSG coordinate system, not "${crs}"`);
   return code;
+}
+
+/** Name the system the server used. Coordinates in another one than the query asked for are never passed on. */
+export function resultCrs(
+  query: { readonly crs?: string | number },
+  { protocol, id }: { readonly protocol: string; readonly id: string },
+  named: string | undefined,
+): string {
+  const wanted = crsName(requestedEpsg(query));
+  if (named && query.crs !== undefined && named !== wanted)
+    throw new HonuaCapabilityNotSupportedError(`crs ${wanted}`, protocol, id);
+  return named ?? wanted;
 }
 
 type Payload = Readonly<Record<string, unknown>>;

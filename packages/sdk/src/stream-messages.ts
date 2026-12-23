@@ -34,7 +34,7 @@ function readPayload({ data }: StreamMessage): Payload {
 }
 
 function readChange({ operation, eventId, objectId, featureId, geometry, attributes }: Payload) {
-  const id = (objectId ?? featureId) as string | number | undefined;
+  const id = (objectId ?? featureId ?? undefined) as string | number | undefined;
   if (id === undefined) throw new HonuaValidationError("The stream sent a change that names no feature");
   if (operation === "delete") return { eventId: eventId as string, delta: { kind: "delete", operation, id } as const };
   if (operation !== "insert" && operation !== "update")
@@ -47,6 +47,8 @@ function readChange({ operation, eventId, objectId, featureId, geometry, attribu
 function readSnapshot({ complete, features }: Payload): { readonly delta: FeatureDelta } {
   if (complete === false)
     throw new HonuaValidationError("The layer has more features than the server puts in a snapshot");
+  if (!Array.isArray(features) || !features.every((entry) => entry?.feature))
+    throw new HonuaValidationError("The stream sent a snapshot without features");
   const entries = features as readonly { readonly feature: Feature<Geometry, Payload> }[];
   return { delta: { kind: "snapshot", features: entries.map(({ feature }) => feature) } };
 }
@@ -59,13 +61,13 @@ function rejectStatus({ status, message, code }: Payload): void {
 
 /** Turns the messages of one connection into changes. */
 export function createMessageReader(): (message: StreamMessage) => StreamChange | "alive" | undefined {
-  let previous: number | undefined;
+  let previous = -1;
 
   function requireNext({ sequence }: Payload): void {
     if (typeof sequence !== "number") return;
-    if (previous !== undefined && sequence > previous + 1)
+    if (sequence > previous + 1 && previous >= 0)
       throw new HonuaNetworkError(`The stream lost ${sequence - previous - 1} messages`);
-    previous = sequence;
+    previous = Math.max(previous, sequence);
   }
 
   return (message) => {

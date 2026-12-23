@@ -3,7 +3,9 @@ import { HonuaError, filter } from "@honua/sdk";
 import { createAdminClient } from "@honua/sdk/admin";
 import { queryODataCollection } from "@honua/sdk/odata";
 import { queryAll } from "@honua/sdk/query";
+import type { Polygon } from "geojson";
 import { afterAll, beforeAll, expect, it } from "vitest";
+import { bboxToGeometry } from "../../src/bbox-geometry.js";
 import { LAYERS, environment, expected, storedExtent } from "./environment.js";
 import { type Transport, connect, idsHash, objectIdField, objectIdOf, openLayer } from "./sources.js";
 
@@ -116,6 +118,23 @@ each("selects rows in a view exactly or says that it cannot", [], async (transpo
   const { features } = await inView;
   expect(features).toHaveLength(group3InView.count);
   expect(idsHash(features)).toBe(group3InView.idsSha256);
+});
+
+const RELATED: readonly Transport[] = ["geoservices-rest", "grpc"];
+it.each(RELATED)("selects the rows within a shape over %s", async (transport) => {
+  const within = bboxToGeometry(group3InView.bbox);
+  const { features } = await queryAll(await open(transport), { filter: GROUP_3, within });
+  expect(idsHash(features)).toBe(group3InView.idsSha256);
+});
+
+it.each(RELATED)("selects the zone that contains a place over %s", async (transport) => {
+  const zones = await open(transport, "zones_utm");
+  const [zone] = (await zones.query({ limit: 1 })).features;
+  const [corner, , opposite] = (zone.geometry as Polygon).coordinates[0];
+  const middle = [(corner[0] + opposite[0]) / 2, (corner[1] + opposite[1]) / 2];
+  const { features } = await zones.query({ contains: { type: "Point", coordinates: middle } });
+  expect(features.map(objectIdOf)).toContain(objectIdOf(zone));
+  expect(features.length).toBeLessThan(expected.layers.zones_utm.count);
 });
 
 each("explains that a layer is missing", [], async (transport) => {

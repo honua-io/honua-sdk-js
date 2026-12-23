@@ -1,6 +1,6 @@
 import type { BBox, Feature, Geometry } from "geojson";
-import { crsName, declaredCrs, requestedEpsg } from "./crs.js";
-import { HonuaCapabilityNotSupportedError, HonuaValidationError } from "./errors.js";
+import { crsName, declaredCrs, requestedEpsg, resultCrs } from "./crs.js";
+import { HonuaValidationError } from "./errors.js";
 import { applyQueryInMemory, computeFeaturesBBox } from "./filter.js";
 import { readPartPages, splitLongList, sumParts, unionBBox } from "./list-parts.js";
 import { splitObjectIds } from "./object-id-list.js";
@@ -120,14 +120,6 @@ function trimFeature<P extends Record<string, unknown>>(
   };
 }
 
-/** Name the system the server used. Coordinates in another one than the query asked for are never passed on. */
-function resultCrs(query: HonuaQuery, ctx: PageContext, named: string | undefined): string {
-  const wanted = crsName(requestedEpsg(query));
-  if (named && query.crs !== undefined && named !== wanted)
-    throw new HonuaCapabilityNotSupportedError(`crs ${wanted}`, ctx.protocol, ctx.id);
-  return named ?? wanted;
-}
-
 async function readPage<P extends Record<string, unknown>>(
   query: HonuaQuery,
   ctx: PageContext,
@@ -136,7 +128,10 @@ async function readPage<P extends Record<string, unknown>>(
   const start = performance.now();
   const { url, pushdown } = await buildRequest(query, ctx, state);
   const meta = { sourceId: ctx.id, protocol: ctx.protocol, start, pushdown };
-  if (query.limit === 0) return { result: makeQueryResult<P>(meta, { features: [], truncated: false }) };
+  if (query.limit === 0)
+    return {
+      result: makeQueryResult<P>({ ...meta, crs: crsName(requestedEpsg(query)) }, { features: [], truncated: false }),
+    };
   const { payload, effectiveUrl, contentCrs, seen, requested } = await fetchPage(url, ctx, state);
   const rows = await pageFeatures<P>(payload, effectiveUrl, ctx);
   seen?.add(requested).add(effectiveUrl);
@@ -158,7 +153,11 @@ async function readPage<P extends Record<string, unknown>>(
   const wanted = isSharedLimit ? { ...query, limit: Math.max(0, query.limit - delivered) } : query;
   const { offset, truncated, nextOffset } = continuation(payload, wanted, { link, received, matched });
   const rowCrs = declaredCrs(rows.find(({ geometry }) => geometry)?.geometry);
-  const crs = resultCrs(query, ctx, declaredCrs(payload) ?? (contentCrs ? crsName(contentCrs) : rowCrs));
+  const crs = resultCrs(
+    query,
+    { protocol: ctx.protocol, id: ctx.id },
+    declaredCrs(payload) ?? (contentCrs ? crsName(contentCrs) : rowCrs),
+  );
   const result = makeQueryResult({ ...meta, crs }, { features, truncated, nextOffset });
   const track = state.track ?? trackPages(offset);
   track(result);
@@ -177,7 +176,7 @@ export const readCount = (query: HonuaQuery, ctx: PageContext): Promise<number> 
   sumParts(splitLongList(query, ctx.protocol), (part) => countRows(part, ctx));
 
 async function countRows(query: HonuaQuery, ctx: PageContext): Promise<number> {
-  const counted = { ...query, fields: undefined, orderBy: undefined, includeGeometry: false };
+  const counted = { ...query, fields: undefined, orderBy: undefined, limit: undefined, includeGeometry: false };
   const { result, total } = await readPage(counted, ctx, { countOnly: true });
   if (total !== undefined) return total;
   const isProbe = !ctx.isStatic && ctx.protocol in COUNT_PARAMS;

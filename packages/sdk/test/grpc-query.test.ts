@@ -37,6 +37,12 @@ describe("a page size above the server's maximum", () => {
     const { source } = openGrpcLayer(() => grpcRefusal(3, "No such field"), { maxRecordCount: MAXIMUM });
     await expect(source.query({ limit: 1 })).rejects.toThrow("No such field");
   });
+
+  it("is not looked for where the layer names no maximum", async () => {
+    const { source, requests } = openGrpcLayer(() => grpcRefusal(3, "No such field"), { maxRecordCount: 0 });
+    await expect(source.query({ limit: 1 })).rejects.toThrow("No such field");
+    expect(requests).toHaveLength(1);
+  });
 });
 
 describe("a reply that claims success but is not gRPC-Web", () => {

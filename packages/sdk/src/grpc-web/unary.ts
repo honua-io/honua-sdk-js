@@ -4,6 +4,8 @@ import { type RequestContext, explainReply, parseBody, readGrpcStatus } from "..
 
 export const GRPC_WEB_DATA_FLAG = 0x00;
 export const GRPC_WEB_TRAILER_FLAG = 0x80;
+/** Compressed frames count too, although they cannot be read. Text never starts with these bytes. */
+const startsFrame = (flags: number) => (flags & 0x7e) === 0;
 const FRAME_FLAGS: ReadonlySet<number> = new Set([GRPC_WEB_DATA_FLAG, GRPC_WEB_TRAILER_FLAG]);
 
 export interface GrpcWebDecodedFrames {
@@ -104,7 +106,7 @@ export function sendUnary(transport: HttpTransport, url: string, request: UnaryR
     async (response, context) => {
       const bytes = new Uint8Array(await response.arrayBuffer());
       // A proxy may answer with its own error page or object.
-      if (bytes.length && !FRAME_FLAGS.has(bytes[0]))
+      if (bytes.length && !startsFrame(bytes[0]))
         throw await explainReply({ status: 200, body: parseBody(new TextDecoder().decode(bytes)) }, context);
       const decoded = decodeGrpcWebFrames(bytes);
       await assertGrpcStatus(decoded, response, context);

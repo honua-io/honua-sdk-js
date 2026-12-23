@@ -123,6 +123,8 @@ describe("the messages of the server", () => {
     ["an unknown operation", change(1, { operation: "merge" }), 'unknown operation "merge"'],
     ["a change without a feature", change(1, { objectId: undefined }), "names no feature"],
     ["text that is not JSON", "event: feature-change\ndata: {oops\n\n", "not JSON"],
+    ["a snapshot without features", frame("snapshot", { complete: true }), "without features"],
+    ["a snapshot with an empty entry", frame("snapshot", { complete: true, features: [null] }), "without features"],
     ["an incomplete snapshot", frame("snapshot", { complete: false, features: [] }), "more features"],
   ])("raise an error for %s", async (_case, message, text) => {
     const { stream } = follow([send(message)]);
@@ -165,6 +167,13 @@ describe("a lost connection", () => {
     expect((await take(stream, 3)).map(({ id }) => id)).toEqual([1, 2, 3]);
     expect(cursors()).toEqual([undefined, "features:1"]);
     expect(states[2].error?.message).toContain("lost 1 message");
+  });
+
+  it("is not assumed when a message arrives twice", async () => {
+    const [first, second, third] = [0, 1, 2].map((sequence) => change(sequence + 1, { sequence }));
+    const { stream } = follow([stay(first, second, first, third)]);
+    expect((await take(stream, 3)).map(({ id }) => id)).toEqual([1, 2, 3]);
+    expect(requests).toHaveLength(1);
   });
 
   it("tells the app to read the features again when the server cannot resume", async () => {
@@ -236,7 +245,7 @@ describe("a reader", () => {
   const MANY = Array.from({ length: 1_500 }, (_, i) => change(i + 1));
 
   it("that falls behind gets the events that waited, and then an error", async () => {
-    const { stream } = follow([stay(...MANY)]);
+    const { stream, states } = follow([stay(...MANY)]);
     let heard = 0;
     stream.on("delta", () => {
       heard += 1;
@@ -245,7 +254,17 @@ describe("a reader", () => {
     const events = stream[Symbol.asyncIterator]();
     for (let id = 1; id <= 1_000; id += 1) expect((await events.next()).value.data.id).toBe(id);
     await expect(events.next()).rejects.toMatchObject({ code: "honua.stream.reader_behind" });
-    expect(stream.state).toBe("live");
+    expect(states.at(-1)).toMatchObject({ state: "closed", error: { code: "honua.stream.reader_behind" } });
+    expect((await events.next()).done).toBe(true);
+  });
+
+  it("that throws in a handler ends the stream with what it threw", async () => {
+    const { stream } = follow([send(change(1))]);
+    stream.on("delta", () => {
+      throw new TypeError("a mistake in the app");
+    });
+    expect(await failure(stream)).toMatchObject({ message: "a mistake in the app" });
+    expect(requests).toHaveLength(1);
   });
 
   it("that leaves its loop closes the connection", async () => {

@@ -26,7 +26,7 @@ export async function readPartPages<P extends Record<string, unknown>>(
   read: (part: HonuaQuery) => Promise<QueryResult<P>>,
 ): Promise<QueryResult<P>> {
   const result = await read(first);
-  if (!rest.length) return result;
+  if (!rest.length || first.limit === 0) return result;
   const withRest = ({ nextOffset: _ofPart, nextPage, ...page }: QueryResult<P>): QueryResult<P> => ({
     ...page,
     truncated: true,

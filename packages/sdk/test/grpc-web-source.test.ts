@@ -94,7 +94,10 @@ it("rejects missing gRPC status, unsupported frame flags and non-terminal traile
   await expect(client.layer(service, layer).query()).rejects.toThrow(/grpc-status/);
   const trailers = encodeGrpcWebFrame(new Uint8Array(), GRPC_WEB_TRAILER_FLAG);
   expect(() => decodeGrpcWebFrames(Uint8Array.from([...trailers, ...data]))).toThrow(HonuaValidationError);
-  expect(() => decodeGrpcWebFrames(encodeGrpcWebFrame(new Uint8Array(), 1))).toThrow(HonuaValidationError);
+  const compressed = encodeGrpcWebFrame(new Uint8Array(), 1);
+  expect(() => decodeGrpcWebFrames(compressed)).toThrow(HonuaValidationError);
+  fetch.mockResolvedValueOnce(new Response(Uint8Array.from(compressed)));
+  await expect(client.layer(service, layer).query()).rejects.toThrow(/frame flags/);
 });
 
 it("repeats a query while the service is unavailable, and lets the caller ask again for a failed page", async () => {

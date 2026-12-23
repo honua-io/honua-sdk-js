@@ -16,7 +16,7 @@ async function unwrapBatch(payload: Payload, request: RequestContext): Promise<P
 function batchRead(address: URL): ReadRequest | undefined {
   const [root] = /^.*?\/odata(?=\/)/i.exec(address.pathname) ?? [];
   if (root === undefined) return undefined;
-  const url = (address.pathname.slice(root.length + 1) + address.search).replaceAll("+", "%20");
+  const url = address.pathname.slice(root.length + 1) + address.search.replaceAll("+", "%20");
   const body = JSON.stringify({ requests: [{ id: "1", method: "GET", url }] });
   return {
     url: `${address.origin}${root}/$batch`,

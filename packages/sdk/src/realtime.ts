@@ -86,10 +86,14 @@ export function createFeatureStream<P extends Record<string, unknown> = Record<s
   }
 
   async function close(): Promise<void> {
+    endWith();
+  }
+
+  function endWith(error?: Error): void {
     if (signal.aborted) return;
     controller.abort();
     events.close();
-    setState({ state: "closed" });
+    setState({ state: "closed", error });
     clear();
     bus.clear();
   }
@@ -110,7 +114,14 @@ export function createFeatureStream<P extends Record<string, unknown> = Record<s
     close,
     [Symbol.asyncDispose]: close,
     [Symbol.asyncIterator]: () => ({
-      next: () => events.next(),
+      async next() {
+        try {
+          return await events.next();
+        } catch (error) {
+          endWith(error as Error);
+          throw error;
+        }
+      },
       async return() {
         await close();
         return { value: undefined as any, done: true };

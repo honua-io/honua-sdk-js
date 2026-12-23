@@ -118,6 +118,7 @@ export function createHonua(options: HonuaOptions = {}): HonuaClient {
       const source = await resolveAnySource<P>(sourceInput);
       ensureActive();
       const s = source.stream(streamOpts);
+      if (s.state === "closed") return s;
       activeStreams.add(s);
       s.on("state", ({ data }) => data.state === "closed" && activeStreams.delete(s));
       return s;

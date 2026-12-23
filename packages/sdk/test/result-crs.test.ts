@@ -129,7 +129,13 @@ it("asks for and names the system over gRPC", async () => {
   const { source, requests } = openGrpcLayer(({ outSr }) => ({ spatialReference: outSr, features: [{ id: 1n }] }));
   expect((await source.query({ crs: "urn:ogc:def:crs:EPSG::3857" })).crs).toBe("EPSG:3857");
   expect((await source.query()).crs).toBe("OGC:CRS84");
+  expect((await source.query({ crs: 3857, limit: 0 })).crs).toBe("EPSG:3857");
   expect(requests.map(({ outSr }) => outSr?.wkid)).toEqual([3857, 4326]);
+});
+
+it("refuses coordinates in another system than the one asked for over gRPC", async () => {
+  const { source } = openGrpcLayer(() => ({ spatialReference: { wkid: 4326 }, features: [{ id: 1n }] }));
+  await expect(source.query({ crs: 3857 })).rejects.toBeInstanceOf(HonuaCapabilityNotSupportedError);
 });
 
 it("asks a WFS for the system and names the one it used", async () => {

@@ -29,6 +29,7 @@ interface Listener {
 }
 
 const LONGEST_WAIT_MS = 30_000;
+const LONGEST_TIMER_MS = 2 ** 31 - 1;
 
 /** Resolves after the delay, or at once when the signal aborts. */
 function pause(delayMs: number, signal: AbortSignal): Promise<void> {
@@ -98,6 +99,7 @@ async function listenToEvents({ url, transport, options, signal, cursor }: Strea
 }
 
 function listenToSocket({ url, signal, cursor }: StreamTarget, listener: Listener): Promise<void> {
+  signal.throwIfAborted();
   if (typeof WebSocket === "undefined") throw new HonuaCapabilityNotSupportedError("websocket", "stream");
   const address = new URL(url);
   address.protocol = address.protocol.replace("http", "ws");
@@ -105,21 +107,28 @@ function listenToSocket({ url, signal, cursor }: StreamTarget, listener: Listene
   if (resumeFrom) address.searchParams.set("cursor", resumeFrom);
   return new Promise((resolve, reject) => {
     const socket = new WebSocket(address);
-    signal.addEventListener("abort", () => socket.close(), { once: true });
+    const disconnect = () => socket.close();
+    signal.addEventListener("abort", disconnect, { once: true });
     const fail = (reason: string) => reject(new HonuaNetworkError(reason, { url }));
-    socket.addEventListener("open", listener.opened);
-    socket.addEventListener("message", ({ data }) => {
+    let hasFailed = false;
+    const hear = (action: () => void) => {
+      if (signal.aborted || hasFailed) return;
       try {
-        if (!signal.aborted) listener.message({ data: String(data) });
+        action();
       } catch (error) {
+        hasFailed = true;
         reject(error);
         socket.close();
       }
-    });
+    };
+    socket.addEventListener("open", () => hear(listener.opened));
+    socket.addEventListener("message", ({ data }) => hear(() => listener.message({ data: String(data) })));
     socket.addEventListener("error", () => fail("WebSocket stream error"));
-    socket.addEventListener("close", ({ code, wasClean }) =>
-      wasClean ? resolve() : fail(`WebSocket stream closed with code ${code}`),
-    );
+    socket.addEventListener("close", ({ code, wasClean }) => {
+      signal.removeEventListener("abort", disconnect);
+      if (wasClean) resolve();
+      else fail(`WebSocket stream closed with code ${code}`);
+    });
   });
 }
 
@@ -147,16 +156,26 @@ export async function followStream(target: StreamTarget): Promise<void> {
   const isSocket = options.transport === "websocket" || (options.transport !== "sse" && /^wss?:/i.test(url));
   let attempt = 0;
   let serverDelayMs = 0;
+  /** What a handler of the app threw. A new connection would not help. */
+  let handlerFailure: { readonly cause: unknown } | undefined;
+  const deliver = (action: () => void) => {
+    try {
+      action();
+    } catch (cause) {
+      handlerFailure = { cause };
+      throw cause;
+    }
+  };
 
   const connect = () => {
     const read = createMessageReader();
     return (isSocket ? listenToSocket : listenToEvents)(target, {
-      opened: () => setState({ state: "live" }),
+      opened: () => deliver(() => setState({ state: "live" })),
       message: (message) => {
         const change = read(message);
         if (!change) return;
         attempt = 0;
-        if (change !== "alive") target.receive(change);
+        if (change !== "alive") deliver(() => target.receive(change));
       },
       retryAfter: (delayMs) => {
         serverDelayMs = delayMs;
@@ -170,6 +189,7 @@ export async function followStream(target: StreamTarget): Promise<void> {
     try {
       await connect();
     } catch (cause) {
+      if (handlerFailure) throw handlerFailure.cause;
       error = explain(cause);
     }
     if (signal.aborted) return;
@@ -177,7 +197,7 @@ export async function followStream(target: StreamTarget): Promise<void> {
     if (!reconnect || attempt >= maxReconnectAttempts || (error && !canRecover(error)))
       throw error ?? new HonuaNetworkError("The server closed the stream again and again", { url });
     const backoffMs = Math.min(LONGEST_WAIT_MS, reconnectBaseMs * 2 ** attempt);
-    const delayMs = Math.max(backoffMs, serverDelayMs, error?.retryAfterMs ?? 0);
+    const delayMs = Math.min(LONGEST_TIMER_MS, Math.max(backoffMs, serverDelayMs, error?.retryAfterMs ?? 0));
     attempt += 1;
     setState({ state: "retrying", attempt, delayMs, error });
     await pause(delayMs, signal);

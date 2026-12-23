@@ -34,7 +34,8 @@ function brokenReply(...ids: number[]): Response {
 
 class FakeWebSocket extends EventTarget {
   static last: FakeWebSocket | undefined;
-  constructor() {
+  isClosed = false;
+  constructor(readonly url: URL) {
     super();
     FakeWebSocket.last = this;
   }
@@ -48,7 +49,9 @@ class FakeWebSocket extends EventTarget {
   finish(outcome: { readonly code: number; readonly wasClean: boolean }): void {
     this.dispatchEvent(Object.assign(new Event("close"), outcome));
   }
-  close(): void {}
+  close(): void {
+    this.isClosed = true;
+  }
 }
 
 afterEach(() => {
@@ -133,6 +136,25 @@ it.each([
   expect(result.ids).toEqual([1]);
   if (error) expect(result.error).toMatchObject(error);
   else expect(result.error).toBeUndefined();
+});
+
+it.each(["state", "delta"] as const)("ends a WebSocket when a %s handler throws", async (topic) => {
+  vi.stubGlobal("WebSocket", FakeWebSocket);
+  const stream = await openStream(fetch, { transport: "websocket", cursor: "features:4" });
+  const handler = vi.fn(({ data }: { data: { kind?: string; state?: string } }) => {
+    if (data.kind || data.state === "live") throw new TypeError("a mistake in the app");
+  });
+  stream.on(topic, handler);
+  const drained = drain(stream);
+  const socket = await vi.waitUntil(() => FakeWebSocket.last);
+  expect(socket.url.protocol).toMatch(/^wss?:$/);
+  expect(socket.url.searchParams.get("cursor")).toBe("features:4");
+  socket.dispatchEvent(new Event("open"));
+  socket.receive(1);
+  socket.receive(2);
+  expect((await drained).error).toMatchObject({ message: "a mistake in the app" });
+  expect(handler.mock.results.filter(({ type }) => type === "throw")).toHaveLength(1);
+  expect(socket.isClosed).toBe(true);
 });
 
 it("ends the iterator with an error where WebSocket is missing", async () => {

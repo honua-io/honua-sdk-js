@@ -101,6 +101,13 @@ describe("a feature layer", () => {
   });
 });
 
+it("counts every row, whatever the page size of the query", async () => {
+  const { client } = serving(() => ({ count: 7 }));
+  const source = await client.open(LAYER);
+  expect(await source.count({ limit: 0 })).toBe(7);
+  expect(await source.count({ limit: 2 })).toBe(7);
+});
+
 it("sends a long filter to a WFS as a form", async () => {
   const { client, requests, forms } = serving(() => ({ type: "FeatureCollection", features: [] }));
   const source = await client.open("https://gis.test/wfs", { protocol: "wfs", typeName: "roads" });
@@ -209,6 +216,15 @@ describe("a list that is too long for one request", () => {
     expect(features.map(({ id }) => id)).toEqual([1, 3, 5]);
     expect(queries).toHaveLength(6);
     expect(queries.every((text) => text.includes("Kind eq 'road'"))).toBe(true);
+  });
+
+  it("is not read when no rows are asked for, and still counted in parts", async () => {
+    const { source, requests } = openGrpcLayer(() => ({ features: [] }), LAYER_DESCRIPTION);
+    const { nextPage, truncated } = await source.query({ filter: filter.in("objectid", IDS), limit: 0 });
+    expect({ nextPage, truncated }).toEqual({ nextPage: undefined, truncated: false });
+    expect(requests).toEqual([]);
+    await source.count({ filter: filter.in("objectid", IDS), limit: 0 });
+    expect(requests).toHaveLength(3);
   });
 
   it("stays in one request when an order spans the parts", async () => {
