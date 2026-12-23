@@ -270,7 +270,7 @@ export class HonuaStoryElement extends HonuaBaseElement {
     else if (snap.swipe?.active) ctx.setSwipe(null, o);
     const hid = a("highlight");
     if (hid) {
-      const t = snap.allFeatures.find((f, i) => getFeatureId(f, i) === hid);
+      const t = snap.allFeatures.find((f) => getFeatureId(f) === hid);
       if (t) ctx.selectFeature(t, { ...o, openDrawer: false });
     } else if (snap.selectedFeatureId) ctx.selectFeature(null, { ...o, openDrawer: false });
     const angles = ["zoom", "pitch", "bearing"]

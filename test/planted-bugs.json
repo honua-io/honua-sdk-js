@@ -691,9 +691,9 @@
   },
   {
     "name": "The editor sends an id that the page made up",
-    "file": "packages/ui/src/context.ts",
-    "search": "return id !== \"\" && !this.#rowsWithoutId.has(id);",
-    "replacement": "return true;",
+    "file": "packages/ui/src/context-aggregation.ts",
+    "search": "id !== \"\" && !id.startsWith(MADE_UP_ID)",
+    "replacement": "id !== \"\"",
     "test": {
       "file": "packages/ui/test/editor-save.test.ts",
       "name": "sends no change of a record of the context without an id"
@@ -707,6 +707,16 @@
     "test": {
       "file": "packages/ui/test/group-choice.test.ts",
       "name": "colors a map with a source of its own by the field that comes with the rows"
+    }
+  },
+  {
+    "name": "Two rows without an id get the same one",
+    "file": "packages/ui/src/context-aggregation.ts",
+    "search": "${++madeUpIds}",
+    "replacement": "${madeUpIds}",
+    "test": {
+      "file": "packages/ui/test/field-formats.test.ts",
+      "name": "does not mix the values of rows without an id"
     }
   }
 ]

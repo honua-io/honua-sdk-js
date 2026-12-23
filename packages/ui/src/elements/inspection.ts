@@ -1,5 +1,5 @@
 import { escapeHtml } from "@honua/sdk";
-import { getFeatureId } from "../context.js";
+import { storedIdOf } from "../context-aggregation.js";
 import {
   ICONS,
   btnHtml,
@@ -58,7 +58,7 @@ export class HonuaFeatureInspectionElement extends HonuaBaseElement {
             )
             .join("")
         : emptyHtml("Select a feature to inspect.");
-    const fid = feature && this.cx?.hasStoredId(feature) ? getFeatureId(feature) : "";
+    const fid = feature ? storedIdOf(feature) : "";
     this.paint(
       `<div class="honua-drawer-backdrop${isOpen ? " is-open" : ""}" data-drawer-close></div><aside class="honua-drawer${isOpen ? " is-open" : ""}" role="dialog" aria-label="Feature inspection" aria-hidden="${isOpen ? "false" : "true"}"><div class="honua-drawer-head"><div><h2 class="honua-drawer-title">${titleHtml}</h2>${coordMeta ? `<div class="honua-drawer-sub">${escapeHtml(fid ? `${fid} · ${coordMeta}` : coordMeta)}</div>` : ""}</div>${btnHtml("honua-btn-ghost", 'data-drawer-close aria-label="Close drawer" style="width:30px;padding:0"', ICONS.close)}</div><div class="honua-drawer-body"><dl class="honua-kv-list">${rowsHtml}</dl></div><div class="honua-drawer-foot">${feature ? btnHtml("", "data-drawer-clear", "Clear selection") : ""}${btnHtml("honua-btn-primary", "data-drawer-close", "Done")}</div></aside>`,
     );

@@ -2,6 +2,7 @@ import { createHonua, escapeHtml } from "@honua/sdk";
 import type { FilterExpr, HonuaClient, VisualizationPreset } from "@honua/sdk";
 import type { QueryFeature } from "@honua/sdk/query";
 import { isTruthyAttr, openRing, parseLoadMode } from "../cartography.js";
+import { isStoredId } from "../context-aggregation.js";
 import {
   type ContextRequestEvent,
   HONUA_EXPLORATION_CONTEXT_KEY,
@@ -223,7 +224,7 @@ export class HonuaExplorationElement extends BaseHTMLElement {
       const { values: _omit, ...serializable } = v;
       params.set("viz", JSON.stringify(serializable));
     }
-    if (snap.selectedFeatureId) params.set("sel", snap.selectedFeatureId);
+    if (isStoredId(snap.selectedFeatureId)) params.set("sel", snap.selectedFeatureId!);
     return params;
   }
 
@@ -268,7 +269,7 @@ export class HonuaExplorationElement extends BaseHTMLElement {
     if (!sel) return;
     this.#selOff?.();
     const pick = () => {
-      const hit = this.#context.getSnapshot().allFeatures.find((f, i) => getFeatureId(f, i) === sel);
+      const hit = this.#context.getSnapshot().allFeatures.find((f) => getFeatureId(f) === sel);
       if (!hit) return false;
       this.#context.selectFeature(hit, { actorId: "url-sync", openDrawer: false });
       return true;

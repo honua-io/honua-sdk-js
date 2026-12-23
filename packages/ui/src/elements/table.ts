@@ -220,7 +220,7 @@ export class HonuaFeatureTableElement extends HonuaBaseElement {
       .join("");
     const selId = flags & 2 ? snapshot.selectedFeatureId : null;
     const body = vis.length
-      ? vis.map((feat, idx) => this.#rowHtml(feat, start + idx, [selId, cols, numeric])).join("")
+      ? vis.map((feat) => this.#rowHtml(feat, [selId, cols, numeric])).join("")
       : `<tr><td colspan="${cols.length || 1}" class="honua-empty">No matching features${hint}.</td></tr>`;
     this.paint(`<table class="honua-table"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`, hostEl);
     this.#pageRows = vis;
@@ -248,11 +248,10 @@ export class HonuaFeatureTableElement extends HonuaBaseElement {
 
   #rowHtml(
     feat: QueryFeature,
-    idx: number,
     meta: readonly [string | null, readonly string[], ReadonlyMap<string, SourceField>],
   ): string {
     const [selId, cols, numeric] = meta;
-    const fid = getFeatureId(feat, idx);
+    const fid = getFeatureId(feat);
     const cells = cols
       .map((col) => {
         const val = feat.properties?.[col];

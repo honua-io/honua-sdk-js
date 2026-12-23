@@ -35,11 +35,10 @@ export interface SvgOverlayRenderContext {
 
 function renderSvgFeature(
   f: QueryFeature,
-  index: number,
   opts: { readonly selectedId: string | null; readonly ctx: SvgPrimaryRenderContext },
 ): string {
   const { ctx } = opts;
-  const fid = getFeatureId(f, index);
+  const fid = getFeatureId(f);
   const col = escapeHtml(ctx.featureColor(f));
   const sel = opts.selectedId === fid;
   const isH = ctx.viz?.kind === "heatmap";
@@ -68,7 +67,7 @@ export function renderSvgPrimaryGroup(
   if (ctx.dimGhosts) {
     const gs = ctx.dark ? "#475569" : "#94a3b8";
     for (let i = 0; i < ctx.ghosts.length; i += 1) {
-      const gAttr = `data-ghost="true" data-ghost-id="${escapeHtml(getFeatureId(ctx.ghosts[i], i))}" fill="${gs}" fill-opacity="0.16" stroke="${gs}" stroke-opacity="0.32"`;
+      const gAttr = `data-ghost="true" data-ghost-id="${escapeHtml(getFeatureId(ctx.ghosts[i]))}" fill="${gs}" fill-opacity="0.16" stroke="${gs}" stroke-opacity="0.32"`;
       const el = ctx.renderGeom(ctx.ghosts[i].geometry, { r: 4.5, pt: gAttr });
       if (el) out.push(el);
     }
@@ -76,7 +75,7 @@ export function renderSvgPrimaryGroup(
   const feats = ctx.followFilters ? snapshot.features : snapshot.allFeatures;
   const fOpts = { selectedId: snapshot.selectedFeatureId, ctx };
   for (let i = 0; i < feats.length; i += 1) {
-    const el = renderSvgFeature(feats[i], i, fOpts);
+    const el = renderSvgFeature(feats[i], fOpts);
     if (el) out.push(el);
   }
   out.push("</g>");

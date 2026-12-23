@@ -964,7 +964,7 @@ export class HonuaMapElement extends HonuaBaseElement {
         if (lid && feat) return this.emit("honua:layer-click", { layerId: lid, feature: feat });
       }
       const fid = t?.closest<SVGElement>("[data-feature-id]")?.getAttribute("data-feature-id");
-      const feat = fid ? this.#sn()?.features.find((f, i) => getFeatureId(f, i) === fid) : undefined;
+      const feat = fid ? this.#sn()?.features.find((f) => getFeatureId(f) === fid) : undefined;
       if (feat) this.#selectFeat(feat);
     };
   }

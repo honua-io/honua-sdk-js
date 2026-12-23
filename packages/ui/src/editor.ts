@@ -8,6 +8,7 @@ import type { HonuaSubscription } from "@honua/sdk";
 import { createIdempotencyKey } from "@honua/sdk/offline";
 import type { QueryFeature } from "@honua/sdk/query";
 import type { Geometry } from "geojson";
+import { isStoredId } from "./context-aggregation.js";
 import { getRegisteredHonuaSource, requestExplorationContext } from "./context-protocol.js";
 import { type ExplorationContext, getFeatureId } from "./context.js";
 import { EditorDraft } from "./editor-draft.js";
@@ -251,8 +252,9 @@ export class HonuaEditorElement extends EditorBaseEl {
   /** Why the edit cannot be sent, or nothing when it can. */
   #obstacle(source: EditorSourceLike | null, { operation, featureId }: EditAttempt): string | undefined {
     if (!source) return "No connected source";
-    const isNamed = operation === "create" || this.#cx?.hasStoredId({ id: featureId });
-    return isNamed ? undefined : "The source gives this record no id to change it by";
+    return operation === "create" || isStoredId(featureId)
+      ? undefined
+      : "The source gives this record no id to change it by";
   }
 
   async #submit(snapshot: ExplorationSnapshot, attempt: EditAttempt): Promise<EditorSaveResult> {

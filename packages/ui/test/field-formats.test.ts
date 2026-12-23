@@ -111,7 +111,7 @@ it("tells rows without an id apart and shows nothing special for their status", 
   await vi.waitFor(() => expect(document.querySelectorAll("tbody tr")).toHaveLength(2));
   document.querySelectorAll<HTMLElement>("tbody tr")[1].click();
   await vi.waitFor(() => expect(document.querySelectorAll("tbody tr.is-selected")).toHaveLength(1));
-  expect(context.getSnapshot().selectedFeatureId).toBe("feature-1");
+  expect(context.getSnapshot().selectedFeatureId).toBe(context.getSnapshot().allFeatures[1].id);
   expect(document.querySelector("tbody td:last-child")?.innerHTML).toBe("Active");
 });
 
@@ -140,7 +140,9 @@ it("tells the rows apart that a context starts with", () => {
   const row = { type: "Feature" as const, geometry: null, properties: { name: "Pier" } };
   const context = createExplorationContext({ features: [row, row] });
   context.selectFeature(context.getSnapshot().allFeatures[1]);
-  expect(context.getSnapshot().selectedFeatureId).toBe("feature-1");
+  const [first, second] = context.getSnapshot().allFeatures.map(({ id }) => id);
+  expect(context.getSnapshot().selectedFeatureId).toBe(second);
+  expect(first).not.toBe(second);
   context.dispose();
 });
 
@@ -161,6 +163,48 @@ it("shows no id for a feature that has none", async () => {
   context.setFeatures([{ type: "Feature", geometry, properties: ROW }]);
   context.selectFeature(context.getSnapshot().allFeatures[0], { openDrawer: true });
   await vi.waitFor(() => expect(subtitle()).toBe("2, 1"));
+  expect(document.querySelector(".honua-drawer-title")!.textContent!.trim()).toBe("Feature");
   context.selectFeature({ type: "Feature", id: 7, geometry, properties: ROW }, { openDrawer: true });
   await vi.waitFor(() => expect(subtitle()).toBe("7 · 2, 1"));
+});
+
+const nameless = (name: string, more = {}) => ({
+  type: "Feature" as const,
+  geometry: null,
+  properties: { name, ...more },
+});
+
+it("shows no id in a scatter chart for a feature that has none", async () => {
+  const { context } = await show('<honua-chart type="scatter" x-field="x" y-field="y"></honua-chart>');
+  context.setFeatures([nameless("Pier", { x: 1, y: 2 })]);
+  await vi.waitFor(() => expect(document.querySelector("[data-scatter-idx]")?.getAttribute("aria-label")).toBe("1, 2"));
+});
+
+it("does not mix the values of rows without an id", () => {
+  const context = createExplorationContext();
+  for (const row of [nameless("Pier", { owner: "Ann" }), nameless("Mill")]) {
+    context.setFeatures([row]);
+    context.selectFeature(context.getSnapshot().allFeatures[0]);
+    expect(context.getSnapshot().selectedFeature?.properties).toEqual(row.properties);
+  }
+  const [mill] = context.getSnapshot().allFeatures;
+  context.setFeatures([nameless("Dock"), mill, { ...mill, geometry: { type: "Point", coordinates: [1, 2] } }]);
+  const ids = context.getSnapshot().allFeatures.map(({ id }) => id);
+  expect(ids[0]).not.toBe(ids[1]);
+  expect(context.getSnapshot().selectedFeatureId).toBe(ids[1]);
+  expect(JSON.parse(context.exportGeoJson()).features.every((row: object) => !("id" in row))).toBe(true);
+  context.dispose();
+});
+
+it.each([
+  ["12", ["Pier 12"]],
+  ["row", []],
+  ["honua", []],
+  ["1", ["Pier 12"]],
+])("finds only what a row without an id says, for %s", (text, names) => {
+  const rows = Array.from({ length: 30 }, (_, index) => nameless(index === 4 ? "Pier 12" : "Mill"));
+  const context = createExplorationContext({ features: rows });
+  context.setSearch(text);
+  expect(context.getSnapshot().features.map(({ properties }) => properties?.name)).toEqual(names);
+  context.dispose();
 });

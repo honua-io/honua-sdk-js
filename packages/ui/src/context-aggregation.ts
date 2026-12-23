@@ -129,6 +129,22 @@ export function getFeatureId(feature: QueryFeature | null | undefined, fallbackI
   return c != null && `${c}` ? `${c}` : fallbackIndex !== undefined ? `feature-${fallbackIndex}` : "";
 }
 
+const MADE_UP_ID = "honua-row-";
+let madeUpIds = 0;
+
+/** A row without an id gets one that no other row on the page has, so that it can be selected. */
+export function withId(row: QueryFeature): QueryFeature {
+  return getFeatureId(row) ? row : { ...row, id: `${MADE_UP_ID}${++madeUpIds}` };
+}
+
+export const isStoredId = (id: string | null): boolean => Boolean(id && !id.startsWith(MADE_UP_ID));
+
+/** The id that the source gave a row, or an empty text. One that the page made up is never shown, searched or sent. */
+export function storedIdOf(row: QueryFeature): string {
+  const id = getFeatureId(row);
+  return isStoredId(id) ? id : "";
+}
+
 export const errMsg = (e: unknown): string => (e instanceof Error ? e.message : `${e}`);
 
 export const combineFilterExprs = (exprs: readonly FilterExpr[]): FilterExpr | null =>

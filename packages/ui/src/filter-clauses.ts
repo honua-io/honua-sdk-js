@@ -3,7 +3,7 @@ import { filterFeaturesBySearch } from "@honua/sdk/cartography";
 import { geometryIntersects } from "@honua/sdk/geometry";
 import type { QueryFeature } from "@honua/sdk/query";
 import type { Geometry } from "geojson";
-import { combineFilterExprs, getFeatureId } from "./context-aggregation.js";
+import { combineFilterExprs, storedIdOf } from "./context-aggregation.js";
 import type { FilterClause } from "./types.js";
 
 export interface CombinedClauses {
@@ -31,5 +31,5 @@ export function selectFeatures(
   const isInside = ({ geometry }: QueryFeature) =>
     Boolean(geometry) && geometries.every((area) => geometryIntersects(geometry, area));
   const matching = filter ? features.filter((feature) => evaluateFilter(feature, filter)) : features;
-  return filterFeaturesBySearch(geometries.length ? matching.filter(isInside) : matching, searchText, getFeatureId);
+  return filterFeaturesBySearch(geometries.length ? matching.filter(isInside) : matching, searchText, storedIdOf);
 }

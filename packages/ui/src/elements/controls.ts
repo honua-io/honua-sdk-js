@@ -11,8 +11,8 @@ import {
   renderTocBodyHtml,
 } from "@honua/sdk/cartography";
 import { isTruthyAttr, resolveBasemapStyleSpec } from "../cartography.js";
+import { storedIdOf } from "../context-aggregation.js";
 import { isReadingRows } from "../context-state.js";
-import { getFeatureId } from "../context.js";
 import {
   ICONS,
   UNREADABLE,
@@ -456,7 +456,7 @@ export class HonuaSearchElement extends HonuaBaseElement {
     const q = v.trim();
     if (this.cx && this.canPublish("filters")) {
       this.cx.setSearch(
-        !g || !q || filterFeaturesBySearch(this.cx.getSnapshot().allFeatures, v, getFeatureId).length ? v : "",
+        !g || !q || filterFeaturesBySearch(this.cx.getSnapshot().allFeatures, v, storedIdOf).length ? v : "",
         this.ao,
       );
     }

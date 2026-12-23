@@ -1,24 +1,21 @@
 import { type SourceField, escapeHtml } from "@honua/sdk";
 import {
+  interpolateFeatureTemplate as fillTemplate,
   formatCellValue,
   formatLabel,
   formatMetricValue,
   formatTick,
-  interpolateFeatureTemplate,
   parseCsvList,
 } from "@honua/sdk/cartography";
 import { computeGeometryCentroid } from "@honua/sdk/geometry";
-import type { LoadedRows } from "@honua/sdk/query";
+import type { LoadedRows, QueryFeature } from "@honua/sdk/query";
+import { storedIdOf } from "./context-aggregation.js";
 
-export {
-  computeGeometryCentroid,
-  formatCellValue,
-  formatLabel,
-  formatMetricValue,
-  formatTick,
-  interpolateFeatureTemplate,
-  parseCsvList,
-};
+export { computeGeometryCentroid, formatCellValue, formatLabel, formatMetricValue, formatTick, parseCsvList };
+
+/** Fill in a template. An id that the page made up is left out. */
+export const interpolateFeatureTemplate = (template: string, row: QueryFeature): string =>
+  fillTemplate(template, { ...row, id: storedIdOf(row) });
 
 /** The value of a field, in the format that its source gives. */
 export const fieldText = (

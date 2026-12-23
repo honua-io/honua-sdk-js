@@ -37,9 +37,11 @@ import {
   readingStatus,
   runTablePageQuery,
   runWidgetAggregation,
+  storedIdOf,
   tableSlot,
   upsertBy,
   widgetSlot,
+  withId,
 } from "./context-aggregation.js";
 import { type ContextUiState, type ExplorationContextOptions, initialState } from "./context-state.js";
 import { combineClauses, selectFeatures } from "./filter-clauses.js";
@@ -123,7 +125,6 @@ export class ExplorationContext implements Disposable {
   #categoryColors: Record<string, string> = {};
   #storedValues = new Map<string, StoredValue>();
   /** Rows that came without an id are told apart by their place. Nobody else should see that as their id. */
-  #rowsWithoutId = new Set<unknown>();
   #rules: readonly InteractionRule[] = [];
   #version = 0;
   #disposed = false;
@@ -163,7 +164,7 @@ export class ExplorationContext implements Disposable {
       (followExtent) => ((followExtent ?? this.#viewportFilter) ? JSON.stringify(this.#extent) : ""),
     ];
     this.#sourceId = options.sourceId ?? null;
-    this.#keepRows(options.features ?? []);
+    this.#allFeatures = (options.features ?? []).map(withId);
     this.#fields = options.fields ? [...options.fields] : inferFields(this.#allFeatures);
     this.#capabilities = { ...DEFAULT_CAPABILITIES, ...options.capabilities };
     this.#layers = (options.layers ?? []).map(normalizeLayerEntry);
@@ -206,11 +207,6 @@ export class ExplorationContext implements Disposable {
       : { ...(feature.properties ?? {}) };
   }
 
-  /** Whether the source gave the row its id. Rows without one get an id that only this page knows. */
-  hasStoredId({ id }: Pick<QueryFeature, "id">): boolean {
-    return id !== "" && !this.#rowsWithoutId.has(id);
-  }
-
   getCapturedProperties(featureId: string): Readonly<Record<string, unknown>> | undefined {
     return this.#propertyCache.get(featureId);
   }
@@ -239,17 +235,8 @@ export class ExplorationContext implements Disposable {
     return color;
   }
 
-  #keepRows(features: readonly QueryFeature[]): void {
-    // An app can hand back rows that it got from here.
-    const named = new Set(this.#allFeatures.filter((row) => !this.hasStoredId(row)));
-    this.#allFeatures = features.map((row, index) => (getFeatureId(row) ? row : { ...row, id: `feature-${index}` }));
-    this.#rowsWithoutId = new Set(
-      this.#allFeatures.filter((row, index) => row !== features[index] || named.has(row)).map(({ id }) => id),
-    );
-  }
-
   #applyFeatures(features: readonly QueryFeature[], fields: readonly SourceField[] | undefined, label?: string): void {
-    this.#keepRows(features);
+    this.#allFeatures = features.map(withId);
     this.#fields = fields?.length ? [...fields] : inferFields(this.#allFeatures);
     this.#hasData = true;
     Object.assign(this.#state, { loading: false, refreshing: false, error: null });
@@ -338,7 +325,6 @@ export class ExplorationContext implements Disposable {
       capabilities: previous.#capabilities,
       colorField: previous.#colorField ?? undefined,
     });
-    this.#rowsWithoutId = previous.#rowsWithoutId;
   }
 
   setFeatures(
@@ -367,8 +353,9 @@ export class ExplorationContext implements Disposable {
     this.#commit(options);
   }
 
-  upsertFeature(feature: QueryFeature, options?: MutationOptions): void {
+  upsertFeature(row: QueryFeature, options?: MutationOptions): void {
     if (this.#disposed) return;
+    const feature = withId(row);
     const id = getFeatureId(feature);
     this.#allFeatures = upsertBy(this.#allFeatures, (item) => getFeatureId(item) === id, feature);
     if (id && this.#selectedFeatureId === id) this.#selectedFeature = feature;
@@ -893,9 +880,7 @@ export class ExplorationContext implements Disposable {
   }
 
   exportGeoJson(options?: { readonly followExtent?: boolean; readonly ignoreFilters?: boolean }): string {
-    const features = this.getVisibleFeatures(options).map((row) =>
-      this.hasStoredId(row) ? row : { ...row, id: undefined },
-    );
+    const features = this.getVisibleFeatures(options).map((row) => (storedIdOf(row) ? row : { ...row, id: undefined }));
     return JSON.stringify({ type: "FeatureCollection", features }, null, 2);
   }
 

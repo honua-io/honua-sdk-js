@@ -7,6 +7,7 @@ import {
   storedValueFilter,
 } from "@honua/sdk/cartography";
 import type { WidgetAggregationQuery, WidgetAggregationResult } from "../context-aggregation.js";
+import { storedIdOf } from "../context-aggregation.js";
 import { getFeatureId } from "../context.js";
 import {
   UNREADABLE,
@@ -245,7 +246,8 @@ export class HonuaChartElement extends HonuaBaseElement {
       : `<svg class="honua-scatter" viewBox="0 0 240 128" role="img" aria-label="${escapeHtml(c.l)}"><path class="honua-scatter-ax" d="M36 8V104H230" fill="none"/><text class="honua-scatter-tick" x="32" y="15" text-anchor="end">${tk(sm.maxY)}</text><text class="honua-scatter-tick" x="32" y="104" text-anchor="end">${tk(sm.minY)}</text><text class="honua-scatter-tick" x="36" y="117">${tk(sm.minX)}</text><text class="honua-scatter-tick" x="133" y="117" text-anchor="middle">${tk((sm.minX + sm.maxX) / 2)}</text><text class="honua-scatter-tick" x="230" y="117" text-anchor="end">${tk(sm.maxX)}</text>${pts
           .map((p, i) => {
             const sel = snap.selectedFeatureId === p.id;
-            const tip = escapeHtml(`${p.id}: ${this.#fm(p.x, xFormat)}, ${this.#fm(p.y, yFormat)}`);
+            const id = storedIdOf(p.feature);
+            const tip = escapeHtml(`${id && `${id}: `}${this.#fm(p.x, xFormat)}, ${this.#fm(p.y, yFormat)}`);
             return `<circle class="honua-scatter-pt${sel ? " is-selected" : ""}" data-scatter-idx="${i}" data-feature-id="${escapeHtml(p.id)}" cx="${p.cx}" cy="${p.cy}" r="${sel ? 5 : 3.5}" fill="${escapeHtml(p.color)}" tabindex="0" role="button" aria-label="${tip}"><title>${tip}</title></circle>`;
           })
           .join("")}</svg>`;
