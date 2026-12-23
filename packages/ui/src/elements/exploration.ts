@@ -92,9 +92,8 @@ export class HonuaExplorationElement extends BaseHTMLElement {
 
   connectedCallback(): void {
     ensureHonuaTheme();
-    if (this.#context.isDisposed) {
-      this.#context = createExplorationContext();
-    }
+    const previous = this.#context.isDisposed ? this.#context : null;
+    if (previous) this.#context = createExplorationContext();
     this.addEventListener("context-request", this.#onContextRequest as EventListener);
     this.addEventListener("click", this.#onToggleClick);
     if (typeof document !== "undefined") {
@@ -107,7 +106,9 @@ export class HonuaExplorationElement extends BaseHTMLElement {
     }
     this.#readInline();
     this.#syncWidgets();
-    void this.#hydrateAttributes();
+    const hasSourceAttribute = Boolean(this.getAttribute("source"));
+    if (previous) this.#context.continueFrom(previous, { withData: !hasSourceAttribute });
+    if (hasSourceAttribute) void this.#hydrateAttributes();
     this.#startUrlSync();
   }
 
@@ -125,6 +126,7 @@ export class HonuaExplorationElement extends BaseHTMLElement {
     this.#stopUrlSync();
     this.#loadAbort?.abort();
     this.#loadAbort = null;
+    this.#hydrationKey = null;
     this.#context.dispose();
     if (this.#client) {
       void this.#client.dispose();

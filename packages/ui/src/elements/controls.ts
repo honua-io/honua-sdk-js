@@ -819,14 +819,26 @@ export class HonuaAlertBannerElement extends HonuaBaseElement {
     super("alert-banner");
   }
 
+  /** "All clear" is only true when the rules have seen every row. */
+  #nominalHtml({ loading, refreshing, error, loadedRows, features }: ExplorationSnapshot): string {
+    if (error) return `<div class="honua-error" role="status">Alerts could not be checked: ${escapeHtml(error)}</div>`;
+    const unchecked =
+      loading || refreshing
+        ? "Checking for alerts…"
+        : loadedRows
+          ? loadedRows.partialReason && `No alerts in the loaded rows. ${partialText(loadedRows)}`
+          : "No data to check for alerts";
+    if (unchecked) return `<div class="honua-alert-unchecked" role="status">${metaHtml(unchecked)}</div>`;
+    const label = this.ga("nominal-label") ?? "All monitored geofences clear · Live stream active";
+    return `<div class="honua-alert-nominal" role="status"><span class="honua-alert-main"><span class="honua-pulse-dot"></span><span>${escapeHtml(label)}</span></span>${metaHtml(`${features.length} tracked`)}</div>`;
+  }
+
   protected override render(snapshot: ExplorationSnapshot): void {
     const maxI = this.gn("max-items");
     const allowAck = this.hasAttribute("allow-acknowledge");
     const alerts = snapshot.alerts.slice(0, maxI && maxI > 0 ? Math.floor(maxI) : 3);
     if (!alerts.length) {
-      this.innerHTML = this.hasAttribute("show-nominal")
-        ? `<div class="honua-alert-nominal" role="status"><span class="honua-alert-main"><span class="honua-pulse-dot"></span><span>${escapeHtml(this.ga("nominal-label") ?? "All monitored geofences clear · Live stream active")}</span></span>${metaHtml(`${snapshot.features.length} tracked`)}</div>`
-        : "";
+      this.innerHTML = this.hasAttribute("show-nominal") ? this.#nominalHtml(snapshot) : "";
       return;
     }
     this.innerHTML = `<div class="honua-alert-stack">${alerts

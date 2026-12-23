@@ -101,7 +101,7 @@ it("resolves async WidgetAggregationProvider, caches per version, and discards s
   const listener = vi.fn();
   ctx.subscribe(listener);
 
-  expect(ctx.computeMetric("sum", "amount").value).toBe(0);
+  expect(ctx.computeMetric("sum", "amount")).toMatchObject({ value: Number.NaN, status: "loading" });
   ctx.setFilter("status", filter.eq("status", "open"));
   await Promise.resolve();
   listener.mockClear();
@@ -109,7 +109,7 @@ it("resolves async WidgetAggregationProvider, caches per version, and discards s
   resolveFirst({ value: 999, count: 1, totalCount: 1 });
   await Promise.resolve();
 
-  expect(ctx.computeMetric("sum", "amount").value).toBe(0);
+  expect(ctx.computeMetric("sum", "amount")).toMatchObject({ value: Number.NaN, status: "loading" });
   await new Promise((r) => setTimeout(r, 10));
   expect(listener).toHaveBeenCalled();
 
@@ -132,7 +132,7 @@ it("publishes a new snapshot with incremented version when an async provider res
   ctx.subscribe((snap) => seenSnaps.push(snap));
 
   const prevSnap = ctx.getSnapshot();
-  expect(ctx.computeMetric("sum", "revenue").value).toBe(0);
+  expect(ctx.computeMetric("sum", "revenue")).toMatchObject({ value: Number.NaN, status: "loading" });
   expect(aggregate).toHaveBeenCalledTimes(1);
 
   resolveAgg({ value: 42_000, baseline: 50_000, count: 120, totalCount: 200 });
@@ -197,7 +197,7 @@ it("passes active spatialFilters and holds last resolved result while async quer
   const ctx = createExplorationContext({ sourceId: "spatial-agg", aggregationProvider: { aggregate } });
   ctx.setSpatialFilter("draw", SAMPLE_POLY);
 
-  expect(ctx.computeMetric("sum", "value").value).toBe(0);
+  expect(ctx.computeMetric("sum", "value")).toMatchObject({ value: Number.NaN, status: "loading" });
   await new Promise((r) => setTimeout(r, 10));
   expect(seen[0].spatialFilters).toEqual([SAMPLE_POLY]);
   expect(ctx.computeMetric("sum", "value").value).toBe(500);

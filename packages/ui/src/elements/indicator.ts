@@ -1,6 +1,6 @@
 import { escapeHtml } from "@honua/sdk";
 import { parseDeclarativeFilter } from "../cartography.js";
-import { formatLabel, formatMetricValue, renderScopePill } from "../format.js";
+import { UNREADABLE, errorHtml, formatLabel, formatMetricValue, renderScopePill } from "../format.js";
 import type { ExplorationSnapshot, MetricStat } from "../types.js";
 import { HONUA_COUPLING_ATTRIBUTES, HonuaBaseElement } from "./base.js";
 
@@ -44,8 +44,17 @@ export class HonuaIndicatorElement extends HonuaBaseElement {
       decimals: this.gn("decimals"),
     };
 
+    const showInstead = (body: string, busy = "") => {
+      this.innerHTML = `<div class="honua-kpi"${busy}><div class="honua-kpi-label">${escapeHtml(label)}</div>${body}</div>`;
+    };
+    const showSkeleton = () =>
+      showInstead(
+        '<div class="honua-skeleton" style="height:26px;width:65%"></div><div class="honua-skeleton" style="height:14px;width:45%"></div>',
+        ' aria-busy="true"',
+      );
     if (snapshot.loading || snapshot.error) {
-      this.innerHTML = `<div class="honua-kpi"${snapshot.loading ? ' aria-busy="true"' : ""}><div class="honua-kpi-label">${escapeHtml(label)}</div>${snapshot.loading ? '<div class="honua-skeleton" style="height:26px;width:65%"></div><div class="honua-skeleton" style="height:14px;width:45%"></div>' : `<div class="honua-error">${escapeHtml(snapshot.error!)}</div>`}</div>`;
+      if (snapshot.loading) showSkeleton();
+      else showInstead(errorHtml(snapshot.error ?? UNREADABLE));
       return;
     }
 
@@ -53,6 +62,7 @@ export class HonuaIndicatorElement extends HonuaBaseElement {
     let formatted: string;
     let subHtml: string;
     let scopePillHtml = "";
+    let busy = "";
     if (isRaster) {
       const rs = this.cx?.rasterStats;
       const k = rawStat.toLowerCase();
@@ -66,7 +76,14 @@ export class HonuaIndicatorElement extends HonuaBaseElement {
         followExtent,
         ignoreFilters: !this.followsSlice("filters"),
         where,
-      }) ?? { value: 0, baseline: 0, delta: 0, deltaPct: null, count: 0, totalCount: 0 };
+      });
+      if (!m) return;
+      if (m.status === "failed" || Number.isNaN(m.value)) {
+        if (m.status === "failed") showInstead(errorHtml(UNREADABLE));
+        else showSkeleton();
+        return;
+      }
+      if (m.status === "loading") busy = ' aria-busy="true"';
       formatted = formatMetricValue(m.value, fmtOpts);
       const isSubset = m.count !== m.totalCount;
       const extentActive = followExtent && snapshot.extent !== null;
@@ -78,6 +95,6 @@ export class HonuaIndicatorElement extends HonuaBaseElement {
         : `<span>${isSubset ? `${m.count} of ${m.totalCount} ${scopeText}` : deltaLabel ? escapeHtml(deltaLabel) : `${m.totalCount} ${extentActive ? "in view" : "total records"}`}</span>`;
     }
 
-    this.innerHTML = `<div class="honua-kpi"><div class="honua-kpi-head"><div class="honua-kpi-label">${escapeHtml(label)}</div>${scopePillHtml}</div><div class="honua-kpi-value">${escapeHtml(formatted)}</div><div class="honua-kpi-sub">${subHtml}</div></div>`;
+    this.innerHTML = `<div class="honua-kpi"${busy}><div class="honua-kpi-head"><div class="honua-kpi-label">${escapeHtml(label)}</div>${scopePillHtml}</div><div class="honua-kpi-value">${escapeHtml(formatted)}</div><div class="honua-kpi-sub">${subHtml}</div></div>`;
   }
 }
