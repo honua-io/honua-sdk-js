@@ -1,10 +1,10 @@
-/** What tells an element from its siblings: its tag, its data attributes and the value of a choice. */
+/** What tells a node from its siblings: its text, or its tag, its data attributes and the value of a choice. */
 const keyOf = (node: Node): string =>
   [...((node as Element).attributes ?? [])]
     .filter(({ name }) => name.startsWith("data-") || (name === "value" && node.nodeName === "OPTION"))
     .map(({ name, value }) => ` ${name}=${value}`)
     .join("")
-    .concat(node.nodeName);
+    .concat(node.nodeName, node.nodeValue ?? "");
 
 function paintAttributes(shown: Element, wanted: Element): void {
   for (const { name } of [...shown.attributes]) if (!wanted.hasAttribute(name)) shown.removeAttribute(name);
@@ -13,30 +13,34 @@ function paintAttributes(shown: Element, wanted: Element): void {
   }
 }
 
-/** Text that the user is typing, or a slider that is being dragged, and that no handler has seen yet. */
-const isBeingEdited = (control: HTMLInputElement): boolean =>
-  control.localName === "input" &&
-  control.type !== "checkbox" &&
-  control.value !== control.getAttribute("value") &&
-  control.matches(":focus");
+/** An input or a select on the page. Its attributes only give it a first value. Its current one is a property. */
+class ShownControl {
+  constructor(readonly control: HTMLInputElement) {}
 
-/** The attributes only give a control its first value. Its current one is a property. */
-function paintValue(shown: HTMLInputElement, wanted: HTMLInputElement): void {
-  shown.checked = wanted.checked;
-  const isGiven = wanted.hasAttribute("value") || wanted.querySelector("[selected]") !== null;
-  if (isGiven && shown.value !== wanted.value) shown.value = wanted.value;
+  /** Text that the user is typing, or a slider that is being dragged, and that no handler has seen yet. */
+  isBeingEdited(): boolean {
+    const { control } = this;
+    return (
+      control.localName === "input" &&
+      control.type !== "checkbox" &&
+      control.value !== control.getAttribute("value") &&
+      control.matches(":focus")
+    );
+  }
+
+  take(wanted: HTMLInputElement): void {
+    this.control.checked = wanted.checked;
+    const isGiven = wanted.hasAttribute("value") || wanted.querySelector("[selected]") !== null;
+    if (isGiven && this.control.value !== wanted.value) this.control.value = wanted.value;
+  }
 }
 
-function paintNode(shown: ChildNode, wanted: ChildNode, kept: Element | null): void {
-  if (!(shown instanceof Element)) {
-    if (shown.nodeValue !== wanted.nodeValue) shown.nodeValue = wanted.nodeValue;
-    return;
-  }
-  const isControl = shown.matches("input,select");
-  const keepsValue = isControl && isBeingEdited(shown as HTMLInputElement);
-  paintAttributes(shown, wanted as Element);
+function paintElement(shown: Element, wanted: Element, kept: Element | null): void {
+  const control = shown.matches("input,select") ? new ShownControl(shown as HTMLInputElement) : null;
+  const keepsValue = control?.isBeingEdited();
+  paintAttributes(shown, wanted);
   paintChildren(shown, wanted, kept);
-  if (isControl && !keepsValue) paintValue(shown as HTMLInputElement, wanted as HTMLInputElement);
+  if (!keepsValue) control?.take(wanted as HTMLInputElement);
 }
 
 function paintChildren(parent: Node, wanted: Node, kept: Element | null): void {
@@ -49,7 +53,7 @@ function paintChildren(parent: Node, wanted: Node, kept: Element | null): void {
   }
   const children = [...wanted.childNodes].map((child) => {
     const shown = reusable.get(keyOf(child))?.shift();
-    if (shown) paintNode(shown, child, kept);
+    if (shown instanceof Element) paintElement(shown, child as Element, kept);
     return shown ?? child;
   });
   for (const unused of [...reusable.values()].flat()) unused.remove();

@@ -73,7 +73,7 @@ export class HonuaBasemapSwitcherElement extends HonuaBaseElement {
   readonly #closeFromPage = (event: Event) => {
     const isInside = event.type === "click" && this.contains(event.target as Node);
     const isOtherKey = event.type === "keydown" && (event as KeyboardEvent).key !== "Escape";
-    if (!isInside && !isOtherKey) this.#show(false);
+    if (this.#open && !isInside && !isOtherKey) this.#toggle();
   };
 
   constructor() {
@@ -87,9 +87,8 @@ export class HonuaBasemapSwitcherElement extends HonuaBaseElement {
     return Boolean(this.closest(".honua-map-overlay, honua-map"));
   }
 
-  #show(open: boolean): void {
-    if (this.#open === open) return;
-    this.#open = open;
+  #toggle(): void {
+    this.#open = !this.#open;
     if (this.cx) this.render(this.cx.getSnapshot());
   }
 
@@ -129,7 +128,7 @@ export class HonuaBasemapSwitcherElement extends HonuaBaseElement {
       );
       this.on(".honua-basemap-trigger", (_el, ev) => {
         ev.stopPropagation();
-        this.#show(!this.#open);
+        this.#toggle();
       });
     } else {
       const btns = presets
@@ -143,7 +142,7 @@ export class HonuaBasemapSwitcherElement extends HonuaBaseElement {
       );
     }
     this.on<HTMLButtonElement>("button[data-basemap]", (btn) => {
-      this.#show(false);
+      if (this.#open) this.#toggle();
       if (btn.dataset.basemap && this.canPublish("basemap")) this.cx?.setBasemap(btn.dataset.basemap, this.ao);
     });
   }

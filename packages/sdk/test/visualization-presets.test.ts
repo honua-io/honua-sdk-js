@@ -124,42 +124,6 @@ describe("@honua/sdk cartographic visualization presets", () => {
     expect(satStyle.sources).toHaveProperty("honua-satellite-imagery");
   });
 
-  it("works out the classes and sizes of a mounted map again when it gets other rows", async () => {
-    const mock = createMockMapLibre();
-    await using honua = createHonua();
-    const rowsWith = (values: readonly number[]) =>
-      values.map((rainfall, id) => ({ ...SAMPLE_POINTS[0], id, properties: { rainfall } }));
-    const mounted = await honua.mount({} as HTMLElement, {
-      source: { id: "gauges", features: rowsWith([]) },
-      maplibre: mock,
-      visualization: { kind: "choropleth", field: "rainfall", palette: ["#111", "#222"] },
-    });
-    const color = () => mock.layers.get("gauges-choropleth-circle").paint["circle-color"][2];
-    expect(color()).toBe("#222");
-    mounted.setFeatures(rowsWith([1, 2, 3, 4]));
-    expect(color()).toEqual(["step", ["to-number", ["get", "rainfall"]], "#111", 3, "#222"]);
-    mounted.setFeatures(rowsWith([1_000, 2_000, 3_000, 4_000]));
-    expect(color()).toEqual(["step", ["to-number", ["get", "rainfall"]], "#111", 3_000, "#222"]);
-
-    mounted.setVisualization({ kind: "proportional-symbol", field: "rainfall" });
-    const radius = () => JSON.stringify(mock.layers.get("gauges-prop-circle").paint["circle-radius"]);
-    expect(radius()).toContain('["coalesce",["to-number",["get","rainfall"]],1000]');
-    mounted.setFeatures(rowsWith([5, 25]));
-    expect(radius()).toContain('["coalesce",["to-number",["get","rainfall"]],5]');
-    await mounted.dispose();
-  });
-
-  it("takes rows for a layer that is still being added", async () => {
-    const mock = createMockMapLibre();
-    await using honua = createHonua();
-    const mounted = await honua.mount({} as HTMLElement, { source: { id: "gauges", features: [] }, maplibre: mock });
-    const wells = await honua.open({ id: "wells", features: SAMPLE_POINTS });
-    const adding = mounted.addLayer(wells, { visualization: { kind: "choropleth", field: "rainfall" } });
-    expect(() => mounted.setFeatures(SAMPLE_POINTS, "wells")).not.toThrow();
-    await adding;
-    await mounted.dispose();
-  });
-
   it("switches mounted maps cleanly across all 5 presets via setVisualization()", async () => {
     const mock = createMockMapLibre();
     const honua = createHonua();
@@ -427,5 +391,43 @@ describe("@honua/sdk cartographic visualization presets", () => {
     ) as any;
     expect(choroCircle.paint["circle-radius"][0]).toBe("interpolate");
     expect(choroCircle.paint["circle-radius"][2]).toEqual(["zoom"]);
+  });
+});
+
+describe("rows of a mounted map", () => {
+  it("works out the classes and sizes of a mounted map again when it gets other rows", async () => {
+    const mock = createMockMapLibre();
+    await using honua = createHonua();
+    const rowsWith = (values: readonly number[]) =>
+      values.map((rainfall, id) => ({ ...SAMPLE_POINTS[0], id, properties: { rainfall } }));
+    const mounted = await honua.mount({} as HTMLElement, {
+      source: { id: "gauges", features: rowsWith([]) },
+      maplibre: mock,
+      visualization: { kind: "choropleth", field: "rainfall", palette: ["#111", "#222"] },
+    });
+    const color = () => mock.layers.get("gauges-choropleth-circle").paint["circle-color"][2];
+    expect(color()).toBe("#222");
+    mounted.setFeatures(rowsWith([1, 2, 3, 4]));
+    expect(color()).toEqual(["step", ["to-number", ["get", "rainfall"]], "#111", 3, "#222"]);
+    mounted.setFeatures(rowsWith([1_000, 2_000, 3_000, 4_000]));
+    expect(color()).toEqual(["step", ["to-number", ["get", "rainfall"]], "#111", 3_000, "#222"]);
+
+    mounted.setVisualization({ kind: "proportional-symbol", field: "rainfall" });
+    const radius = () => JSON.stringify(mock.layers.get("gauges-prop-circle").paint["circle-radius"]);
+    expect(radius()).toContain('["coalesce",["to-number",["get","rainfall"]],1000]');
+    mounted.setFeatures(rowsWith([5, 25]));
+    expect(radius()).toContain('["coalesce",["to-number",["get","rainfall"]],5]');
+    await mounted.dispose();
+  });
+
+  it("takes rows for a layer that is still being added", async () => {
+    const mock = createMockMapLibre();
+    await using honua = createHonua();
+    const mounted = await honua.mount({} as HTMLElement, { source: { id: "gauges", features: [] }, maplibre: mock });
+    const wells = await honua.open({ id: "wells", features: SAMPLE_POINTS });
+    const adding = mounted.addLayer(wells, { visualization: { kind: "choropleth", field: "rainfall" } });
+    expect(() => mounted.setFeatures(SAMPLE_POINTS, "wells")).not.toThrow();
+    await adding;
+    await mounted.dispose();
   });
 });

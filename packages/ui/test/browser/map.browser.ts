@@ -337,13 +337,7 @@ it("keeps the camera of the caller when the data arrives", async () => {
   expect(await inMap(({ map }) => [...map.getCenter().toArray(), map.getZoom()])).toEqual([20, 10, 6]);
 });
 
-it("sends one event for a click after many changes of style and place", async () => {
-  await showMap('on-select="notify:info:Chosen" center="11,50.4" zoom="7"');
-  const readings = () =>
-    page.locator("honua-exploration").evaluate((element) => {
-      const { alerts } = (element as HonuaExplorationElement).context.getSnapshot();
-      return { chosen: alerts.length, clicks: (globalThis as any).layerClicks };
-    });
+async function addZoneAndCountClicks(): Promise<void> {
   await page.locator("honua-exploration").evaluate((element) => {
     Object.assign(globalThis, { layerClicks: 0 });
     document.addEventListener("honua:layer-click", () => {
@@ -367,6 +361,16 @@ it("sends one event for a click after many changes of style and place", async ()
       features: [{ ...zone, properties: {} }],
     });
   });
+}
+
+it("sends one event for a click after many changes of style and place", async () => {
+  await showMap('on-select="notify:info:Chosen" center="11,50.4" zoom="7"');
+  const readings = () =>
+    page.locator("honua-exploration").evaluate((element) => {
+      const { alerts } = (element as HonuaExplorationElement).context.getSnapshot();
+      return { chosen: alerts.length, clicks: (globalThis as any).layerClicks };
+    });
+  await addZoneAndCountClicks();
   for (const basemap of ["dark", "light", "dark", "light", "dark"]) {
     const before = (await eventsNamed("honua-style-ready")).length;
     await inMap((element) => {
