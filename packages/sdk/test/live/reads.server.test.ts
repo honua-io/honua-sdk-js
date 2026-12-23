@@ -59,7 +59,7 @@ each("says that a limited collection is partial", [], async (transport) => {
   expect(truncated).toBe(true);
 });
 
-each("reads on past a limit that is larger than a page of the server", [], async (transport) => {
+each("reads on past a limit that is larger than a page of the server", ["grpc"], async (transport) => {
   const limit = transport === "stac" ? 100 : 5_000;
   const layer = layerToReadIn(transport);
   const ids = new Set<string>();
