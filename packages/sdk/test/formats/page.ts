@@ -6,6 +6,7 @@ import { createDuckDbVirtualTable } from "../../src/duckdb/index.js";
 import { clientTransport } from "../../src/http.js";
 import { createHonua, filter } from "../../src/index.js";
 import { openArchiveTiles } from "../../src/pmtiles.js";
+import { VISIT_CASES } from "./visits.js";
 import "maplibre-gl/dist/maplibre-gl.css";
 
 /** Start the SQL engine from the files of this server, extensions included, and give it one Parquet file as a table. */
@@ -21,6 +22,16 @@ async function openTable(root: string, url: string) {
   const table = createDuckDbVirtualTable({ connection, tableName: "places", url });
   await table.register();
   return table;
+}
+
+/** The rows that the engine gives a widget for each case. */
+async function readVisitCases(root: string, url: string) {
+  const { provider, querySql } = await openTable(root, url);
+  const matches: Record<string, unknown> = {};
+  for (const { name, expr } of VISIT_CASES) {
+    matches[name] = (await provider.queryPage({ where: expr })).features.map(({ id }) => id);
+  }
+  return { rows: await querySql("SELECT id, amount, day, seen FROM places"), matches };
 }
 
 type TileHandler = Parameters<NonNullable<MapLibreProtocolHost["addProtocol"]>>[1];
@@ -78,6 +89,7 @@ const imports = {
   middlePixel,
   openArchive,
   openTable,
+  readVisitCases,
   registerCogProtocol,
 };
 

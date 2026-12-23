@@ -328,3 +328,25 @@ it("delegates simplify, convexHull, and pointsWithinPolygon to Turf and handles 
   ).toHaveLength(1);
   expect(engine.intersection(p1, p2)?.properties).toEqual({ viaFallbackV6: true });
 });
+
+it("joins whole numbers above 2^53 without rounding them", () => {
+  const at = (visitors: unknown): Feature => ({
+    type: "Feature",
+    geometry: { type: "Point", coordinates: [0, 0] },
+    properties: { visitors },
+  });
+  const statistics = (["sum", "min", "max", "avg"] as const).map((stat) => ({ field: "visitors", stat, as: stat }));
+  const [joined] = spatialJoinLocal([at(null)], [at("9007199254740993"), at("9007199254740995"), at(2n)], {
+    aggregations: statistics,
+  });
+  expect(joined.properties).toMatchObject({
+    sum: "18014398509481990",
+    min: 2,
+    max: "9007199254740995",
+    avg: 18014398509481990 / 3,
+  });
+  const [atTheLimit] = spatialJoinLocal([at(null)], [at(2 ** 53), at(1)], { aggregations: statistics });
+  expect(atTheLimit.properties).toMatchObject({ sum: "9007199254740993" });
+  const [lowest] = spatialJoinLocal([at(null)], [at(-(2 ** 63)), at(1)], { aggregations: statistics });
+  expect(lowest.properties).toMatchObject({ sum: "-9223372036854775807" });
+});

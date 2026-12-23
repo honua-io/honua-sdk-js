@@ -1,4 +1,5 @@
 import { HonuaCapabilityNotSupportedError, HonuaValidationError } from "../errors.js";
+import { type OptionalLibrary, findLibrary, loadLibrary } from "../optional-peer.js";
 import type {
   BindDeckOptions,
   CreateDeckOverlayOptions,
@@ -135,7 +136,7 @@ function resolveDeckMap(target: DeckMapTarget): DeckMapLike {
   return map;
 }
 
-const DECK_LAYER_PACKAGES: Record<DeckLayerType, { readonly pkg: string; readonly exportName: string }> = {
+const DECK_LAYER_PACKAGES: Record<DeckLayerType, { readonly pkg: OptionalLibrary; readonly exportName: string }> = {
   ArcLayer: { pkg: "@deck.gl/layers", exportName: "ArcLayer" },
   TripsLayer: { pkg: "@deck.gl/geo-layers", exportName: "TripsLayer" },
   H3HexagonLayer: { pkg: "@deck.gl/geo-layers", exportName: "H3HexagonLayer" },
@@ -151,7 +152,7 @@ const ALL_DECK_LAYER_TYPES = Object.keys(DECK_LAYER_PACKAGES) as DeckLayerType[]
 
 async function resolveLayerKit(explicit?: DeckLayerKit): Promise<DeckLayerKit> {
   const merged: Record<string, DeckLayerCtor | undefined> = { ...explicit };
-  const pendingByPkg = new Map<string, string[]>();
+  const pendingByPkg = new Map<OptionalLibrary, string[]>();
   for (const type of ALL_DECK_LAYER_TYPES) {
     if (lookupLayerCtor(type, merged)) continue;
     const { pkg, exportName } = DECK_LAYER_PACKAGES[type];
@@ -163,7 +164,7 @@ async function resolveLayerKit(explicit?: DeckLayerKit): Promise<DeckLayerKit> {
 
   await Promise.all(
     [...pendingByPkg.entries()].map(async ([pkg, exportNames]) => {
-      const mod = (await import(/* @vite-ignore */ pkg).catch(() => null)) as Record<string, unknown> | null;
+      const mod = await findLibrary<Record<string, unknown>>(pkg);
       if (!mod) return;
       for (const exportName of exportNames) {
         const candidate = Object.hasOwn(mod, exportName) ? mod[exportName] : undefined;
@@ -195,16 +196,12 @@ function instantiateLayers(layers: readonly DeckLayerInput[], kit?: DeckLayerKit
 
 async function resolveOverlayCtor(explicit?: DeckOverlayCtor): Promise<DeckOverlayCtor> {
   if (explicit) return explicit;
-  const pkg = "@deck.gl/mapbox";
-  const mod = (await import(/* @vite-ignore */ pkg).catch(() => null)) as { MapboxOverlay?: DeckOverlayCtor } | null;
-  if (!mod?.MapboxOverlay) {
-    throw new HonuaCapabilityNotSupportedError(
-      "deck.gl MapboxOverlay (install @deck.gl/mapbox or pass options.Overlay)",
-      "deck",
-      "overlay",
-    );
-  }
-  return mod.MapboxOverlay;
+  const { MapboxOverlay } = await loadLibrary<{ readonly MapboxOverlay: DeckOverlayCtor }>("@deck.gl/mapbox", {
+    member: "MapboxOverlay",
+    protocol: "deck",
+    id: "overlay",
+  });
+  return MapboxOverlay;
 }
 
 /** Attach a deck.gl `MapboxOverlay` (`interleaved: true` by default) to a MapLibre map or `<honua-map>`. */

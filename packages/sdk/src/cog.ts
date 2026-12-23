@@ -2,6 +2,7 @@ import { type TileDstRect, type TileEncoder, blitCogTileRgba, encodeRgbaTile } f
 import { type GeoTiffDriver, openGeoTiff } from "./cog-source.js";
 import { HonuaCapabilityNotSupportedError, HonuaValidationError } from "./errors.js";
 import { type SourceAccess, clientTransport } from "./http.js";
+import { loadLibrary } from "./optional-peer.js";
 import type { HonuaClient } from "./types.js";
 
 export { createCogSource, validateTiffHeader } from "./cog-source.js";
@@ -727,7 +728,7 @@ export async function openCogTiles(
   for (let n = 2; taken.has(protocol); n += 1) protocol = `honua-cog-${n}`;
   taken.add(protocol);
   try {
-    const unregister = await registerCogTiles(maplibregl, access, { protocol });
+    const unregister = await registerCogTiles(maplibregl, access, { protocol, driver: access.driver });
     return {
       url: `${protocol}://${encodeURIComponent(url)}/{z}/{x}/{y}`,
       close() {
@@ -762,13 +763,11 @@ async function registerCogTiles(
   if (!maplibregl || typeof maplibregl.addProtocol !== "function") {
     throw new HonuaCapabilityNotSupportedError("cog-protocol (MapLibre instance missing addProtocol)", "cog", protocol);
   }
-  const geotiffPkg = "geotiff";
-  const resolvedDriver =
-    "driver" in options ? options.driver : await import(/* @vite-ignore */ geotiffPkg).catch(() => null);
-  const geotiff = resolvedDriver as GeoTiffDriver<GeoTiffHandleLike> | null | undefined;
-  if (!geotiff || typeof geotiff.fromCustomClient !== "function") {
-    throw new HonuaCapabilityNotSupportedError("cog-protocol (install optional peer `geotiff`)", "cog", protocol);
-  }
+  const geotiff = await loadLibrary<GeoTiffDriver<GeoTiffHandleLike>>("geotiff", {
+    driver: options.driver,
+    member: "fromCustomClient",
+    protocol: "cog",
+  });
   const cache = createTiffCache(geotiff, access);
   const runtime: CogProtocolRuntime = {
     protocol,

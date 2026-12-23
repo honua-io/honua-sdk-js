@@ -2,8 +2,9 @@ import type { BBox, Feature, Geometry } from "geojson";
 import { CRS84, crsName, declaredCrs, requestedEpsg, resultCrs } from "./crs.js";
 import { HonuaValidationError } from "./errors.js";
 import { parseFeatureJson } from "./feature-json.js";
-import { applyQueryInMemory, computeFeaturesBBox } from "./filter.js";
+import { computeFeaturesBBox } from "./filter.js";
 import { readPartPages, splitLongList, splitMatches, sumParts, unionBBox } from "./list-parts.js";
+import { answerInMemory } from "./memory-query.js";
 import { splitObjectIds } from "./object-id-list.js";
 import { rowToFeature } from "./odata/codec.js";
 import { buildItemsRequest } from "./ogc-items.js";
@@ -164,7 +165,8 @@ async function readPage<P extends Record<string, unknown>>(
   const { payload, effectiveUrl, contentCrs, seen, requested } = await fetchPage(url, ctx, state);
   const rows = await pageFeatures<P>(payload, effectiveUrl, ctx);
   seen?.add(requested).add(effectiveUrl);
-  if (ctx.isStatic) return { result: makeQueryResult(meta, applyQueryInMemory(rows, query)) };
+  if (ctx.isStatic)
+    return { result: makeQueryResult(meta, answerInMemory({ id: ctx.id, protocol: ctx.protocol, rows }, query)) };
   const fields = pushdown.includes("fields") ? undefined : query.fields;
   const features = rows.map((row) => trimFeature(row, { fields, includeGeometry: query.includeGeometry }));
 
