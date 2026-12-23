@@ -92,7 +92,7 @@ const CONTENT: Readonly<Record<string, Route>> = {
   "/api/v1/admin/services": () => json({ data: { items: [] } }),
   "/events": () => ({
     headers: { "Content-Type": "text/event-stream" },
-    body: `data: ${JSON.stringify(place)}\n\n`,
+    body: `id: place-1\ndata: ${JSON.stringify(place)}\n\n`,
   }),
   "/ogc/coverages/collections/dem": () => json({ id: "dem" }),
   "/ogc/coverages/collections/dem/coverage": () => json({ type: "Coverage" }),

@@ -104,11 +104,14 @@ it.each([200, 400])("shows the server's own error with HTTP %i and accepts corre
   expect(server.requests[1].key).not.toBe(server.requests[0].key);
 });
 
-it("accepts corrected edits after the server reports an unsuccessful sync", async () => {
-  const server = replicaServer([() => Response.json({ success: false })]);
+it.each([
+  [{ success: false }, "success=true"],
+  [{ success: false, message: "Layer 0 is read-only" }, "Layer 0 is read-only"],
+])("accepts corrected edits after the unsuccessful sync %j", async (reply, message) => {
+  const server = replicaServer([() => Response.json(reply)]);
   const { store } = openStore();
   await using client = createHonua({ baseUrl, fetch: server.fetch });
-  await expect(syncReplica(client, "Demo", { ...upload, store, edits })).rejects.toThrow("success=true");
+  await expect(syncReplica(client, "Demo", { ...upload, store, edits })).rejects.toThrow(message);
   await syncReplica(client, "Demo", { ...upload, store, edits: otherEdits });
   expect(server.applied).toEqual(otherEdits);
 });
@@ -195,11 +198,12 @@ it("sends the generation of each layer", async () => {
   expect(server.requests[2].body).not.toHaveProperty("layerServerGens");
 });
 
+const partway = { serverGen: 10, resumeFrom: { serverGen: 20, layerServerGens: newGens } };
 it.each([
-  [{ exceededTransferLimit: true }, "more_changes_remain"],
-  [{ properties: { exceededTransferLimit: true } }, "more_changes_remain"],
-  [{ fullResyncRequired: true }, "full_resync_required"],
-])("keeps the checkpoint after %j until onDownload confirms it", async (flags, checkpointHeld) => {
+  [{ exceededTransferLimit: true }, "more_changes_remain", partway],
+  [{ properties: { exceededTransferLimit: true } }, "more_changes_remain", partway],
+  [{ fullResyncRequired: true }, "full_resync_required", { serverGen: 20 }],
+])("keeps the checkpoint after %j until onDownload confirms it", async (flags, checkpointHeld, confirmed) => {
   const { store } = openStore();
   await using client = createHonua({
     baseUrl,
@@ -209,7 +213,7 @@ it.each([
   expect(await syncReplica(client, "Demo", options)).toMatchObject({ checkpointHeld });
   expect(store.get(replicaId)).toEqual(checkpoint);
   expect(await syncReplica(client, "Demo", { ...options, onDownload: () => {} })).not.toHaveProperty("checkpointHeld");
-  expect(store.get(replicaId)?.serverGen).toBe(20);
+  expect(store.get(replicaId)).toMatchObject(confirmed);
 });
 
 it.each([{ success: false }, { success: true }, { error: { code: 500, message: "Sync failed" } }])(

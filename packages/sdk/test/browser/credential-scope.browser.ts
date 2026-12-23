@@ -123,6 +123,18 @@ describe.each(PAGE_SERVERS)("a redirect to another host on a page served from %s
   });
 });
 
+it.each(PAGE_SERVERS)("resumes a stream redirected to another host on a page from %s", async (_label, pageServer) => {
+  await page.goto(`${pageServer().origin}/page`);
+  const request = { root: `${configured.origin}/moved`, credentials: "bearer" } as const;
+  const cursors = await page.evaluate(
+    (args) => (globalThis as unknown as { readTwice(args: object): Promise<unknown> }).readTwice(args),
+    request,
+  );
+  expect(cursors).toEqual(["place-1", "place-1"]);
+  expect(other.requests.slice(0, 2).map(({ headers }) => headers["last-event-id"])).toEqual([undefined, "place-1"]);
+  expectNoSecrets();
+});
+
 describe("a page without a configured server", () => {
   const send = (address: string) =>
     page.evaluate((args) => (globalThis as unknown as { send(args: PageRequest): Promise<string | null> }).send(args), {

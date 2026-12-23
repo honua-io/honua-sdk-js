@@ -1,8 +1,12 @@
 import { INDETERMINATE_EDIT, indeterminateEdit, verifyReceipt } from "../edit-receipts.js";
 import { HonuaValidationError, isHonuaError } from "../errors.js";
+import { sourceAccess } from "../http.js";
 import type { EditResult, FeatureEdits, HonuaSource } from "../types.js";
+import { followAssignedIds, linkCreatedFeatures } from "./assigned-ids.js";
 import type { BatchRecord, BatchRecords, QueuedEditBatch } from "./queue-records.js";
 import { createIdempotencyKey } from "./queue-records.js";
+
+const DEFAULT_ID_FIELD = "OBJECTID";
 
 export type OfflineSourceResolver =
   | HonuaSource<any>
@@ -31,6 +35,7 @@ function rejectedRows(batch: QueuedEditBatch, result: EditResult): QueuedEditBat
   return {
     ...batch,
     id: createIdempotencyKey(),
+    idempotencyKey: undefined,
     edits: {
       adds: adds?.filter((_, i) => !result.adds[i].success),
       updates: updates?.filter((_, i) => !result.updates[i].success),
@@ -88,7 +93,7 @@ async function sendBatch(source: HonuaSource<any>, record: BatchRecord, { record
   try {
     const receipt = await source.applyEdits(structuredClone(batch.edits), {
       rollbackOnFailure: options.rollbackOnFailure ?? true,
-      idempotencyKey: batch.id,
+      idempotencyKey: batch.idempotencyKey ?? batch.id,
       signal: options.signal,
     });
     return verifyReceipt(batch.edits, receipt);
@@ -114,8 +119,11 @@ async function replayBatch(record: BatchRecord, request: ReplayRequest): Promise
   const source = await openSource(resolveSource, batch.sourceId);
   if (!isQueued(records, record)) return { removedMeanwhile: true };
   const result = await sendBatch(source, record, request);
+  const idField = sourceAccess(source)?.objectIdField?.() ?? DEFAULT_ID_FIELD;
+  const assignedIds = linkCreatedFeatures(record, result, { records, idField });
   if (!isQueued(records, record)) return { result, removedMeanwhile: true };
-  const remaining = result.committed ? rejectedRows(batch, result) : batch;
+  const unfinished = result.committed ? rejectedRows(batch, result) : batch;
+  const remaining = unfinished && followAssignedIds(unfinished, assignedIds);
   if (!remaining) records.remove(key);
   else if (remaining !== batch) records.replace(key, remaining);
   return { result, remaining };

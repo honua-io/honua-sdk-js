@@ -23,7 +23,7 @@ import { layerDescription } from "./layer-description.js";
 import { layerAddress } from "./layer.js";
 import { loadOnce } from "./page-tracker.js";
 import { type ReadRequest, readRequest } from "./read-request.js";
-import { readReply } from "./server-reply.js";
+import { type RequestContext, isExceptionReport, readReply, rejectFailure } from "./server-reply.js";
 import { DEFAULT_CAPS, remoteCapabilities, requireCap } from "./source-capabilities.js";
 
 const isStr = (v: unknown): v is string => typeof v === "string";
@@ -231,6 +231,15 @@ type RemoteOptions = OpenOptions & {
 const isStaticFile = (protocol: SourceProtocol, url: string): boolean =>
   protocol === "geojson" || (protocol === "stac" && /\.json(?:[?#].*)?$/i.test(url));
 
+/** Read a GeoJSON file, whose extra members may have any name, or the failure a server sent instead. */
+async function readFile(response: Response, request: RequestContext): Promise<Record<string, unknown>> {
+  const text = await response.text();
+  if (isExceptionReport(text)) await rejectFailure(text, request);
+  const file = parseFeatureJson(text);
+  if (file?.type !== "FeatureCollection") await rejectFailure(file, request);
+  return file;
+}
+
 function remoteReader(base: string, transport: HttpTransport, options: RemoteOptions) {
   const isFile = isStaticFile(options.protocol, base);
   const isGs = options.protocol === "geoservices";
@@ -250,7 +259,7 @@ function remoteReader(base: string, transport: HttpTransport, options: RemoteOpt
       },
       async (response, request) => {
         const body = isFile
-          ? parseFeatureJson(await response.text())
+          ? await readFile(response, request)
           : await readReply<Record<string, unknown>>(response, request, parseFeatureJson);
         const payload = read.unwrap ? await read.unwrap(body, request) : body;
         const url = read.url === u && response.url ? response.url : u;
@@ -383,10 +392,7 @@ export function createRemoteFeatureSource<P extends Props = Props>(
     inspect: remoteInspection(ctx, reads.query),
     stream(streamOpts) {
       requireCap("stream", ctx);
-      return createFeatureStream<P>(id, transport, {
-        ...streamOpts,
-        url: streamOpts?.url ?? base,
-      });
+      return createFeatureStream<P>(id, transport, { ...streamOpts, url: streamOpts?.url ?? base });
     },
     async applyEdits(input, editOpts = {}) {
       ctx.capabilities.requireEdits(input);
@@ -404,5 +410,5 @@ export function createRemoteFeatureSource<P extends Props = Props>(
       });
     },
   };
-  return withSourceAccess(source, { transport, headers: options.headers });
+  return withSourceAccess(source, { transport, headers: options.headers, objectIdField: ctx.field });
 }

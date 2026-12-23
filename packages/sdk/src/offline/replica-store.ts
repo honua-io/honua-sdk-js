@@ -19,15 +19,21 @@ export interface PendingReplicaUpload {
   readonly refused?: boolean;
 }
 
-export interface ReplicaCheckpoint {
+export interface ReplicaPosition {
+  readonly serverGen: number;
+  readonly layerServerGens?: readonly ReplicaLayerGeneration[];
+}
+
+/** `serverGen` and `layerServerGens` move only when a download is complete. */
+export interface ReplicaCheckpoint extends ReplicaPosition {
   readonly replicaId: string;
   readonly serviceId: string;
   readonly replicaName?: string;
   readonly layers: readonly number[];
   readonly syncModel: ReplicaSyncModel;
-  readonly serverGen: number;
-  readonly layerServerGens?: readonly ReplicaLayerGeneration[];
   readonly exceededTransferLimit?: boolean;
+  /** Where the next request continues a download of which only some pages were applied. */
+  readonly resumeFrom?: ReplicaPosition;
   readonly createdAt: string;
   readonly lastSyncedAt?: string;
   /** Edits the server has not confirmed yet, with the key that identifies them. */

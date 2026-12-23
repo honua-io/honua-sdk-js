@@ -15,7 +15,8 @@ export interface RecordStore {
   /** Whether other tabs can open the same records. */
   readonly shared: boolean;
   readonly prefix: string;
-  keys(): string[];
+  /** Keys that start with the group and have no further group below it. */
+  keys(group?: string): string[];
   read(key: string): string | null;
   write(key: string, value: string): void;
   remove(key: string): void;
@@ -68,10 +69,10 @@ export function createRecordStore(storageKey: string, explicit?: OfflineStorageL
   return {
     shared: explicit === undefined || isLocalStorage(explicit),
     prefix,
-    keys: () =>
+    keys: (group = "") =>
       attempt("list records", (storage) =>
         Array.from({ length: storage.length }, (_, index) => storage.key(index) ?? "")
-          .filter((key) => key.startsWith(prefix) && !key.includes("/", prefix.length))
+          .filter((key) => key.startsWith(prefix + group) && !key.includes("/", prefix.length + group.length))
           .sort(),
       ),
     read: (key) => attempt("read a record", (storage) => storage.getItem(key)),

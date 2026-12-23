@@ -1,8 +1,9 @@
 import { indeterminateEdit, indeterminateEditError, isLostReply, verifyReceipt } from "./edit-receipts.js";
-import { assertNotAborted } from "./errors.js";
+import { HonuaValidationError, assertNotAborted } from "./errors.js";
 import { parseFeatureJson } from "./feature-json.js";
 import { type HttpTransport, operationPath } from "./http.js";
 import { toGsGeom } from "./protocols.js";
+import { failureIn, parseBody } from "./server-reply.js";
 import type {
   EditItemResult,
   EditOptions,
@@ -71,6 +72,21 @@ function parseJsonEdits(
   return verifyReceipt(edits, { rollbackOnFailure, committed, adds, updates, deletes });
 }
 
+/** An edit that was answered with an error keeps an unknown outcome; the server's explanation is the cause. */
+async function readJsonReceipt(
+  reply: { readonly text: string; readonly url: string },
+  edits: FeatureEdits,
+  context: { protocol: SourceProtocol; rollbackOnFailure: boolean },
+): Promise<EditResult> {
+  try {
+    return parseJsonEdits(reply.text, edits, context);
+  } catch (error) {
+    const cause = await failureIn(parseBody(reply.text), { url: reply.url, method: "POST" });
+    if (!cause || !(error instanceof HonuaValidationError)) throw error;
+    throw new HonuaValidationError(error.message, { code: error.code, cause });
+  }
+}
+
 function buildEditForm(edits: FeatureEdits, { id, field }: EditContext, rollbackOnFailure: boolean): string {
   const form = new URLSearchParams({ f: "json", rollbackOnFailure: String(rollbackOnFailure) });
   for (const k of ["adds", "updates"] as const) {
@@ -136,7 +152,7 @@ async function postWfs(
   });
   const text = await sendEdits(ctx.transport, { url: ctx.base, headers, body, signal, isRepeatable: false });
   return text.trimStart().startsWith("{")
-    ? parseJsonEdits(text, edits, { protocol: ctx.protocol, rollbackOnFailure })
+    ? readJsonReceipt({ text, url: ctx.base }, edits, { protocol: ctx.protocol, rollbackOnFailure })
     : parseWfsTransactionResponse(text, edits, { rollbackOnFailure });
 }
 
@@ -156,12 +172,13 @@ export async function postEdits(edits: FeatureEdits, editOpts: EditOptions, ctx:
   headers["Content-Type"] ??= "application/x-www-form-urlencoded";
   headers.Accept ??= "application/json";
 
+  const url = operationPath(base, "applyEdits");
   const text = await sendEdits(transport, {
-    url: operationPath(base, "applyEdits"),
+    url,
     headers,
     body: buildEditForm(edits, ctx, rollbackOnFailure),
     signal,
     isRepeatable: Boolean(headers["Idempotency-Key"]),
   });
-  return parseJsonEdits(text, edits, { protocol, rollbackOnFailure });
+  return readJsonReceipt({ text, url: url }, edits, { protocol, rollbackOnFailure });
 }

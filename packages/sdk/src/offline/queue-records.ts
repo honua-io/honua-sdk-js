@@ -1,9 +1,10 @@
 import type { FeatureEdits } from "../types.js";
-import { type OfflineStorageLike, createRecordStore } from "./storage.js";
+import { HonuaOfflineStorageError, type OfflineStorageLike, type RecordStore, createRecordStore } from "./storage.js";
 
 export interface QueuedEditBatch<P extends Record<string, unknown> = Record<string, unknown>> {
-  /** Sent as the idempotency key of every attempt to apply this batch. */
   readonly id: string;
+  /** Sent with every attempt to apply this batch. Defaults to `id`. */
+  readonly idempotencyKey?: string;
   readonly sourceId: string;
   readonly edits: FeatureEdits<P>;
   readonly createdAt: string;
@@ -20,6 +21,13 @@ export interface UnreadableQueueEntry {
 export interface BatchRecord {
   readonly key: string;
   readonly batch: QueuedEditBatch;
+}
+
+/** The ID a server gave to a created feature. */
+export interface AssignedId {
+  readonly id: string | number;
+  /** Attribute that repeats the feature ID in the rows of this source. */
+  readonly idField: string;
 }
 
 const ORDER_DIGITS = 16;
@@ -46,6 +54,29 @@ function parseBatch(value: string): QueuedEditBatch | undefined {
   }
 }
 
+/** Assigned IDs by source and temporary ID, kept because edits queued after a create was sent may still use the latter. */
+function createAssignedIdRecords(store: RecordStore) {
+  const group = (sourceId?: string) => (sourceId ? `ids/${encodeURIComponent(sourceId)}:` : "ids/");
+  const keyOf = (sourceId: string, temporaryId: string) =>
+    `${store.prefix}${group(sourceId)}${encodeURIComponent(temporaryId)}`;
+  return {
+    read(sourceId: string, temporaryId: string): AssignedId | undefined {
+      const value = store.read(keyOf(sourceId, temporaryId));
+      try {
+        return value === null ? undefined : (JSON.parse(value) as AssignedId);
+      } catch (cause) {
+        throw new HonuaOfflineStorageError("The stored ID of a created feature is unreadable", { cause });
+      }
+    },
+    save: (sourceId: string, temporaryId: string, assigned: AssignedId) =>
+      store.write(keyOf(sourceId, temporaryId), JSON.stringify(assigned)),
+    forget: (sourceId: string, temporaryId: string) => store.remove(keyOf(sourceId, temporaryId)),
+    clear(sourceId?: string): void {
+      for (const key of store.keys(group(sourceId))) store.remove(key);
+    },
+  };
+}
+
 /** Edit batches in the order they were queued. Every call reads the storage, which other tabs may have changed. */
 export function createBatchRecords(storageKey: string, storage?: OfflineStorageLike | null) {
   const store = createRecordStore(storageKey, storage);
@@ -67,7 +98,8 @@ export function createBatchRecords(storageKey: string, storage?: OfflineStorageL
 
   return {
     shared: store.shared,
-    keys: store.keys,
+    assignedIds: createAssignedIdRecords(store),
+    keys: () => store.keys(),
     read,
     list,
     append(batch: QueuedEditBatch): QueuedEditBatch {
