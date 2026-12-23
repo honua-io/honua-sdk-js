@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { HonuaNetworkError, createHonua } from "@honua/sdk";
+import { type EditResult, HonuaHttpError, HonuaNetworkError, HonuaValidationError, createHonua } from "@honua/sdk";
 import { createOfflineQueue } from "@honua/sdk/offline";
 import type { Feature, Geometry } from "geojson";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -243,12 +243,19 @@ it("reports a queue that could not store the edit", async () => {
   expect(editor.isDirty).toBe(true);
 });
 
-async function createOffline() {
+async function openQueue() {
   const setup = await openEditor([]);
   const queue = createOfflineQueue({ storage: null });
   setup.editor.offlineQueue = queue;
+  return { ...setup, queue };
+}
+
+async function createOffline(defaults = {}, rows: Parameters<typeof openEditor>[0] = []) {
+  const setup = await openEditor(rows);
+  const queue = createOfflineQueue({ storage: null });
+  setup.editor.offlineQueue = queue;
   const connection = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
-  setup.editor.startCreate(point, { name: "Well" });
+  setup.editor.startCreate(point, { name: "Well", ...defaults });
   expect(await setup.editor.save()).toMatchObject({ outcome: "queued", operation: "create" });
   connection.mockReturnValue(true);
   return { ...setup, queue };
@@ -291,6 +298,87 @@ describe("a feature whose id from the server is not known", () => {
     expect(server.requests).toHaveLength(1);
     expect(editor.isDirty).toBe(true);
   });
+});
+
+describe("a feature with an id that the app chose", () => {
+  it.each(["replayed", "waiting"])("is not changed after its %s create was cleared", async (state) => {
+    const { server, source, editor, queue } = await createOffline({ id: "well-a" });
+    if (state === "replayed") await queue.replay(source);
+    const earlier = server.requests.length;
+    queue.clear();
+    editor.setFieldValue("name", "Well 2");
+    const refused = { ok: false, outcome: "failed", error: expect.stringContaining("Load the record again") };
+    expect(await editor.save()).toMatchObject(refused);
+    expect(await editor.deleteSelected()).toMatchObject(refused);
+    expect(server.requests).toHaveLength(earlier);
+
+    editor.startCreate(point, { id: "well-a", name: "Well 3" });
+    await editor.save();
+    expect(queue.followCreates(source.id, { deletes: ["well-a"] }).hasForgottenId).toBe(false);
+  });
+
+  it("is changed when it is a number, which can also be the id of a row on the server", async () => {
+    const { server, editor, queue, context } = await createOffline({ id: 7 }, [row]);
+    queue.clear();
+    context.selectFeature(feature);
+    editor.setFieldValue("name", "Pump B");
+    expect(await editor.save()).toMatchObject({ outcome: "saved" });
+    expect(server.rows.get(7)).toMatchObject({ name: "Pump B" });
+  });
+});
+
+const updated = { committed: true, adds: [], updates: [{ success: true }], deletes: [] };
+
+const lost = new HonuaNetworkError("The reply was lost");
+
+describe("a cleared create that the server may have applied", () => {
+  it.each<[string, () => Promise<EditResult>]>([
+    ["keeps its id", async () => ({ ...updated, adds: [{ id: "well-a", success: true }], updates: [] })],
+    ["does not answer", () => Promise.reject(lost)],
+  ])("can still be changed when the server %s after the queue was cleared", async (_what, answer) => {
+    const { source, editor, queue } = await createOffline({ id: "well-a" });
+    const applyEdits = vi.spyOn(source, "applyEdits").mockImplementation(() => {
+      queue.clear();
+      return answer();
+    });
+    await queue.replay(source).catch(() => {});
+    applyEdits.mockResolvedValue(updated);
+    editor.setFieldValue("name", "Well 2");
+    expect(await editor.save()).toMatchObject({ outcome: "saved", operation: "update" });
+  });
+
+  it.each([
+    ["does not answer", lost],
+    ["fails in the middle", new HonuaHttpError(500, "Failed")],
+  ])("can still be changed when the server %s", async (_what, failure) => {
+    const { source, editor, queue } = await createOffline({ id: "well-a" });
+    const applyEdits = vi.spyOn(source, "applyEdits").mockRejectedValue(failure);
+    await expect(queue.replay(source)).rejects.toThrow(failure.message);
+    queue.clear();
+    applyEdits.mockResolvedValue(updated);
+    editor.setFieldValue("name", "Well 2");
+    expect(await editor.save()).toMatchObject({ outcome: "saved", operation: "update" });
+  });
+});
+
+it("changes a feature whose create was sent without an answer, queued and cleared", async () => {
+  const { source, editor, queue } = await openQueue();
+  const applyEdits = vi.spyOn(source, "applyEdits").mockRejectedValue(lost);
+  editor.startCreate(point, { id: "well-a", name: "Well" });
+  expect(await editor.save()).toMatchObject({ outcome: "unknown", queued: true });
+  queue.clear();
+  applyEdits.mockResolvedValue(updated);
+  editor.setFieldValue("name", "Well 2");
+  expect(await editor.save()).toMatchObject({ outcome: "saved", operation: "update" });
+});
+
+it("refuses to change a feature whose create the server refused before it was cleared", async () => {
+  const { source, editor, queue } = await createOffline({ id: "well-a" });
+  vi.spyOn(source, "applyEdits").mockRejectedValue(new HonuaValidationError("The name is too long"));
+  await expect(queue.replay(source)).rejects.toThrow("too long");
+  queue.clear();
+  editor.setFieldValue("name", "Well 2");
+  expect(await editor.save()).toMatchObject({ outcome: "failed", error: expect.stringContaining("Load the record") });
 });
 
 it.each(["online", "offline"])(

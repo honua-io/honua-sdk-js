@@ -38,10 +38,13 @@ export {
   pointInPolygon,
 };
 
-/** Every place within a distance of a geometry. A geometry other than a point needs the optional `@turf/turf` package. */
+/**
+ * Every place within a distance of a geometry. A geometry other than a point needs the optional `@turf/turf` package.
+ * A buffer around a pole has no outline on a flat map and is refused.
+ */
 export async function buffer(geometry: Geometry, radiusMeters: number, steps = 48): Promise<Polygon | MultiPolygon> {
   const options = { radiusMeters, steps };
-  if (geometry.type === "Point") return bufferWithTurf(undefined, geometry, options).geometry;
+  if (geometry?.type === "Point") return bufferWithTurf(undefined, geometry, options).geometry;
   const library = await loadLibrary<TurfModuleLike & { readonly default?: TurfModuleLike }>("@turf/turf", {
     protocol: "geometry",
   });

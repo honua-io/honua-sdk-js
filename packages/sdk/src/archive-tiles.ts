@@ -1,6 +1,7 @@
 import type { BBox, Feature } from "geojson";
-import { HonuaCapabilityNotSupportedError, HonuaValidationError } from "./errors.js";
+import { HonuaCapabilityNotSupportedError, HonuaValidationError, assertNotAborted } from "./errors.js";
 import type { SourceAccess } from "./http.js";
+import { imageWidth } from "./image-width.js";
 import { loadLibrary } from "./optional-peer.js";
 import { TILE_TYPE_NAMES } from "./pmtiles.js";
 import { discardReply, readBytes } from "./server-reply.js";
@@ -17,8 +18,6 @@ interface ProtocolHost {
 /** The layers of a vector archive, with rows that stand for the values its description names. */
 export interface ArchiveLayers {
   readonly names: readonly string[];
-  /** False when the description gives every layer a type and none is an area. */
-  readonly mayHaveAreas: boolean;
   /** Values that occur in the layers, which can be only the first ones. */
   readonly listed: readonly Feature[];
   /** Values over the whole range of each number. */
@@ -38,16 +37,23 @@ export interface ArchiveTiles {
 const cannotCacheRanges = () =>
   /Windows/.test(globalThis.navigator?.userAgent ?? "") && /Chrom|Edg|OPR|Brave/.test(navigator.userAgent);
 
+interface ServedArchive {
+  readonly url: string;
+  readonly key: string;
+  /** Cancels the reads that open the archive. The map cancels its tiles itself. */
+  readonly openSignal: () => AbortSignal | undefined;
+}
+
 /** Archive reads for the `pmtiles` peer, sent through the transport that opened the source. */
 function archiveReader(
-  { url, key }: { readonly url: string; readonly key: string },
+  { url, key, openSignal }: ServedArchive,
   { transport, headers }: SourceAccess,
   peer: { readonly EtagMismatch: new (message: string) => Error },
 ) {
   let changed = false;
   return {
     getKey: () => key,
-    async getBytes(...[offset, length, signal, etag]: [number, number, AbortSignal?, string?]) {
+    async getBytes(...[offset, length, signal = openSignal(), etag]: [number, number, AbortSignal?, string?]) {
       const cache = changed ? "reload" : cannotCacheRanges() ? "no-store" : undefined;
       const range = { ...headers, Range: `bytes=${offset}-${offset + length - 1}` };
       const bytes = await transport.request(url, { headers: range, signal, cache }, async (response, request) => {
@@ -85,7 +91,6 @@ interface ArchiveMetadata {
   readonly tilestats?: {
     readonly layers?: readonly {
       readonly layer: string;
-      readonly geometry?: string;
       readonly attributes?: readonly AttributeStatistics[];
     }[];
   };
@@ -119,7 +124,6 @@ function layersOf({ vector_layers = [], tilestats }: ArchiveMetadata): ArchiveLa
   const attributes = described.flatMap((layer) => layer?.attributes ?? []);
   return {
     names,
-    mayHaveAreas: described.some((layer) => !layer?.geometry || layer.geometry.endsWith("Polygon")),
     listed: rowsWith(attributes, listedValues),
     spread: rowsWith(attributes, spreadValues),
   };
@@ -160,11 +164,44 @@ function boundsOf({ minLon, minLat, maxLon, maxLat }: ArchiveHeader): BBox | und
   return bounds.some(Boolean) ? bounds : undefined;
 }
 
+const DEFAULT_TILE_SIZE = 256;
+
+/** The tile of the lowest zoom level in the middle of an archive. */
+function middleTile({ minZoom, minLon, minLat, maxLon, maxLat }: ArchiveHeader) {
+  const tilesAcross = 2 ** minZoom;
+  const latitude = (((minLat + maxLat) / 2) * Math.PI) / 180;
+  const [eastward, southward] = [
+    ((minLon + maxLon) / 2 + 180) / 360,
+    (1 - Math.asinh(Math.tan(latitude)) / Math.PI) / 2,
+  ];
+  const [x, y] = [eastward, southward].map((part) =>
+    Math.max(0, Math.min(tilesAcross - 1, Math.floor(part * tilesAcross))),
+  );
+  return [minZoom, x, y] as const;
+}
+
+interface OpenedArchive {
+  getHeader(): Promise<ArchiveHeader>;
+  getMetadata(): Promise<ArchiveMetadata | null>;
+  getZxy(z: number, x: number, y: number): Promise<{ readonly data: ArrayBuffer } | undefined>;
+}
+
+/** An archive can hold smaller images as placeholders for empty tiles. */
+const MIN_TILE_SIZE = 128;
+
+/** The size of the images in an archive, whose description does not name it. An archive can be drawn without it. */
+async function readTileSize(archive: OpenedArchive, header: ArchiveHeader): Promise<number> {
+  const tile = await archive.getZxy(...middleTile(header)).catch(() => undefined);
+  const width = tile && imageWidth(new Uint8Array(tile.data), TILE_TYPE_NAMES[header.tileType]);
+  return width && width >= MIN_TILE_SIZE ? width : DEFAULT_TILE_SIZE;
+}
+
 /** The source to give the map library for the archive that is served under `key`. */
-function mapSourceOf(header: ArchiveHeader, key: string) {
+async function mapSourceOf(archive: OpenedArchive, header: ArchiveHeader, key: string) {
   const bounds = boundsOf(header);
+  const isVector = TILE_TYPE_NAMES[header.tileType] === "mvt";
   return {
-    ...(TILE_TYPE_NAMES[header.tileType] === "mvt" ? { type: "vector" } : { type: "raster", tileSize: 256 }),
+    ...(isVector ? { type: "vector" } : { type: "raster", tileSize: await readTileSize(archive, header) }),
     tiles: [`${SCHEME}://${key}/{z}/{x}/{y}`],
     minzoom: header.minZoom,
     maxzoom: header.maxZoom,
@@ -178,15 +215,19 @@ function mapSourceOf(header: ArchiveHeader, key: string) {
  */
 export async function openArchiveTiles(
   maplibre: ProtocolHost,
-  url: string,
+  { url, signal }: { readonly url: string; readonly signal?: AbortSignal },
   access: SourceAccess,
 ): Promise<ArchiveTiles> {
   const cannot = (capability: string) => new HonuaCapabilityNotSupportedError(capability, "pmtiles", url);
   if (typeof maplibre.addProtocol !== "function") throw cannot("tiles (the map library has no `addProtocol`)");
   const peer = await loadLibrary<any>("pmtiles", { driver: access.driver, member: "Protocol", protocol: "pmtiles" });
 
+  assertNotAborted(signal);
+
   const key = freeKey(url);
-  const archive = new peer.PMTiles(archiveReader({ url, key }, access, peer));
+  let isOpening = true;
+  const openSignal = () => (isOpening ? signal : undefined);
+  const archive: OpenedArchive = new peer.PMTiles(archiveReader({ url, key, openSignal }, access, peer));
   const protocol = new peer.Protocol();
   protocol.add(archive);
   const read: TileHandler = protocol.tile.bind(protocol);
@@ -195,16 +236,20 @@ export async function openArchiveTiles(
     if (openArchives.get(key) === read) openArchives.delete(key);
   };
   try {
-    const header: ArchiveHeader = await archive.getHeader();
+    const header = await archive.getHeader();
     const format = TILE_TYPE_NAMES[header.tileType] ?? "unknown";
     if (format === "unknown") throw cannot(`tiles of type ${header.tileType}`);
     const layers = format === "mvt" ? layersOf((await archive.getMetadata()) ?? {}) : undefined;
     if (layers?.names.length === 0) throw cannot("drawing (the archive does not name its layers)");
 
+    const source = await mapSourceOf(archive, header, key);
+    assertNotAborted(signal);
     maplibre.addProtocol(SCHEME, readTile);
-    return { source: mapSourceOf(header, key), layers, bounds: boundsOf(header), close };
+    return { source, layers, bounds: boundsOf(header), close };
   } catch (error) {
     close();
     throw error;
+  } finally {
+    isOpening = false;
   }
 }

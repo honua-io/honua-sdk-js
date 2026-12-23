@@ -32,6 +32,8 @@ export interface EditAttempt {
   readonly featureId: string;
   readonly edits: FeatureEdits<Record<string, unknown>>;
   readonly idempotencyKey: string;
+  /** It was sent and got no answer. */
+  readonly mayBeApplied?: boolean;
   /** Apply the edit to the local context once it is saved or queued. */
   readonly commit: (result?: EditResult) => { readonly feature: QueryFeature; readonly featureId: string };
 }
@@ -82,9 +84,9 @@ function wasRefused(error: unknown): boolean {
 }
 
 function enqueue(attempt: EditAttempt, { source, queue }: Destination): Pick<SubmittedEdit, "batch" | "error"> {
-  const { edits, idempotencyKey } = attempt;
+  const { edits, idempotencyKey, mayBeApplied } = attempt;
   try {
-    return { batch: queue?.enqueue(source.id, edits, { idempotencyKey }) };
+    return { batch: queue?.enqueue(source.id, edits, { idempotencyKey, mayBeApplied }) };
   } catch (error) {
     return { error: messageOf(error) };
   }
@@ -96,6 +98,10 @@ function queueUnsent(attempt: EditAttempt, destination: Destination, reason: str
   return batch ? { outcome: "queued", batch } : { outcome: "failed", error };
 }
 
+/** Queue an edit that was sent and may be applied. */
+const queueUnanswered = (attempt: EditAttempt, destination: Destination) =>
+  enqueue({ ...attempt, mayBeApplied: true }, destination);
+
 function classifyError(attempt: EditAttempt, destination: Destination, error: unknown): SubmittedEdit {
   const message = messageOf(error);
   if (!destination.isRetry) {
@@ -105,19 +111,20 @@ function classifyError(attempt: EditAttempt, destination: Destination, error: un
   if (attempt.operation === "create" && isHonuaError(error) && error.code === INDETERMINATE_EDIT) {
     return { outcome: "unknown", error: message, needsReconciliation: true };
   }
-  const queued = isConnectionError(error) ? enqueue(attempt, destination) : {};
+  const queued = isConnectionError(error) ? queueUnanswered(attempt, destination) : {};
   return { outcome: "unknown", error: message, ...queued };
 }
 
 /** Name the changed feature as the server does. */
 function followCreate(attempt: EditAttempt, { source, queue }: Destination) {
-  const { edits, waitsForCreate } = queue?.followCreates?.(source.id, attempt.edits) ?? {
+  const { edits, waitsForCreate, hasForgottenId } = queue?.followCreates?.(source.id, attempt.edits) ?? {
     edits: attempt.edits,
     waitsForCreate: false,
+    hasForgottenId: false,
   };
   const { updates = [], deletes = [] } = edits;
   const hasTemporaryId = [...updates.map(({ id }) => id), ...deletes].some((id) => TEMPORARY_ID.test(String(id)));
-  if (hasTemporaryId && !waitsForCreate)
+  if ((hasTemporaryId || hasForgottenId) && !waitsForCreate)
     throw new Error("The id that the source gave this new record is not known. Load the record again to change it.");
   return { attempt: { ...attempt, edits }, waitsForCreate };
 }
@@ -140,7 +147,7 @@ async function send(attempt: EditAttempt, destination: Destination): Promise<Sub
   if (isOffline()) {
     const reason = "Offline; no offlineQueue";
     if (!destination.isRetry) return queueUnsent(attempt, destination, reason);
-    return { outcome: "unknown", error: reason, ...enqueue(attempt, destination) };
+    return { outcome: "unknown", error: reason, ...queueUnanswered(attempt, destination) };
   }
   try {
     const result = await destination.source.applyEdits(edits, { idempotencyKey });

@@ -132,7 +132,7 @@ it.each([400, 409, 500])("continues past a batch refused with HTTP %i and report
   const refused = queue.enqueue(source.id, add("refused"));
   queue.enqueue(source.id, add("accepted"));
   await expect(queue.flush(source)).rejects.toMatchObject({ status, message: "Refused by the layer" });
-  expect(queue.pending()).toEqual([refused]);
+  expect(queue.pending()).toMatchObject([refused]);
   expect([...server.rows.values()].map((row) => row.name)).toEqual(["accepted"]);
 });
 

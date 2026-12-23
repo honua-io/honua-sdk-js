@@ -239,11 +239,17 @@ function lacksClasses(preset: VisualizationPreset | undefined): boolean {
 function requireDrawable({ source: { protocol, id }, tileLayers }: MountedSource, preset?: VisualizationPreset): void {
   if (!tileLayers || !preset) return;
   const visualization = `visualization "${preset.kind}"`;
-  const hasNothingToRaise = preset.kind === "extrusion" && tileLayers !== "images" && !tileLayers.mayHaveAreas;
-  if (tileLayers === "images" || preset.kind === "cluster" || hasNothingToRaise)
+  if (tileLayers === "images" || preset.kind === "cluster")
     throw new HonuaCapabilityNotSupportedError(visualization, protocol, id);
   if (lacksClasses(presetForTiles(preset, tileLayers)))
     throw new HonuaCapabilityNotSupportedError(`${visualization} without \`breaks\` or \`categories\``, protocol, id);
+}
+
+/** A layer of another source can already have this id, because a source and a layer of an archive can share a name. */
+function freeLayerId(map: HonuaMapLike, id: string): string {
+  let free = id;
+  for (let n = 2; map.getLayer?.(free); n += 1) free = `${id}-${n}`;
+  return free;
 }
 
 /** Draw the rows of a source, or every layer of its archive. */
@@ -263,8 +269,9 @@ function addVizLayers(map: HonuaMapLike, sourceId: string, { preset, tileLayers,
     : buildVisualizationLayers(sourceId, hydratePresetFromFeatures(preset, lastFc?.features));
   for (const spec of specs as readonly Record<string, unknown>[]) {
     const below = spec.type === "fill" || spec.type === "line" || spec.type === "heatmap";
-    map.addLayer(spec, below ? labelBeforeId : undefined);
-    ids.push(String(spec.id));
+    const id = freeLayerId(map, String(spec.id));
+    map.addLayer({ ...spec, id }, below ? labelBeforeId : undefined);
+    ids.push(id);
   }
   return ids;
 }
@@ -273,7 +280,7 @@ function addVizLayers(map: HonuaMapLike, sourceId: string, { preset, tileLayers,
 function addImageLayers(map: HonuaMapLike, sourceId: string, spec: Readonly<Record<string, unknown>>): string[] {
   map.addSource?.(sourceId, spec);
   if (typeof map.addLayer !== "function") return [];
-  const id = `${sourceId}-raster`;
+  const id = freeLayerId(map, `${sourceId}-raster`);
   map.addLayer({ id, type: "raster", source: sourceId });
   return [id];
 }
@@ -354,12 +361,13 @@ export async function mountMap(
     mountedSources.set(sourceId, entry);
     try {
       if (source.protocol === "pmtiles" && source.url) {
-        const tiles = await openArchive(source);
+        const tiles = await openArchive(source, layerOpts.signal);
         Object.assign(entry, drawArchive(entry, tiles));
       } else if (isImage) {
         requireDrawable(entry, preset);
-        const tiles = await imageTilesOf(source);
-        entry.layerIds = addImageLayers(map, sourceId, { type: "raster", tiles, tileSize: 256 });
+        const { url, bounds } = await openImage(source, layerOpts.signal);
+        if (bounds && mustFit(source)) fitTo(bounds);
+        entry.layerIds = addImageLayers(map, sourceId, { type: "raster", tiles: [url], tileSize: 256 });
       } else await mountRows(source, layerOpts);
       lifetime.requireMap();
       return sourceId;
@@ -371,9 +379,9 @@ export async function mountMap(
     }
   }
 
-  async function openArchive(source: HonuaSource<any>): Promise<ArchiveTiles> {
+  async function openArchive(source: HonuaSource<any>, signal?: AbortSignal): Promise<ArchiveTiles> {
     const { openArchiveTiles } = await import("./archive-tiles.js");
-    const tiles = await openArchiveTiles(maplibre, source.url!, sourceAccess(source) ?? { transport });
+    const tiles = await openArchiveTiles(maplibre, { url: source.url!, signal }, sourceAccess(source) ?? { transport });
     lifetime.closeWithMap(tiles.close);
     return tiles;
   }
@@ -394,12 +402,15 @@ export async function mountMap(
     }
   }
 
-  async function imageTilesOf(source: HonuaSource<any>): Promise<string[]> {
-    if (/\{[zxy]\}/i.test(source.url!)) return [source.url!];
+  async function openImage(
+    source: HonuaSource<any>,
+    signal?: AbortSignal,
+  ): Promise<{ readonly url: string; readonly bounds?: BBox }> {
+    if (/\{[zxy]\}/i.test(source.url!)) return { url: source.url! };
     const { openCogTiles } = await import("./cog.js");
-    const tiles = await openCogTiles(maplibre, source.url!, sourceAccess(source) ?? { transport });
+    const tiles = await openCogTiles(maplibre, { url: source.url!, signal }, sourceAccess(source) ?? { transport });
     lifetime.closeWithMap(tiles.close);
-    return [tiles.url];
+    return tiles;
   }
 
   const mustFit = (source: HonuaSource<any>): boolean =>

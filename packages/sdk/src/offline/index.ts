@@ -4,7 +4,7 @@
  */
 
 import type { FeatureEdits } from "../types.js";
-import { followEarlierCreates, releaseReusedIds, waitsForCreate } from "./assigned-ids.js";
+import { clearQueue, followEarlierCreates, prepareUnqueued, releaseReusedIds } from "./assigned-ids.js";
 import {
   type QueuedEditBatch,
   type UnreadableQueueEntry,
@@ -23,6 +23,8 @@ export interface OfflineQueueOptions {
 export interface EnqueueOptions {
   /** Key of an attempt that was already sent, so its replay is recognised as the same edit. */
   readonly idempotencyKey?: string;
+  /** That attempt got no answer, so the server may have applied it. */
+  readonly mayBeApplied?: boolean;
 }
 
 export interface OfflineEditQueue {
@@ -34,12 +36,14 @@ export interface OfflineEditQueue {
   ): QueuedEditBatch<P>;
   /**
    * Prepare edits that are sent without the queue. They get the IDs that the server gave to features created through
-   * the queue. While `waitsForCreate` is true, such a feature is not created yet: enqueue the edits instead.
+   * the queue. While `waitsForCreate` is true, such a feature is not created yet: enqueue the edits instead. When
+   * `hasForgottenId` is true, they change a feature by a temporary ID that `clear` forgot: load the feature again. An
+   * ID is not forgotten when the server may have created the feature with it.
    */
   followCreates<P extends Record<string, unknown>>(
     sourceId: string,
     edits: FeatureEdits<P>,
-  ): { readonly edits: FeatureEdits<P>; readonly waitsForCreate: boolean };
+  ): { readonly edits: FeatureEdits<P>; readonly waitsForCreate: boolean; readonly hasForgottenId: boolean };
   list(sourceId?: string): readonly QueuedEditBatch[];
   pending(sourceId?: string): readonly QueuedEditBatch[];
   /** Stored data that could not be read as an edit batch. */
@@ -67,17 +71,18 @@ export function createOfflineQueue(options: OfflineQueueOptions = {}): OfflineEd
     enqueue<P extends Record<string, unknown>>(
       sourceId: string,
       edits: FeatureEdits<P>,
-      { idempotencyKey = createIdempotencyKey() }: EnqueueOptions = {},
+      { idempotencyKey = createIdempotencyKey(), mayBeApplied }: EnqueueOptions = {},
     ) {
-      const batch = { id: idempotencyKey, sourceId, edits, createdAt: new Date().toISOString() };
+      const createdAt = new Date().toISOString();
+      const batch = { id: idempotencyKey, sourceId, edits, createdAt, ...(mayBeApplied && { mayBeApplied }) };
       const followed = followEarlierCreates(batch as QueuedEditBatch, records);
       releaseReusedIds(followed, records);
       return records.append(followed) as QueuedEditBatch<P>;
     },
     followCreates<P extends Record<string, unknown>>(sourceId: string, edits: FeatureEdits<P>) {
       const batch = { id: "", sourceId, edits, createdAt: "" } as QueuedEditBatch;
-      const followed = followEarlierCreates(batch, records).edits as FeatureEdits<P>;
-      return { edits: followed, waitsForCreate: waitsForCreate(sourceId, followed, records) };
+      const { edits: followed, ...state } = prepareUnqueued(batch, records);
+      return { edits: followed as FeatureEdits<P>, ...state };
     },
     list,
     pending: list,
@@ -92,10 +97,7 @@ export function createOfflineQueue(options: OfflineQueueOptions = {}): OfflineEd
     },
     replay,
     flush: replay,
-    clear(sourceId) {
-      for (const { key } of records.list(sourceId)) records.remove(key);
-      records.assignedIds.clear(sourceId);
-    },
+    clear: (sourceId) => clearQueue(records, sourceId),
   };
 }
 

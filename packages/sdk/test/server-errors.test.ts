@@ -258,7 +258,7 @@ it.each([undefined, "exact"])("explains an error sent in place of a map tile (co
   const client = createHonua({ baseUrl, retries: 0, fetch: reply });
   const library = createMapLibrary();
   const access = { transport: clientTransport(client) };
-  const { source } = await openArchiveTiles(library as never, `${baseUrl}/a.pmtiles`, access);
+  const { source } = await openArchiveTiles(library as never, { url: `${baseUrl}/a.pmtiles` }, access);
   isRefused = true;
   const [tiles] = source.tiles as string[];
   const error = await rejection(library.readTile(tiles.replace("{z}/{x}/{y}", "0/0/0")));
