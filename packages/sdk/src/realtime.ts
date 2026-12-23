@@ -3,12 +3,22 @@ import { HonuaCapabilityNotSupportedError, HonuaNetworkError } from "./errors.js
 import { createEventBus } from "./events.js";
 import { createGeofences } from "./geofences.js";
 import type { HttpTransport } from "./http.js";
+import { createPendingEvents } from "./pending-events.js";
 import { type RequestContext, isStructured, parseBody, readBytes, rejectFailure } from "./server-reply.js";
 import type { FeatureDelta, HonuaEvent, HonuaStream, StreamOptions } from "./types.js";
 
-interface Waiter<T> {
-  readonly resolve: (result: IteratorResult<T>) => void;
-  readonly reject: (error: Error) => void;
+/** Resolves after the delay, or at once when the signal aborts. */
+function pause(delayMs: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    const finish = () => {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", finish);
+      resolve();
+    };
+    const timer = setTimeout(finish, delayMs);
+    signal.addEventListener("abort", finish, { once: true });
+    if (signal.aborted) finish();
+  });
 }
 
 export function createFeatureStream<P extends Record<string, unknown> = Record<string, unknown>>(
@@ -18,15 +28,10 @@ export function createFeatureStream<P extends Record<string, unknown> = Record<s
 ): HonuaStream<P> {
   const bus = createEventBus();
   const controller = new AbortController();
-  const queue: HonuaEvent<FeatureDelta<P>>[] = [];
-  const waiters: Waiter<HonuaEvent<FeatureDelta<P>>>[] = [];
+  const events = createPendingEvents<HonuaEvent<FeatureDelta<P>>>();
   const { evaluateWatchers, registerZoneWatcher, clear } = createGeofences<P>(sourceId, bus, controller.signal);
 
   let closed = false;
-  /** No more events will arrive, although `close()` was not called. */
-  let ended = false;
-  /** Why the stream ended, until the iterator has reported it. */
-  let failure: Error | undefined;
   let lastCursor = options.cursor;
   let ws: WebSocket | undefined;
   let activeReader: ReadableStreamDefaultReader<Uint8Array> | undefined;
@@ -35,6 +40,7 @@ export function createFeatureStream<P extends Record<string, unknown> = Record<s
     if (options.signal.aborted) {
       closed = true;
       controller.abort();
+      events.close();
     } else {
       options.signal.addEventListener(
         "abort",
@@ -53,25 +59,7 @@ export function createFeatureStream<P extends Record<string, unknown> = Record<s
     const event = bus.emit(topic, delta as any, { sourceId, cursor: lastCursor }) as HonuaEvent<FeatureDelta<P>>;
     evaluateWatchers(delta, lastCursor);
 
-    const waiter = waiters.shift();
-    if (waiter) {
-      waiter.resolve({ value: event, done: false });
-    } else {
-      queue.push(event);
-    }
-  }
-
-  function finishWaiters(): void {
-    for (const waiter of waiters.splice(0)) waiter.resolve({ value: undefined, done: true });
-  }
-
-  function end(error?: Error): void {
-    if (closed || ended) return;
-    ended = true;
-    const waiter = error && waiters.shift();
-    if (waiter) waiter.reject(error);
-    else failure = error;
-    finishWaiters();
+    events.push(event);
   }
 
   function reportError(cause: unknown): Error {
@@ -139,19 +127,6 @@ export function createFeatureStream<P extends Record<string, unknown> = Record<s
     return buffer;
   }
 
-  function waitToReconnect(delayMs: number): Promise<void> {
-    return new Promise((resolve) => {
-      const finish = () => {
-        clearTimeout(timer);
-        controller.signal.removeEventListener("abort", finish);
-        resolve();
-      };
-      const timer = setTimeout(finish, delayMs);
-      controller.signal.addEventListener("abort", finish, { once: true });
-      if (controller.signal.aborted) finish();
-    });
-  }
-
   async function startSseLoop(streamUrl: string): Promise<void> {
     const maxAttempts = options.maxReconnectAttempts ?? 5;
     const baseMs = options.reconnectBaseMs ?? 500;
@@ -191,14 +166,14 @@ export function createFeatureStream<P extends Record<string, unknown> = Record<s
       } catch (cause) {
         if (closed) return;
         const error = reportError(cause);
-        if (options.reconnect === false || attempt >= maxAttempts) return end(error);
+        if (options.reconnect === false || attempt >= maxAttempts) return events.end(error);
         attempt += 1;
         const delayMs = Math.min(10_000, baseMs * 2 ** (attempt - 1));
         bus.emit("realtime.reconnecting", { attempt, delayMs }, { sourceId });
-        await waitToReconnect(delayMs);
+        await pause(delayMs, controller.signal);
       }
     }
-    end();
+    events.end();
   }
 
   function processSseChunk(frame: string): void {
@@ -218,7 +193,7 @@ export function createFeatureStream<P extends Record<string, unknown> = Record<s
 
   function startWebSocket(wsUrl: string): void {
     if (typeof WebSocket === "undefined") {
-      end(new HonuaCapabilityNotSupportedError("websocket", "stream", sourceId));
+      events.end(new HonuaCapabilityNotSupportedError("websocket", "stream", sourceId));
       return;
     }
     const url = lastCursor
@@ -229,11 +204,11 @@ export function createFeatureStream<P extends Record<string, unknown> = Record<s
       if (typeof msg.data === "string") parseWirePayload(msg.data);
     });
     const fail = (reason: string) => {
-      if (!closed && !ended) end(reportError(new HonuaNetworkError(reason, { url: wsUrl })));
+      if (!closed && !events.ended) events.end(reportError(new HonuaNetworkError(reason, { url: wsUrl })));
     };
     ws.addEventListener("error", () => fail("WebSocket stream error"));
     ws.addEventListener("close", ({ code, wasClean }) => {
-      if (wasClean) end();
+      if (wasClean) events.end();
       else fail(`WebSocket stream closed with code ${code}`);
     });
   }
@@ -252,6 +227,7 @@ export function createFeatureStream<P extends Record<string, unknown> = Record<s
     if (closed) return;
     closed = true;
     controller.abort();
+    events.close();
     if (activeReader) {
       const readerToCancel = activeReader;
       activeReader = undefined;
@@ -271,7 +247,6 @@ export function createFeatureStream<P extends Record<string, unknown> = Record<s
     }
     clear();
     bus.clear();
-    finishWaiters();
   }
 
   return {
@@ -301,23 +276,7 @@ export function createFeatureStream<P extends Record<string, unknown> = Record<s
 
     [Symbol.asyncIterator](): AsyncIterator<HonuaEvent<FeatureDelta<P>>> {
       return {
-        next(): Promise<IteratorResult<HonuaEvent<FeatureDelta<P>>>> {
-          const item = queue.shift();
-          if (item !== undefined) {
-            return Promise.resolve({ value: item, done: false });
-          }
-          if (failure && !closed) {
-            const error = failure;
-            failure = undefined;
-            return Promise.reject(error);
-          }
-          if (closed || ended) {
-            return Promise.resolve({ value: undefined as any, done: true });
-          }
-          return new Promise((resolve, reject) => {
-            waiters.push({ resolve, reject });
-          });
-        },
+        next: events.next,
         async return() {
           await close();
           return { value: undefined as any, done: true };

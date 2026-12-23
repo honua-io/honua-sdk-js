@@ -169,7 +169,7 @@ describe("a catalogue or bundle", () => {
   });
 });
 
-describe("redirects", () => {
+describe("redirected streams", () => {
   it("keep a stream's resume cursor, and no sign-in detail, when it reconnects on another host", async () => {
     await using client = createHonua({ ...SIGN_IN, baseUrl: configured.origin });
     const url = `${configured.origin}/moved/events`;
@@ -195,7 +195,9 @@ describe("redirects", () => {
     await stream[Symbol.asyncIterator]().next();
     expect(other.requests.map(({ headers }) => headers["last-event-id"])).toEqual(["resume-7"]);
   });
+});
 
+describe("redirects", () => {
   it("stop after a bounded number of steps", async () => {
     let steps = 0;
     await using client = createHonua({

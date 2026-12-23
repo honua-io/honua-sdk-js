@@ -43,8 +43,8 @@ class FakeWebSocket extends EventTarget {
   receive(id: number): void {
     this.dispatchEvent(new MessageEvent("message", { data: JSON.stringify({ kind: "upsert", id, feature: {} }) }));
   }
-  finish(code: number, wasClean: boolean): void {
-    this.dispatchEvent(Object.assign(new Event("close"), { code, wasClean }));
+  finish(outcome: { readonly code: number; readonly wasClean: boolean }): void {
+    this.dispatchEvent(Object.assign(new Event("close"), outcome));
   }
   close(): void {}
 }
@@ -108,9 +108,13 @@ it("stops waiting to reconnect when the stream is closed", async () => {
 });
 
 it.each([
-  ["loses its connection", (socket: FakeWebSocket) => socket.finish(1006, false), { kind: "network" }],
+  [
+    "loses its connection",
+    (socket: FakeWebSocket) => socket.finish({ code: 1006, wasClean: false }),
+    { kind: "network" },
+  ],
   ["reports an error", (socket: FakeWebSocket) => socket.dispatchEvent(new Event("error")), { kind: "network" }],
-  ["is finished by the server", (socket: FakeWebSocket) => socket.finish(1000, true), undefined],
+  ["is finished by the server", (socket: FakeWebSocket) => socket.finish({ code: 1000, wasClean: true }), undefined],
 ])("ends the iterator when a WebSocket %s", async (_case, stop, error) => {
   vi.stubGlobal("WebSocket", FakeWebSocket);
   const stream = await openStream(fetch, { transport: "websocket" });
@@ -150,4 +154,20 @@ it("does not ask again when the address answers with data that is no event strea
   const stream = await openStream(fetch, { reconnect: true, maxReconnectAttempts: 0 });
   expect(await drain(stream)).toEqual({ ids: [] });
   expect(requests).toBe(1);
+});
+
+it("is finished when its signal was aborted before it started", async () => {
+  const fetch = vi.fn(async () => eventReply(1));
+  expect(await drain(await openStream(fetch, { signal: AbortSignal.abort() }))).toEqual({ ids: [] });
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it("finishes a waiting reader at once when closed, although the connection is slow to cancel", async () => {
+  const body = new ReadableStream({ cancel: () => new Promise(() => {}) });
+  const stream = await openStream(async () => new Response(body, { headers: { "Content-Type": "text/event-stream" } }));
+  const waiting = stream[Symbol.asyncIterator]().next();
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  void stream.close();
+  expect(await waiting).toEqual({ value: undefined, done: true });
+  expect(await stream[Symbol.asyncIterator]().next()).toEqual({ value: undefined, done: true });
 });
