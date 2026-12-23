@@ -73,7 +73,7 @@ export class HonuaIndicatorElement extends HonuaBaseElement {
 
     const showInstead = (body: string) => {
       const busy = body === SKELETON ? ' aria-busy="true"' : "";
-      this.innerHTML = `<div class="honua-kpi"${busy}><div class="honua-kpi-label">${escapeHtml(label)}</div>${body}</div>`;
+      this.paint(`<div class="honua-kpi"${busy}><div class="honua-kpi-label">${escapeHtml(label)}</div>${body}</div>`);
     };
     const pending = snapshot.loading ? SKELETON : snapshot.error ? errorHtml(snapshot.error) : "";
     if (pending) {
@@ -112,6 +112,8 @@ export class HonuaIndicatorElement extends HonuaBaseElement {
       ({ scopePillHtml, subHtml } = describeMetric(m, { isInView, deltaLabel, hasCondition: Boolean(where) }));
     }
 
-    this.innerHTML = `<div class="honua-kpi"${busy}><div class="honua-kpi-head"><div class="honua-kpi-label">${escapeHtml(label)}</div>${scopePillHtml}</div><div class="honua-kpi-value">${escapeHtml(formatted)}</div><div class="honua-kpi-sub">${subHtml}</div></div>`;
+    this.paint(
+      `<div class="honua-kpi"${busy}><div class="honua-kpi-head"><div class="honua-kpi-label">${escapeHtml(label)}</div>${scopePillHtml}</div><div class="honua-kpi-value">${escapeHtml(formatted)}</div><div class="honua-kpi-sub">${subHtml}</div></div>`,
+    );
   }
 }

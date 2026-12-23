@@ -3,6 +3,7 @@ import { aggregateMetric, formatLabel, formatMetricValue } from "@honua/sdk/cart
 import type { QueryFeature } from "@honua/sdk/query";
 import type { WidgetAggregationResult } from "../context-aggregation.js";
 import type { ExplorationContext } from "../context.js";
+import type { PartHandler } from "../paint.js";
 import type { ExplorationSnapshot, MetricStat } from "../types.js";
 
 export interface TimeseriesChartCfg {
@@ -15,6 +16,8 @@ export interface TimeseriesChartCfg {
   readonly ig: boolean;
 }
 
+type ListenToParts = <Part extends Element>(selector: string, handler: PartHandler<Part>, type: string) => void;
+
 export type TimeseriesRenderRuntime = readonly [
   el: HTMLElement,
   cx: ExplorationContext | null,
@@ -25,6 +28,7 @@ export type TimeseriesRenderRuntime = readonly [
   vis: readonly QueryFeature[],
   paint: (body: string, act: string) => void,
   answer: WidgetAggregationResult | null,
+  on: ListenToParts,
 ];
 
 interface TimeseriesRenderHost {
@@ -44,6 +48,7 @@ interface TimeseriesRenderHost {
   readonly vis: readonly QueryFeature[];
   readonly paint: (body: string, act: string) => void;
   readonly answer: WidgetAggregationResult | null;
+  readonly on: ListenToParts;
 }
 
 type TsPoint = readonly [number, number, string?];
@@ -197,13 +202,9 @@ function buildRangeSliders(host: TimeseriesRenderHost, model: TsPlotModel): stri
 }
 
 function bindSliderEvents(host: TimeseriesRenderHost, apply: ApplyRangeFn): void {
-  for (const inp of host.el.querySelectorAll<HTMLInputElement>("input[data-ts-thumb]")) {
-    inp.addEventListener("change", () => {
-      const loEl = host.el.querySelector<HTMLInputElement>('input[data-ts-thumb="min"]');
-      const hiEl = host.el.querySelector<HTMLInputElement>('input[data-ts-thumb="max"]');
-      if (loEl && hiEl) apply(Number(loEl.value), Number(hiEl.value));
-    });
-  }
+  const read = (end: "min" | "max") =>
+    Number(host.el.querySelector<HTMLInputElement>(`input[data-ts-thumb="${end}"]`)?.value);
+  host.on("input[data-ts-thumb]", () => apply(read("min"), read("max")), "change");
 }
 
 function releaseCapture(svgEl: SVGSVGElement, pointerId: number | null): void {
@@ -234,10 +235,9 @@ function resetBrushRect(rectEl: SVGRectElement, model: TsPlotModel): void {
 }
 
 function bindSvgBrushEvents(host: TimeseriesRenderHost, model: TsPlotModel, apply: ApplyRangeFn): void {
-  const svgEl = host.el.querySelector<SVGSVGElement>(".honua-ts-svg");
-  const rectEl = svgEl?.querySelector<SVGRectElement>(".honua-ts-brush");
-  if (!svgEl || !rectEl) return;
   const winEvents = ["pointermove", "pointerup", "pointercancel"] as const;
+  const svgEl = host.el.querySelector<SVGSVGElement>(".honua-ts-svg")!;
+  const rectEl = svgEl.querySelector<SVGRectElement>(".honua-ts-brush")!;
   let startX: number | null = null;
   let pointerId: number | null = null;
   const cleanup = () => {
@@ -262,13 +262,14 @@ function bindSvgBrushEvents(host: TimeseriesRenderHost, model: TsPlotModel, appl
       apply(model.minT + ((origin - 36) / 194) * model.spanT, model.minT + ((x - 36) / 194) * model.spanT);
     }
   };
-  svgEl.addEventListener("pointerdown", (ev) => {
+  const onDown = (ev: PointerEvent) => {
     startX = toPlotSvgX(svgEl, ev);
     pointerId = capturePointer(svgEl, ev);
     rectEl.setAttribute("x", String(startX));
     rectEl.setAttribute("width", "0");
     for (const type of winEvents) window.addEventListener(type, onWin);
-  });
+  };
+  host.on(".honua-ts-svg", (_svg, ev) => onDown(ev as PointerEvent), "pointerdown");
 }
 
 function toRenderHost(cfg: TimeseriesChartCfg, rt: TimeseriesRenderRuntime): TimeseriesRenderHost {
@@ -282,6 +283,7 @@ function toRenderHost(cfg: TimeseriesChartCfg, rt: TimeseriesRenderRuntime): Tim
     vis: rt[6],
     paint: rt[7],
     answer: rt[8],
+    on: rt[9],
     valueField: cfg.vf,
     stat: cfg.st,
     label: cfg.l,

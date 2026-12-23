@@ -1,0 +1,117 @@
+import type { HonuaExplorationElement } from "@honua/ui";
+import type { EditorSaveResult, HonuaEditorElement } from "@honua/ui/editor";
+import type { Page } from "@playwright/test";
+import { beforeEach, expect, it } from "vitest";
+import { openPageForEachTest } from "./page-suite.js";
+import type {} from "./page.js";
+
+type SentRow = { readonly properties: Readonly<Record<string, unknown>> };
+
+const opened = openPageForEachTest();
+let page: Page;
+beforeEach(async () => {
+  ({ page } = opened);
+  await openEditor();
+});
+
+/** Show one place in the editor, with a source that records what it is asked to save. */
+const openEditor = () =>
+  page.evaluate(() => {
+    const features = ["Harbor", "Market"].map((name, index) => ({
+      type: "Feature" as const,
+      id: index + 1,
+      geometry: { type: "Point" as const, coordinates: [10 + index, 50] },
+      properties: { name, status: "open", capacity: 12 },
+    }));
+    honua.registerHonuaSource("places", { id: "places", features });
+    document.body.innerHTML =
+      '<honua-exploration source="places"><honua-editor></honua-editor></honua-exploration><button id="after">After</button>';
+    const editor = document.querySelector<HonuaEditorElement>("honua-editor")!;
+    editor.schema = [
+      { name: "name", type: "string" },
+      { name: "status", type: "select", options: ["open", "closed"] },
+      { name: "capacity", type: "number" },
+    ];
+    const sent: SentRow[] = [];
+    const saves: EditorSaveResult[] = [];
+    editor.source = {
+      id: "places",
+      applyEdits: async ({ updates = [] }) => {
+        sent.push(...(updates as SentRow[]));
+        return {
+          rollbackOnFailure: true,
+          committed: true,
+          adds: [],
+          deletes: [],
+          updates: updates.map(({ id }) => ({ id, success: true })),
+        };
+      },
+    } as unknown as HonuaEditorElement["source"];
+    editor.addEventListener("honua-edit-saved", (event) => saves.push((event as CustomEvent).detail));
+    Object.assign(globalThis, { sent, saves });
+    const { context } = document.querySelector<HonuaExplorationElement>("honua-exploration")!;
+    context.selectFeature(context.getSnapshot().allFeatures[0]);
+  });
+
+const sentProperties = () =>
+  page.evaluate(() => (globalThis as unknown as { sent: SentRow[] }).sent.map(({ properties }) => properties));
+
+/** New rows arrive for the other place, as they do from a feature stream. */
+const refreshData = (capacity: number) =>
+  page.locator("honua-exploration").evaluate((element, value) => {
+    const { context } = element as HonuaExplorationElement;
+    const market = context.getSnapshot().allFeatures[1];
+    context.upsertFeature({ ...market, properties: { ...market.properties, capacity: value } });
+  }, capacity);
+
+const field = (name: string) => page.locator(`[data-editor-field="${name}"]`);
+
+it("saves with the first click on Save after typing", async () => {
+  await field("name").click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" North");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect.poll(sentProperties).toEqual([{ name: "Harbor North" }]);
+  await expect.poll(() => page.locator(".honua-panel-meta").innerText()).toBe("Saved");
+});
+
+it("keeps the caret, the focus and what was typed while the data refreshes", async () => {
+  await field("name").click();
+  await page.keyboard.press("Home");
+  for (const [index, letter] of [..."Old "].entries()) {
+    await page.keyboard.type(letter);
+    await refreshData(20 + index);
+  }
+  expect(await field("name").inputValue()).toBe("Old Harbor");
+  const caret = await field("name").evaluate((input) => [
+    document.activeElement === input,
+    (input as HTMLInputElement).selectionStart,
+  ]);
+  expect(caret).toEqual([true, 4]);
+});
+
+it("moves from field to field with the keyboard and keeps each change", async () => {
+  await field("name").fill("Pier");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("c");
+  await page.keyboard.press("Tab");
+  await page.keyboard.type("7");
+  await page.keyboard.press("Tab");
+  expect(await page.locator("honua-editor").evaluate((e) => (e as HonuaEditorElement).draftProperties)).toEqual({
+    name: "Pier",
+    status: "closed",
+    capacity: 7,
+  });
+  expect(await page.evaluate(() => document.activeElement?.textContent)).toBe("Undo");
+});
+
+it("shows the stored values again after a click on Undo and on Reset", async () => {
+  await field("name").fill("Pier");
+  await page.keyboard.press("Tab");
+  await page.getByRole("button", { name: "Undo" }).click();
+  expect(await field("name").inputValue()).toBe("Harbor");
+  await field("capacity").fill("99");
+  await page.keyboard.press("Tab");
+  await page.getByRole("button", { name: "Reset" }).click();
+  expect(await field("capacity").inputValue()).toBe("12");
+});

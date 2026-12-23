@@ -11,6 +11,7 @@ import {
 } from "../context-protocol.js";
 import { type ExplorationContext, createExplorationContext, getFeatureId } from "../context.js";
 import { ICONS, btnHtml, renderPartialPill } from "../format.js";
+import { paintHtml } from "../paint.js";
 import { ensureHonuaTheme } from "../theme.js";
 import type { ExplorationSnapshot, InteractionRule, RegisteredSourceInput } from "../types.js";
 import { BaseHTMLElement } from "./base.js";
@@ -365,7 +366,10 @@ export class HonuaExplorationElement extends BaseHTMLElement {
       hasS && this.#shareOpen
         ? `<div class="honua-share-pop" role="menu">${btnHtml("honua-btn-sm", 'data-honua-share="link"', "Copy Link")}${btnHtml("honua-btn-sm", 'data-honua-share="embed"', "Copy Embed")}${renderPartialPill(this.#context.getSnapshot().loadedRows)}</div>`
         : "";
-    this.#widgetBar.innerHTML = `${hasD ? btnHtml("", `data-honua-toggle="${side}" aria-expanded="${exp}" aria-label="Toggle panel" title="Toggle panel"`, ICONS.menu) : ""}${hasV ? btnHtml(hid ? "is-active" : "", `data-honua-toggle="widgets" aria-pressed="${hid}" aria-label="${visLbl}" title="${visLbl}"`, hid ? ICONS.eyeOff : ICONS.eye) : ""}${hasS ? btnHtml(this.#shareOpen ? "is-active" : "", `data-honua-toggle="share" aria-expanded="${this.#shareOpen}" aria-label="Share map" title="Share map"`, ICONS.share) : ""}${pop}`;
+    paintHtml(
+      this.#widgetBar,
+      `${hasD ? btnHtml("", `data-honua-toggle="${side}" aria-expanded="${exp}" aria-label="Toggle panel" title="Toggle panel"`, ICONS.menu) : ""}${hasV ? btnHtml(hid ? "is-active" : "", `data-honua-toggle="widgets" aria-pressed="${hid}" aria-label="${visLbl}" title="${visLbl}"`, hid ? ICONS.eyeOff : ICONS.eye) : ""}${hasS ? btnHtml(this.#shareOpen ? "is-active" : "", `data-honua-toggle="share" aria-expanded="${this.#shareOpen}" aria-label="Share map" title="Share map"`, ICONS.share) : ""}${pop}`,
+    );
   }
 
   #togglePresentation(): void {

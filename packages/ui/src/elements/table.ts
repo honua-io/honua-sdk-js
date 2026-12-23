@@ -99,6 +99,8 @@ export class HonuaFeatureTableElement extends HonuaBaseElement {
   #colKey = "";
   #dom: ShellDom | null = null;
   #vtStop: (() => void) | null = null;
+  /** The rows on the page, or null when the virtual table shows and handles them. */
+  #pageRows: readonly QueryFeature[] | null = null;
 
   constructor() {
     super("table");
@@ -164,6 +166,7 @@ export class HonuaFeatureTableElement extends HonuaBaseElement {
   }
 
   #renderVirtual(args: RenderArgs): void {
+    this.#pageRows = null;
     if (vtMod) {
       this.#vtStop = vtMod.render([
         this,
@@ -199,7 +202,7 @@ export class HonuaFeatureTableElement extends HonuaBaseElement {
       const pb = (d: number, t: string) =>
         btnHtml("honua-btn-sm", `data-page="${d}"${(d < 0 ? !p : p >= pc - 1) ? " disabled" : ""}`, t);
       const info = metaHtml(`${pc > 1 ? `${p + 1} / ${pc} · ${rows.length}` : `${rows.length} rows`}${hint}`);
-      metaEl.innerHTML = `${scopeBadge}${pc > 1 ? `${pb(-1, "Prev")}${info}${pb(1, "Next")}` : info}`;
+      this.paint(`${scopeBadge}${pc > 1 ? `${pb(-1, "Prev")}${info}${pb(1, "Next")}` : info}`, metaEl);
       this.on<HTMLButtonElement>("[data-page]", (btn) => {
         const next = this.#page + Number(btn.dataset.page);
         if (next >= 0 && next < pc) {
@@ -220,21 +223,22 @@ export class HonuaFeatureTableElement extends HonuaBaseElement {
     const body = vis.length
       ? vis.map((feat, idx) => this.#rowHtml(feat, start + idx, [selId, cols, nf])).join("")
       : `<tr><td colspan="${cols.length || 1}" class="honua-empty">No matching features${hint}.</td></tr>`;
-    hostEl.innerHTML = `<table class="honua-table"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
-    this.#bindLocalEvents(vis);
+    this.paint(`<table class="honua-table"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`, hostEl);
+    this.#pageRows = vis;
+    this.#bindLocalEvents();
   }
 
-  #bindLocalEvents(vis: readonly QueryFeature[]): void {
-    this.on<HTMLButtonElement>("[data-sort]", (b) => b.dataset.sort && this.#toggleSort(b.dataset.sort));
+  #bindLocalEvents(): void {
+    this.on("[data-sort]", (b) => this.#pageRows && this.#toggleSort(b.dataset.sort!));
     this.on<HTMLTableRowElement>("[data-row-id]", (tr) => {
-      const f = vis[tr.sectionRowIndex];
+      const f = this.#pageRows?.[tr.sectionRowIndex];
       if (f) this.#selectRow(f);
     });
     this.on<HTMLTableRowElement>(
       "[data-row-id]",
       (tr, ev) => {
         const k = (ev as KeyboardEvent).key;
-        if (k === "Enter" || k === " ") {
+        if (this.#pageRows && (k === "Enter" || k === " ")) {
           ev.preventDefault();
           tr.click();
         }

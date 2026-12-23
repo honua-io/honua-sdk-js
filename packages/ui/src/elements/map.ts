@@ -696,7 +696,10 @@ export class HonuaMapElement extends HonuaBaseElement {
             : "";
     const btn = (t: "polygon" | "line", l: string) =>
       modes.includes(t) ? btnHtml(this.#dTl === t ? "honua-btn-primary" : "", `data-draw-tool="${t}"`, l) : "";
-    this.#dwEl.innerHTML = `<div class="honua-draw-btns">${btn("polygon", "Area")}${btn("line", "Measure")}${n && !this.#dCl ? btnHtml("", "data-draw-finish", "Done") : ""}${n || this.#dTl !== "off" ? btnHtml("honua-btn-ghost", "data-draw-clear", "Clear") : ""}</div>${readout ? `<span class="honua-draw-readout" data-draw-readout>${escapeHtml(readout)}</span>` : ""}`;
+    this.paint(
+      `<div class="honua-draw-btns">${btn("polygon", "Area")}${btn("line", "Measure")}${n && !this.#dCl ? btnHtml("", "data-draw-finish", "Done") : ""}${n || this.#dTl !== "off" ? btnHtml("honua-btn-ghost", "data-draw-clear", "Clear") : ""}</div>${readout ? `<span class="honua-draw-readout" data-draw-readout>${escapeHtml(readout)}</span>` : ""}`,
+      this.#dwEl,
+    );
     this.on<HTMLButtonElement>("[data-draw-tool]", (b) => {
       const next = b.dataset.drawTool as "polygon" | "line";
       this.#dTl = this.#dTl === next && !this.#dCl ? "off" : next;
@@ -1063,7 +1066,10 @@ export class HonuaMapElement extends HonuaBaseElement {
       .map((f) => `<dt>${escapeHtml(formatLabel(f))}</dt><dd>${escapeHtml(formatCellValue(props[f], f))}</dd>`)
       .join("");
     pp.hidden = false;
-    pp.innerHTML = `<div class="honua-map-popup-head"><span>${titleHtml}</span>${btnHtml("honua-btn-ghost", 'data-popup-close aria-label="Close popup" style="height:22px;width:22px;padding:0"', ICONS.close)}</div><dl class="honua-map-popup-body">${rows}</dl>`;
+    this.paint(
+      `<div class="honua-map-popup-head"><span>${titleHtml}</span>${btnHtml("honua-btn-ghost", 'data-popup-close aria-label="Close popup" style="height:22px;width:22px;padding:0"', ICONS.close)}</div><dl class="honua-map-popup-body">${rows}</dl>`,
+      pp,
+    );
     this.on("[data-popup-close]", () => this.#clearSel());
     this.#posPop(feat, isNew ? "pan" : "none");
     if (typeof requestAnimationFrame === "function") {

@@ -59,7 +59,9 @@ export class HonuaFeatureInspectionElement extends HonuaBaseElement {
             .join("")
         : emptyHtml("Select a feature to inspect.");
     const fid = feature ? getFeatureId(feature) : "";
-    this.innerHTML = `<div class="honua-drawer-backdrop${isOpen ? " is-open" : ""}" data-drawer-close></div><aside class="honua-drawer${isOpen ? " is-open" : ""}" role="dialog" aria-label="Feature inspection" aria-hidden="${isOpen ? "false" : "true"}"><div class="honua-drawer-head"><div><h2 class="honua-drawer-title">${titleHtml}</h2>${coordMeta ? `<div class="honua-drawer-sub">${escapeHtml(fid ? `${fid} · ${coordMeta}` : coordMeta)}</div>` : ""}</div>${btnHtml("honua-btn-ghost", 'data-drawer-close aria-label="Close drawer" style="width:30px;padding:0"', ICONS.close)}</div><div class="honua-drawer-body"><dl class="honua-kv-list">${rowsHtml}</dl></div><div class="honua-drawer-foot">${feature ? btnHtml("", "data-drawer-clear", "Clear selection") : ""}${btnHtml("honua-btn-primary", "data-drawer-close", "Done")}</div></aside>`;
+    this.paint(
+      `<div class="honua-drawer-backdrop${isOpen ? " is-open" : ""}" data-drawer-close></div><aside class="honua-drawer${isOpen ? " is-open" : ""}" role="dialog" aria-label="Feature inspection" aria-hidden="${isOpen ? "false" : "true"}"><div class="honua-drawer-head"><div><h2 class="honua-drawer-title">${titleHtml}</h2>${coordMeta ? `<div class="honua-drawer-sub">${escapeHtml(fid ? `${fid} · ${coordMeta}` : coordMeta)}</div>` : ""}</div>${btnHtml("honua-btn-ghost", 'data-drawer-close aria-label="Close drawer" style="width:30px;padding:0"', ICONS.close)}</div><div class="honua-drawer-body"><dl class="honua-kv-list">${rowsHtml}</dl></div><div class="honua-drawer-foot">${feature ? btnHtml("", "data-drawer-clear", "Clear selection") : ""}${btnHtml("honua-btn-primary", "data-drawer-close", "Done")}</div></aside>`,
+    );
     this.on("[data-drawer-close]", () => this.cx?.closeDrawer(this.ao));
     this.on("[data-drawer-clear]", () => this.cx?.selectFeature(null, { ...this.ao, openDrawer: false }));
   }

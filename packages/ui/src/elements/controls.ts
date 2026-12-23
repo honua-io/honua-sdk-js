@@ -79,7 +79,9 @@ export class HonuaFilterBuilderElement extends HonuaBaseElement {
           .join("")}${clauses.some((c) => !c.pinned) ? btnHtml(GHOST_SM, "data-clear-all", "Reset all") : ""}</div>`
       : "";
     const dis = can ? "" : "disabled";
-    this.innerHTML = `<div class="honua-filter-wrap"><div class="honua-filter-bar"><select class="honua-select" data-fb-field aria-label="Filter field" ${dis}>${opts || `<option value="">No fields</option>`}</select><select class="honua-select" data-fb-op aria-label="Filter operator" ${dis}><option value="eq">=</option><option value="neq">≠</option><option value="gte">≥</option><option value="lte">≤</option><option value="like">contains</option></select><input class="honua-input" type="text" data-fb-value placeholder="${can ? "Value…" : "Filtering unsupported"}" style="width:120px" ${dis}/>${btnHtml("", `data-fb-apply ${dis}`, `${ICONS.filter}<span>Apply</span>`)}</div>${chips}</div>`;
+    this.paint(
+      `<div class="honua-filter-wrap"><div class="honua-filter-bar"><select class="honua-select" data-fb-field aria-label="Filter field" ${dis}>${opts || `<option value="">No fields</option>`}</select><select class="honua-select" data-fb-op aria-label="Filter operator" ${dis}><option value="eq">=</option><option value="neq">≠</option><option value="gte">≥</option><option value="lte">≤</option><option value="like">contains</option></select><input class="honua-input" type="text" data-fb-value placeholder="${can ? "Value…" : "Filtering unsupported"}" style="width:120px" ${dis}/>${btnHtml("", `data-fb-apply ${dis}`, `${ICONS.filter}<span>Apply</span>`)}</div>${chips}</div>`,
+    );
 
     const apply = () => {
       if (!can || !this.cx) return;
@@ -392,7 +394,7 @@ export class HonuaLegendElement extends HonuaBaseElement {
     const counts = this.#readCounts(snapshot);
     const loadBody = this.#pendingBody(snapshot, counts);
     if (loadBody) {
-      this.innerHTML = panelHtml(escapeHtml(title), loadBody, "", "honua-legend-items", "honua-legend-header");
+      this.paint(panelHtml(escapeHtml(title), loadBody, "", "honua-legend-items", "honua-legend-header"));
       return;
     }
     const interactive = isTruthyAttr(this, "interactive") && this.canPublish("filters") && snapshot.capabilities.filter;
@@ -427,12 +429,14 @@ export class HonuaLegendElement extends HonuaBaseElement {
       ? `<div class="honua-legend-grid" style="${intHtml || statHtml ? "margin-top:8px;padding-top:8px;border-top:1px solid var(--honua-border)" : ""}">${overlays.map((o) => `<span class="honua-legend-entry">${swatchHtml(o.color)}<span>${escapeHtml(o.label)}</span>${o.count > 0 ? `<span class="honua-legend-count">${o.count}</span>` : ""}</span>`).join("")}</div>`
       : "";
 
-    this.innerHTML = panelHtml(
-      `${escapeHtml(title)}${subtitle ? `<span class="honua-panel-meta" style="font-weight:400">· ${escapeHtml(subtitle)}</span>` : ""}`,
-      intHtml || statHtml || ovHtml ? `${statHtml}${intHtml}${ovHtml}` : emptyHtml("No legend items."),
-      `<div class="honua-panel-actions">${this.scope(snapshot, this.vis(snapshot).length)}${counts ? "" : renderPartialPill(snapshot.loadedRows)}${hasAct && interactive ? btnHtml(GHOST_SM, "data-legend-reset", "Clear") : ""}</div>`,
-      "honua-legend-items",
-      "honua-legend-header",
+    this.paint(
+      panelHtml(
+        `${escapeHtml(title)}${subtitle ? `<span class="honua-panel-meta" style="font-weight:400">· ${escapeHtml(subtitle)}</span>` : ""}`,
+        intHtml || statHtml || ovHtml ? `${statHtml}${intHtml}${ovHtml}` : emptyHtml("No legend items."),
+        `<div class="honua-panel-actions">${this.scope(snapshot, this.vis(snapshot).length)}${counts ? "" : renderPartialPill(snapshot.loadedRows)}${hasAct && interactive ? btnHtml(GHOST_SM, "data-legend-reset", "Clear") : ""}</div>`,
+        "honua-legend-items",
+        "honua-legend-header",
+      ),
     );
 
     if (interactive) {
@@ -631,14 +635,15 @@ export class HonuaExportElement extends HonuaBaseElement {
     const lblF = (f: string) => (f === "geojson" ? "GeoJSON" : f === "style" ? "Style" : f.toUpperCase());
 
     const ea = (f: string) => `data-export-btn data-export-format="${escapeHtml(f)}" ${isDis(f) ? "disabled" : ""}`;
-    this.innerHTML =
+    this.paint(
       list.length === 1
         ? btnHtml(
             "",
             ea(list[0]),
             `${ICONS.download}<span>${escapeHtml(this.ga("label") ?? `Export ${lblF(list[0])}`)}</span>${isMap(list[0]) || snapshot.error || this.rowsBody(snapshot) ? "" : metaHtml(`(${partial || count})`)}`,
           )
-        : `<div class="honua-basemap-bar">${list.map((f) => btnHtml("honua-btn-sm", ea(f), `${ICONS.download}<span>${escapeHtml(lblF(f))}</span>`)).join("")}${renderPartialPill(loadedRows)}</div>`;
+        : `<div class="honua-basemap-bar">${list.map((f) => btnHtml("honua-btn-sm", ea(f), `${ICONS.download}<span>${escapeHtml(lblF(f))}</span>`)).join("")}${renderPartialPill(loadedRows)}</div>`,
+    );
 
     this.on<HTMLButtonElement>("[data-export-btn]", (btn) => {
       const f = btn.dataset.exportFormat ?? list[0];
@@ -736,19 +741,18 @@ export class HonuaAlertBannerElement extends HonuaBaseElement {
     const allowAck = this.hasAttribute("allow-acknowledge");
     const alerts = snapshot.alerts.slice(0, maxI && maxI > 0 ? Math.floor(maxI) : 3);
     if (!alerts.length) {
-      this.innerHTML = this.hasAttribute("show-nominal") ? this.#nominalHtml(snapshot) : "";
+      this.paint(this.hasAttribute("show-nominal") ? this.#nominalHtml(snapshot) : "");
       return;
     }
-    this.innerHTML = `<div class="honua-alert-stack">${alerts
-      .map(
-        (a) =>
-          `<div class="honua-alert honua-alert-${escapeHtml(a.severity)}${a.acknowledged ? " honua-alert-acknowledged" : ""}" role="alert"><div class="honua-alert-main">${ICONS.alert}<div class="honua-alert-copy"><span class="honua-alert-title">${escapeHtml(a.title)}</span>${a.detail ? `<span class="honua-alert-detail">${escapeHtml(a.detail)}</span>` : ""}<span class="honua-alert-time">${escapeHtml(a.timestamp.slice(11, 19))} UTC${a.acknowledged ? " · Ack" : ""}</span></div></div><div class="honua-alert-actions">${allowAck && !a.acknowledged ? btnHtml(GHOST_SM, `data-ack-alert="${escapeHtml(a.id)}" aria-label="Acknowledge alert" style="color:inherit"`, "Ack") : ""}${a.dismissible ? btnHtml(GHOST_SM, `data-dismiss-alert="${escapeHtml(a.id)}" aria-label="Dismiss alert" style="color:inherit"`, ICONS.close) : ""}</div></div>`,
-      )
-      .join("")}</div>`;
-    this.firstElementChild?.addEventListener("click", (ev) => {
-      const el = (ev.target as Element | null)?.closest<HTMLButtonElement>("[data-ack-alert],[data-dismiss-alert]");
-      if (el?.dataset.ackAlert) this.cx?.acknowledgeAlert(el.dataset.ackAlert, this.ao);
-      else if (el?.dataset.dismissAlert) this.cx?.dismissAlert(el.dataset.dismissAlert, this.ao);
-    });
+    this.paint(
+      `<div class="honua-alert-stack">${alerts
+        .map(
+          (a) =>
+            `<div class="honua-alert honua-alert-${escapeHtml(a.severity)}${a.acknowledged ? " honua-alert-acknowledged" : ""}" role="alert"><div class="honua-alert-main">${ICONS.alert}<div class="honua-alert-copy"><span class="honua-alert-title">${escapeHtml(a.title)}</span>${a.detail ? `<span class="honua-alert-detail">${escapeHtml(a.detail)}</span>` : ""}<span class="honua-alert-time">${escapeHtml(a.timestamp.slice(11, 19))} UTC${a.acknowledged ? " · Ack" : ""}</span></div></div><div class="honua-alert-actions">${allowAck && !a.acknowledged ? btnHtml(GHOST_SM, `data-ack-alert="${escapeHtml(a.id)}" aria-label="Acknowledge alert" style="color:inherit"`, "Ack") : ""}${a.dismissible ? btnHtml(GHOST_SM, `data-dismiss-alert="${escapeHtml(a.id)}" aria-label="Dismiss alert" style="color:inherit"`, ICONS.close) : ""}</div></div>`,
+        )
+        .join("")}</div>`,
+    );
+    this.on("[data-ack-alert]", (el) => this.cx?.acknowledgeAlert(el.dataset.ackAlert!, this.ao));
+    this.on("[data-dismiss-alert]", (el) => this.cx?.dismissAlert(el.dataset.dismissAlert!, this.ao));
   }
 }

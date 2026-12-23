@@ -71,9 +71,6 @@ export class HonuaChartElement extends HonuaBaseElement {
     "on-select",
   ] as const;
 
-  #rm: readonly [string, string, number, number, string] | null = null;
-  #busy = false;
-
   constructor() {
     super("chart");
   }
@@ -195,11 +192,8 @@ export class HonuaChartElement extends HonuaBaseElement {
   }
 
   #paint(c: Cfg, body: string, act: string): void {
-    this.innerHTML = panelHtml(
-      escapeHtml(c.l),
-      body,
-      `<div class="honua-panel-actions">${c.sp}${act}</div>`,
-      "honua-chart-body",
+    this.paint(
+      panelHtml(escapeHtml(c.l), body, `<div class="honua-panel-actions">${c.sp}${act}</div>`, "honua-chart-body"),
     );
     this.#bindReset(c.ow);
   }
@@ -252,78 +246,35 @@ export class HonuaChartElement extends HonuaBaseElement {
     if (this.canPublish("selection")) this.#bindScatterEvents(pts);
   }
 
-  #apRng(): void {
-    const rm = this.#rm;
-    const [loEl, hiEl] = [
-      this.querySelector<HTMLInputElement>('[data-range-thumb="min"]'),
-      this.querySelector<HTMLInputElement>('[data-range-thumb="max"]'),
-    ];
-    if (!rm || !loEl || !hiEl || !this.cx) return;
-    const [ow, field, minVal, maxVal, fmt] = rm;
-    const [a, b] = [Number(loEl.value), Number(hiEl.value)];
-    const [lo, hi] = a <= b ? [a, b] : [b, a];
-    this.#busy = true;
-    try {
-      this.cx.setFilter(
-        ow,
-        lo <= minVal && hi >= maxVal ? null : filter.and(filter.gte(field, lo), filter.lte(field, hi)),
-        { ...this.ao, label: `${formatLabel(field)}: ${this.#fm(lo, fmt)}–${this.#fm(hi, fmt)}` },
-      );
-    } finally {
-      this.#busy = false;
-    }
+  #applyRange({ min, max }: NumericBinsModel, c: Cfg): void {
+    const [lo, hi] = this.#thumbValues().sort((a, b) => a - b);
+    const expr = lo <= min && hi >= max ? null : filter.and(filter.gte(c.nf, lo), filter.lte(c.nf, hi));
+    const label = `${formatLabel(c.nf)}: ${this.#fm(lo, c.f)}–${this.#fm(hi, c.f)}`;
+    this.cx?.setFilter(c.ow, expr, { ...this.ao, label });
   }
 
-  #pRng(bm: NumericBinsModel, c: Cfg, act: string): boolean {
-    const w = this.querySelector<HTMLElement>(".honua-range-wrap");
-    if (!w || w.dataset.rf !== c.nf || Number(w.dataset.rb) !== bm.items.length) return false;
-    const q = <T extends Element>(s: string) => w.querySelector<T>(s);
-    const bars = w.querySelectorAll<HTMLElement>(".honua-range-bar");
-    bm.items.forEach((b, i) => {
-      if (bars[i]) {
-        bars[i].style.height = `${b.pct}%`;
-        bars[i].classList.toggle("is-in", b.mid >= bm.curLo && b.mid <= bm.curHi);
-      }
-    });
-    const fill = q<HTMLElement>(".honua-range-fill");
-    if (fill)
-      Object.assign(fill.style, {
-        left: `${bm.loPct.toFixed(1)}%`,
-        width: `${Math.max(0, bm.hiPct - bm.loPct).toFixed(1)}%`,
-      });
-    for (const [k, rk, val] of [
-      ["min", "lo", bm.curLo],
-      ["max", "hi", bm.curHi],
-    ] as const) {
-      const el = q<HTMLInputElement>(`[data-range-thumb="${k}"]`);
-      if (el) {
-        Object.assign(el, { min: String(bm.min), max: String(bm.max), step: String(bm.sliderStep), disabled: !c.xo });
-        if (!this.#busy) el.value = String(val);
-      }
-      const ro = q(`[data-range-${rk}]`);
-      if (ro) ro.textContent = this.#fm(val, c.f);
-    }
-    const pa = this.querySelector<HTMLElement>(".honua-panel-actions");
-    if (pa) {
-      const wc = pa.querySelector(".honua-wc-bar");
-      pa.innerHTML = `${c.sp}${act}`;
-      if (wc) pa.appendChild(wc);
-      this.#bindReset(c.ow);
-    }
-    return true;
+  #thumbValues(): number[] {
+    return [...this.querySelectorAll<HTMLInputElement>("[data-range-thumb]")].map(({ value }) => Number(value));
   }
 
   #rRng(bm: NumericBinsModel, c: Cfg, act: string): void {
-    this.#rm = [c.ow, c.nf, bm.min, bm.max, c.f];
-    if (this.#pRng(bm, c, act)) return;
     const fl = escapeHtml(formatLabel(c.nf));
+    const thumbs = this.#thumbValues();
+    // Each thumb keeps its place when the user has dragged one past the other.
+    const isShown = Math.min(...thumbs) === bm.curLo && Math.max(...thumbs) === bm.curHi;
+    const [first, second] = isShown ? thumbs : [bm.curLo, bm.curHi];
+    const thumb = (end: string, name: string, value: number) =>
+      `<input type="range" class="honua-range-in" data-range-thumb="${end}" min="${bm.min}" max="${bm.max}" step="${bm.sliderStep}" value="${value}" aria-label="${name} ${fl}"${c.xo ? "" : " disabled"}/>`;
+    const bars = bm.items.map(
+      ({ mid, pct }) =>
+        `<span class="honua-range-bar${mid >= bm.curLo && mid <= bm.curHi ? " is-in" : ""}" style="height:${pct}%"></span>`,
+    );
     this.#paint(
       c,
-      `<div class="honua-range-wrap" data-rf="${escapeHtml(c.nf)}" data-rb="${bm.items.length}"><div class="honua-range-hist" aria-hidden="true">${'<span class="honua-range-bar"></span>'.repeat(bm.items.length)}</div><div class="honua-range-sliders"><span class="honua-range-track"><span class="honua-range-fill"></span></span><input type="range" class="honua-range-in" data-range-thumb="min" aria-label="Minimum ${fl}"/><input type="range" class="honua-range-in" data-range-thumb="max" aria-label="Maximum ${fl}"/></div><div class="honua-range-readout"><span data-range-lo></span><span>–</span><span data-range-hi></span></div></div>`,
+      `<div class="honua-range-wrap"><div class="honua-range-hist" aria-hidden="true">${bars.join("")}</div><div class="honua-range-sliders"><span class="honua-range-track"><span class="honua-range-fill" style="left:${bm.loPct.toFixed(1)}%;width:${Math.max(0, bm.hiPct - bm.loPct).toFixed(1)}%"></span></span>${thumb("min", "Minimum", first)}${thumb("max", "Maximum", second)}</div><div class="honua-range-readout"><span data-range-lo>${escapeHtml(this.#fm(bm.curLo, c.f))}</span><span>–</span><span data-range-hi>${escapeHtml(this.#fm(bm.curHi, c.f))}</span></div></div>`,
       act,
     );
-    this.#pRng(bm, c, act);
-    for (const ev of ["input", "change"] as const) this.on("input[data-range-thumb]", () => this.#apRng(), ev);
+    this.on("[data-range-thumb]", () => this.#applyRange(bm, c), "input");
   }
 
   #showBins(
@@ -390,6 +341,7 @@ export class HonuaChartElement extends HonuaBaseElement {
         this.vis(snap, c.ow),
         (body, act) => this.#paint(c, body, act),
         answer,
+        (selector, handler, type) => this.on(selector, handler, type),
       ]);
     if (tsMod) {
       run(tsMod);
@@ -469,7 +421,7 @@ export class HonuaChartElement extends HonuaBaseElement {
     const c = this.#cfg(snapshot);
     const loadBody = this.loadBody(snapshot);
     if (loadBody) {
-      this.innerHTML = panelHtml(escapeHtml(c.l), loadBody, "", "honua-chart-body");
+      this.paint(panelHtml(escapeHtml(c.l), loadBody, "", "honua-chart-body"));
       return;
     }
     if (c.rm) {

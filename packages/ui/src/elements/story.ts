@@ -201,7 +201,10 @@ export class HonuaStoryElement extends HonuaBaseElement {
       })
       .join("");
 
-    this.#navEl.innerHTML = `<div class="honua-story-nav-head"><span class="honua-panel-title">${escapeHtml(label)}</span><span class="honua-panel-meta">${total > 0 ? `${idx + 1} / ${total}` : "0 / 0"}</span></div><div class="honua-story-nav-controls">${btnHtml("honua-btn-sm", `data-story-prev ${idx <= 0 ? "disabled" : ""}`, "Prev")}<div class="honua-story-pills" role="tablist" aria-label="Story chapters">${pills}</div>${btnHtml("honua-btn-sm honua-btn-primary", `data-story-next ${idx >= total - 1 ? "disabled" : ""}`, "Next")}</div>`;
+    this.paint(
+      `<div class="honua-story-nav-head"><span class="honua-panel-title">${escapeHtml(label)}</span><span class="honua-panel-meta">${total > 0 ? `${idx + 1} / ${total}` : "0 / 0"}</span></div><div class="honua-story-nav-controls">${btnHtml("honua-btn-sm", `data-story-prev ${idx <= 0 ? "disabled" : ""}`, "Prev")}<div class="honua-story-pills" role="tablist" aria-label="Story chapters">${pills}</div>${btnHtml("honua-btn-sm honua-btn-primary", `data-story-next ${idx >= total - 1 ? "disabled" : ""}`, "Next")}</div>`,
+      this.#navEl,
+    );
 
     this.on("[data-story-prev]", () => this.prev());
     this.on("[data-story-next]", () => this.next());

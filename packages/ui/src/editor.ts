@@ -20,6 +20,7 @@ import { UnansweredEdits } from "./editor-unanswered.js";
 import * as ed from "./editor-vertex.js";
 import type { EditorFieldSchema, EditorMode } from "./editor-vertex.js";
 import { emptyHtml, metaHtml, panelHtml } from "./format.js";
+import { PartListeners, paintHtml } from "./paint.js";
 import type { ExplorationSnapshot } from "./types.js";
 
 export { VertexEditSession, snapCoordinate } from "./editor-vertex.js";
@@ -68,6 +69,7 @@ export class HonuaEditorElement extends EditorBaseEl {
   constructor() {
     super();
     this.#actorId = this.id || `editor-${++nextEditorSeq}`;
+    this.#listen();
   }
   get context(): ExplorationContext | null {
     return this.#cx;
@@ -367,18 +369,9 @@ export class HonuaEditorElement extends EditorBaseEl {
     });
   }
 
-  #bindEvents(fields: readonly EditorFieldSchema[]): void {
-    const fMap = new Map(fields.map((f) => [f.name, f.type]));
-    const bind = <T extends Element>(sel: string, fn: (el: T) => void, ev = "click") =>
-      this.querySelectorAll<T>(sel).forEach((el) => el.addEventListener(ev, () => fn(el)));
-    bind<HTMLInputElement | HTMLSelectElement>(
-      "[data-editor-field]",
-      (el) => {
-        const name = el.dataset.editorField;
-        if (name) this.setFieldValue(name, ed.parseFieldInput(el, fMap.get(name), this.#draft.base[name]));
-      },
-      "change",
-    );
+  #listen(): void {
+    const parts = new PartListeners(this);
+    parts.on<HTMLInputElement | HTMLSelectElement>("[data-editor-field]", (el) => this.#readField(el), "change");
     for (const [action, fn] of [
       ["undo", () => this.undo()],
       ["redo", () => this.redo()],
@@ -387,11 +380,23 @@ export class HonuaEditorElement extends EditorBaseEl {
       ["delete", () => void this.deleteSelected()],
       ["save", () => void this.save()],
     ] as const)
-      bind(`[data-editor-${action}]`, fn);
-    this.querySelector<HTMLFormElement>("[data-editor-form]")?.addEventListener("submit", (ev) => {
-      ev.preventDefault();
-      void this.save();
-    });
+      parts.on(`[data-editor-${action}]`, fn);
+    parts.on(
+      "[data-editor-form]",
+      (_form, ev) => {
+        ev.preventDefault();
+        void this.save();
+      },
+      "submit",
+    );
+  }
+
+  #readField(el: HTMLInputElement | HTMLSelectElement): void {
+    const name = el.dataset.editorField;
+    const snapshot = this.#cx?.getSnapshot();
+    if (!name || !snapshot) return;
+    const type = this.#activeSchema(snapshot).find((field) => field.name === name)?.type;
+    this.setFieldValue(name, ed.parseFieldInput(el, type, this.#draft.base[name]));
   }
 
   #render(snapshot: ExplorationSnapshot): void {
@@ -399,7 +404,7 @@ export class HonuaEditorElement extends EditorBaseEl {
     const { isCreating: creating, values } = this.#draft;
     const title = this.getAttribute("label") ?? (creating ? "New Feature" : "Edit Feature");
     if (!creating && !snapshot.selectedFeature) {
-      this.innerHTML = panelHtml(escapeHtml(title), emptyHtml("Select a feature to edit."), "", "honua-chart-body");
+      paintHtml(this, panelHtml(escapeHtml(title), emptyHtml("Select a feature to edit."), "", "honua-chart-body"));
       return;
     }
     const mode: EditorMode =
@@ -419,8 +424,7 @@ export class HonuaEditorElement extends EditorBaseEl {
       this.#saveError,
     ]);
     const head = `<div class="honua-panel-actions">${metaHtml(status)}</div>`;
-    this.innerHTML = panelHtml(escapeHtml(title), body, head, "honua-chart-body");
-    this.#bindEvents(fields);
+    paintHtml(this, panelHtml(escapeHtml(title), body, head, "honua-chart-body"));
   }
 }
 

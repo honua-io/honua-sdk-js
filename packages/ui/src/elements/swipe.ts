@@ -178,15 +178,17 @@ export class HonuaSwipeElement extends HonuaBaseElement {
     const beforeLabel = escapeHtml(resolveLabel("before-label", beforeId, "Before"));
     const afterLabel = escapeHtml(resolveLabel("after-label", afterId, "After"));
     const rounded = Math.round(position);
-    this.innerHTML = panelHtml(
-      escapeHtml(this.ga("label") ?? "Compare Layers"),
-      `<div class="honua-swipe-labels"><span>${beforeLabel} (${rounded}%)</span><span>${afterLabel} (${100 - rounded}%)</span></div><input type="range" class="honua-range" data-swipe-range min="0" max="100" step="1" value="${rounded}" aria-label="Layer comparison split position" ${ready && active ? "" : "disabled"} />`,
-      btnHtml(
-        `honua-btn-sm ${active ? "honua-btn-primary" : ""}`,
-        `data-swipe-toggle ${ready ? "" : "disabled"}`,
-        active ? "Split On" : "Split Off",
+    this.paint(
+      panelHtml(
+        escapeHtml(this.ga("label") ?? "Compare Layers"),
+        `<div class="honua-swipe-labels"><span>${beforeLabel} (${rounded}%)</span><span>${afterLabel} (${100 - rounded}%)</span></div><input type="range" class="honua-range" data-swipe-range min="0" max="100" step="1" value="${rounded}" aria-label="Layer comparison split position" ${ready && active ? "" : "disabled"} />`,
+        btnHtml(
+          `honua-btn-sm ${active ? "honua-btn-primary" : ""}`,
+          `data-swipe-toggle ${ready ? "" : "disabled"}`,
+          active ? "Split On" : "Split Off",
+        ),
+        "honua-swipe-body",
       ),
-      "honua-swipe-body",
     );
     this.#bindControls();
   }

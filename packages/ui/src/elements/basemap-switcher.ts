@@ -133,7 +133,9 @@ export class HonuaBasemapSwitcherElement extends HonuaBaseElement {
         })
         .join("");
       const lbl = escapeHtml(activePreset?.label ?? "Daylight");
-      this.innerHTML = `<div class="honua-basemap-compact"><button type="button" class="honua-basemap-trigger" aria-haspopup="true" aria-expanded="${this.#open}" aria-label="Basemap: ${lbl}" title="Basemap: ${lbl}"><span class="honua-basemap-swatch">${renderSwatchArt(activePreset?.id ?? "daylight")}</span></button><div class="honua-basemap-popover" role="radiogroup" aria-label="${escapeHtml(label ?? "Basemap style")}"${this.#open ? "" : " hidden"}>${swatchHtml}</div></div>`;
+      this.paint(
+        `<div class="honua-basemap-compact"><button type="button" class="honua-basemap-trigger" aria-haspopup="true" aria-expanded="${this.#open}" aria-label="Basemap: ${lbl}" title="Basemap: ${lbl}"><span class="honua-basemap-swatch">${renderSwatchArt(activePreset?.id ?? "daylight")}</span></button><div class="honua-basemap-popover" role="radiogroup" aria-label="${escapeHtml(label ?? "Basemap style")}"${this.#open ? "" : " hidden"}>${swatchHtml}</div></div>`,
+      );
       this.on(".honua-basemap-trigger", (_el, ev) => {
         ev.stopPropagation();
         this.#open = !this.#open;
@@ -146,7 +148,9 @@ export class HonuaBasemapSwitcherElement extends HonuaBaseElement {
           return `<button type="button" class="honua-seg-btn${cur ? " is-active" : ""}" role="radio" aria-checked="${cur}" data-basemap="${escapeHtml(p.id)}">${escapeHtml(p.label)}</button>`;
         })
         .join("");
-      this.innerHTML = `<div class="honua-basemap-bar">${label ? metaHtml(escapeHtml(label)) : ""}<div class="honua-segmented" role="radiogroup" aria-label="${escapeHtml(label ?? "Basemap style")}">${btns}</div></div>`;
+      this.paint(
+        `<div class="honua-basemap-bar">${label ? metaHtml(escapeHtml(label)) : ""}<div class="honua-segmented" role="radiogroup" aria-label="${escapeHtml(label ?? "Basemap style")}">${btns}</div></div>`,
+      );
     }
     this.on<HTMLButtonElement>("button[data-basemap]", (btn) => {
       if (this.#open) {
