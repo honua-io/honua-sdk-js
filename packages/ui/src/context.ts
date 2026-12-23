@@ -825,11 +825,11 @@ export class ExplorationContext implements Disposable {
   ): MetricResult {
     const query = { kind: stat, field, stat, ...options };
     const answer = this.aggregateWidget(query);
-    const status = this.#statusOf(query, answer?.value);
-    if (typeof answer?.value === "number") return { status, ...metricOfAnswer(stat, answer.value, answer) };
+    const value = typeof answer?.value === "number" ? answer.value : null;
+    const status = this.#statusOf(query, value);
+    if (answer && value !== null) return { status, ...metricOfAnswer(stat, value, answer) };
     if (status !== "ready") return { status, ...UNKNOWN_METRIC };
-    const question = { stat, field, where: options?.where };
-    return { status, ...metricOfRows(question, this.getVisibleFeatures(options), this.#allFeatures) };
+    return { status, ...metricOfRows(query, this.getVisibleFeatures(options), this.#allFeatures) };
   }
 
   computeGroups(...query: Parameters<ExplorationContext["readGroups"]>): readonly ChartGroupDatum[] {

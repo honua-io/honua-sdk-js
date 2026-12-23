@@ -15,6 +15,7 @@ beforeAll(() => defineHonuaElements());
 afterEach(() => {
   document.body.replaceChildren();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 const LARGE = 12_000;
@@ -300,14 +301,13 @@ it("drops the rows of the filter before when they arrive while the newer load is
   const ranks = () => new Set(context.getSnapshot().features.map(({ properties }) => properties.rank));
   context.setFilter("rank", filter.eq("rank", 1));
   await settle();
-  const settleMode = vi.spyOn(RowLoader.prototype, "settleMode").mockReturnValueOnce(readiness.promise);
+  vi.spyOn(RowLoader.prototype, "settleMode").mockReturnValueOnce(readiness.promise);
   context.setFilter("rank", filter.eq("rank", 2));
   page.resolve();
   await settle();
   expect(context.getSnapshot().refreshing).toBe(true);
   readiness.resolve("viewport");
   await vi.waitFor(() => expect(ranks()).toEqual(new Set([2])));
-  settleMode.mockRestore();
 });
 
 it("takes the warning about a failed total away with the provider that failed", async () => {
@@ -392,4 +392,13 @@ it("stops asking for the totals of a source that was left", async () => {
   expect(signals.length).toBeGreaterThan(1);
   expect(signals.map((signal) => signal?.aborted)).not.toContain(false);
   expect(signals).not.toContain(undefined);
+});
+
+it("does not put a number from the loaded rows in place of an answer that is not a number", async () => {
+  const value = "42" as unknown as number;
+  const { context } = show("<honua-indicator></honua-indicator>", { aggregate: () => ({ value }) });
+  await context.attachSource(openPointLayer(LARGE).source);
+  await settle();
+  expect(context.computeMetric("count").status).toBe("failed");
+  expect(document.querySelector("honua-indicator .honua-error")).not.toBeNull();
 });
