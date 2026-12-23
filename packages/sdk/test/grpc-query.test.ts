@@ -1,0 +1,39 @@
+import { queryAll } from "@honua/sdk/query";
+import { describe, expect, it } from "vitest";
+import { grpcRefusal, openGrpcLayer } from "./support/grpc-server.js";
+
+const MAXIMUM = 2;
+const TOTAL = 5;
+
+/** A layer of five rows whose server gives at most two of them in one reply. */
+const openLimitedLayer = () =>
+  openGrpcLayer(
+    ({ resultOffsetLong, resultRecordCountLong }) => {
+      if (resultRecordCountLong > MAXIMUM) return grpcRefusal(3, "resultRecordCount cannot exceed 2");
+      const [start, size] = [Number(resultOffsetLong), Number(resultRecordCountLong) || MAXIMUM];
+      const ids = Array.from({ length: TOTAL }, (_, i) => i + 1).slice(start, start + size);
+      return { features: ids.map((id) => ({ id: BigInt(id) })), exceededTransferLimit: start + size < TOTAL };
+    },
+    { maxRecordCount: MAXIMUM },
+  );
+
+describe("a page size above the server's maximum", () => {
+  it("still reads every row, and asks for the maximum once", async () => {
+    const { source, requests, descriptions } = openLimitedLayer();
+    const { features, truncated } = await queryAll(source, { limit: 100 });
+    expect(features.map(({ id }) => id)).toEqual([1, 2, 3, 4, 5]);
+    expect(truncated).toBe(false);
+    expect(descriptions).toEqual(["https://grpc.test/rest/services/parks/FeatureServer/0?f=json"]);
+    expect(requests.map(({ resultRecordCountLong }) => Number(resultRecordCountLong))).toEqual([100, 2, 2, 2]);
+  });
+
+  it("says that a page holds fewer rows than were asked for", async () => {
+    const page = await openLimitedLayer().source.query({ limit: 3 });
+    expect(page).toMatchObject({ truncated: true, nextOffset: 2 });
+  });
+
+  it("keeps a refusal that has another cause", async () => {
+    const { source } = openGrpcLayer(() => grpcRefusal(3, "No such field"), { maxRecordCount: MAXIMUM });
+    await expect(source.query({ limit: 1 })).rejects.toThrow("No such field");
+  });
+});

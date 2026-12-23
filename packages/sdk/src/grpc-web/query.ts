@@ -1,6 +1,7 @@
 import { create, fromBinary, toBinary } from "@bufbuild/protobuf";
 import {
   QueryFeaturesRequestSchema,
+  type QueryFeaturesResponse,
   QueryFeaturesResponseSchema,
 } from "@honua/geospatial-grpc/geospatial/v1/feature_service_pb.js";
 import type {
@@ -10,7 +11,7 @@ import type {
 } from "@honua/geospatial-grpc/geospatial/v1/spatial_types_pb.js";
 import type { BBox, Feature, Geometry } from "geojson";
 import { crsName, declaredCrs, requestedEpsg } from "../crs.js";
-import { HonuaCapabilityNotSupportedError, HonuaValidationError } from "../errors.js";
+import { HonuaCapabilityNotSupportedError, HonuaValidationError, isHonuaError } from "../errors.js";
 import { moreRowsRemain } from "../page-signals.js";
 import { loadOnce } from "../page-tracker.js";
 import { makeQueryResult } from "../protocols-result.js";
@@ -18,6 +19,8 @@ import { buildWhereClause } from "../protocols.js";
 import type { HonuaQuery, QueryResult } from "../types.js";
 import type { GrpcContext } from "./source.js";
 import { sendUnary } from "./unary.js";
+
+const INVALID_ARGUMENT = "honua.grpc.3";
 
 function position({ x, y, z }: { x: number; y: number; z?: number }) {
   return z === undefined ? [x, y] : [x, y, z];
@@ -79,7 +82,28 @@ function pageNumber(value = 0) {
   return BigInt(value);
 }
 
-async function execute(query: HonuaQuery, ctx: GrpcContext, mode: "query" | "count" | "extent") {
+type Mode = "query" | "count" | "extent";
+
+/** Learn the largest page after the server refused a larger one. */
+async function exceedsPageLimit(limit: number, error: unknown, { describe, pageLimit }: GrpcContext) {
+  if (!isHonuaError(error) || error.code !== INVALID_ARGUMENT || pageLimit.maximum) return false;
+  pageLimit.maximum = (await describe().catch(() => undefined))?.maxRecordCount;
+  return pageLimit.maximum !== undefined && limit > pageLimit.maximum;
+}
+
+async function execute(query: HonuaQuery, ctx: GrpcContext, mode: Mode): Promise<QueryFeaturesResponse> {
+  const { limit } = query;
+  const { maximum = limit } = ctx.pageLimit;
+  if (limit === undefined || maximum === undefined) return send(query, ctx, mode);
+  try {
+    return await send({ ...query, limit: Math.min(limit, maximum) }, ctx, mode);
+  } catch (error) {
+    if (await exceedsPageLimit(limit, error, ctx)) return execute(query, ctx, mode);
+    throw error;
+  }
+}
+
+async function send(query: HonuaQuery, ctx: GrpcContext, mode: Mode) {
   for (const key of ["time", "bbox", "intersects", "within", "contains"] as const) {
     if (query[key] !== undefined) throw new HonuaCapabilityNotSupportedError(key, "grpc", ctx.id);
   }

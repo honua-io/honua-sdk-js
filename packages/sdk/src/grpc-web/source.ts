@@ -1,5 +1,6 @@
 import { HonuaCapabilityNotSupportedError, HonuaValidationError } from "../errors.js";
 import type { HttpTransport } from "../http.js";
+import { layerDescription } from "../layer-description.js";
 import { layerAddress } from "../layer.js";
 import { DEFAULT_CAPS } from "../source-capabilities.js";
 import type { HonuaSource, OpenOptions } from "../types.js";
@@ -10,6 +11,9 @@ export interface GrpcContext {
   readonly options: OpenOptions;
   readonly id: string;
   readonly signal?: AbortSignal;
+  readonly describe: ReturnType<typeof layerDescription>;
+  /** The largest page the server gives, once a refusal has shown that there is a limit. */
+  readonly pageLimit: { maximum?: number };
 }
 
 function grpcReads<P extends Record<string, unknown>>(
@@ -41,7 +45,7 @@ export function createGrpcSource<P extends Record<string, unknown>>(
   if (!layer) throw new HonuaValidationError("gRPC-Web requires a service and service layer index");
   const id = options.id ?? layer.id;
   const protocol = "grpc";
-  const ctx = { layer, id, transport, options };
+  const ctx = { layer, id, transport, options, describe: layerDescription(url, transport, options), pageLimit: {} };
   return {
     id,
     protocol,
