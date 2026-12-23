@@ -1,3 +1,8 @@
+/**
+ * Layers and a map overlay for deck.gl.
+ * @packageDocumentation
+ */
+
 export {
   arcLayer,
   h3Layer,

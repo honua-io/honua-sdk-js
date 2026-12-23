@@ -1,3 +1,8 @@
+/**
+ * Unary gRPC-Web calls and their binary frames.
+ * @packageDocumentation
+ */
+
 import { clientTransport } from "../http.js";
 import type { HonuaClient } from "../types.js";
 import { type GrpcWebUnaryOptions, type GrpcWebUnaryResult, sendUnary } from "./unary.js";

@@ -3,6 +3,10 @@ import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import ts from "typescript";
+import { discoverSkills } from "../packages/sdk/bin/honua-skills.mjs";
+import { HONUA_COUPLING_ATTRIBUTES } from "../packages/ui/dist/elements/base.js";
+import { HONUA_ELEMENTS } from "../packages/ui/dist/index.js";
+import { AGENT_INDEX, createAgentIndex, findDeadLinks } from "./lib/agent-index.mjs";
 
 const read = (path) => JSON.parse(readFileSync(path, "utf8"));
 const hash = (data) => createHash("sha256").update(data).digest("hex");
@@ -23,6 +27,7 @@ const program = ts.createProgram([...entries.values()], {
 });
 const checker = program.getTypeChecker();
 const snapshot = {};
+const indexed = new Map();
 const normalize = (name) => name.toLowerCase().replace(/[^a-z0-9]/g, "");
 const terms = read("config/retired-terms.v1.json").rules;
 function checkName(name) {
@@ -33,12 +38,16 @@ function checkName(name) {
 }
 const exportsByName = new Set();
 for (const [path, file] of entries) {
-  const moduleSymbol = checker.getSymbolAtLocation(program.getSourceFile(file));
+  const sourceFile = program.getSourceFile(file);
+  const moduleSymbol = checker.getSymbolAtLocation(sourceFile);
   const signatures = {};
+  const exports = new Map();
+  indexed.set(path, { sourceFile, exports });
   for (const item of checker.getExportsOfModule(moduleSymbol)) {
     checkName(item.name);
     if (path === "@honua/sdk" || path.startsWith("@honua/sdk/")) exportsByName.add(item.name);
     const symbol = item.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(item) : item;
+    exports.set(item.name, symbol);
     const declarations = symbol.getDeclarations();
     assert.ok(declarations?.length, `Missing declaration for ${path} ${item.name}`);
     for (const declaration of declarations) {
@@ -59,12 +68,24 @@ for (const row of coverage.capabilities) {
 assert.equal(protocol.canonicalClient, coverage.sdk.package);
 assert.equal(protocol.clientVersion, coverage.sdk.version);
 for (const op of protocol.operations) assert.ok(keys.has(op.capability_key), `Undeclared operation ${op.operation}`);
+const agentIndex = createAgentIndex({
+  checker,
+  entries: indexed,
+  elements: HONUA_ELEMENTS,
+  couplingAttributes: HONUA_COUPLING_ATTRIBUTES,
+  skills: discoverSkills(resolve("skills")),
+});
+assert.deepEqual(findDeadLinks(agentIndex, resolve(".")), [], `Dead links in ${AGENT_INDEX}`);
 const file = "config/public-api.v1.json";
-if (process.argv.includes("--write")) writeFileSync(file, `${JSON.stringify(snapshot, null, 2)}\n`);
-else
+if (process.argv.includes("--write")) {
+  writeFileSync(file, `${JSON.stringify(snapshot, null, 2)}\n`);
+} else {
   assert.deepEqual(
     snapshot,
     read(file),
     "Public API changed. Review the declaration diff and run node scripts/check-api.mjs --write",
   );
+}
+const indexOption = process.argv.indexOf("--index");
+if (indexOption > 0) writeFileSync(process.argv[indexOption + 1], agentIndex);
 console.log("Checked", entries.size, "public entry points and", keys.size, "source declarations.");

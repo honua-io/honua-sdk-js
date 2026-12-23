@@ -1,3 +1,8 @@
+/**
+ * Palettes, class breaks, basemaps, legend and chart models, and map snapshots.
+ * @packageDocumentation
+ */
+
 export {
   DEFAULT_CATEGORICAL_PALETTE,
   DEFAULT_CHOROPLETH_PALETTE,

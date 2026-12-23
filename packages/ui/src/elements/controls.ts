@@ -57,6 +57,7 @@ const findMapEl = (el: Element) =>
   el.closest("honua-exploration")?.querySelector("honua-map") ??
   document.querySelector("honua-map");
 
+/** `<honua-filter-builder>` — Controls that filter the rows by the listed fields. */
 export class HonuaFilterBuilderElement extends HonuaBaseElement {
   static readonly observedAttributes = ["fields", "label", ...HONUA_COUPLING_ATTRIBUTES] as const;
   #seq = 0;
@@ -110,6 +111,7 @@ export class HonuaFilterBuilderElement extends HonuaBaseElement {
   }
 }
 
+/** `<honua-layer-list>` — Tree of the map's layers with visibility, opacity and order. */
 export class HonuaLayerListElement extends HonuaBaseElement {
   static readonly observedAttributes = [
     "label",
@@ -350,6 +352,7 @@ const tallyOf = ({ groups }: ChartGroups) => ({
   nulls: groups.find((group) => group.category === NO_CATEGORY)?.count ?? 0,
 });
 
+/** `<honua-legend>` — Legend of the current style, which can also filter by class. */
 export class HonuaLegendElement extends HonuaBaseElement {
   static readonly observedAttributes = [
     "title",
@@ -451,6 +454,7 @@ export class HonuaLegendElement extends HonuaBaseElement {
   }
 }
 
+/** `<honua-search>` — Search box for the loaded rows and, with a client, for places. */
 export class HonuaSearchElement extends HonuaBaseElement {
   static readonly observedAttributes = ["fields", "placeholder", ...HONUA_COUPLING_ATTRIBUTES] as const;
   #in: HTMLInputElement | null = null;
@@ -603,6 +607,7 @@ export class HonuaSearchElement extends HonuaBaseElement {
 
 export { captureMapSnapshot };
 
+/** `<honua-export>` — Buttons that save the rows or a picture of the map. */
 export class HonuaExportElement extends HonuaBaseElement {
   static readonly observedAttributes = [
     "format",
@@ -685,6 +690,7 @@ export class HonuaExportElement extends HonuaBaseElement {
   }
 }
 
+/** `<honua-scale-bar>` — Scale bar of the map. */
 export class HonuaScaleBarElement extends BaseHTMLElement {
   static readonly observedAttributes = ["unit", "position", "max-width"] as const;
 
@@ -705,6 +711,7 @@ export class HonuaScaleBarElement extends BaseHTMLElement {
   }
 }
 
+/** `<honua-alert-banner>` — Banner with the alerts that rules or the app raise. */
 export class HonuaAlertBannerElement extends HonuaBaseElement {
   static readonly observedAttributes = [
     "max-items",

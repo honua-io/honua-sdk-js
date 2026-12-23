@@ -96,13 +96,14 @@
     "dist",
     "bin",
     "skills",
+    "llms.txt",
     "README.md"
   ],
   "scripts": {
     "build": "tsc -b",
     "typecheck": "tsc --noEmit",
-    "prepack": "node -e \"import('node:fs').then(fs => { if (fs.existsSync('../../skills')) { fs.rmSync('skills', { recursive: true, force: true }); fs.cpSync('../../skills', 'skills', { recursive: true }); } })\"",
-    "postpack": "node -e \"import('node:fs').then(fs => { if (fs.existsSync('../../skills')) { fs.rmSync('skills', { recursive: true, force: true }); } })\""
+    "prepack": "node ../../scripts/shared-package-files.mjs add skills llms.txt",
+    "postpack": "node ../../scripts/shared-package-files.mjs remove skills llms.txt"
   },
   "dependencies": {
     "@bufbuild/protobuf": "^2.17.0",

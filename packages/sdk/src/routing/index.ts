@@ -1,3 +1,8 @@
+/**
+ * Areas within a travel time or distance, from a server that has a road network.
+ * @packageDocumentation
+ */
+
 import type { MultiPolygon, Polygon } from "geojson";
 import { HonuaCapabilityNotSupportedError, HonuaHttpError } from "../errors.js";
 import { clientTransport } from "../http.js";

@@ -280,7 +280,7 @@ CI enforces strict gzip budgets via `npm run verify:bundles` (see [`docs/bundle-
 
 ## AI Coding Skills (`honua-skills`) & `llms.txt`
 
-`@honua/sdk` bundles 5 concise (`<= 100` lines each), CI type-checked skills ([`skills/README.md`](./skills/README.md)) accessible with zero MCP setup:
+`@honua/sdk` contains 5 short [skills](./skills/README.md). CI runs every snippet in them against a real server.
 
 ```bash
 npx --package @honua/sdk honua-skills list  # list bundled skills
@@ -288,7 +288,7 @@ npx --package @honua/sdk honua-skills print build-a-map-app  # print a skill to 
 npx --package @honua/sdk honua-skills install  # install into .agents/skills/honua-sdk-js/
 ```
 
-For single-file LLM orientation, see [`llms.txt`](./llms.txt).
+Both packages contain `llms.txt`, an index of their modules, elements and skills. It is generated from the code when a package is packed. The [copy in this repository](./llms.txt) is older.
 
 ---
 

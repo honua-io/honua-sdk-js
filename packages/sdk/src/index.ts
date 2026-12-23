@@ -1,4 +1,7 @@
-// @honua/sdk — Lean v1.0 Public Surface (50 explicit named exports, 0 star-barrels, 0 cycles)
+/**
+ * The client (`createHonua`), errors, filters, events and escaping of values.
+ * @packageDocumentation
+ */
 
 export { createHonua } from "./client.js";
 export {

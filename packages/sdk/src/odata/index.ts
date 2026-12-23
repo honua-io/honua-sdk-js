@@ -1,3 +1,8 @@
+/**
+ * Query an OData v4 collection and write filters for it.
+ * @packageDocumentation
+ */
+
 import type { FeatureCollection, Geometry } from "geojson";
 import { CRS84, declaredCrs } from "../crs.js";
 import { HonuaValidationError } from "../errors.js";
