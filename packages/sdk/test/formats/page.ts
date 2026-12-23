@@ -55,12 +55,26 @@ async function middlePixel(tile: ArrayBuffer | Uint8Array | ImageBitmap): Promis
   return [...canvas.getImageData(image.width / 2, image.height / 2, 1, 1).data];
 }
 
+/** The color that a map draws in its middle. It can only be read while the map renders. */
+const middleColor = (map: maplibre.Map) =>
+  new Promise<number[]>((resolve) => {
+    map.once("render", () => {
+      const { width, height } = map.getCanvas();
+      const gl = map.getCanvas().getContext("webgl2")!;
+      const color = new Uint8Array(4);
+      gl.readPixels(width / 2, height / 2, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, color);
+      resolve([...color]);
+    });
+    map.triggerRepaint();
+  });
+
 const imports = {
   TileHost,
   createHonua,
   filter,
   geotiff,
   maplibre,
+  middleColor,
   middlePixel,
   openArchive,
   openTable,

@@ -38,10 +38,9 @@ export async function trafficSettles(page: Page, action: () => Promise<void>): P
     await action();
     lastChange = Date.now();
     const deadline = lastChange + TRAFFIC_DEADLINE_MS;
-    while (underWay.size > 0 || Date.now() - lastChange < QUIET_MS) {
-      if (Date.now() > deadline) throw new Error(`The page still waits for ${[...underWay].map((r) => r.url())}`);
-      await page.waitForTimeout(50);
-    }
+    const isBusy = () => underWay.size > 0 || Date.now() - lastChange < QUIET_MS;
+    while (isBusy() && Date.now() < deadline) await page.waitForTimeout(50);
+    if (isBusy()) throw new Error(`The page still waits for ${[...underWay].map((request) => request.url())}`);
   } finally {
     page.off("request", start).off("requestfinished", end).off("requestfailed", end);
   }
