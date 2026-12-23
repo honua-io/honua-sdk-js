@@ -294,7 +294,7 @@ it("surfaces provider queryPage errors as warning alerts without retry storms", 
   ctx.dispose();
 });
 
-it("fetches enough provider rows to fill the virtual viewport when page-size is smaller than the window", async () => {
+it("fetches enough provider rows to fill the viewport of a table that scrolls when page-size is smaller", async () => {
   const requests: TablePageRequest[] = [];
   const ctx = createExplorationContext({
     features: [],
@@ -311,7 +311,7 @@ it("fetches enough provider rows to fill the virtual viewport when page-size is 
     },
   });
 
-  const table = await mountTable(ctx, { fields: "name,value", "page-size": "10", "row-height": "34" });
+  const table = await mountTable(ctx, { fields: "name,value", "page-size": "10", "row-height": "34", virtual: "" });
   const wrap = table.querySelector<HTMLDivElement>(".honua-table-wrap")!;
   wrap.scrollTop = 34 * 100;
   wrap.dispatchEvent(new Event("scroll"));
@@ -328,6 +328,92 @@ it("fetches enough provider rows to fill the virtual viewport when page-size is 
   expect(firstIdx).toBeLessThanOrEqual(100);
   expect(lastIdx).toBeGreaterThanOrEqual(100 + visibleRows - 1);
   expect(rendered.length).toBeGreaterThanOrEqual(visibleRows);
+  ctx.dispose();
+});
+
+const namesIn = (table: HonuaFeatureTableElement) =>
+  [...table.querySelectorAll("tbody tr td:first-child")].map((cell) => cell.textContent);
+const namesOf = (rows: readonly Feature[]) => rows.map(({ properties }) => properties?.name);
+const choosePage = (table: HonuaFeatureTableElement, label: "Prev" | "Next") =>
+  [...table.querySelectorAll("button")].find(({ textContent }) => textContent === label)!.click();
+
+const PAGED_ROWS = 300;
+
+it.each([
+  ["loaded rows", undefined],
+  [
+    "a provider",
+    {
+      queryPage: ({ offset, limit }: TablePageRequest) => {
+        const features = makeFeatures(PAGED_ROWS).slice(offset, offset + limit);
+        return { features, totalCount: PAGED_ROWS, offset, limit };
+      },
+    },
+  ],
+])("shows exactly page-size rows of %s on each page", async (_from, aggregationProvider) => {
+  const ctx = createExplorationContext({ features: makeFeatures(PAGED_ROWS), aggregationProvider });
+  const table = await mountTable(ctx, { fields: "name,value", "page-size": "8" });
+  expect(namesIn(table)).toEqual(namesOf(makeFeatures(8)));
+  const wrap = table.querySelector<HTMLDivElement>(".honua-table-wrap")!;
+  wrap.scrollTop = 100;
+  wrap.dispatchEvent(new Event("scroll"));
+  await flush();
+  expect(namesIn(table)).toEqual(namesOf(makeFeatures(8)));
+  choosePage(table, "Next");
+  expect(namesIn(table)).toEqual(namesOf(makeFeatures(8, 8)));
+  choosePage(table, "Prev");
+  expect(namesIn(table)).toEqual(namesOf(makeFeatures(8)));
+  for (let page = 1; page < Math.ceil(PAGED_ROWS / 8); page += 1) choosePage(table, "Next");
+  expect(namesIn(table)).toEqual(namesOf(makeFeatures(PAGED_ROWS % 8, PAGED_ROWS - (PAGED_ROWS % 8))));
+  ctx.dispose();
+});
+
+it("starts at the page boundary before its rows when page-size changes on a later page of a provider", async () => {
+  const queryPage = async ({ offset, limit }: { offset: number; limit: number }) => ({
+    features: makeFeatures(40).slice(offset, offset + limit),
+    totalCount: 40,
+    offset,
+    limit,
+  });
+  const ctx = createExplorationContext({ features: [], aggregationProvider: { queryPage } as never });
+  const table = await mountTable(ctx, { fields: "name,value", "page-size": "8" });
+  await flush();
+  for (let page = 1; page <= 2; page += 1) {
+    choosePage(table, "Next");
+    await flush();
+  }
+  expect(namesIn(table)).toEqual(namesOf(makeFeatures(8, 16)));
+  table.setAttribute("page-size", "10");
+  await flush();
+  expect(namesIn(table)).toEqual(namesOf(makeFeatures(10, 10)));
+  choosePage(table, "Prev");
+  await flush();
+  expect(namesIn(table)).toEqual(namesOf(makeFeatures(10)));
+  ctx.dispose();
+});
+
+it("goes to the last page that is left when rows of a provider disappear", async () => {
+  let total = 40;
+  const ctx = createExplorationContext({
+    features: [],
+    aggregationProvider: {
+      queryPage: async ({ offset, limit }) => ({
+        features: makeFeatures(total).slice(offset, offset + limit),
+        totalCount: total,
+        offset,
+        limit,
+      }),
+    },
+  });
+  const table = await mountTable(ctx, { fields: "name", "page-size": "8" });
+  for (let page = 1; page < 5; page += 1) {
+    choosePage(table, "Next");
+    await flush();
+  }
+  total = 12;
+  ctx.setFeatures(makeFeatures(1));
+  await flush();
+  expect(namesIn(table)).toEqual(namesOf(makeFeatures(4, 8)));
   ctx.dispose();
 });
 

@@ -758,5 +758,15 @@
       "file": "packages/sdk/test/output-escaping.test.ts",
       "name": "writes an object or a list as JSON"
     }
+  },
+  {
+    "name": "A table shows more rows than its page-size",
+    "file": "packages/ui/src/elements/table.ts",
+    "search": "(isLong && !isPaged)",
+    "replacement": "isLong",
+    "test": {
+      "file": "packages/ui/test/table-virtual-and-paging.test.ts",
+      "name": "shows exactly page-size rows of loaded rows on each page"
+    }
   }
 ]

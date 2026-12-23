@@ -35,6 +35,8 @@ type RenderArgs = readonly [
   pageSize: number,
   flags: number,
   scopeBadge: string,
+  /** Whether the page asks for pages of this size, and not for one table that scrolls. */
+  isPaged: boolean,
 ];
 
 function buildTableFilterExpr(
@@ -74,7 +76,8 @@ function sortRows(rows: readonly QueryFeature[], field: string | null, dir: "asc
 
 /**
  * `<honua-feature-table>` — Sortable, filterable, selectable tabular view synced with `ExplorationContext`.
- * Supports `follow-extent`, `filterable`, `zoom-on-select`, virtual scroll (`virtual`, `row-height`), and provider paging.
+ * Supports `follow-extent`, `filterable` and `zoom-on-select`. With `page-size` it shows that many rows at a time.
+ * Without it, or with `virtual`, a long table scrolls and holds only the rows in sight (`row-height`).
  */
 export class HonuaFeatureTableElement extends HonuaBaseElement {
   static readonly observedAttributes = [
@@ -144,7 +147,8 @@ export class HonuaFeatureTableElement extends HonuaBaseElement {
     if (this.#dom?.[3]?.value && !snapshot.filterClauses["table-filter"]) this.#dom[3].value = "";
     this.#ensureShell([label, cols, filterable, snapshot.capabilities.filter]);
     if (this.#dom?.[4]) this.#dom[4].hidden = !this.#dom[3]?.value;
-    const ps = this.gn("page-size");
+    const ps = Math.floor(this.gn("page-size") ?? 0);
+    const isPaged = ps > 0 && !isTruthyAttr(this, "virtual");
     const fl =
       +this.followsSlice("extent") | (+this.followsSlice("selection") << 1) | (+this.followsSlice("filters") << 2);
     const args: RenderArgs = [
@@ -152,11 +156,13 @@ export class HonuaFeatureTableElement extends HonuaBaseElement {
       active,
       cols,
       numeric,
-      Math.floor(ps && ps > 0 ? ps : 25),
+      ps > 0 ? ps : 25,
       fl,
       `${this.scope(snapshot, active.length)}${this.cx?.aggregationProvider?.queryPage ? "" : renderPartialPill(snapshot.loadedRows)}`,
+      isPaged,
     ];
-    if (isTruthyAttr(this, "virtual") || this.cx?.aggregationProvider?.queryPage || active.length > 200) {
+    const isLong = isTruthyAttr(this, "virtual") || active.length > 200;
+    if (this.cx?.aggregationProvider?.queryPage || (isLong && !isPaged)) {
       this.#renderVirtual(args);
     } else {
       this.#stopVirtual();
