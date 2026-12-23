@@ -217,11 +217,24 @@ interface MountedSource {
   readonly layerOpts: LayerOptions;
 }
 
-/** Tiles have no rows to group, and images have none to color. */
+const presetForTiles = (preset: VisualizationPreset | undefined, { listed, spread }: ArchiveLayer) =>
+  hydratePresetFromFeatures(preset, preset?.kind === "categorical" ? listed : spread);
+
+/** Whether the classes of the colors have to come from the values of the source. */
+function needsValues(preset: VisualizationPreset): boolean {
+  if (preset.kind === "categorical") return !Object.keys(preset.categories ?? {}).length;
+  if (preset.kind === "extrusion" && (!preset.colorField || preset.categories)) return false;
+  return (preset.kind === "choropleth" || preset.kind === "extrusion") && !preset.breaks?.length && !preset.values;
+}
+
+/** Tiles have no rows to group, images have none to color, and an archive can leave out which values it has. */
 function requireDrawable({ source: { protocol, id }, tileLayers }: MountedSource, preset?: VisualizationPreset): void {
   if (!tileLayers || !preset) return;
-  if (tileLayers.length && preset.kind !== "cluster") return;
-  throw new HonuaCapabilityNotSupportedError(`visualization "${preset.kind}"`, protocol, id);
+  const visualization = `visualization "${preset.kind}"`;
+  if (!tileLayers.length || preset.kind === "cluster")
+    throw new HonuaCapabilityNotSupportedError(visualization, protocol, id);
+  if (needsValues(preset) && tileLayers.every((layer) => presetForTiles(preset, layer) === preset))
+    throw new HonuaCapabilityNotSupportedError(`${visualization} without \`breaks\` or \`categories\``, protocol, id);
 }
 
 /** Whether the map is still there. The app can dispose it while a source is being added to it. */
@@ -288,11 +301,12 @@ export async function mountMap(
     if (typeof map.addLayer !== "function") return ids;
     const labelBeforeId = findFirstLabelLayerId(map);
     const specs = tileLayers
-      ? tileLayers.flatMap(({ tileLayer, listed, spread }) =>
-          buildVisualizationLayers(
-            `${sourceId}-${tileLayer}`,
-            hydratePresetFromFeatures(preset, preset?.kind === "categorical" ? listed : spread),
-          ).map((spec) => ({ ...spec, source: sourceId, "source-layer": tileLayer })),
+      ? tileLayers.flatMap((layer) =>
+          buildVisualizationLayers(`${sourceId}-${layer.tileLayer}`, presetForTiles(preset, layer)).map((spec) => ({
+            ...spec,
+            source: sourceId,
+            "source-layer": layer.tileLayer,
+          })),
         )
       : buildVisualizationLayers(sourceId, hydratePresetFromFeatures(preset, lastFc?.features));
     for (const spec of specs as readonly Record<string, unknown>[]) {

@@ -92,6 +92,21 @@ it("refuses a visualization that the tiles cannot give, and keeps what is drawn"
   expect(images.library.layers.map(({ type }) => type)).toEqual(["raster"]);
 });
 
+it.each([
+  { kind: "choropleth", field: "value", normalizeBy: "floors" },
+  { kind: "choropleth", field: "unknown" },
+  { kind: "categorical", field: "unknown" },
+  { kind: "extrusion", heightField: "floors", colorField: "unknown" },
+] as const)("asks for the classes that the archive does not tell: %o", async (visualization) => {
+  await expect(mountArchive({ metadata: METADATA }, { visualization })).rejects.toThrow("without `breaks`");
+  const classes = visualization.kind === "categorical" ? { categories: { home: "#ff0000" } } : { breaks: [1, 2] };
+  const { library } = await mountArchive(
+    { metadata: METADATA },
+    { visualization: { ...visualization, ...classes } as MountOptions["visualization"] },
+  );
+  expect(library.layers.length).toBeGreaterThan(0);
+});
+
 it("draws the images of a raster archive", async () => {
   const { library } = await mountArchive({ tileType: PNG_TILES, metadata: {} });
   expect(library.sources.get("city")).toMatchObject({ type: "raster", maxzoom: 0 });
