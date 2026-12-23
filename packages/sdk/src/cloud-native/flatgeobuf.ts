@@ -1,58 +1,65 @@
 import type { BBox } from "geojson";
-import { resultCrs } from "../crs.js";
-import { HonuaCapabilityNotSupportedError, HonuaValidationError } from "../errors.js";
-import { computeFeaturesBBox } from "../filter.js";
+import { CRS84, resultCrs } from "../crs.js";
+import { HonuaCapabilityNotSupportedError } from "../errors.js";
+import { computeFeaturesBBox, computeGeometryBBox } from "../filter.js";
 import { type HttpTransport, clientTransport } from "../http.js";
 import { applyQueryInMemory } from "../memory-query.js";
 import { loadLibrary } from "../optional-peer.js";
 import { makeQueryResult } from "../protocols-result.js";
-import { readBytes } from "../server-reply.js";
-import type { HonuaClient, HonuaQuery, HonuaSource, QueryFeature, SourceMetadata } from "../types.js";
+import { openRemoteBytes } from "../remote-bytes.js";
+import type { HonuaClient, HonuaQuery, HonuaSource, SourceMetadata } from "../types.js";
+import { type FlatGeobufFile, openFlatGeobufFile } from "./flatgeobuf-file.js";
 import { headerCrs, headerExtent, headerMetadata } from "./flatgeobuf-header.js";
-import { readRow } from "./flatgeobuf-row.js";
 import type { FlatGeobufDriverLike, FlatGeobufHeader, FlatGeobufOptions } from "./types.js";
 
-interface FlatGeobufFile {
+interface FlatGeobufSource {
   readonly id: string;
   readonly url: string;
   readonly options: FlatGeobufOptions;
   readonly transport: HttpTransport;
 }
 
-interface FlatGeobufRows<P> {
-  /** Missing when a driver of the caller does not report it. */
-  readonly header?: FlatGeobufHeader;
-  readonly rows: QueryFeature<P>[];
-}
-
-async function readRows<P extends Record<string, unknown>>(
-  { id, url, options, transport }: FlatGeobufFile,
+async function openFile(
+  { id, url, options, transport }: FlatGeobufSource,
   signal = options.signal,
-): Promise<FlatGeobufRows<P>> {
+): Promise<FlatGeobufFile> {
+  const { headers } = options;
   const driver = await loadLibrary<FlatGeobufDriverLike>("flatgeobuf", {
     driver: options.driver,
     member: "deserialize",
     protocol: "flatgeobuf",
     id,
   });
-  const bytes = await transport.request(
-    url,
-    { headers: options.headers, signal },
-    async (...reply) => new Uint8Array(await readBytes(...reply)),
-  );
-  let header: FlatGeobufHeader | undefined;
-  const headerMetaFn = (declared: FlatGeobufHeader) => {
-    header = declared;
-  };
-  const rows: QueryFeature<P>[] = [];
-  for await (const row of driver.deserialize(bytes, { headerMetaFn, fromFeature: readRow })) rows.push(row);
-  return { header, rows: requireEveryRow(rows, header) };
+  return openFlatGeobufFile(driver, await openRemoteBytes({ url, transport, headers, signal }));
 }
 
-function requireEveryRow<Row>(rows: Row[], header: FlatGeobufHeader | undefined): Row[] {
-  const declared = header?.featuresCount;
-  if (!declared || rows.length === declared) return rows;
-  throw new HonuaValidationError(`The file gave ${rows.length} of the ${declared} rows that it declares`);
+/** The box around everything that can match, or null when the query looks everywhere. */
+const queryBox = ({ bbox, intersects, within, contains }: HonuaQuery): BBox | null =>
+  bbox ?? computeGeometryBBox(intersects ?? within ?? contains);
+
+const matchesEveryRow = (query: HonuaQuery): boolean =>
+  !query.where?.trim() && !query.filter && !query.bbox && !query.intersects && !query.within && !query.contains;
+
+/** Every row that matches, wherever the query starts or stops. */
+async function readMatches(file: FlatGeobufFile, { offset, limit, ...query }: HonuaQuery) {
+  const box = queryBox(query);
+  const rows = await file.readRows(box ? { box } : undefined);
+  return applyQueryInMemory(rows, query).features;
+}
+
+async function readPage(file: FlatGeobufFile, query: HonuaQuery) {
+  const { offset = 0, limit } = query;
+  const pushdown = (...parts: string[]) => (file.readsParts ? ["http-range", ...parts] : []);
+  const box = queryBox(query);
+  if (box) return { ...applyQueryInMemory(await file.readRows({ box }), query), pushdown: pushdown("bbox-index") };
+  if (!file.readsParts || limit === undefined || query.orderBy?.length || !matchesEveryRow(query)) {
+    return { ...applyQueryInMemory(await file.readRows(), query), pushdown: pushdown() };
+  }
+  // One row more shows whether the page is the last one.
+  const rows = await file.readRows({ first: offset, end: offset + limit + 1 });
+  const page = applyQueryInMemory(rows, { ...query, offset: 0 });
+  const nextOffset = page.truncated ? { nextOffset: offset + limit } : {};
+  return { ...page, ...nextOffset, pushdown: pushdown("limit") };
 }
 
 const CAPABILITIES = {
@@ -69,13 +76,16 @@ const CAPABILITIES = {
 };
 
 /** The name of the coordinate system of the rows, refusing a query that asks for another one. */
-function rowsCrs({ id }: FlatGeobufFile, header: FlatGeobufHeader | undefined, wanted: HonuaQuery["crs"]) {
+function rowsCrs({ id }: FlatGeobufSource, header: FlatGeobufHeader | undefined, wanted: HonuaQuery["crs"]) {
   const crs = header && headerCrs(header, id);
   if (wanted !== undefined) resultCrs({ crs: wanted }, { protocol: "flatgeobuf", id }, crs ?? "undefined");
   return crs;
 }
 
-/** `HonuaSource` over a FlatGeobuf (`.fgb`) file; the file is read whole and queried in memory. */
+/**
+ * `HonuaSource` over a FlatGeobuf (`.fgb`) file. A query for an area or a page reads only that part of a file with an
+ * index; other queries read the file whole.
+ */
 export function openFlatGeobufSource<P extends Record<string, unknown> = Record<string, unknown>>(
   client: HonuaClient,
   url: string,
@@ -96,36 +106,35 @@ export function createFlatGeobufSource<P extends Record<string, unknown> = Recor
       .pop()
       ?.replace(/\.fgb$/i, "") ||
       "flatgeobuf");
-  const file: FlatGeobufFile = { id, url, options, transport };
+  const source: FlatGeobufSource = { id, url, options, transport };
   const identity = { id, protocol: "flatgeobuf", url } as const;
   let inspected: SourceMetadata | undefined;
-
-  async function matching(query: HonuaQuery = {}, signal?: AbortSignal) {
-    const { header, rows } = await readRows<P>(file, signal);
-    const { features } = applyQueryInMemory(rows, { ...query, offset: undefined, limit: undefined });
-    return { header, features };
-  }
 
   return {
     ...identity,
     async inspect(opts) {
       if (inspected && !opts?.refresh) return inspected;
-      const { header } = await readRows<P>(file, opts?.signal);
-      const described = header ? headerMetadata(header, id) : { crs: "OGC:CRS84", fields: [] };
+      const { header } = await openFile(source, opts?.signal);
+      const described = header ? headerMetadata(header, id) : { crs: CRS84, fields: [] };
       inspected = { ...identity, ...described, capabilities: CAPABILITIES };
       return inspected;
     },
-    async query(query, opts) {
+    async query(query = {}, opts = {}) {
       const start = performance.now();
-      const { header, rows } = await readRows<P>(file, opts?.signal);
-      const crs = rowsCrs(file, header, query?.crs);
-      const meta = { sourceId: id, protocol: identity.protocol, start, pushdown: [], crs };
-      return makeQueryResult(meta, applyQueryInMemory(rows, query));
+      const file = await openFile(source, opts.signal);
+      const crs = rowsCrs(source, file.header, query.crs);
+      const page = await readPage(file, query);
+      return makeQueryResult({ sourceId: id, protocol: identity.protocol, start, pushdown: page.pushdown, crs }, page);
     },
-    count: async (query, opts) => (await matching(query, opts?.signal)).features.length,
-    extent: async (query, opts): Promise<BBox | null> => {
-      const { header, features } = await matching(query, opts?.signal);
-      return (header && !query && headerExtent(header)) || computeFeaturesBBox(features);
+    async count(query = {}, opts = {}) {
+      const file = await openFile(source, opts.signal);
+      const declared = matchesEveryRow(query) && file.header?.featuresCount;
+      return declared || (await readMatches(file, query)).length;
+    },
+    async extent(query = {}, opts = {}) {
+      const file = await openFile(source, opts.signal);
+      const declared = matchesEveryRow(query) && file.header && headerExtent(file.header);
+      return declared || computeFeaturesBBox(await readMatches(file, query));
     },
     stream: () => {
       throw new HonuaCapabilityNotSupportedError("stream", "flatgeobuf", id);

@@ -1,4 +1,6 @@
-import { type HonuaClient, type HonuaQuery, createHonua, filter } from "@honua/sdk";
+import { statSync } from "node:fs";
+import { join } from "node:path";
+import { type HonuaClient, type HonuaQuery, type HonuaSource, createHonua, filter } from "@honua/sdk";
 import { openFlatGeobufSource } from "@honua/sdk/cloud-native";
 import { reprojectPoint } from "@honua/sdk/geometry";
 import type { Feature as GeoJsonFeature, Geometry } from "geojson";
@@ -215,6 +217,34 @@ it.each(GRID_QUERIES)("FlatGeobuf: answers %j as the same rows in GeoJSON do", a
   expect(await stored.count(query)).toBe(await same.count(everyMatch));
   const box = await stored.extent(query);
   expect(box).toEqual((await same.extent(everyMatch))?.map((degrees) => expect.closeTo(degrees, 9)) ?? null);
+});
+
+const GRID_BYTES = statSync(join(FIXTURES, "grid.fgb")).size;
+const bytesRead = () =>
+  server.requests.reduce((total, { range }) => {
+    const [, first, last] = /^bytes=(\d+)-(\d*)$/.exec(range ?? "") ?? [undefined, "0", ""];
+    return total + (last ? Number(last) + 1 : GRID_BYTES) - Number(first);
+  }, 0);
+
+it.each<[string, (source: HonuaSource) => Promise<unknown>, number]>([
+  ["the description", (source) => source.inspect(), 0.12],
+  ["the number of rows", (source) => source.count(), 0.12],
+  ["the extent", (source) => source.extent(), 0.12],
+  ["one page", (source) => source.query({ limit: 10, offset: 500 }), 0.3],
+  ["a small area", (source) => source.query({ bbox: [-159.05, 19.95, -158.75, 20.15] }), 0.5],
+  ["an area without rows", (source) => source.query({ bbox: [10, 10, 11, 11] }), 0.12],
+])("FlatGeobuf: reads only a part of an indexed file for %s", async (_name, read, share) => {
+  await read(await honua.open(addressOf("grid.fgb")));
+  expect(bytesRead()).toBeGreaterThan(0);
+  expect(bytesRead()).toBeLessThan(GRID_BYTES * share);
+});
+
+it("FlatGeobuf: says which part of a query the file answered", async () => {
+  const source = await honua.open(addressOf("grid.fgb"));
+  const receiptOf = async (query: HonuaQuery) => (await source.query(query)).receipt.pushdown;
+  expect(await receiptOf({ bbox: [-160, 19, -159, 20] })).toEqual(["http-range", "bbox-index"]);
+  expect(await receiptOf({ limit: 3 })).toEqual(["http-range", "limit"]);
+  expect(await receiptOf({})).toEqual(["http-range"]);
 });
 
 it.each([
