@@ -24,11 +24,14 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "llms.txt"
   ],
   "scripts": {
     "build": "tsc -b",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "prepack": "node ../../scripts/shared-package-files.mjs add llms.txt",
+    "postpack": "node ../../scripts/shared-package-files.mjs remove llms.txt"
   },
   "dependencies": {
     "@honua/sdk": "1.0.0-alpha.0"

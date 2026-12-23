@@ -40,9 +40,10 @@ jobs:
 
       - name: Build, typecheck, lint, test, skills compile-gate, hygiene, and bundle budgets
         run: npm run verify
-      - name: Check public API, vocabulary and installed packages
+      - name: Check public API, vocabulary, the generated agent index and installed packages
         run: |
-          node scripts/check-api.mjs
+          node scripts/check-api.mjs --index "$RUNNER_TEMP/llms.txt"
+          node scripts/check-hygiene.mjs "$RUNNER_TEMP/llms.txt"
           node scripts/test-installed.mjs
 
       - name: Binary artifact policy
@@ -132,7 +133,12 @@ jobs:
       - name: Compare every address the SDK calls with the server's endpoints
         run: node scripts/check-routes.mjs .server-source
 
-      - name: Read, filter and edit on the real server
+      - name: Prepare the packages and the browser that run the skills
+        run: |
+          npm run build
+          npx playwright install --with-deps --only-shell chromium
+
+      - name: Read, filter, edit and run every skill on the real server
         run: npm run test:live
         env:
           SDK_CONFORMANCE_ENVIRONMENT: ${{ steps.server.outputs.environment-path }}

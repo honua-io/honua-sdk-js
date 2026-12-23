@@ -1,3 +1,8 @@
+/**
+ * List the services of a Honua Server and read its health and version.
+ * @packageDocumentation
+ */
+
 import { clientTransport } from "../http.js";
 import { parseBody, readReply, rejectFailure } from "../server-reply.js";
 import type { HonuaClient } from "../types.js";

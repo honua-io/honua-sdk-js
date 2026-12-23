@@ -1,3 +1,8 @@
+/**
+ * Read every page of a query and load the rows for a view.
+ * @packageDocumentation
+ */
+
 export type { LoadMode, LoadedRows, QueryFeature } from "../types.js";
 export { type CollectedFeatures, queryAll } from "./collect.js";
 export {
