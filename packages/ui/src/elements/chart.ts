@@ -161,14 +161,15 @@ export class HonuaChartElement extends HonuaBaseElement {
     const query = this.#distributionQuery(c);
     const reply = query && this.cx ? this.cx.aggregateWidget(query) : null;
     const answer = reply?.bins || reply?.points ? reply : null;
-    const status = query && !answer ? this.cx?.aggregationStatus(query) : "ready";
+    const status = query ? this.cx?.aggregationStatus(query) : "ready";
     const body =
       status === "failed" ? errorHtml(UNREADABLE) : this.#rowsOrProviderBody(snap, status === "loading", answer);
     if (body) {
       this.#paint(c, body, "");
       return;
     }
-    const marked = answer ? c : { ...c, sp: c.sp + renderPartialPill(snap.loadedRows) };
+    const mark = answer ? (status === "loading" ? metaHtml("Updating…") : "") : renderPartialPill(snap.loadedRows);
+    const marked = { ...c, sp: c.sp + mark };
     if (c.m === "timeseries") this.#rTs(snap, marked, answer);
     else if (c.m === "scatter") this.#rScat(snap, marked);
     else this.#rNum(snap, marked, answer);

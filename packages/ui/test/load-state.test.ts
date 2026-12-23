@@ -203,3 +203,42 @@ it("offers the dates of the whole layer as dates in the time slider", async () =
   await vi.waitFor(() => expect(textOf("honua-time-slider")).toContain("2026-01-01T00:00:00.000Z"));
   expect(textOf("honua-time-slider")).toContain("2026-01-30T00:00:00.000Z");
 });
+
+it("shows the failure of a histogram that had an answer for the filter before", async () => {
+  const aggregate = vi
+    .fn()
+    .mockResolvedValueOnce({ bins: [{ min: 0, max: 10, count: 7 }] })
+    .mockRejectedValue(new Error("offline"));
+  const { context } = show('<honua-chart type="histogram" field="amount"></honua-chart>', { aggregate });
+  await vi.waitFor(() => expect(textOf("honua-chart")).toContain("7"));
+  context.setSearch("Mill");
+  await vi.waitFor(() => expect(document.querySelector("honua-chart .honua-error")).not.toBeNull());
+});
+
+it("opens a source again when the dashboard is put back before it was open", async () => {
+  const { source } = openPointLayer(420);
+  const open = vi
+    .fn()
+    .mockReturnValueOnce(new Promise(() => {}))
+    .mockResolvedValue(source);
+  const dashboard = show(NUMBERS);
+  void dashboard.context.openSource(open);
+  await settle();
+  dashboard.remove();
+  document.body.append(dashboard);
+  await vi.waitFor(() => expect(textOf("honua-indicator .honua-kpi-value")).toBe("420"));
+});
+
+it("stops the requests of a source that another one replaces", async () => {
+  const { source } = openPointLayer(LARGE);
+  const signals: (AbortSignal | undefined)[] = [];
+  vi.spyOn(source, "inspect").mockImplementation((options) => {
+    signals.push(options?.signal);
+    return new Promise(() => {});
+  });
+  const context = new ExplorationContext();
+  void context.attachSource(source);
+  await settle();
+  context.setFeatures([]);
+  expect(signals.map((signal) => signal?.aborted)).toEqual([true]);
+});

@@ -74,7 +74,8 @@ export class LayerFeed {
   readonly statistics: WidgetAggregationProvider;
   readonly #source: HonuaSource<any>;
   readonly #loader: RowLoader<any>;
-  readonly #signal: AbortSignal | undefined;
+  readonly #stopped = new AbortController();
+  readonly #signal: AbortSignal;
   readonly #unfiltered = new Map<string, Promise<SourceAggregationResult | null>>();
   #completed: { readonly own: WidgetAggregationProvider; readonly provider: WidgetAggregationProvider } | null = null;
   #metadata: SourceMetadata | null = null;
@@ -83,7 +84,7 @@ export class LayerFeed {
   constructor(source: HonuaSource<any>, { load, label, signal }: LayerFeedOptions) {
     this.#source = source;
     this.#loader = new RowLoader(source, { load });
-    this.#signal = signal;
+    this.#signal = signal ? AbortSignal.any([signal, this.#stopped.signal]) : this.#stopped.signal;
     this.label = label;
     const provider = createSourceAggregationProvider(source);
     this.statistics = {
@@ -146,6 +147,7 @@ export class LayerFeed {
   }
 
   stop(): void {
+    this.#stopped.abort();
     this.#loader.cancel();
   }
 

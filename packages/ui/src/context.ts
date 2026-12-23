@@ -160,7 +160,7 @@ export class ExplorationContext implements Disposable {
   #state: ContextUiState;
   #ownProvider: WidgetAggregationProvider | null;
   #attached: { readonly source: HonuaSource<any>; readonly options: AttachSourceOptions } | null = null;
-  #opening: object | null = null;
+  #opening: { readonly open: () => Promise<HonuaSource<any>>; readonly options: AttachSourceOptions } | null = null;
   #feed: LayerFeed | null = null;
   /** How much of the Layer is loaded, when that is only a part. */
   #window: LoadedRows | null = null;
@@ -282,7 +282,7 @@ export class ExplorationContext implements Disposable {
   async openSource(open: () => Promise<HonuaSource<any>>, options: AttachSourceOptions = {}): Promise<void> {
     if (this.#disposed) return;
     this.#leaveSource();
-    const opening = {};
+    const opening = { open, options };
     this.#opening = opening;
     const isCurrent = () => !this.#disposed && this.#opening === opening;
     this.#hasData = false;
@@ -387,7 +387,10 @@ export class ExplorationContext implements Disposable {
   continueFrom(previous: ExplorationContext, { withData }: { readonly withData: boolean }): void {
     if (previous.#ownProvider) this.setAggregationProvider(previous.#ownProvider);
     if (!withData) return;
-    if (previous.#attached) {
+    if (previous.#opening) {
+      const { open, options } = previous.#opening;
+      void this.openSource(open, { ...options, signal: undefined }).catch(() => {});
+    } else if (previous.#attached) {
       const { source, options } = previous.#attached;
       void this.attachSource(source, { ...options, signal: undefined });
     } else if (previous.#hasData) {

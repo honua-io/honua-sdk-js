@@ -335,7 +335,7 @@ export async function mountMap(
     if (disposed) return;
     if (extent) fitTo(extent);
     await rows.refresh();
-    if (mustFit && !extent) fitTo(computeFeaturesBBox(entry.lastFc?.features ?? []));
+    if (mustFit && !extent && !disposed) fitTo(computeFeaturesBBox(entry.lastFc?.features ?? []));
   }
 
   function fitTo(bbox: BBox | null): void {
