@@ -97,6 +97,19 @@ jobs:
         timeout-minutes: 5
         uses: honua-io/honua-server/.github/actions/sdk-conformance@2b56669a969661d03dccab047530be37d4ee76a3
 
+      # The source of the server image that the step above starts.
+      - name: Get the server's list of endpoints
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: honua-io/honua-server
+          ref: 5a61f72d380912bdefb907a3a8ec205a59e2f464
+          path: .server-source
+          sparse-checkout: src/Honua.Server
+          persist-credentials: false
+
+      - name: Compare every address the SDK calls with the server's endpoints
+        run: node scripts/check-routes.mjs .server-source
+
       - name: Read, filter and edit on the real server
         run: npm run test:live
         env:

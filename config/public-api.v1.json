@@ -422,9 +422,8 @@
     "CoverageSubsetOptions": "a6c7cb927308c1025256bcfc971935fac1e708c61538c7f2f9ddda7deb4b1acb",
     "CoverageSubsetResponse": "9f9c6eb88260ff79d172f48d3ee1f1d76390f1014c334f6057e1a31e1d3a6374",
     "fetchCoverageSubset": "f295de7ab8eb19aed19b3d64bb88f803ccd083aa5eec4cde82f73b71efebdb87",
-    "getCoverageDomainSet": "4f1f39451ddf82c4663f6972c03fca38c8d3f7dcf13284ef40b0844d7921a74d",
-    "getCoverageMetadata": "8c26ce787946219dfc4e17d9b3d79f60a71b076b3c59632b5a792c06de23005b",
-    "getCoverageRangeType": "b58f4f6559137aa076452d2da628253b3b17f12ee87e2f6f60e275a5274fed02"
+    "getCoverageMetadata": "7898634f03479a3962023e5f01c5cdba75142ef03b3e2e499951ff98dc8cedb3",
+    "getCoverageSchema": "65caa784eb61e9bf2ff0ed5ca9928e674ffc8c36c2a704c9f49b410716c28694"
   },
   "@honua/sdk/odata": {
     "ODataQueryOptions": "b3004b081b4b7e46e429db1857e8cc357b37ad6682a12e14ebf8c48178a6e009",

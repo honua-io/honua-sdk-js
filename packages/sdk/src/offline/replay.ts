@@ -157,7 +157,7 @@ async function drain(request: ReplayRequest): Promise<readonly ReplayedBatch[]> 
 function withReplayLock<T>(storageKey: string, options: ReplayOptions, run: () => Promise<T>): Promise<T> {
   const locks = globalThis.navigator?.locks;
   if (!locks) return run();
-  return locks.request(`${storageKey}/replay`, { signal: options.signal }, run) as Promise<T>;
+  return locks.request(`${storageKey}:replay`, { signal: options.signal }, run) as Promise<T>;
 }
 
 export function createReplay(records: BatchRecords, storageKey: string): Replay {

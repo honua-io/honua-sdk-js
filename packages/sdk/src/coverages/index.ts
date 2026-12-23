@@ -26,48 +26,32 @@ export interface CoverageSubsetResponse {
   readonly json?: Record<string, unknown>;
 }
 
-const DEFAULT_BASE_PATH = "/ogc/features/collections";
+const DEFAULT_BASE_PATH = "/ogc/coverages/collections";
 
-function coveragePath(collectionId: string, suffix: string, basePath = DEFAULT_BASE_PATH): string {
+function coveragePath(collectionId: string, operation: string, basePath = DEFAULT_BASE_PATH): string {
   const clean = collectionId.trim();
   if (!clean) throw new HonuaValidationError("collectionId must be a non-empty string");
-  return `${trimTrailingSlashes(basePath)}/${encodeURIComponent(clean)}/coverage${suffix}`;
+  return `${trimTrailingSlashes(basePath)}/${encodeURIComponent(clean)}${operation}`;
 }
 
 const COVERAGE_JSON = "application/prs.coverage+json, application/json";
 
-/** Fetch OGC API Coverages metadata document for a collection. */
+/** Describe a coverage: its title, extent and links. */
 export async function getCoverageMetadata(
   client: HonuaClient,
   collectionId: string,
-  options: CoverageRequestOptions = {},
+  { basePath, signal }: CoverageRequestOptions = {},
 ): Promise<Record<string, unknown>> {
-  return clientTransport(client).json(coveragePath(collectionId, "", options.basePath), {
-    headers: { Accept: COVERAGE_JSON },
-    signal: options.signal,
-  });
+  return clientTransport(client).json(coveragePath(collectionId, "", basePath), { signal });
 }
 
-/** Fetch OGC API Coverages `domainset` (spatial/temporal axes and grid bounds). */
-export async function getCoverageDomainSet(
+/** Describe the bands of a coverage as a JSON schema. */
+export async function getCoverageSchema(
   client: HonuaClient,
   collectionId: string,
-  options: CoverageRequestOptions = {},
+  { basePath, signal }: CoverageRequestOptions = {},
 ): Promise<Record<string, unknown>> {
-  return clientTransport(client).json(coveragePath(collectionId, "/domainset", options.basePath), {
-    signal: options.signal,
-  });
-}
-
-/** Fetch OGC API Coverages `rangetype` (band definitions, units, and data types). */
-export async function getCoverageRangeType(
-  client: HonuaClient,
-  collectionId: string,
-  options: CoverageRequestOptions = {},
-): Promise<Record<string, unknown>> {
-  return clientTransport(client).json(coveragePath(collectionId, "/rangetype", options.basePath), {
-    signal: options.signal,
-  });
+  return clientTransport(client).json(coveragePath(collectionId, "/schema", basePath), { signal });
 }
 
 function serializeSubsets(subset: CoverageSubsetOptions["subset"]): string | undefined {
@@ -93,7 +77,7 @@ export async function fetchCoverageSubset(
   if (options.scaleFactor !== undefined) params.set("scale-factor", String(options.scaleFactor));
   if (options.format) params.set("f", options.format);
   const qs = params.toString();
-  const path = `${coveragePath(collectionId, "", options.basePath)}${qs ? `?${qs}` : ""}`;
+  const path = `${coveragePath(collectionId, "/coverage", options.basePath)}${qs ? `?${qs}` : ""}`;
   const accept =
     options.format === "geotiff"
       ? "image/tiff; application=geotiff"

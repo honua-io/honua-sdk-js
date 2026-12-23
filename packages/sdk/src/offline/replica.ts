@@ -95,11 +95,12 @@ async function postReplicaJson<T extends Record<string, unknown>>(
   });
 }
 
-function replicaPath(serviceId: string, op: string, restBasePath = "/rest"): string {
+function replicaPath(serviceId: string, operation: string, restBasePath = "/rest"): string {
   const cleanService = serviceId.trim();
   if (!cleanService) throw new HonuaValidationError("serviceId must be a non-empty string");
   const encoded = cleanService.split("/").map(encodeURIComponent).join("/");
-  return `${trimTrailingSlashes(restBasePath)}/services/${encoded}/FeatureServer/${op}`;
+  const service = `${trimTrailingSlashes(restBasePath)}/services/${encoded}/FeatureServer`;
+  return service + operation;
 }
 
 /** Register a disconnected replica on Honua Server (`POST .../FeatureServer/createReplica`) and save its checkpoint. */
@@ -116,7 +117,7 @@ export async function createReplica(
   const syncModel = options.syncModel ?? "perReplica";
   const body = await postReplicaJson<Record<string, unknown>>(
     client,
-    replicaPath(serviceId, "createReplica", options.restBasePath),
+    replicaPath(serviceId, "/createReplica", options.restBasePath),
     {
       payload: { replicaName, layers: layers.join(","), syncModel },
       signal: options.signal,
@@ -233,7 +234,7 @@ export async function syncReplica(
   const replicaId = options.replicaId.trim();
   if (!replicaId) throw new HonuaValidationError("replicaId must be a non-empty string");
   const exchange = () =>
-    exchangeEdits(client, replicaPath(serviceId, "synchronizeReplica", options.restBasePath), options);
+    exchangeEdits(client, replicaPath(serviceId, "/synchronizeReplica", options.restBasePath), options);
   const { existing, direction, body } = await (options.direction === "download"
     ? exchange()
     : withUploadLock(replicaId, exchange));
@@ -255,7 +256,7 @@ export async function unregisterReplica(
 
   const body = await postReplicaJson<Record<string, unknown>>(
     client,
-    replicaPath(serviceId, "unRegisterReplica", options.restBasePath),
+    replicaPath(serviceId, "/unRegisterReplica", options.restBasePath),
     { payload: { replicaID: cleanId }, signal: options.signal },
   );
   if (body.success !== true) throw new HonuaValidationError("unRegisterReplica did not report success=true");

@@ -90,12 +90,15 @@ const isNoMatch = (error: unknown): boolean =>
 /** Look places up with the geocode service of the client's server. */
 export function createGeocoder(client: HonuaClient, { locator }: GeocoderOptions = {}): HonuaGeocoder {
   const transport = clientTransport(client);
-  const service = `/rest/services/${locator === undefined ? "" : `${encodeURIComponent(locator)}/`}GeocodeServer`;
+  const service =
+    locator === undefined
+      ? "/rest/services/GeocodeServer"
+      : `/rest/services/${encodeURIComponent(locator)}/GeocodeServer`;
 
   function call<T>(operation: string, values: Record<string, string | undefined>, options: HttpRequestOptions = {}) {
     const given = Object.entries(values).filter((entry): entry is [string, string] => entry[1] !== undefined);
     const params = new URLSearchParams([...given, ["f", "json"]]);
-    const url = `${service}/${operation}`;
+    const url = service + operation;
     return options.method === "POST"
       ? transport.json<T>(url, { ...options, body: params, retries: transport.retries })
       : transport.json<T>(`${url}?${params}`, options);
@@ -105,20 +108,22 @@ export function createGeocoder(client: HonuaClient, { locator }: GeocoderOptions
     async forward(singleLine, { limit, signal, magicKey, ...near } = {}) {
       const maxLocations = limit?.toString();
       const params = { singleLine, magicKey, maxLocations, ...searchParams(near), outSR: WGS84, outFields: "*" };
-      const { candidates = [] } = await call<{ candidates?: Candidate[] }>("findAddressCandidates", params, { signal });
+      const { candidates = [] } = await call<{ candidates?: Candidate[] }>("/findAddressCandidates", params, {
+        signal,
+      });
       return candidates.map(toResult).filter(isResult);
     },
 
     async suggest(text, { limit, signal, ...near } = {}) {
       const params = { text, maxSuggestions: limit?.toString(), ...searchParams(near) };
-      return (await call<{ suggestions?: GeocodeSuggestion[] }>("suggest", params, { signal })).suggestions ?? [];
+      return (await call<{ suggestions?: GeocodeSuggestion[] }>("/suggest", params, { signal })).suggestions ?? [];
     },
 
     async reverse(coordinates, { signal } = {}) {
       const params = { location: coordinates.join(","), outSR: WGS84 };
       type Reply = { readonly address?: Readonly<Record<string, unknown>>; readonly location?: Point };
       try {
-        const { address, location } = await call<Reply>("reverseGeocode", params, { signal });
+        const { address, location } = await call<Reply>("/reverseGeocode", params, { signal });
         return toResult({ location, attributes: address });
       } catch (error) {
         if (isNoMatch(error)) return null;
@@ -131,7 +136,7 @@ export function createGeocoder(client: HonuaClient, { locator }: GeocoderOptions
       const records = addresses.map((SingleLine, OBJECTID) => ({ attributes: { OBJECTID, SingleLine } }));
       const params = { addresses: JSON.stringify({ records }), outSR: WGS84, outFields: "*" };
       type Reply = { readonly locations?: readonly (Candidate & { readonly resultId: number })[] };
-      const { locations = [] } = await call<Reply>("geocodeAddresses", params, { method: "POST", signal });
+      const { locations = [] } = await call<Reply>("/geocodeAddresses", params, { method: "POST", signal });
       const byId = new Map(locations.map((location) => [location.resultId, toResult(location)]));
       return addresses.map((_address, id) => byId.get(id) ?? null);
     },
