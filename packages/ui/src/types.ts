@@ -5,7 +5,7 @@ import type {
   InteractionEventPayload,
   InteractionRule,
 } from "@honua/sdk/cartography";
-import type { QueryFeature } from "@honua/sdk/query";
+import type { LoadMode, LoadedRows, QueryFeature } from "@honua/sdk/query";
 import type { BBox, Geometry } from "geojson";
 
 export type { AlertSeverity, InteractionActionType, InteractionEventPayload, InteractionRule };
@@ -105,14 +105,26 @@ export interface ExplorationSnapshot {
   readonly layers: readonly LayerEntry[];
   readonly capabilities: SourceCapabilities;
   readonly alerts: readonly AlertMessage[];
+  /** True until a source has its first rows. */
   readonly loading: boolean;
+  /** True while the rows are read again for a new filter or visible area. They are the earlier ones until then. */
+  readonly refreshing: boolean;
   readonly error: string | null;
+  /** How much of the Layer the rows here are, or null when there are no rows yet. */
+  readonly loadedRows: LoadedRows | null;
+  /** Where the whole Layer is, when only a part of it is loaded. */
+  readonly layerExtent: BBox | null;
   readonly colorField: string | null;
   readonly categoryColors: Readonly<Record<string, string>>;
   readonly version: number;
 }
 
+/** Whether a total is known, still on its way, or could not be read. */
+export type ReadingStatus = "ready" | "loading" | "failed";
+
 export interface MetricResult {
+  /** The numbers answer the current filters only when this is `ready`. */
+  readonly status: ReadingStatus;
   readonly value: number;
   readonly baseline: number;
   readonly delta: number;
@@ -128,6 +140,11 @@ export interface ChartGroupDatum {
   readonly share: number;
   readonly color: string;
   readonly active: boolean;
+}
+
+export interface ChartGroups {
+  readonly status: ReadingStatus;
+  readonly groups: readonly ChartGroupDatum[];
 }
 
 export interface VisibleFeaturesOptions {
@@ -148,6 +165,11 @@ export interface MutationOptions {
 }
 
 export interface AttachSourceOptions {
+  /**
+   * How much of the Layer to load. By default a Layer of up to 10,000 rows is loaded whole. Of a larger one the rows
+   * in the visible area are loaded, or its first page without a map, and its totals come from server statistics.
+   */
+  readonly load?: LoadMode;
   readonly baseFilter?: FilterExpr;
   readonly colorField?: string;
   readonly label?: string;

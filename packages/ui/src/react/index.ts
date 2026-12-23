@@ -1,5 +1,5 @@
 import type { FilterExpr, VisualizationPreset } from "@honua/sdk";
-import type { QueryFeature } from "@honua/sdk/query";
+import type { LoadMode, QueryFeature } from "@honua/sdk/query";
 import { createContext, createElement, useCallback, useContext, useMemo, useSyncExternalStore } from "react";
 import type { DetailedHTMLProps, HTMLAttributes, ReactNode } from "react";
 import type { ExplorationContext } from "../context.js";
@@ -238,6 +238,7 @@ export interface HonuaIntrinsicElements {
       presentation?: BoolAttr;
       theme?: "light" | "dark" | string;
       "color-field"?: string;
+      load?: LoadMode;
       "sync-url"?: BoolAttr;
       "drawer-toggle"?: BoolAttr;
       "visibility-toggle"?: BoolAttr;
@@ -253,6 +254,7 @@ export interface HonuaIntrinsicElements {
       pitch?: NumAttr;
       bearing?: NumAttr;
       basemap?: string;
+      load?: LoadMode;
       projection?: "mercator" | "globe" | string;
       terrain?: BoolAttr;
       "terrain-exaggeration"?: NumAttr;

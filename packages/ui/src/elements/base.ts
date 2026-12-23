@@ -2,7 +2,7 @@ import type { HonuaSubscription } from "@honua/sdk";
 import { isTruthyAttr } from "../cartography.js";
 import { requestExplorationContext } from "../context-protocol.js";
 import type { ExplorationContext } from "../context.js";
-import { ICONS, btnHtml, downloadBlob, renderScopePill } from "../format.js";
+import { ICONS, btnHtml, downloadBlob, errorHtml, exportFileName, renderScopePill } from "../format.js";
 import { ensureHonuaTheme } from "../theme.js";
 import type { ExplorationSnapshot } from "../types.js";
 
@@ -99,8 +99,24 @@ export abstract class HonuaBaseElement extends BaseHTMLElement {
     );
   }
 
+  /** What a widget shows in place of its content until there is data, or when it could not be loaded. */
+  protected loadBody({ loading, error }: ExplorationSnapshot, fallbackError = ""): string {
+    if (!loading) return error || fallbackError ? errorHtml(error ?? fallbackError) : "";
+    return `<div class="honua-skeleton" style="height:26px"></div>`.repeat(3);
+  }
+
+  /** The same for a widget that is drawn from the loaded rows. They can come later than the totals. */
+  protected rowsBody(snapshot: ExplorationSnapshot): string {
+    return this.loadBody({ ...snapshot, loading: snapshot.loading || (snapshot.refreshing && !snapshot.loadedRows) });
+  }
+
   protected scope(snapshot: ExplorationSnapshot, shown: number): string {
-    return renderScopePill(this.followsSlice("extent") && snapshot.extent !== null, shown, snapshot.allFeatures.length);
+    if (snapshot.loadedRows?.partialReason) return renderScopePill(this.#seesPart(snapshot), 0, 0);
+    return renderScopePill(this.#seesPart(snapshot), shown, snapshot.allFeatures.length);
+  }
+
+  #seesPart(snapshot: ExplorationSnapshot): boolean {
+    return this.followsSlice("extent") && snapshot.extent !== null;
   }
 
   protected on<T extends Element = HTMLElement>(sel: string, fn: (el: T, ev: Event) => void, ev = "click"): void {
@@ -264,7 +280,8 @@ export abstract class HonuaBaseElement extends BaseHTMLElement {
         followExtent: this.followsSlice("extent"),
         ignoreFilters: !this.followsSlice("filters"),
       });
-      downloadBlob(csv, "text/csv;charset=utf-8", `${this.actorId}.csv`);
+      const { loadedRows } = this.cx.getSnapshot();
+      downloadBlob(csv, "text/csv;charset=utf-8", exportFileName(`${this.actorId}.csv`, loadedRows));
       this.refreshChrome();
     }
     this.emit("honua:widget-action", { action: act, widget: this.tagName.toLowerCase(), actorId: this.actorId });
@@ -313,7 +330,7 @@ export abstract class HonuaBaseElement extends BaseHTMLElement {
     const canCsv = snapshot.capabilities.query && this.vis(snapshot).length > 0;
     const item = (act: string, lbl: string, cls = "honua-btn-sm") =>
       btnHtml(cls, `role="menuitem" data-wc-act="${act}"`, lbl);
-    return `<div class="honua-wc-menu" role="menu" popover="manual">${item("toggle-visibility", this.#wCol ? "Expand widget" : "Collapse widget")}${item("toggle-extent", `${fExt ? "✓ " : ""}Follow viewport`, fExt ? "honua-btn-sm is-active" : "honua-btn-sm")}${canClear ? item("clear-filter", "Clear filter") : ""}${canCsv ? item("export-csv", "Export CSV") : ""}</div>`;
+    return `<div class="honua-wc-menu" role="menu" popover="manual">${item("toggle-visibility", this.#wCol ? "Expand widget" : "Collapse widget")}${item("toggle-extent", `${fExt ? "✓ " : ""}Follow viewport`, fExt ? "honua-btn-sm is-active" : "honua-btn-sm")}${canClear ? item("clear-filter", "Clear filter") : ""}${canCsv ? item("export-csv", snapshot.loadedRows?.partialReason ? "Export CSV (partial)" : "Export CSV") : ""}</div>`;
   }
 
   #mountChrome(snapshot: ExplorationSnapshot): void {

@@ -3,7 +3,7 @@ import type { FilterExpr } from "@honua/sdk";
 import { computeGeometryBBox } from "@honua/sdk/geometry";
 import type { QueryFeature } from "@honua/sdk/query";
 import type { BBox, Geometry } from "geojson";
-import type { LayerEntry, MetricResult, MetricStat } from "./types.js";
+import type { LayerEntry, MetricResult, MetricStat, ReadingStatus } from "./types.js";
 
 export interface RasterBandStats {
   readonly min: number;
@@ -107,6 +107,7 @@ export type AggregationCacheEntry = readonly [
   result: WidgetAggregationResult | TablePageResult | null,
   key?: string,
   ctrl?: AbortController,
+  error?: string,
 ];
 
 export type AggregationStore = [
@@ -115,6 +116,8 @@ export type AggregationStore = [
   cache: Map<string, AggregationCacheEntry>,
   onResolve: () => void,
   onError: (detail: string) => void,
+  /** The visible area as a part of the cache key, or nothing for a reader that does not follow it. */
+  areaKey: (followExtent?: boolean) => string,
 ];
 
 export function getFeatureId(feature: QueryFeature | null | undefined, fallbackIndex?: number): string {
@@ -148,7 +151,11 @@ export const filterFeaturesByExtent = (features: readonly QueryFeature[], extent
       })
     : [...features];
 
-export function makeMetric(value: number, baseline: number, counts: readonly [number, number]): MetricResult {
+export function makeMetric(
+  value: number,
+  baseline: number,
+  counts: readonly [number, number],
+): Omit<MetricResult, "status"> {
   const delta = value - baseline;
   return {
     value,
@@ -179,7 +186,7 @@ function runCachedQuery<T extends WidgetAggregationResult | TablePageResult>(
   const prev = (cached?.[1] as T | null) ?? null;
   const put = (res: T | null, active?: AbortController) => store[2].set(slot, [ver, res, key, active]);
   const fail = (err: unknown) => {
-    put(prev);
+    store[2].set(slot, [ver, prev, key, undefined, errMsg(err)]);
     store[4](errMsg(err));
     return prev;
   };
@@ -205,6 +212,16 @@ function runCachedQuery<T extends WidgetAggregationResult | TablePageResult>(
   }
 }
 
+/** How far the newest question of a widget has come. */
+export function readingStatus(store: AggregationStore, slot: string): ReadingStatus {
+  const entry = store[2].get(slot);
+  if (entry?.[4] !== undefined) return "failed";
+  return entry?.[3] ? "loading" : "ready";
+}
+
+export const widgetSlot = (req: WidgetAggregationQuery): string => JSON.stringify(req);
+export const tableSlot = (slotId = ""): string => `p:${slotId}`;
+
 export function runWidgetAggregation(
   store: AggregationStore,
   req: WidgetAggregationQuery,
@@ -212,7 +229,7 @@ export function runWidgetAggregation(
 ): WidgetAggregationResult | null {
   const agg = store[0];
   return agg?.aggregate
-    ? runCachedQuery(store, [JSON.stringify(req)], (signal) =>
+    ? runCachedQuery(store, [widgetSlot(req), store[5](req.followExtent)], (signal) =>
         agg.aggregate!({
           ...req,
           ...getScope(),
@@ -229,7 +246,7 @@ export function runTablePageQuery(
 ): TablePageResult | null {
   const agg = store[0];
   return agg?.queryPage
-    ? runCachedQuery(store, [`p:${query.slotId ?? ""}`, JSON.stringify(query)], (signal) =>
+    ? runCachedQuery(store, [tableSlot(query.slotId), JSON.stringify(query) + store[5](query.followExtent)], (signal) =>
         agg.queryPage!({
           ...query,
           ...getScope(),

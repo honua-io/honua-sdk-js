@@ -5,8 +5,20 @@ import {
   buildNumericBinsModel,
   buildScatterModel,
 } from "@honua/sdk/cartography";
+import type { WidgetAggregationQuery, WidgetAggregationResult } from "../context-aggregation.js";
 import { getFeatureId } from "../context.js";
-import { btnHtml, emptyHtml, formatLabel, formatMetricValue, metaHtml, panelHtml, swatchHtml } from "../format.js";
+import {
+  UNREADABLE,
+  btnHtml,
+  emptyHtml,
+  errorHtml,
+  formatLabel,
+  formatMetricValue,
+  metaHtml,
+  panelHtml,
+  renderPartialPill,
+  swatchHtml,
+} from "../format.js";
 import type { ExplorationSnapshot, MetricStat } from "../types.js";
 import { HONUA_COUPLING_ATTRIBUTES, HonuaBaseElement } from "./base.js";
 
@@ -121,8 +133,49 @@ export class HonuaChartElement extends HonuaBaseElement {
       fe: this.followsSlice("extent"),
       ig: !this.followsSlice("filters"),
       ow,
-      sp: this.scope(snapshot, this.vis(snapshot).length),
+      sp: `${this.scope(snapshot, this.vis(snapshot).length)}`,
     };
+  }
+
+  /** What to ask a provider for a chart that can also be drawn from the loaded rows, or null when it always is. */
+  #distributionQuery(c: Cfg): WidgetAggregationQuery | null {
+    const scope = { ...this.#scopeOpts(c), excludeOwnerId: c.ow };
+    if (c.m === "histogram") return { kind: "histogram", field: c.nf, bins: this.#bins(6), ...scope };
+    if (c.m !== "timeseries") return null;
+    return {
+      kind: "timeseries",
+      field: this.#timeField(),
+      valueField: c.vf,
+      stat: c.st,
+      bins: this.#bins(12),
+      ...scope,
+    };
+  }
+
+  #timeField(): string {
+    return this.ga("field") ?? this.ga("x-field") ?? "timestamp";
+  }
+
+  /** Draw a chart of single rows or their distribution, from the provider or from the loaded rows. */
+  #rRows(snap: ExplorationSnapshot, c: Cfg): void {
+    const query = this.#distributionQuery(c);
+    const answer = query && this.cx ? this.cx.aggregateWidget(query) : null;
+    const status = query && !answer && !snap.allFeatures.length ? this.cx?.aggregationStatus(query) : "ready";
+    const body =
+      status === "failed" ? errorHtml(UNREADABLE) : this.#rowsOrProviderBody(snap, status === "loading", answer);
+    if (body) {
+      this.#paint(c, body, "");
+      return;
+    }
+    const marked = answer ? c : { ...c, sp: c.sp + renderPartialPill(snap.loadedRows) };
+    if (c.m === "timeseries") this.#rTs(snap, marked, answer);
+    else if (c.m === "scatter") this.#rScat(snap, marked);
+    else this.#rNum(snap, marked, answer);
+  }
+
+  #rowsOrProviderBody(snap: ExplorationSnapshot, isAsked: boolean, answer: WidgetAggregationResult | null): string {
+    if (answer) return "";
+    return isAsked ? this.loadBody({ ...snap, loading: true }) : this.rowsBody(snap);
   }
 
   #fm(n: number, f: string): string {
@@ -325,17 +378,18 @@ export class HonuaChartElement extends HonuaBaseElement {
     });
   }
 
-  #rTs(snap: ExplorationSnapshot, c: Cfg): void {
+  #rTs(snap: ExplorationSnapshot, c: Cfg, answer: WidgetAggregationResult | null): void {
     const run = (mod: TsModule) =>
       mod.renderTimeseriesChart(c, [
         this,
         this.cx,
         snap,
-        this.ga("field") ?? this.ga("x-field") ?? "timestamp",
+        this.#timeField(),
         this.#bins(12),
         this.actorId,
         this.vis(snap, c.ow),
         (body, act) => this.#paint(c, body, act),
+        answer,
       ]);
     if (tsMod) {
       run(tsMod);
@@ -352,19 +406,10 @@ export class HonuaChartElement extends HonuaBaseElement {
     return { followExtent: c.fe, ignoreFilters: c.ig };
   }
 
-  #rNum(snap: ExplorationSnapshot, c: Cfg): void {
+  #rNum(snap: ExplorationSnapshot, c: Cfg, agg: WidgetAggregationResult | null): void {
     const isR = c.m === "range";
     const bc = this.#bins(isR ? 12 : 6);
     const ac = c.ig ? undefined : snap.filterClauses[c.ow];
-    const agg = isR
-      ? null
-      : this.cx?.aggregateWidget({
-          kind: "histogram",
-          field: c.nf,
-          bins: bc,
-          ...this.#scopeOpts(c),
-          excludeOwnerId: c.ow,
-        });
     const fl = formatLabel(c.nf);
     if (Array.isArray(agg?.bins)) {
       if (agg.bins.length) this.#showBins(c, this.#buildExternalBins(c, agg.bins, c.xo ? ac : undefined));
@@ -388,8 +433,14 @@ export class HonuaChartElement extends HonuaBaseElement {
     this.#showBins(c, bm.items);
   }
 
-  #rBar(c: Cfg): void {
-    const groups = this.cx?.computeGroups(c.g, c.st, c.vf, c.ow, this.#scopeOpts(c)) ?? [];
+  #rBar(snap: ExplorationSnapshot, c: Cfg): void {
+    if (!this.cx) return;
+    const { status, groups } = this.cx.readGroups(c.g, c.st, c.vf, c.ow, this.#scopeOpts(c));
+    if (status === "failed" || (status === "loading" && !groups.length)) {
+      const body = status === "failed" ? errorHtml(UNREADABLE) : this.loadBody({ ...snap, loading: true });
+      this.#paint(c, body, "");
+      return;
+    }
     const mx = Math.max(0, ...groups.map((g) => g.value));
     const hasA = groups.some((g) => g.active);
     const body = !groups.length
@@ -416,22 +467,16 @@ export class HonuaChartElement extends HonuaBaseElement {
 
   protected override render(snapshot: ExplorationSnapshot): void {
     const c = this.#cfg(snapshot);
-    if (snapshot.loading) {
-      this.innerHTML = panelHtml(
-        escapeHtml(c.l),
-        `<div class="honua-skeleton" style="height:26px"></div>`.repeat(3),
-        "",
-        "honua-chart-body",
-      );
+    const loadBody = this.loadBody(snapshot);
+    if (loadBody) {
+      this.innerHTML = panelHtml(escapeHtml(c.l), loadBody, "", "honua-chart-body");
       return;
     }
     if (c.rm) {
       const h = this.cx?.rasterStats?.histogram;
       if (!h?.length) this.#paint(c, emptyHtml("No raster histogram stats."), metaHtml("0 bins"));
       else this.#showBins({ ...c, xo: false }, this.#buildExternalBins(c, h));
-    } else if (c.m === "timeseries") this.#rTs(snapshot, c);
-    else if (c.m === "scatter") this.#rScat(snapshot, c);
-    else if (c.m === "histogram" || c.m === "range") this.#rNum(snapshot, c);
-    else this.#rBar(c);
+    } else if (/^(?:timeseries|scatter|histogram|range)$/.test(c.m)) this.#rRows(snapshot, c);
+    else this.#rBar(snapshot, c);
   }
 }

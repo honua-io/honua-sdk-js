@@ -2,6 +2,7 @@ import { filter } from "../filter.js";
 import { DEFAULT_HEATMAP_PALETTE, resolveMutedBasemapPalette, resolvePalette, samplePalette } from "../style.js";
 import type { FilterExpr, QueryFeature, VisualizationPreset } from "../types.js";
 import {
+  type GroupCategoriesOptions,
   type MapTheme,
   computeNumericMinMax,
   extractNumericValue,
@@ -54,6 +55,8 @@ export interface LegendModelOptions {
   readonly field?: string | null;
   readonly unit?: string | null;
   readonly activeClause?: { readonly label?: string; readonly expr: FilterExpr };
+  /** Counts from the server for `legendCategoryField`, when the features are only a part of the Layer. */
+  readonly tallies?: GroupCategoriesOptions["tallies"];
   readonly formatLabel: (k: string) => string;
   readonly formatCompact: (v: number) => string;
 }
@@ -161,14 +164,25 @@ function makeOtherItem(
   };
 }
 
+/** The field whose categories the legend lists, or null when it shows classes, sizes or a ramp. */
+export function legendCategoryField(
+  { visualization: viz, colorField, allFeatures }: LegendModelInput,
+  field?: string | null,
+): string | null {
+  if (viz?.kind === "categorical") return viz.field;
+  if (viz?.kind === "extrusion") return isExtrusionCategorical(viz, allFeatures) ? (viz.colorField ?? null) : null;
+  return viz ? null : (field ?? colorField);
+}
+
 function buildCategoricalItems(ctx: LegendBuildCtx): { subtitle: string; items: LegendInteractiveItem[] } {
   const viz = ctx.snapshot.visualization;
   const ext = viz?.kind === "extrusion" ? viz : undefined;
   const cat = viz?.kind === "categorical" ? viz : undefined;
-  const field = cat?.field ?? ext?.colorField ?? ctx.opts.field ?? ctx.snapshot.colorField;
+  const field = legendCategoryField(ctx.snapshot, ctx.opts.field);
   if (!field) return { subtitle: "", items: [] };
   const g = groupCategoriesWithOverflow(ctx.snapshot.allFeatures, field, {
     scopeFeatures: ctx.scopeFeatures,
+    tallies: ctx.opts.tallies,
     explicitCategories: cat?.categories ?? ext?.categories,
     fallbackColors: ctx.snapshot.categoryColors,
     palette: cat?.palette ?? ext?.palette,

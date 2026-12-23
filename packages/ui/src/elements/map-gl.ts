@@ -55,6 +55,8 @@ export class MapGlController {
   #autoPitched = false;
   #explicitPitch = false;
   #offlineFallback = false;
+  /** The view was chosen: by an attribute, a camera, the user, or by fitting it to the data. */
+  #hasView = false;
   #extCameraTimer: ReturnType<typeof setTimeout> | null = null;
   #extentTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -95,7 +97,7 @@ export class MapGlController {
     this.clearExtTimer();
     clearTimeout(this.#extentTimer ?? undefined);
     this.#extentTimer = null;
-    this.#autoPitched = this.#explicitPitch = false;
+    this.#autoPitched = this.#explicitPitch = this.#hasView = false;
     this.clearCustomLayers();
     if (host.ml) {
       safeRun(() => host.ml?.remove?.());
@@ -172,7 +174,9 @@ export class MapGlController {
 
   fitData(snapshot: ExplorationSnapshot, mode: "animate" | "instant" = "animate"): boolean {
     const host = this.#host;
-    const bbox = computeFeaturesBBox(snapshot.features.length > 0 ? snapshot.features : snapshot.allFeatures);
+    const bbox =
+      snapshot.layerExtent ??
+      computeFeaturesBBox(snapshot.features.length > 0 ? snapshot.features : snapshot.allFeatures);
     if (!host.ml || !host.ready || !bbox) return false;
     const duration = mode === "instant" || reducedMotion() ? 0 : 220;
     const bounds: [[number, number], [number, number]] = [
@@ -261,8 +265,16 @@ export class MapGlController {
     if (!this.#host.ready || !this.#host.ml) return;
     this.syncBasemap(snapshot);
     this.layers.syncLayers(snapshot);
+    this.#frameData(snapshot);
     this.#syncAutoPitch(snapshot);
     this.layers.syncDraw();
+  }
+
+  /** Without a chosen view, the map shows where the data is as soon as that is known. */
+  #frameData(snapshot: ExplorationSnapshot): void {
+    if (this.#hasView || snapshot.loading || !this.fitData(snapshot, "instant")) return;
+    this.#hasView = true;
+    this.#publishExtent();
   }
 
   #applyStyleSnapshot(snapshot: ExplorationSnapshot): void {
@@ -275,13 +287,14 @@ export class MapGlController {
     if (!host.iLd && host.gn("pitch") !== null) this.#explicitPitch = true;
     if (target) {
       host.lCs = -1;
+      this.#hasView = true;
       this.applyCamera({ ...snapshot, camera: { ...target, seq: target.seq ?? snapshot.camera?.seq ?? 0 } }, "instant");
-    } else if (!host.iLd && !host.ga("center") && !(followsCamera && snapshot.camera))
-      this.fitData(snapshot, "instant");
+    } else if (host.ga("center") || (followsCamera && snapshot.camera)) this.#hasView = true;
+    else this.#frameData(snapshot);
     this.#syncAutoPitch(snapshot);
     if (!host.iLd) {
       host.iLd = true;
-      this.#publishExtent();
+      if (this.#hasView) this.#publishExtent();
     }
     host.ls = host.cx?.getSnapshot() ?? snapshot;
     host.glBridge.uStat(host.ls);
@@ -369,7 +382,10 @@ export class MapGlController {
 
   #bindMapEvents(map: MapLibreLike): void {
     const host = this.#host;
-    const clearExternalCamera = () => host.extCam && !host.startExtCam && host.clearExtCam();
+    const clearExternalCamera = () => {
+      this.#hasView = true;
+      if (host.extCam && !host.startExtCam) host.clearExtCam();
+    };
     const on = (eventName: string, handler: (event?: MapEventPayload) => void) => map.on?.(eventName, handler);
     on("style.load", () => host.onStyle());
     on("load", () => !host.ready && host.onStyle());

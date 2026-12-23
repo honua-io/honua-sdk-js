@@ -3,7 +3,15 @@ import type { FilterExpr } from "@honua/sdk";
 import type { QueryFeature } from "@honua/sdk/query";
 import { isTruthyAttr, parseDeclarativeFilter } from "../cartography.js";
 import { getFeatureId } from "../context.js";
-import { btnHtml, formatCellValue, formatLabel, metaHtml, panelHtml, parseCsvList } from "../format.js";
+import {
+  btnHtml,
+  formatCellValue,
+  formatLabel,
+  metaHtml,
+  panelHtml,
+  parseCsvList,
+  renderPartialPill,
+} from "../format.js";
 import type { ExplorationSnapshot } from "../types.js";
 import { HONUA_COUPLING_ATTRIBUTES, HonuaBaseElement } from "./base.js";
 
@@ -122,11 +130,11 @@ export class HonuaFeatureTableElement extends HonuaBaseElement {
       this.#sortDir = this.ga("sort-dir")?.trim().toLowerCase() === "desc" ? "desc" : "asc";
     }
     const label = this.ga("label") ?? "Features";
-    if (snapshot.loading) {
+    const loadBody = this.loadBody(snapshot);
+    if (loadBody) {
       this.#stopVirtual();
       this.#dom = null;
-      const skel = `<div class="honua-skeleton" style="height:26px"></div>`.repeat(3);
-      this.innerHTML = panelHtml(escapeHtml(label), skel, "", "honua-chart-body");
+      this.innerHTML = panelHtml(escapeHtml(label), loadBody, "", "honua-chart-body");
       return;
     }
     const filterable = isTruthyAttr(this, "filterable") && this.canPublish("filters");
@@ -145,7 +153,7 @@ export class HonuaFeatureTableElement extends HonuaBaseElement {
       nf,
       Math.floor(ps && ps > 0 ? ps : 25),
       fl,
-      this.scope(snapshot, active.length),
+      `${this.scope(snapshot, active.length)}${this.cx?.aggregationProvider?.queryPage ? "" : renderPartialPill(snapshot.loadedRows)}`,
     ];
     if (isTruthyAttr(this, "virtual") || this.cx?.aggregationProvider?.queryPage || active.length > 200) {
       this.#renderVirtual(args);

@@ -1,26 +1,47 @@
 import { escapeHtml, filter } from "@honua/sdk";
 import { isTruthyAttr, parseCsvNumbers } from "../cartography.js";
-import { btnHtml, formatLabel, panelHtml } from "../format.js";
-import type { ExplorationSnapshot } from "../types.js";
+import type { ExplorationContext } from "../context.js";
+import { UNREADABLE, btnHtml, formatLabel, panelHtml } from "../format.js";
+import type { ExplorationSnapshot, ReadingStatus } from "../types.js";
 import { HONUA_COUPLING_ATTRIBUTES, HonuaBaseElement } from "./base.js";
 
 type DomainValue = string | number;
 
-function buildDomain(
-  snapshot: ExplorationSnapshot,
-  field: string,
-  minAttr: string | null,
-  maxAttr: string | null,
-  stepAttr: string | null,
-): DomainValue[] {
-  const num = (v: string | null) => (v !== null && Number.isFinite(Number(v)) ? Number(v) : null);
-  const [nMin, nMax, nStep] = [num(minAttr), num(maxAttr), num(stepAttr)];
-  if (nMin !== null && nMax !== null && nMax >= nMin) {
-    const step = nStep && nStep > 0 ? nStep : Math.max(1, (nMax - nMin) / 10);
-    const ticks: number[] = [];
-    for (let v = nMin; v <= nMax + 1e-9 && ticks.length < 256; v += step) ticks.push(Number(v.toFixed(6)));
-    return ticks;
+interface Domain {
+  readonly status: ReadingStatus;
+  readonly values: readonly DomainValue[];
+}
+
+function spreadTicks(min: number, max: number, step: number | null): number[] {
+  const width = step && step > 0 ? step : Math.max(1, (max - min) / 10);
+  const ticks: number[] = [];
+  for (let v = min; v <= max + 1e-9 && ticks.length < 256; v += width) ticks.push(Number(v.toFixed(6)));
+  return ticks;
+}
+
+/** The values of the whole Layer: each one when they are few, or an even spread between the first and the last. */
+function readDomain(cx: ExplorationContext, field: string, step: number | null): Domain {
+  const everyRow = { followExtent: false, ignoreFilters: true };
+  const type = cx.getSnapshot().fields.find(({ name }) => name === field)?.type;
+  const each = type === "date" ? null : cx.readGroups(field, "count", undefined, undefined, everyRow);
+  if (each && each.status !== "failed") {
+    const names = each.groups.map(({ category }) => category).filter((name) => name !== "Unknown");
+    const values = type === "number" ? names.map(Number) : names;
+    return { status: each.status, values: sortValues(values) };
   }
+  if (type === "string") return { status: "failed", values: [] };
+  const [first, last] = (["min", "max"] as const).map((stat) => cx.computeMetric(stat, field, everyRow));
+  const statuses = [first.status, last.status];
+  const status = statuses.find((one) => one === "failed") ?? statuses.find((one) => one === "loading") ?? "ready";
+  return { status, values: status === "ready" ? spreadTicks(first.value, last.value, step) : [] };
+}
+
+const sortValues = (values: readonly DomainValue[]): DomainValue[] =>
+  [...values].sort((a, b) =>
+    typeof a === "number" && typeof b === "number" ? a - b : String(a).localeCompare(String(b)),
+  );
+
+function collectValues(snapshot: ExplorationSnapshot, field: string): DomainValue[] {
   const nums = new Set<number>();
   const strs = new Set<string>();
   for (const f of snapshot.allFeatures) {
@@ -28,9 +49,7 @@ function buildDomain(
     if (typeof raw === "number" && Number.isFinite(raw)) nums.add(raw);
     else if (typeof raw === "string" && raw !== "") strs.add(raw);
   }
-  return nums.size >= strs.size && nums.size > 0
-    ? [...nums].sort((a, b) => a - b)
-    : [...strs].sort((a, b) => a.localeCompare(b));
+  return sortValues(nums.size >= strs.size && nums.size > 0 ? [...nums] : [...strs]);
 }
 
 /**
@@ -52,7 +71,7 @@ export class HonuaTimeSliderElement extends HonuaBaseElement {
     ...HONUA_COUPLING_ATTRIBUTES,
   ] as const;
 
-  #domain: DomainValue[] = [];
+  #domain: readonly DomainValue[] = [];
   #cursor = -1;
   #playing = false;
   #timer: ReturnType<typeof setInterval> | null = null;
@@ -140,10 +159,28 @@ export class HonuaTimeSliderElement extends HonuaBaseElement {
     this.#autoRan = false;
   }
 
+  #findDomain(snapshot: ExplorationSnapshot, field: string): Domain {
+    const [min, max, step] = [this.gn("min"), this.gn("max"), this.gn("step")];
+    if (min !== null && max !== null && max >= min) return { status: "ready", values: spreadTicks(min, max, step) };
+    if (this.cx?.readsStatistics) return readDomain(this.cx, field, step);
+    return { status: "ready", values: collectValues(snapshot, field) };
+  }
+
   protected override render(snapshot: ExplorationSnapshot): void {
     const field = this.ga("field") ?? "date";
     const label = this.ga("label") ?? formatLabel(field);
-    const nextDomain = buildDomain(snapshot, field, this.ga("min"), this.ga("max"), this.ga("step"));
+    const isLoaded = !snapshot.loading && !snapshot.error;
+    const { status, values: nextDomain } = isLoaded
+      ? this.#findDomain(snapshot, field)
+      : ({ status: "loading", values: [] } as const);
+    const loadBody = this.loadBody(
+      { ...snapshot, loading: isLoaded ? status === "loading" && !nextDomain.length : snapshot.loading },
+      status === "failed" ? UNREADABLE : "",
+    );
+    if (loadBody) {
+      this.innerHTML = panelHtml(escapeHtml(label), loadBody, "", "honua-time-body");
+      return;
+    }
     const domainKey = nextDomain.join("|");
     if (domainKey !== this.#domKey) {
       this.#domKey = domainKey;
@@ -181,7 +218,7 @@ export class HonuaTimeSliderElement extends HonuaBaseElement {
         : "";
     this.innerHTML = panelHtml(
       escapeHtml(label),
-      `<div class="honua-time-controls">${btnHtml(this.#playing ? "honua-btn-primary" : "", `data-time-toggle ${canFilter ? "" : "disabled"} aria-label="${this.#playing ? "Pause playback" : "Play timeline"}"`, this.#playing ? "Pause" : "Play")}${speedBtn}<input type="range" class="honua-range" data-time-range min="0" max="${Math.max(0, this.#domain.length - 1)}" step="1" value="${idx}" aria-label="${escapeHtml(label)} range" ${canFilter ? "" : "disabled"} />${hasActiveClause ? btnHtml("honua-btn-ghost honua-btn-sm", "data-time-reset", "All") : ""}</div>${this.#domain.length > 1 ? `<div class="honua-time-bounds"><span>${escapeHtml(String(this.#domain[0]))}</span><span>${snapshot.features.length} active</span><span>${escapeHtml(String(this.#domain[this.#domain.length - 1]))}</span></div>` : ""}`,
+      `<div class="honua-time-controls">${btnHtml(this.#playing ? "honua-btn-primary" : "", `data-time-toggle ${canFilter ? "" : "disabled"} aria-label="${this.#playing ? "Pause playback" : "Play timeline"}"`, this.#playing ? "Pause" : "Play")}${speedBtn}<input type="range" class="honua-range" data-time-range min="0" max="${Math.max(0, this.#domain.length - 1)}" step="1" value="${idx}" aria-label="${escapeHtml(label)} range" ${canFilter ? "" : "disabled"} />${hasActiveClause ? btnHtml("honua-btn-ghost honua-btn-sm", "data-time-reset", "All") : ""}</div>${this.#domain.length > 1 ? `<div class="honua-time-bounds"><span>${escapeHtml(String(this.#domain[0]))}</span><span>${this.#activeCount(snapshot)} active</span><span>${escapeHtml(String(this.#domain[this.#domain.length - 1]))}</span></div>` : ""}`,
       `<span class="honua-panel-meta">${escapeHtml(rangeText)}</span>`,
       "honua-time-body",
     );
@@ -202,6 +239,13 @@ export class HonuaTimeSliderElement extends HonuaBaseElement {
       "input",
     );
     this.refreshChrome();
+  }
+
+  #activeCount(snapshot: ExplorationSnapshot): string {
+    if (!this.cx?.readsStatistics) return String(snapshot.features.length);
+    const { status, value } = this.cx.computeMetric("count");
+    if (status === "failed") return "unknown number";
+    return Number.isNaN(value) ? "…" : value.toLocaleString("en-US");
   }
 
   #setTimeFlt(): void {

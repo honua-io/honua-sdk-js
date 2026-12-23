@@ -33,6 +33,7 @@ import {
   samplePalette,
 } from "@honua/sdk/cartography";
 import { bboxFromCenterZoom, clipFeaturesByLng } from "@honua/sdk/geometry";
+import type { LoadMode } from "@honua/sdk/query";
 
 export {
   DEFAULT_CHOROPLETH_PALETTE,
@@ -79,6 +80,12 @@ export function prefersReducedMotion(): boolean {
     window.matchMedia("(prefers-reduced-motion: reduce)").matches
   );
 }
+
+const LOAD_MODES: readonly LoadMode[] = ["page", "viewport", "all"];
+
+/** The `load` attribute. Anything else than a known mode leaves the choice to the size of the Layer. */
+export const parseLoadMode = (value: string | null): LoadMode | undefined =>
+  LOAD_MODES.find((mode) => mode === value?.trim());
 
 export function isTruthyAttr(el: Element, name: string): boolean {
   if (!el.hasAttribute(name)) return false;
