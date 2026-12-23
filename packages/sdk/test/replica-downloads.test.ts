@@ -1,6 +1,7 @@
 import { createHonua } from "@honua/sdk";
 import { createReplica, createReplicaStore, syncReplica } from "@honua/sdk/offline";
 import { expect, it, vi } from "vitest";
+import { webStorage } from "./support/web-storage.js";
 
 const baseUrl = "https://example.test";
 const registration = { replicaName: "field", layers: [0, 1], syncModel: "perLayer" } as const;
@@ -24,17 +25,8 @@ const changes = {
   fullResyncRequired: true,
 };
 
-function createStorage() {
-  const backing = new Map<string, string>();
-  return {
-    getItem: (key: string) => backing.get(key) ?? null,
-    setItem: (key: string, value: string) => backing.set(key, value),
-    removeItem: (key: string) => backing.delete(key),
-  };
-}
-
 it("delivers the initial extract before saving a compact per-layer checkpoint", async () => {
-  const storage = createStorage();
+  const storage = webStorage();
   const store = createReplicaStore({ storage });
   await using client = createHonua({ baseUrl, fetch: async () => Response.json(response) });
   const result = await createReplica(client, "Demo", {
@@ -66,7 +58,7 @@ function replicaSyncClient() {
 }
 
 it("retains the last applied generation through a failed download and a subsequent upload", async () => {
-  const storage = createStorage();
+  const storage = webStorage();
   await using client = replicaSyncClient();
   await createReplica(client, "Demo", { ...registration, store: createReplicaStore({ storage }) });
   const store = createReplicaStore({ storage });

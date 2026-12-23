@@ -1,8 +1,8 @@
-# Saving offline downloads
+# Replica downloads and uploads
 
 `createReplica` returns the initial features in `initialLayers`. Each layer has an `id` and a `features` array. Later downloads arrive in `syncReplica` as `edits`. The checkpoint store keeps the replica ID, generation numbers and paging state. Your app owns the features.
 
-When using a store, pass an async `onDownload` callback to both calls. Finish writing the data before the callback resolves. Throwing or rejecting leaves the local checkpoint unchanged. Here `saveSnapshot` and `applyChanges` stand for your app's storage transactions.
+When using a store, pass an async `onDownload` callback to both calls. Finish writing the data before the callback resolves. Throwing or rejecting leaves the local checkpoint unchanged. Without the callback, `syncReplica` keeps the old checkpoint when a download is incomplete or needs a full resync, and gives the reason in `checkpointHeld`. Here `saveSnapshot` and `applyChanges` stand for your app's storage transactions.
 
 ```ts
 import { createReplica, createReplicaStore, syncReplica } from "@honua/sdk/offline";
@@ -34,6 +34,20 @@ while (more) {
 
 If `fullResyncRequired` is true, rebuild the local replica from the replacement data. Keep applying download pages while `exceededTransferLimit` is true. The same flag is available on the saved checkpoint after a restart. Upload-only syncs return the server generation and leave the local download checkpoint unchanged.
 
-With `perLayer`, the SDK preserves each layer's `serverGen` in `layerServerGens`. Honua accepts a single `replicaServerGen` on sync, so the SDK sends the lowest confirmed generation. Apply downloads idempotently in case you receive the same feature twice.
+With `perLayer`, the SDK preserves each layer's `serverGen` in `layerServerGens`. Each sync sends the generation of every layer, and the lowest one as `replicaServerGen` for servers that accept a single value. Apply downloads idempotently in case you receive the same feature twice.
 
-If saving the initial snapshot fails, the server has already registered the replica. Keep its ID from the callback so you can unregister it before starting over. If an upload was part of a failed sync, reconcile the server's changes before resubmitting edits. Use download-only requests to resume paging.
+If saving the initial snapshot fails, the server has already registered the replica. Keep its ID from the callback so you can unregister it before starting over.
+
+## Retrying an upload
+
+Before sending `edits`, `syncReplica` stores them in the checkpoint with an idempotency key. If the reply is lost, call it again with the same edits, or with none, and it sends the stored edits under the same key. The server applies them once. After a reload, `store.get(replicaId)?.pendingUpload` shows whether an upload is still unconfirmed.
+
+```ts
+import { type ReplicaLayerEdits, createReplicaStore, syncReplica } from "@honua/sdk/offline";
+
+const store = createReplicaStore();
+const edits: ReplicaLayerEdits[] = [{ id: 0, adds: [{ attributes: { name: "New hydrant" } }] }];
+await syncReplica(client, "field-ops", { replicaId, direction: "upload", store, edits });
+```
+
+Other edits are refused with `honua.replica.upload_unconfirmed` until the pending upload is settled. If the server rejects the upload, the error carries the server's message and you can send corrected edits. Without a stored checkpoint, pass your own `idempotencyKey` and use it again for the retry. The SDK never repeats an upload by itself.

@@ -1,0 +1,92 @@
+import type { ReplicaLayerGeneration, ReplicaSyncModel } from "./replica-response.js";
+import { HonuaOfflineStorageError, type OfflineStorageLike, createRecordStore } from "./storage.js";
+
+export type ReplicaSyncDirection = "download" | "upload" | "bidirectional";
+
+export interface ReplicaLayerEdits {
+  readonly id: number;
+  readonly adds?: readonly Record<string, unknown>[];
+  readonly updates?: readonly Record<string, unknown>[];
+  readonly deletes?: readonly (string | number)[];
+}
+
+export interface PendingReplicaUpload {
+  readonly idempotencyKey: string;
+  readonly direction: ReplicaSyncDirection;
+  readonly edits: readonly ReplicaLayerEdits[];
+  readonly rollbackOnFailure?: boolean;
+  /** The server answered and refused the edits, so corrected edits may replace them. */
+  readonly refused?: boolean;
+}
+
+export interface ReplicaCheckpoint {
+  readonly replicaId: string;
+  readonly serviceId: string;
+  readonly replicaName?: string;
+  readonly layers: readonly number[];
+  readonly syncModel: ReplicaSyncModel;
+  readonly serverGen: number;
+  readonly layerServerGens?: readonly ReplicaLayerGeneration[];
+  readonly exceededTransferLimit?: boolean;
+  readonly createdAt: string;
+  readonly lastSyncedAt?: string;
+  /** Edits the server has not confirmed yet, with the key that identifies them. */
+  readonly pendingUpload?: PendingReplicaUpload;
+}
+
+export interface ReplicaStore {
+  get(replicaId: string): ReplicaCheckpoint | null;
+  list(serviceId?: string): readonly ReplicaCheckpoint[];
+  save(checkpoint: ReplicaCheckpoint): ReplicaCheckpoint;
+  remove(replicaId: string): boolean;
+  clear(serviceId?: string): void;
+}
+
+export interface ReplicaStoreOptions {
+  readonly storageKey?: string;
+  /** Defaults to `localStorage`. Pass `null` to keep checkpoints in memory only. */
+  readonly storage?: OfflineStorageLike | null;
+}
+
+function parseCheckpoint(value: string): ReplicaCheckpoint {
+  try {
+    const checkpoint = JSON.parse(value) as ReplicaCheckpoint | null;
+    if (typeof checkpoint?.replicaId === "string") return checkpoint;
+  } catch (cause) {
+    throw new HonuaOfflineStorageError("Stored replica checkpoint is unreadable", { cause });
+  }
+  throw new HonuaOfflineStorageError("Stored replica checkpoint is unreadable");
+}
+
+/** Persistent local checkpoint store for disconnected replica synchronization. */
+export function createReplicaStore(options: ReplicaStoreOptions = {}): ReplicaStore {
+  const records = createRecordStore(options.storageKey ?? "honua:replicas", options.storage);
+  const keyOf = (replicaId: string) => `${records.prefix}${encodeURIComponent(replicaId)}`;
+  const read = (key: string) => {
+    const value = records.read(key);
+    return value === null ? null : parseCheckpoint(value);
+  };
+  const list = (serviceId?: string) =>
+    records
+      .keys()
+      .flatMap((key) => read(key) ?? [])
+      .filter((checkpoint) => !serviceId || checkpoint.serviceId === serviceId);
+  return {
+    get: (replicaId) => read(keyOf(replicaId)),
+    list,
+    save(checkpoint) {
+      records.write(keyOf(checkpoint.replicaId), JSON.stringify(checkpoint));
+      return checkpoint;
+    },
+    remove(replicaId) {
+      const key = keyOf(replicaId);
+      if (records.read(key) === null) return false;
+      records.remove(key);
+      return true;
+    },
+    clear(serviceId) {
+      const keys = serviceId ? list(serviceId).map(({ replicaId }) => keyOf(replicaId)) : records.keys();
+      for (const key of keys) records.remove(key);
+    },
+  };
+}
