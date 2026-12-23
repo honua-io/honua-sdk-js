@@ -56,6 +56,9 @@ function paintChildren(parent: Node, wanted: Node, kept: Element | null): void {
   }
 }
 
+/** A browser reports a change when a field with new text is removed. That is not something the user did to a part. */
+let isPainting = false;
+
 /**
  * Make the content of an element what the HTML says, and leave every part that stays in place. A click, a drag, the
  * focus and the caret then outlast new data. The element `kept` belongs to someone else and stays the last one.
@@ -64,7 +67,13 @@ export function paintHtml(target: Element, html: string, kept: Element | null = 
   const template = document.createElement("template");
   template.innerHTML = html;
   const focused = document.activeElement as HTMLElement | null;
-  paintChildren(target, template.content, kept);
+  const isInsidePaint = isPainting;
+  isPainting = true;
+  try {
+    paintChildren(target, template.content, kept);
+  } finally {
+    isPainting = isInsidePaint;
+  }
   if (focused !== document.activeElement && focused && target.contains(focused)) focused.focus({ preventScroll: true });
 }
 
@@ -81,6 +90,7 @@ export class PartListeners {
     const key = `${type} ${selector}`;
     if (!this.#handlers.has(key)) {
       this.host.addEventListener(type, (event) => {
+        if (isPainting) return;
         const part = (event.target as Element).closest(selector);
         if (part && this.host.contains(part) && !part.matches(":disabled")) this.#handlers.get(key)?.(part, event);
       });

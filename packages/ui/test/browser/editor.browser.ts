@@ -91,6 +91,24 @@ it("keeps the caret, the focus and what was typed while the data refreshes", asy
   expect(caret).toEqual([true, 4]);
 });
 
+it("does not write what was typed for one feature into the next one", async () => {
+  await field("name").click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" North");
+  await page.locator("honua-exploration").evaluate((element) => {
+    const { context } = element as HonuaExplorationElement;
+    context.selectFeature(context.getSnapshot().allFeatures[1]);
+  });
+  await expect.poll(() => field("name").inputValue()).toBe("Market");
+  await page.locator("#after").click();
+  const { draftProperties, isDirty } = await page.locator("honua-editor").evaluate((editor) => {
+    const { draftProperties, isDirty } = editor as HonuaEditorElement;
+    return { draftProperties, isDirty };
+  });
+  expect(draftProperties.name).toBe("Market");
+  expect(isDirty).toBe(false);
+});
+
 it("moves from field to field with the keyboard and keeps each change", async () => {
   await field("name").fill("Pier");
   await page.keyboard.press("Tab");

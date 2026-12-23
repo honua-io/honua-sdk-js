@@ -426,6 +426,7 @@ export class HonuaEditorElement extends EditorBaseEl {
       this.canRedo,
       this.#saving,
       this.#saveError,
+      `${snapshot.sourceId} ${this.#draft.featureId}`,
     ]);
     const head = `<div class="honua-panel-actions">${metaHtml(status)}</div>`;
     paintHtml(this, panelHtml(escapeHtml(title), body, head, "honua-chart-body"));

@@ -221,9 +221,10 @@ export function renderEditorFormHtml(
     boolean,
     boolean,
     string | null,
+    string,
   ],
 ): string {
-  const [errs, mode, creating, hasEdits, canUndo, canRedo, busy, saveErr] = state;
+  const [errs, mode, creating, hasEdits, canUndo, canRedo, busy, saveErr, featureKey] = state;
   const sm = "honua-btn-sm";
   const gh = `honua-btn-ghost ${sm}`;
   const btns: readonly (readonly [string, string, boolean, string])[] = [
@@ -240,7 +241,7 @@ export function renderEditorFormHtml(
   const errBanner = saveErr ? `<div class="honua-error" data-editor-save-error>${escapeHtml(saveErr)}</div>` : "";
   const fHtml = fields.map((f) => renderFieldHtml(f, draft[f.name], [mode, busy, errs[f.name]])).join("");
   const acts = btns.map(([c, k, ok, l]) => btnHtml(c, `data-editor-${k}${ok && !busy ? "" : " disabled"}`, l)).join("");
-  return `${errBanner}<form class="honua-editor-form" data-editor-form novalidate>${fHtml}<div class="honua-editor-actions" style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap">${acts}</div></form>`;
+  return `${errBanner}<form class="honua-editor-form" data-editor-form="${escapeHtml(featureKey)}" novalidate>${fHtml}<div class="honua-editor-actions" style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap">${acts}</div></form>`;
 }
 
 function walkCoords(node: unknown): [number, number][] {
