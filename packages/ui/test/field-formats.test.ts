@@ -128,6 +128,8 @@ it("leaves the ids that it made up out of an export, also after the element move
   const exported = () => JSON.parse(exploration.context.exportGeoJson()).features;
   exploration.context.setFeatures([row, { ...row, id: "p-1" }]);
   expect(exported()).toEqual([row, { ...row, id: "p-1" }]);
+  exploration.context.setFeatures(exploration.context.getSnapshot().allFeatures);
+  expect(exported()).toEqual([row, { ...row, id: "p-1" }]);
   const before = exploration.context;
   document.querySelector("section")!.append(exploration);
   await vi.waitFor(() => expect(exploration.context).not.toBe(before));

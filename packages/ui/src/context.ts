@@ -240,9 +240,11 @@ export class ExplorationContext implements Disposable {
   }
 
   #keepRows(features: readonly QueryFeature[]): void {
+    // An app can hand back rows that it got from here.
+    const named = new Set(this.#allFeatures.filter((row) => !this.hasStoredId(row)));
     this.#allFeatures = features.map((row, index) => (getFeatureId(row) ? row : { ...row, id: `feature-${index}` }));
     this.#rowsWithoutId = new Set(
-      this.#allFeatures.filter((row, index) => row !== features[index]).map(({ id }) => id),
+      this.#allFeatures.filter((row, index) => row !== features[index] || named.has(row)).map(({ id }) => id),
     );
   }
 
