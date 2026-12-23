@@ -1,4 +1,4 @@
-import { HonuaHttpError } from "@honua/sdk";
+import { HonuaHttpError, filter } from "@honua/sdk";
 import { queryAll } from "@honua/sdk/query";
 import { describe, expect, it } from "vitest";
 import { grpcRefusal, openGrpcLayer } from "./support/grpc-server.js";
@@ -52,6 +52,40 @@ describe("a count", () => {
     }));
     expect(await source.count({ limit: 2, orderBy: [{ field: "name" }], fields: ["name"] })).toBe(TOTAL);
     expect(requests).toMatchObject([{ resultRecordCountLong: 0n, orderBy: "", outFields: [], returnCountOnly: true }]);
+  });
+});
+
+describe("an extent", () => {
+  it("covers every matching row, whatever page size and order the query asks for", async () => {
+    const { source, requests } = openGrpcLayer(({ returnExtentOnly, resultRecordCountLong }) => ({
+      extent: returnExtentOnly
+        ? { xmin: 1, ymin: 1, xmax: Number(resultRecordCountLong) || TOTAL, ymax: 1 }
+        : undefined,
+    }));
+    expect(await source.extent({ limit: 2, orderBy: [{ field: "name" }], fields: ["name"] })).toEqual([1, 1, TOTAL, 1]);
+    expect(requests).toMatchObject([{ resultRecordCountLong: 0n, orderBy: "", outFields: [], returnExtentOnly: true }]);
+  });
+});
+
+describe("an ordered query with more ids than one request can carry", () => {
+  const ids = Array.from({ length: 4_500 }, (_, i) => i + 1);
+  const query = { filter: filter.in("objectid", ids), orderBy: [{ field: "name" }] } as const;
+  const openIdLayer = () =>
+    openGrpcLayer(
+      ({ objectIds, returnCountOnly }) => {
+        if (objectIds.length > 2_000) return grpcRefusal(3, "Too many object ids");
+        if (returnCountOnly) return { count: BigInt(objectIds.length) };
+        return { extent: { xmin: Number(objectIds[0]), ymin: 0, xmax: Number(objectIds.at(-1)), ymax: 1 } };
+      },
+      { objectIdField: "objectid" },
+    );
+
+  it("is counted in parts", async () => {
+    expect(await openIdLayer().source.count(query)).toBe(ids.length);
+  });
+
+  it("is measured in parts", async () => {
+    expect(await openIdLayer().source.extent(query)).toEqual([1, 0, ids.length, 1]);
   });
 });
 
