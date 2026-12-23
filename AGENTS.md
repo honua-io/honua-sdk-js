@@ -11,7 +11,7 @@ npm run typecheck                   # tsc --noEmit
 npm run check                       # Biome lint+format, the CI style gate (fix: npm run check:fix)
 npm run build                       # clean dist/ + tsc; noEmitOnError
 npm test                            # vitest unit; one file: npx vitest run test/<name>.test.ts
-npm run test:integration            # vitest.integration.config.ts
+npm run test:live                   # needs a running server, see docs/sdk-validation.md
 npm run test:playwright             # builds first; browser smoke
 npm run verify:split-packages       # after changing exports or package layout
 npm run verify:bundle-budgets       # after growing a shipped entrypoint

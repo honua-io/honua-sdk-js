@@ -21,10 +21,8 @@ dependency without changing its text.
 
 ## Interpreting evidence
 
-- The SDK tests use the server's pinned behavior cases under
-  `packages/sdk/test/fixtures/sdk-contract`. Refresh the JSON and checksum
-  together. Copy `config/retired-terms.v1.json` from the server's `scripts/ci`
-  directory when the vocabulary changes.
+- Copy `config/retired-terms.v1.json` from the server's `scripts/ci` directory
+  when the vocabulary changes.
 - `config/sdk-coverage.v1.json` records partial support by canonical Honua key.
   Each claim points to a public export and test file. Read its note before
   depending on an operation. Unlisted capabilities have no claim.
@@ -32,16 +30,26 @@ dependency without changing its text.
   release testing. Keep the client version and package names synchronized with
   the package manifests. Historical evidence for a different client cannot
   certify this package.
-- Dispatch **Installed SDK candidate smoke** with the server image pinned by
-  digest, the full server commit and the UTC cut time. The workflow verifies the
-  image revision label and requires the commit to be in server trunk history.
-  It loads that commit’s PostGIS seed, then runs an installed consumer against
-  admin, FeatureServer, OData and OGC API Features. The smoke test compares the
-  seeded FeatureServer object ID with both OData query APIs using the storage
-  layer filter. Download `installed-sdk-candidate`
-  to see the outcome. A setup failure can occur before a tarball exists.
-  Repeat for each supported server baseline and retain the receipts alongside
-  the corresponding SDK revision.
-- A passing smoke test covers the queries it executes. Additional protocol
-  operations, offline recovery, licensed realtime scenarios and UI interactions
+- The live tests below say which operations work
+  against a real server. Licensed realtime scenarios and UI interactions
   require their own evidence.
+
+## Testing against a real server
+
+Every pull request starts the server image, the database and the fault proxy that
+the conformance suite in honua-server pins. 
+
+**Real server** runs `packages/sdk/test/live/*.server.test.ts` on the workspace
+sources. The files read each protocol, compile filters and edit the writable layer
+while the proxy drops replies, answers 503 or refuses connections. A case that the
+SDK still gets wrong is listed as an expected failure. When it starts to pass, the
+job fails until the case leaves that list. A failed job uploads the server log.
+
+To run them, start the environment from a honua-server checkout as its
+`tests/sdk-conformance/README.md` describes, then use the `environment.json` in its
+state directory:
+
+```sh
+npm run build
+SDK_CONFORMANCE_ENVIRONMENT=/path/to/environment.json npm run test:live
+```
