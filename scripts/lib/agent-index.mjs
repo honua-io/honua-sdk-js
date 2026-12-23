@@ -1,0 +1,134 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import ts from "typescript";
+
+export const AGENT_INDEX = "llms.txt";
+export const AGENT_INDEX_LINE_LIMIT = 200;
+
+const REPOSITORY_FILES = "https://github.com/honua-io/honua-sdk-js/blob/trunk/";
+const CORE_INTERFACES = ["HonuaClient", "HonuaSource", "MountedMap"];
+const GUIDES = [
+  ["README.md", "Install, quickstart, streams, edits and offline work."],
+  ["docs/replica-sync.md", "Download a replica, edit it and send the changes back."],
+  ["skills/README.md", "What each skill teaches and how it is checked."],
+];
+
+const firstSentence = (text) => text.replace(/\s+/g, " ").match(/^.*?[.](?= |$)|^.*$/)[0];
+const codeList = (names) => names.map((name) => `\`${name}\``).join(", ");
+
+function required(summary, subject) {
+  if (!summary) throw new Error(`${subject} has no documentation summary`);
+  return firstSentence(summary);
+}
+
+/** The text of the `@packageDocumentation` comment at the top of a module. */
+function moduleSummary(sourceFile, path) {
+  const comment = sourceFile.getFullText().match(/^\/\*\*((?:(?!\*\/)[\s\S])*?)@packageDocumentation\s*\*\//);
+  return required(comment?.[1].replace(/^\s*\*/gm, "").trim(), path);
+}
+
+const isValue = (symbol) => Boolean(symbol.flags & ts.SymbolFlags.Value);
+
+function memberSignature(member) {
+  const name = member.name.getText();
+  if (!member.parameters) return name;
+  const parameters = member.parameters.map((p) => p.name.getText() + (p.questionToken ? "?" : ""));
+  return `${name}(${parameters.join(", ")})`;
+}
+
+function interfaceMembers(symbol) {
+  const members = symbol.getDeclarations().flatMap((declaration) => [...(declaration.members ?? [])]);
+  return [...new Set(members.filter(({ name }) => name).map(memberSignature))];
+}
+
+/** The class comment starts with the tag in code marks and a dash. */
+function elementSummary(checker, symbol, tag) {
+  const comment = symbol && ts.displayPartsToString(symbol.getDocumentationComment(checker));
+  return required(comment?.replace(/^`<[^>]+>`\s*—\s*/, ""), `<${tag}>`);
+}
+
+/**
+ * Write the index that a coding agent reads first.
+ * `entries` maps each public module to its declaration file and its exports with their aliases resolved.
+ */
+export function createAgentIndex({ checker, entries, elements, couplingAttributes, skills }) {
+  const root = entries.get("@honua/sdk").exports;
+  const ui = entries.get("@honua/ui").exports;
+  const modules = [...entries].map(([path, { sourceFile, exports }]) => {
+    const values = [...exports].filter(([, symbol]) => isValue(symbol)).map(([name]) => name);
+    return `- \`import { ${values.sort().join(", ")} } from "${path}"\`: ${moduleSummary(sourceFile, path)}`;
+  });
+  const elementLines = elements.map(({ tag, ctor, observedAttributes }) => {
+    const couples = couplingAttributes.every((name) => observedAttributes.includes(name));
+    const own = observedAttributes.filter((name) => !couples || !couplingAttributes.includes(name));
+    const marker = couples ? "*" : "";
+    return `- \`<${tag}>\`${marker}: ${elementSummary(checker, ui.get(ctor.name), tag)} Attributes: ${codeList(own)}`;
+  });
+  const lines = [
+    "# Honua JavaScript SDK",
+    "",
+    "> `@honua/sdk` reads, edits and maps Layers of a Honua Server and other open geospatial services. `@honua/ui` adds linked map, chart, table and filter elements.",
+    "",
+    "Generated from the packages by `node scripts/check-api.mjs --write`. Do not edit it by hand.",
+    "",
+    "- Install: `npm install @honua/sdk @honua/ui maplibre-gl`",
+    "- Start: `createHonua({ baseUrl, apiKey })`, then `client.layer(service, layerId)`.",
+    "- Take service names, Layer numbers and field names from the server. The skill `connect-data` shows how.",
+    "- `query()` returns one page. `queryAll()` reads every row, and `count()` checks it.",
+    "- What a server or format cannot do throws `HonuaCapabilityNotSupportedError`. It never returns an empty result instead.",
+    "",
+    "## Skills",
+    "",
+    "Print one with `npx --package @honua/sdk honua-skills print <name>`.",
+    "",
+    ...skills.map(({ name, description }) => {
+      return `- [${name}](${REPOSITORY_FILES}skills/${name}/SKILL.md): ${required(description, name)}`;
+    }),
+    "",
+    "## Core interfaces",
+    "",
+    ...CORE_INTERFACES.map((name) => `- \`${name}\`: ${codeList(interfaceMembers(root.get(name)))}`),
+    "",
+    "## Modules",
+    "",
+    "Each line names every value that a module exports. Import the ones you need. The modules export their types too.",
+    "",
+    ...modules,
+    "",
+    "## Elements",
+    "",
+    "Importing `@honua/ui` in a browser defines all of them. Put them inside `<honua-exploration>` to share its state.",
+    "",
+    `An element with * also has ${codeList(couplingAttributes)}.`,
+    "",
+    ...elementLines,
+    "",
+    "## Guides",
+    "",
+    ...GUIDES.map(([file, summary]) => `- [${file}](${REPOSITORY_FILES}${file}): ${summary}`),
+  ];
+  if (lines.length >= AGENT_INDEX_LINE_LIMIT) throw new Error(`The agent index has ${lines.length} lines`);
+  return `${lines.join("\n")}\n`;
+}
+
+/** Links that do not lead to a file of this repository. */
+export function findDeadLinks(text, repositoryRoot) {
+  return [...text.matchAll(/\]\(([^)\s]+)\)/g)]
+    .map(([, link]) => link)
+    .filter(
+      (link) =>
+        !link.startsWith(REPOSITORY_FILES) || !existsSync(join(repositoryRoot, link.slice(REPOSITORY_FILES.length))),
+    );
+}
+
+/** Every import in the index as a module, for a compiler to check against installed packages. */
+export function importsIn(text) {
+  const imports = [...text.matchAll(/import \{ ([^}]+) \} from "([^"]+)"/g)];
+  if (!imports.length) throw new Error("The agent index names no import");
+  return imports
+    .map(([, names, path], index) => {
+      const aliased = names.split(", ").map((name) => `${name} as i${index}_${name}`);
+      return `import { ${aliased.join(", ")} } from "${path}";\nvoid [${names.split(", ").map((name) => `i${index}_${name}`)}];`;
+    })
+    .join("\n");
+}

@@ -1,3 +1,8 @@
+/**
+ * Distances, areas, buffers, intersections, centroids and bounding boxes without a dependency.
+ * @packageDocumentation
+ */
+
 import type { BBox, Feature, Geometry, Polygon, Position } from "geojson";
 import {
   computeFeaturesBBox,

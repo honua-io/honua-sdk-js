@@ -233,29 +233,9 @@ All 18 built-in custom elements register automatically when importing `@honua/ui
 
 ---
 
-## SDK Subpath Entrypoints (`@honua/sdk`)
+## Modules
 
-| Subpath | Purpose |
-| --- | --- |
-| `@honua/sdk` | Core client (`createHonua`), typed `HonuaError` hierarchy, `filter.*` AST, events, GeoParquet metadata, `escapeHtml` / redaction |
-| `@honua/sdk/query` | Collect paged queries with a total limit, offset and cancellation |
-| `@honua/sdk/geometry` | Zero-dep geodesic distance/area, buffering, intersections, centroids, bboxes |
-| `@honua/sdk/spatial` | Zero-dep spatial ops (`convexHull`, `simplifyGeometry`, `nearestPoint`, `spatialJoinLocal`) + optional `@turf/turf` engine |
-| `@honua/sdk/cartography` | Perceptually uniform palettes, legend/chart models, TOC state, PNG cartouche snapshots |
-| `@honua/sdk/cloud-native` | Static STAC v1.1 catalogs, Honua exports, dual-asset layer bundles, FlatGeobuf, COPC headers |
-| `@honua/sdk/cog` | Cloud Optimized GeoTIFF raster statistics & MapLibre COG tile protocol |
-| `@honua/sdk/zarr` | Zarr store and chunk access |
-| `@honua/sdk/coverages` | OGC API Coverages client |
-| `@honua/sdk/deck` | deck.gl GPU overlay & layer helpers (`arcLayer`, `tripsLayer`, `h3Layer`, `quadbinLayer`, `hexbinLayer`, `bindDeckToContext`) |
-| `@honua/sdk/analytics` | Feature collection clustering, buffering, aggregation, and spatial joins |
-| `@honua/sdk/geocoding` | Search, suggest, reverse and batch geocoding with the server's geocode service |
-| `@honua/sdk/routing` | Travel-time and travel-distance areas from a Honua Server that offers routing; rejects with a "not supported" error otherwise |
-| `@honua/sdk/offline` | Offline edit queue (`localStorage`, or memory with `storage: null`) & replica sync |
-| `@honua/sdk/admin` | Honua Server admin REST client |
-| `@honua/sdk/nl` | Applies filters translated from natural language by your own translator or endpoint |
-| `@honua/sdk/odata` | OData v4 protocol helpers |
-| `@honua/sdk/grpc-web` | Zero-dependency binary gRPC-Web framing (`fetch` + `Uint8Array`) |
-| `@honua/sdk/node` | Node.js runtime helpers |
+Both packages export several modules, so an app loads only what it imports. [`llms.txt`](./llms.txt) lists each module with its purpose and its exports, and each element with its attributes. It is generated from the packages, and both packages contain it.
 
 ---
 
@@ -270,9 +250,9 @@ CI enforces strict gzip budgets via `npm run verify:bundles` (see [`docs/bundle-
 
 ---
 
-## AI Coding Skills (`honua-skills`) & `llms.txt`
+## Skills and index for coding agents
 
-`@honua/sdk` bundles 5 concise (`<= 100` lines each), CI type-checked skills ([`skills/README.md`](./skills/README.md)) accessible with zero MCP setup:
+`@honua/sdk` contains 5 short [skills](./skills/README.md). CI runs every snippet in them against a real server.
 
 ```bash
 npx --package @honua/sdk honua-skills list  # list bundled skills
@@ -280,7 +260,7 @@ npx --package @honua/sdk honua-skills print build-a-map-app  # print a skill to 
 npx --package @honua/sdk honua-skills install  # install into .agents/skills/honua-sdk-js/
 ```
 
-For single-file LLM orientation, see [`llms.txt`](./llms.txt).
+[`llms.txt`](./llms.txt) is the index of the API for an agent.
 
 ---
 

@@ -1,3 +1,8 @@
+/**
+ * The `<honua-editor>` element for feature editing. Call `registerHonuaEditor()` to define it.
+ * @packageDocumentation
+ */
+
 import { escapeHtml } from "@honua/sdk";
 import type { HonuaSubscription } from "@honua/sdk";
 import { createIdempotencyKey } from "@honua/sdk/offline";

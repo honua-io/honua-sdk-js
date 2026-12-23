@@ -1,3 +1,8 @@
+/**
+ * Totals and pages from files and tables in DuckDB.
+ * @packageDocumentation
+ */
+
 import type { Feature, Geometry } from "geojson";
 import { HonuaValidationError, assertNotAborted } from "../errors.js";
 import {

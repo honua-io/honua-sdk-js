@@ -30,7 +30,7 @@ make CI green.
 ### Derived-artifact checks run relaxed
 
 - **PR and trunk CI run in relaxed mode** (`HONUA_DERIVED_ARTIFACTS_RELAX=1`).
-  The llms / comparison / api-report / bench / migration-workbench freshness
+  The comparison / bench / migration-workbench freshness
   gates still validate schema and artifact digests, but they do **not** require
   the derived artifacts to have been regenerated against your tree.
 - **The functional gates are unchanged.** `typecheck`, `check`, `build`, unit /
@@ -44,8 +44,8 @@ make CI green.
 - No workflow regenerates or commits derived artifacts. Refresh one
   deliberately, in its own PR, with its generator command.
 
-So: do not run `docs:llms`, `docs:comparison`, `report:bundle-sizes`,
-`report:api`, `docs:error-codes`, `bench:references:source-tree:write`, or
+So: do not run `docs:comparison`, `report:bundle-sizes`,
+`docs:error-codes`, `bench:references:source-tree:write`, or
 `demo:migration-workbench:artifacts:write` just to make CI green.
 `samples:verify` validates `samples/catalog.v2.json`, the hand-reviewed sample
 catalog. `scripts/sample-runner.mjs` derives the sample CI selection from that

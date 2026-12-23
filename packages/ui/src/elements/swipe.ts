@@ -82,6 +82,7 @@ function bindMapSync(leftMap: SwipeCurtainTarget | null, rightMap: SwipeCurtainT
   return [() => leftMap.off?.("move", syncLeftToRight), () => rightMap.off?.("move", syncRightToLeft)];
 }
 
+/** `<honua-swipe>` — Curtain that compares two layers of the map. */
 export class HonuaSwipeElement extends HonuaBaseElement {
   static readonly observedAttributes = [
     "before",

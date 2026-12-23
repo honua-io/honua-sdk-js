@@ -1,3 +1,8 @@
+/**
+ * Server statistics for a Layer, and clusters, joins and buffers of features in memory.
+ * @packageDocumentation
+ */
+
 import type { BBox, FeatureCollection, Geometry } from "geojson";
 import { HonuaValidationError } from "../errors.js";
 import { compileFilter } from "../filter.js";

@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "n
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { AGENT_INDEX, importsIn } from "./lib/agent-index.mjs";
 import { SKILLS_COMMAND } from "./lib/skills-command.mjs";
 import { prepareConsumer } from "./prepare-consumer.mjs";
 
@@ -36,6 +37,21 @@ function testSkillsCommand() {
   for (const entry of readdirSync(join(root, "skills"), { withFileTypes: true })) {
     if (entry.isDirectory() && !listed.includes(entry.name)) throw new Error(`Installed SDK omits skill ${entry.name}`);
   }
+}
+
+/** Both packages carry the index, and every import in it exists in the packed packages. */
+function testAgentIndex() {
+  const index = readFileSync(join(root, AGENT_INDEX), "utf8");
+  for (const name of ["@honua/sdk", "@honua/ui"]) {
+    const installed = readFileSync(join(cwd, "node_modules", name, AGENT_INDEX), "utf8");
+    if (installed !== index) throw new Error(`Installed ${name} has another ${AGENT_INDEX}`);
+  }
+  writeFileSync(join(cwd, "agent-index.mts"), importsIn(index));
+  execFileSync(
+    process.execPath,
+    [tsc, "--noEmit", "--strict", "--target", "esnext", "--module", "NodeNext", "--skipLibCheck", "agent-index.mts"],
+    { cwd, stdio: "inherit" },
+  );
 }
 
 const sdk = `
@@ -90,7 +106,10 @@ try {
   testConsumer(install(["sdk"]), sdk);
   testSkillsCommand();
   testConsumer(install(["sdk", "ui"], ["react", "react-dom", "@types/react", "@types/react-dom"]), ui);
-  console.log("Installed SDK and UI passed strict type, subpath import, quickstart and skills command checks.");
+  testAgentIndex();
+  console.log(
+    "Installed SDK and UI passed strict type, subpath import, quickstart, skills command and agent index checks.",
+  );
 } finally {
   rmSync(cwd, { recursive: true, force: true });
 }
