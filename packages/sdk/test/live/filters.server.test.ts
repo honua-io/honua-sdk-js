@@ -47,6 +47,13 @@ const CASES: readonly FilterCase[] = [
   },
   { name: "like an end", layer: "editable", expr: filter.like("name", "%7"), where: "name LIKE '%7'" },
   {
+    name: "like in another case",
+    layer: "editable",
+    expr: filter.like("name", "Editable 1%"),
+    where: "name LIKE 'Editable 1%'",
+    selectsNothing: true,
+  },
+  {
     name: "between",
     layer: "editable",
     expr: filter.between("amount", 20.5, 102.5),

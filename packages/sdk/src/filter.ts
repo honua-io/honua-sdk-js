@@ -26,6 +26,7 @@ export const filter = {
   in(field: string, values: readonly FilterValue[]): FilterExpr {
     return { op: "in", field, values };
   },
+  /** Match a pattern where `%` stands for any text and `_` for one character. Upper and lower case differ. */
   like(field: string, pattern: string): FilterExpr {
     return { op: "like", field, value: pattern };
   },
@@ -108,9 +109,8 @@ export function compileFilter(expr: FilterExpr, dialect: "sql" | "cql2" = "sql")
   }
 }
 
-function matchLike(value: string, pattern: string): boolean {
-  const s = value.toLowerCase();
-  const p = pattern.toLowerCase();
+/** SQL LIKE, which tells upper from lower case as servers do. */
+function matchLike(s: string, p: string): boolean {
   let si = 0;
   let pi = 0;
   let starIdx = -1;
@@ -832,7 +832,9 @@ function compileWherePredicate(clause: string): WherePredicate {
       };
     }
 
-    if (matchKw("LIKE") || matchKw("ILIKE")) {
+    const ignoresCase = matchKw("ILIKE");
+    if (ignoresCase || matchKw("LIKE")) {
+      const comparable = (text: string) => (ignoresCase ? text.toLowerCase() : text);
       const pat = parseOperand().eval;
       return (f) => {
         const v = lhs.eval(f);
@@ -840,7 +842,7 @@ function compileWherePredicate(clause: string): WherePredicate {
         const matched =
           (typeof v === "string" || typeof v === "number" || typeof v === "boolean") &&
           typeof p === "string" &&
-          matchLike(String(v), p);
+          matchLike(comparable(String(v)), comparable(p));
         return negated ? !matched : matched;
       };
     }
