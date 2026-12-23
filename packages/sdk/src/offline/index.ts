@@ -91,6 +91,7 @@ export type {
   ReplicaLayerEdits,
   ReplicaLayerGeneration,
   ReplicaLayerSnapshot,
+  ReplicaPosition,
   ReplicaStore,
   ReplicaStoreOptions,
   ReplicaSyncDirection,

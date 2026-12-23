@@ -32,7 +32,7 @@ while (more) {
 }
 ```
 
-If `fullResyncRequired` is true, rebuild the local replica from the replacement data. Keep applying download pages while `exceededTransferLimit` is true. The same flag is available on the saved checkpoint after a restart. Upload-only syncs return the server generation and leave the local download checkpoint unchanged.
+If `fullResyncRequired` is true, rebuild the local replica from the replacement data. Keep applying download pages while `exceededTransferLimit` is true. Until the last page is applied, the checkpoint keeps the `serverGen` of the last complete download and stores the position of the next page in `resumeFrom`. After a restart, `exceededTransferLimit` on the saved checkpoint tells you that pages are missing, and the next `syncReplica` continues from `resumeFrom`. A reply with fewer changes than it announces fails with `honua.replica.incomplete_reply` and leaves the checkpoint as it was; synchronize again. Upload-only syncs return the server generation and leave the local download checkpoint unchanged.
 
 With `perLayer`, the SDK preserves each layer's `serverGen` in `layerServerGens`. Each sync sends the generation of every layer, and the lowest one as `replicaServerGen` for servers that accept a single value. Apply downloads idempotently in case you receive the same feature twice.
 
