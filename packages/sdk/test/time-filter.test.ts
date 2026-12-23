@@ -49,6 +49,11 @@ it("refuses a time that is not a date", async () => {
   await expect(source.query({ time: ["yesterday", FEBRUARY[1]] })).rejects.toThrow('"yesterday"');
 });
 
+it("does not take text for dates when the fields are declared", async () => {
+  const source = await createHonua().open({ features: ROWS, fields: [{ name: "seen", type: "string" }] });
+  await expect(source.query({ time: FEBRUARY })).rejects.toThrow("no field with dates");
+});
+
 it("prefers the field that was declared to hold dates", async () => {
   const features = ROWS.map((row) => ({ ...row, properties: { ...row.properties, ended: "2026-05-01" } }));
   const source = await createHonua().open({ features, fields: [{ name: "seen", type: "date" }] });

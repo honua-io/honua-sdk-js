@@ -23,9 +23,8 @@ function fieldsWithDates(rows: readonly QueryFeature[]): string[] {
   return [...holdsDates].filter(([, isDate]) => isDate).map(([name]) => name);
 }
 
-function timeField({ id, protocol, fields = [], rows = [] }: TimedRows): string {
-  const declared = fields.filter(({ type }) => type === "date").map(({ name }) => name);
-  const candidates = declared.length ? declared : fieldsWithDates(rows);
+function timeField({ id, protocol, fields, rows = [] }: TimedRows): string {
+  const candidates = fields?.filter(({ type }) => type === "date").map(({ name }) => name) ?? fieldsWithDates(rows);
   if (candidates.length === 1) return candidates[0];
   const found = candidates.length
     ? `several fields with dates (${candidates.map((name) => `"${name}"`).join(", ")}), so filter by one of them`
