@@ -186,10 +186,10 @@ it("mounting an address draws an image", async () => {
 });
 
 it.each([
-  ["points", "places.pmtiles", [-155.09, 19.72], "Museum", "circle"],
-  ["lines", "paths.pmtiles", [-156, 20.5], "west", "line"],
-  ["areas", "areas.pmtiles", [-155.5, 21], "east", "fill"],
-] as const)("mounting an address draws an archive of %s", async (_what, name, position, found, type) => {
+  { what: "points", name: "places.pmtiles", position: [-155.09, 19.72], found: "Museum", type: "circle" },
+  { what: "lines", name: "paths.pmtiles", position: [-156, 20.5], found: "west", type: "line" },
+  { what: "areas", name: "areas.pmtiles", position: [-155.5, 21], found: "east", type: "fill" },
+] as const)("mounting an address draws an archive of $what", async ({ name, position, found, type }) => {
   const { names, types } = await mountAndReadAt(name, position);
   expect(new Set(names)).toEqual(new Set([found]));
   expect(types).toContain(type);

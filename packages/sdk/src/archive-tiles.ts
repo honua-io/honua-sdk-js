@@ -149,6 +149,18 @@ function boundsOf({ minLon, minLat, maxLon, maxLat }: ArchiveHeader): BBox | und
   return bounds.some(Boolean) ? bounds : undefined;
 }
 
+/** The source to give the map library for the archive that is served under `key`. */
+function mapSourceOf(header: ArchiveHeader, key: string) {
+  const bounds = boundsOf(header);
+  return {
+    ...(TILE_TYPE_NAMES[header.tileType] === "mvt" ? { type: "vector" } : { type: "raster", tileSize: 256 }),
+    tiles: [`${SCHEME}://${key}/{z}/{x}/{y}`],
+    minzoom: header.minZoom,
+    maxzoom: header.maxZoom,
+    ...(bounds && { bounds }),
+  };
+}
+
 /**
  * Read what an archive says about itself and serve its tiles under a key of its own, so two sources on one map library
  * never share a sign-in.
@@ -175,20 +187,11 @@ export async function openArchiveTiles(
     const header: ArchiveHeader = await archive.getHeader();
     const format = TILE_TYPE_NAMES[header.tileType] ?? "unknown";
     if (format === "unknown") throw cannot(`tiles of type ${header.tileType}`);
-    const isVector = format === "mvt";
-    const layers = isVector ? layersOf((await archive.getMetadata()) ?? {}) : undefined;
+    const layers = format === "mvt" ? layersOf((await archive.getMetadata()) ?? {}) : undefined;
     if (layers?.length === 0) throw cannot("drawing (the archive does not name its layers)");
 
-    const bounds = boundsOf(header);
     maplibre.addProtocol(SCHEME, readTile);
-    const source = {
-      ...(isVector ? { type: "vector" } : { type: "raster", tileSize: 256 }),
-      tiles: [`${SCHEME}://${key}/{z}/{x}/{y}`],
-      minzoom: header.minZoom,
-      maxzoom: header.maxZoom,
-      ...(bounds && { bounds }),
-    };
-    return { source, layers, bounds, close };
+    return { source: mapSourceOf(header, key), layers, bounds: boundsOf(header), close };
   } catch (error) {
     close();
     throw error;
