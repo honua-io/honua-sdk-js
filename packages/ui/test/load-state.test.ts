@@ -127,6 +127,19 @@ it("offers the dates of the whole layer as dates in the time slider", async () =
   expect(textOf("honua-time-slider")).toContain("2026-01-30T00:00:00.000Z");
 });
 
+it.each([
+  ["observed", "page"],
+  ["observed", "viewport"],
+  ["observed", "all"],
+  ["amount", "page"],
+] as const)("shows in the time slider that an empty layer has no %s, loaded as %s", async (field, load) => {
+  const dashboard = show(`<honua-time-slider field="${field}"></honua-time-slider>`);
+  await dashboard.context.attachSource(openPointLayer(0).source, { load });
+  await vi.waitFor(() => expect(textOf("honua-time-slider")).toContain("No temporal data"));
+  expect(textOf("honua-time-slider")).not.toContain("1970");
+  expect(document.querySelectorAll("honua-time-slider :is(input,[data-time-toggle]):not(:disabled)")).toHaveLength(0);
+});
+
 it("opens a source again when the dashboard is put back before it was open", async () => {
   const { source } = openPointLayer(420);
   const open = vi

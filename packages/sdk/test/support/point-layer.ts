@@ -56,8 +56,9 @@ function matches(where: string, attributes: Attributes): boolean {
   return reduced === "true";
 }
 
-function summarize(rows: readonly Row[], { statisticType, onStatisticField }: Statistic): number {
+function summarize(rows: readonly Row[], { statisticType, onStatisticField }: Statistic): number | null {
   if (statisticType === "count") return rows.length;
+  if (!rows.length) return null;
   const values = rows.map(({ attributes }) => Number(attributes[onStatisticField]));
   const sum = values.reduce((total, value) => total + value, 0);
   if (statisticType === "sum") return sum;

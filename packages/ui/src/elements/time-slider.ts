@@ -34,7 +34,8 @@ function readDomain(cx: ExplorationContext, field: string, step: number | null):
   const [first, last] = (["min", "max"] as const).map((stat) => cx.computeMetric(stat, field, everyRow));
   const statuses = [first.status, last.status];
   const status = statuses.find((one) => one === "failed") ?? statuses.find((one) => one === "loading") ?? "ready";
-  const ticks = status === "ready" ? spreadTicks(first.value, last.value, step) : [];
+  const hasValues = status === "ready" && first.count !== 0;
+  const ticks = hasValues ? spreadTicks(first.value, last.value, step) : [];
   return { status, values: type === "date" ? ticks.map((tick) => new Date(tick).toISOString()) : ticks };
 }
 
