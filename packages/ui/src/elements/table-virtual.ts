@@ -153,9 +153,10 @@ class VirtualTableController {
   };
 
   readonly #onMetaClick = (ev: Event): void => {
-    const btn = (ev.target as Element | null)?.closest<HTMLButtonElement>("button[data-vpage]");
+    const btn = (ev.target as Element | null)?.closest<HTMLButtonElement>("button[data-vpage],button[data-retry]");
     const [env, page] = [this.#env, this.#page];
-    if (!btn || !env || !page || !this.#hostEl) return;
+    if (btn?.dataset.retry !== undefined) env?.[4][0].context?.retryTablePage(env[4][4]);
+    if (!btn?.dataset.vpage || !env || !page || !this.#hostEl) return;
     const ps = env[4][1][4];
     const maxOff = Math.max(0, page.totalCount - ps);
     const next = Math.max(0, Math.min(maxOff, page.offset + Number(btn.dataset.vpage) * ps));
@@ -294,14 +295,17 @@ class VirtualTableController {
       ignoreFilters: (flags & 4) === 0,
       slotId: rt[4],
     });
-    if (page) {
+    const hasFailed = cx?.tablePageStatus(rt[4]) === "failed";
+    if (page && !hasFailed) {
       this.#paintProviderPage(env, page, vh);
       return;
     }
     const tbody = this.#ensureTableDom(cols, env);
-    if (tbody) tbody.innerHTML = `<tr><td colspan="${cols.length || 1}" class="honua-empty">Loading…</td></tr>`;
+    const [cls, text] = hasFailed ? ["honua-error", "These rows could not be read."] : ["honua-empty", "Loading…"];
+    if (tbody) tbody.innerHTML = `<tr><td colspan="${cols.length || 1}" class="${cls}">${text}</td></tr>`;
     this.#rows = [];
-    if (metaEl) metaEl.innerHTML = `${badge}<span class="honua-panel-meta">Loading…</span>`;
+    const retry = '<button type="button" class="honua-btn honua-btn-sm" data-retry>Try again</button>';
+    if (metaEl) metaEl.innerHTML = `${badge}${hasFailed ? retry : `<span class="honua-panel-meta">${text}</span>`}`;
   }
 
   #paintProviderPage(env: HostEnv, page: TablePageResult, vh: number): void {

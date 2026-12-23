@@ -52,7 +52,7 @@ export type {
 export { buildPresetFromAttributes, parseDeclarativeFilter } from "./filter-preset.js";
 export type { PresetAttributeOptions } from "./filter-preset.js";
 export { buildPrimaryLayerSpecs, findFirstLabelLayerId } from "./layers.js";
-export { buildLegendModel } from "./legend-model.js";
+export { buildLegendModel, legendCategoryField } from "./legend-model.js";
 export type { LegendInteractiveItem, LegendModel, LegendModelInput, LegendModelOptions } from "./legend-model.js";
 export { buildNumericBinsModel, buildScatterModel, parseRangeFilterExpr } from "./chart-models.js";
 export type {

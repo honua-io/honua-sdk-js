@@ -90,5 +90,7 @@ export function SummaryBar({ context }: { context: ExplorationContext }) {
 ## 5. Safety, disposal, and error checklist
 
 - **Automatic cleanup & scale:** `<honua-exploration>` and `<honua-time-slider>` auto-dispose contexts/timers on `disconnectedCallback()`; pass `{ signal }` to `ctx.subscribe()`, `await view.dispose()` (or `await using`) on DuckDB virtual tables, and add `virtual row-height="34"` to `<honua-feature-table>` for 100k+ row windowing and automatic provider `queryPage()` pushdown.
+- **Whole Layer or a partial mark:** Up to 10,000 rows load whole. For a larger Layer the totals, bar charts, legend counts and time ranges come from server statistics, and the rows are those in the visible area (`load="page|viewport|all"` on `<honua-exploration>` overrides this). Widgets drawn from loaded rows say "Partial: …"; read `snapshot.loadedRows` (`rowsLoaded`, `rowsTotal`, `partialReason`) in your own code, and `status` of `ctx.computeMetric()` before you show its value.
+- **Alerts:** `show-nominal` appears only when the whole Layer is loaded without an error.
 - **XSS-safe rendering:** Built-in controls auto-escape; `escapeHtml` is exported from both `@honua/sdk` and `@honua/ui`.
 - **Capability adaptation & errors:** Controls disable when `capabilities.filter`/`query` is false; inspect `HonuaError.receipt`.

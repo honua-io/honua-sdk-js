@@ -1,0 +1,233 @@
+import { HonuaCapabilityNotSupportedError, filter } from "@honua/sdk";
+import type { FilterExpr, HonuaSource, SourceField, SourceMetadata } from "@honua/sdk";
+import { type SourceAggregationResult, createSourceAggregationProvider } from "@honua/sdk/analytics";
+import {
+  type LoadMode,
+  type LoadedRows,
+  type QueryFeature,
+  RowLoader,
+  type RowScope,
+  lonLatExtent,
+} from "@honua/sdk/query";
+import type { BBox, Geometry } from "geojson";
+import type { WidgetAggregationProvider, WidgetAggregationRequest } from "./context-aggregation.js";
+
+/** What the dashboard currently asks of its Layer. */
+export interface FeedScope {
+  readonly filter: FilterExpr | null;
+  readonly geometries: readonly Geometry[];
+  readonly searchText: string;
+  readonly visibleArea: BBox | null;
+}
+
+export interface FeedReader {
+  readonly readScope: () => FeedScope;
+  /** Whether a map is about to say which area is visible. */
+  readonly expectsVisibleArea: () => boolean;
+}
+
+export interface FedLayer {
+  readonly metadata: SourceMetadata | null;
+  readonly features: readonly QueryFeature[];
+  readonly loadedRows: LoadedRows;
+  /** The rows follow as soon as the map has said what it shows. */
+  readonly isWaiting: boolean;
+}
+
+export interface LayerFeedOptions {
+  readonly load?: LoadMode;
+  readonly label?: string;
+  readonly signal?: AbortSignal;
+}
+
+function searchedBy(text: string, fields: readonly SourceField[]): FilterExpr | null {
+  const wanted = text.trim();
+  if (!wanted) return null;
+  const clauses = fields.filter(({ type }) => type === "string").map(({ name }) => filter.like(name, `%${wanted}%`));
+  if (!clauses.length) throw new Error("This Layer has no text fields to search");
+  return filter.or(...clauses);
+}
+
+type Aggregate = ReturnType<typeof createSourceAggregationProvider>["aggregate"];
+type Question = Parameters<Aggregate>[0];
+
+/** Server statistics have no answer for these. A chart draws them from the loaded rows. */
+const isDistribution = ({ kind }: WidgetAggregationRequest) => kind === "histogram" || kind === "timeseries";
+
+const allOf = (exprs: readonly (FilterExpr | null | undefined)[]): FilterExpr | null => {
+  const present = exprs.filter((expr) => expr != null);
+  return present.length > 1 ? filter.and(...present) : (present[0] ?? null);
+};
+
+/**
+ * Loads one Layer for a dashboard. A Layer that is too large to load whole is read as a window: its rows follow the
+ * filters and the visible area, and its totals come from server statistics.
+ */
+export class LayerFeed {
+  readonly label: string | undefined;
+  /** Totals of the whole Layer, for a window. */
+  readonly statistics: WidgetAggregationProvider;
+  readonly #source: HonuaSource<any>;
+  readonly #loader: RowLoader<any>;
+  readonly #stopped = new AbortController();
+  readonly #signal: AbortSignal;
+  readonly #unfiltered = new Map<string, Promise<SourceAggregationResult | null>>();
+  #completed: { readonly own: WidgetAggregationProvider; readonly provider: WidgetAggregationProvider } | null = null;
+  #newestLoad = 0;
+  #metadata: SourceMetadata | null = null;
+  #described: Promise<SourceMetadata | null> | null = null;
+
+  constructor(source: HonuaSource<any>, { load, label, signal }: LayerFeedOptions) {
+    this.#source = source;
+    this.#loader = new RowLoader(source, { load });
+    this.#signal = signal ? AbortSignal.any([signal, this.#stopped.signal]) : this.#stopped.signal;
+    this.label = label;
+    const provider = createSourceAggregationProvider(source);
+    this.statistics = {
+      aggregate: (request) => this.#summarize(provider.aggregate, request),
+      queryPage: async (request) => {
+        const { offset, limit, sortBy, sortDir, fields, extent, spatialFilters = [], signal } = request;
+        this.#refuseTwoAreas(spatialFilters.length, extent);
+        const filters = allOf([request.filters, searchedBy(request.searchText ?? "", this.#fields)]);
+        return provider.queryPage({ offset, limit, sortBy, sortDir, fields, extent, spatialFilters, signal, filters });
+      },
+    };
+  }
+
+  /** The provider of the app, with the server statistics where it has no answer. */
+  complete(own: WidgetAggregationProvider | null): WidgetAggregationProvider {
+    if (!own) return this.statistics;
+    if (this.#completed?.own !== own) this.#completed = { own, provider: this.#fillGaps(own) };
+    return this.#completed.provider;
+  }
+
+  #fillGaps(own: WidgetAggregationProvider): WidgetAggregationProvider {
+    const { aggregate, queryPage } = this.statistics;
+    return {
+      aggregate: async (request) => {
+        const answer = await own.aggregate?.(request);
+        if (answer || isDistribution(request) || request.signal?.aborted) return answer ?? null;
+        return aggregate?.(request) ?? null;
+      },
+      queryPage: own.queryPage?.bind(own) ?? queryPage,
+    };
+  }
+
+  get isWindow(): boolean {
+    return this.#loader.mode !== null && this.#loader.mode !== "all";
+  }
+
+  get followsVisibleArea(): boolean {
+    return this.#loader.followsVisibleArea;
+  }
+
+  /** Where the Layer is, including the rows that are not loaded. */
+  get extent(): BBox | null {
+    return lonLatExtent(this.#metadata);
+  }
+
+  /** Resolves to null when a newer load has taken over. */
+  async load(reader: FeedReader): Promise<FedLayer | null> {
+    this.#newestLoad += 1;
+    const load = this.#newestLoad;
+    const isOvertaken = () => load !== this.#newestLoad;
+    try {
+      const [metadata, mode] = await Promise.all([this.#describe(), this.#loader.settleMode(this.#signal)]);
+      if (isOvertaken()) return null;
+      const layer = await this.#read(reader, metadata, mode);
+      return isOvertaken() ? null : layer;
+    } catch (error) {
+      if (isOvertaken()) return null;
+      throw error;
+    }
+  }
+
+  async #read(
+    { readScope, expectsVisibleArea }: FeedReader,
+    metadata: SourceMetadata | null,
+    mode: LoadMode,
+  ): Promise<FedLayer | null> {
+    const scope = readScope();
+    if (mode === "viewport" && !scope.visibleArea && this.extent && expectsVisibleArea()) {
+      const loadedRows = { rowsLoaded: 0, rowsTotal: null, partialReason: "viewport" } as const;
+      return { metadata, features: [], loadedRows, isWaiting: true };
+    }
+    const loaded = await this.#loader.load(mode === "all" ? {} : this.#toRowScope(scope), this.#signal);
+    return loaded && { metadata, features: loaded.features, loadedRows: loaded.loadedRows, isWaiting: false };
+  }
+
+  /** The data changed, so the totals must be read again. */
+  forgetTotals(): void {
+    this.#unfiltered.clear();
+    this.#loader.forgetCount();
+  }
+
+  stop(): void {
+    this.#stopped.abort();
+    this.#loader.cancel();
+  }
+
+  get #fields(): readonly SourceField[] {
+    return this.#metadata?.fields ?? [];
+  }
+
+  /** A Layer can be read without its description, for example when only its rows are public. */
+  async #describe(): Promise<SourceMetadata | null> {
+    this.#described ??= this.#source.inspect({ signal: this.#signal }).catch(() => null);
+    this.#metadata = await this.#described;
+    return this.#metadata;
+  }
+
+  /** A scope that cannot be asked for still puts the load before it out of date. */
+  #toRowScope({ filter: expr, geometries, searchText, visibleArea }: FeedScope): RowScope {
+    try {
+      this.#refuseTwoAreas(geometries.length, null);
+      const search = searchedBy(searchText, this.#fields);
+      return { filter: allOf([expr, search]), intersects: geometries[0] ?? null, visibleArea };
+    } catch (error) {
+      this.#loader.cancel();
+      throw error;
+    }
+  }
+
+  #refuseTwoAreas(geometryCount: number, extent: BBox | null | undefined): void {
+    if (geometryCount + (extent ? 1 : 0) < 2) return;
+    throw new HonuaCapabilityNotSupportedError(
+      "filtering by two areas at once",
+      this.#source.protocol,
+      this.#source.id,
+    );
+  }
+
+  /**
+   * A value compares with that of the whole Layer, and a condition of the widget with the rows that the filters leave.
+   * It runs until the source is left. An answer to an earlier filter is small, and its reader drops it.
+   */
+  async #summarize(aggregate: Aggregate, request: WidgetAggregationRequest): Promise<SourceAggregationResult | null> {
+    const { kind, field, valueField, stat, where, extent, spatialFilters = [], searchText = "" } = request;
+    this.#refuseTwoAreas(spatialFilters.length, extent);
+    const expr = allOf([request.filter, searchedBy(searchText, this.#fields)]);
+    const isNarrowed = Boolean(expr || extent || spatialFilters.length);
+    const askWhole = (question: Question) => this.#summarizeUnfiltered(aggregate, question);
+    const askScope = (question: Question) =>
+      isNarrowed ? aggregate({ ...question, filter: expr, extent, spatialFilters }) : askWhole(question);
+    const question = { kind, field, valueField, stat, where, signal: this.#signal };
+    if (kind === "groupBy") return askScope(question);
+    const [answer, whole, rows] = await Promise.all([
+      askScope(question),
+      askWhole(question),
+      where ? askScope({ kind: "count", signal: this.#signal }) : null,
+    ]);
+    return answer && { ...answer, baseline: whole?.value, totalCount: rows ? rows.value : whole?.count };
+  }
+
+  #summarizeUnfiltered(aggregate: Aggregate, question: Question): ReturnType<Aggregate> {
+    const key = JSON.stringify(question);
+    const known = this.#unfiltered.get(key);
+    if (known) return known;
+    const asked = aggregate(question);
+    this.#unfiltered.set(key, asked);
+    asked.catch(() => this.#unfiltered.get(key) === asked && this.#unfiltered.delete(key));
+    return asked;
+  }
+}

@@ -7,6 +7,7 @@ import {
   parseCsvList,
 } from "@honua/sdk/cartography";
 import { computeGeometryCentroid } from "@honua/sdk/geometry";
+import type { LoadedRows } from "@honua/sdk/query";
 
 export {
   computeGeometryCentroid,
@@ -22,6 +23,28 @@ export function renderScopePill(extentActive: boolean, shown: number, total: num
     ? `<span class="honua-scope-pill" data-scope-badge="in-view">${shown !== total ? `${shown} of ${total} in view` : "In view"}</span>`
     : "";
 }
+
+const wholeNumber = (value: number) => value.toLocaleString("en-US");
+
+/** Says that rows are missing, and is empty when none are. */
+export function partialText(loaded: LoadedRows | null): string {
+  if (!loaded?.partialReason) return "";
+  const { rowsLoaded, rowsTotal, partialReason } = loaded;
+  const rows = `${wholeNumber(rowsLoaded)}${rowsTotal === null ? "" : ` of ${wholeNumber(rowsTotal)}`} rows`;
+  return partialReason === "viewport" ? `Partial: the ${rows} in the visible area` : `Partial: first ${rows}`;
+}
+
+export function renderPartialPill(loaded: LoadedRows | null): string {
+  const text = partialText(loaded);
+  return text && `<span class="honua-scope-pill" data-partial>${text}</span>`;
+}
+
+/** An export of a part of the Layer says so in its name, because the file leaves the page without its label. */
+export const exportFileName = (name: string, loaded: LoadedRows | null): string =>
+  loaded?.partialReason ? name.replace(/(\.[^.]*)?$/, "-partial$1") : name;
+
+export const errorHtml = (text: string): string => `<div class="honua-error" role="alert">${escapeHtml(text)}</div>`;
+export const UNREADABLE = "These numbers could not be read from the server.";
 
 export function panelHtml(titleHtml: string, bodyHtml: string, rightHtml = "", bodyCls = "", headCls = ""): string {
   const b = bodyCls ? `<div class="${bodyCls}">${bodyHtml}</div>` : bodyHtml;

@@ -1,6 +1,7 @@
 import { escapeHtml, filter } from "@honua/sdk";
 import { aggregateMetric, formatLabel, formatMetricValue } from "@honua/sdk/cartography";
 import type { QueryFeature } from "@honua/sdk/query";
+import type { WidgetAggregationResult } from "../context-aggregation.js";
 import type { ExplorationContext } from "../context.js";
 import type { ExplorationSnapshot, MetricStat } from "../types.js";
 
@@ -11,7 +12,6 @@ export interface TimeseriesChartCfg {
   readonly f: string;
   readonly ow: string;
   readonly xo: boolean;
-  readonly fe: boolean;
   readonly ig: boolean;
 }
 
@@ -24,6 +24,7 @@ export type TimeseriesRenderRuntime = readonly [
   actorId: string,
   vis: readonly QueryFeature[],
   paint: (body: string, act: string) => void,
+  answer: WidgetAggregationResult | null,
 ];
 
 interface TimeseriesRenderHost {
@@ -39,10 +40,10 @@ interface TimeseriesRenderHost {
   readonly owner: string;
   readonly actorId: string;
   readonly crossFilter: boolean;
-  readonly followExtent: boolean;
   readonly ignoreFilters: boolean;
   readonly vis: readonly QueryFeature[];
   readonly paint: (body: string, act: string) => void;
+  readonly answer: WidgetAggregationResult | null;
 }
 
 type TsPoint = readonly [number, number, string?];
@@ -99,18 +100,8 @@ function collectLocalPoints(host: TimeseriesRenderHost): TsPoint[] {
 }
 
 function collectTimeseriesPoints(host: TimeseriesRenderHost): TsPoint[] {
-  const agg = host.cx?.aggregateWidget({
-    kind: "timeseries",
-    field: host.field,
-    valueField: host.valueField,
-    stat: host.stat,
-    bins: host.bins,
-    followExtent: host.followExtent,
-    ignoreFilters: host.ignoreFilters,
-    excludeOwnerId: host.owner,
-  });
-  if (Array.isArray(agg?.points)) {
-    return agg.points.map((p): TsPoint => [p.time, p.value, p.label]).sort((a, b) => a[0] - b[0]);
+  if (Array.isArray(host.answer?.points)) {
+    return host.answer.points.map((p): TsPoint => [p.time, p.value, p.label]).sort((a, b) => a[0] - b[0]);
   }
   return collectLocalPoints(host);
 }
@@ -290,13 +281,13 @@ function toRenderHost(cfg: TimeseriesChartCfg, rt: TimeseriesRenderRuntime): Tim
     actorId: rt[5],
     vis: rt[6],
     paint: rt[7],
+    answer: rt[8],
     valueField: cfg.vf,
     stat: cfg.st,
     label: cfg.l,
     format: cfg.f,
     owner: cfg.ow,
     crossFilter: cfg.xo,
-    followExtent: cfg.fe,
     ignoreFilters: cfg.ig,
   };
 }

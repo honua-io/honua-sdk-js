@@ -90,12 +90,42 @@ async function responsesDuring(page: Page, action: () => Promise<void>): Promise
   return responses;
 }
 
-/** The distinct rows in every query response that arrives until the action has ended. */
-async function rowsLoadedBy(page: Page, action: () => Promise<void>): Promise<LoadedRow[]> {
-  const responses = (await responsesDuring(page, action)).filter(isQuery);
-  const pages: { features?: LoadedRow[] }[] = await Promise.all(responses.map((response) => response.json()));
-  const rows = pages.flatMap(({ features = [] }) => features);
+interface QueryReply {
+  readonly count?: number;
+  readonly features?: readonly (LoadedRow & { readonly attributes?: Readonly<Record<string, unknown>> })[];
+}
+
+/** Every query and its reply that arrives until the action has ended. */
+async function queriesDuring(page: Page, action: () => Promise<void>) {
+  const responses = (await responsesDuring(page, () => trafficSettles(page, action))).filter(isQuery);
+  return Promise.all(
+    responses.map(async (response) => ({
+      parameters: new URL(response.url()).searchParams,
+      reply: (await response.json()) as QueryReply,
+    })),
+  );
+}
+type AnsweredQuery = Awaited<ReturnType<typeof queriesDuring>>[number];
+
+/** The distinct rows in the replies. A total has attributes but no properties. */
+function rowsIn(queries: readonly AnsweredQuery[]): LoadedRow[] {
+  const rows = queries.flatMap(({ reply }) => reply.features ?? []).filter(({ properties }) => properties);
   return [...new Map(rows.map((row) => [row.id, row])).values()];
+}
+
+/** The rows and the amount that the replies account for: those of a total over the layer, or else of the rows. */
+function accountedFor(queries: readonly AnsweredQuery[]) {
+  const rows = rowsIn(queries);
+  const count = queries.find(({ reply }) => reply.count !== undefined)?.reply.count;
+  const total = queries.find(({ parameters }) => {
+    const isGrouped = parameters.has("groupByFieldsForStatistics");
+    return !isGrouped && parameters.get("outStatistics")?.includes('"sum"');
+  });
+  const sum = total && Object.values(total.reply.features?.[0]?.attributes ?? {})[0];
+  return {
+    loadedRowCount: total && count !== undefined ? count : rows.length,
+    loadedAmountSum: Number(sum ?? rows.reduce((amount, { properties }) => amount + Number(properties.amount), 0)),
+  };
 }
 
 const saysPartial = async (page: Page) => PARTIAL.test(await page.locator("body").innerText());
@@ -123,11 +153,14 @@ async function withFault(fault: Fault, action: () => Promise<void>): Promise<voi
   }
 }
 
+/** A filter by this rank in the address of a query. The field name may be in quotes. */
+const filterByRank = (rank: number) => new RegExp(`rank"? ?= ?${rank}`);
+
 const HOLD_EARLIER_FILTER: Fault = {
   kind: "hold",
   times: "until-cleared",
-  match: { query: "rank ?= ?5" },
-  releaseAfter: { query: "rank ?= ?7" },
+  match: { query: filterByRank(5).source },
+  releaseAfter: { query: filterByRank(7).source },
 };
 
 async function overtakeFilter(page: Page) {
@@ -143,8 +176,8 @@ async function overtakeFilter(page: Page) {
     withFault(HOLD_EARLIER_FILTER, () => trafficSettles(page, chooseRanks)),
   );
   const answered = responses.map(addressOf);
-  const later = answered.findIndex((address) => /rank ?= ?7/.test(address));
-  const late = later < 0 ? [] : answered.slice(later + 1).filter((address) => /rank ?= ?5/.test(address));
+  const later = answered.findIndex((address) => filterByRank(7).test(address));
+  const late = later < 0 ? [] : answered.slice(later + 1).filter((address) => filterByRank(5).test(address));
   const { count, sum } = await readTotals(page);
   return { lateResponseCount: late.length, settledCount: count, settledAmountSum: sum };
 }
@@ -156,14 +189,13 @@ export const buildDashboard = inPage(async (run, page) => {
   const html = `<honua-indicator stat="count"></honua-indicator>
     <honua-indicator stat="sum" field="amount"></honua-indicator>${charts.join("")}`;
   await run.step("load", async () => {
-    const rows = await rowsLoadedBy(page, () => showLayer(page, "points_50k", html));
+    const queries = await queriesDuring(page, () => showLayer(page, "points_50k", html));
     const { count, sum } = await readTotals(page);
     return {
       shownCount: count,
       shownAmountSum: sum,
       saysPartial: await saysPartial(page),
-      loadedRowCount: rows.length,
-      loadedAmountSum: rows.reduce((total, { properties }) => total + Number(properties.amount), 0),
+      ...accountedFor(queries),
     };
   });
   await run.step("rank 3", async () => ({ rank3Count: await countAfterChoosing(page, "rank", /^3$/) }));
@@ -206,11 +238,13 @@ const readView = (page: Page) =>
 
 async function filterPanAndChangeBasemap(page: Page) {
   const { group3InView } = expected.queries;
-  await page.locator("honua-map").evaluate((element, [west, south, east, north]) => {
-    const { context } = element.closest<HonuaExplorationElement>("honua-exploration")!;
-    context.setFilter("category", honua.filter.eq("category", "group-3"));
-    (element as MapElement).map.fitBounds([west, south, east, north], { duration: 0 });
-  }, group3InView.bbox as BoundingBox);
+  await trafficSettles(page, () =>
+    page.locator("honua-map").evaluate((element, [west, south, east, north]) => {
+      const { context } = element.closest<HonuaExplorationElement>("honua-exploration")!;
+      context.setFilter("category", honua.filter.eq("category", "group-3"));
+      (element as MapElement).map.fitBounds([west, south, east, north], { duration: 0 });
+    }, group3InView.bbox as BoundingBox),
+  );
   await mapIsStill(page);
   const before = await readView(page);
   await page.locator("honua-map").evaluate((element) => {
@@ -250,13 +284,13 @@ export const driveMap = inPage(async (run, page) => {
   });
   await run.step("large layer", async () => {
     const slider = '<honua-time-slider field="rank"></honua-time-slider>';
-    const rows = await rowsLoadedBy(page, async () => {
+    const queries = await queriesDuring(page, async () => {
       await showLayer(page, "points_50k", `${map}${slider}`);
       await mapIsStill(page);
     });
     return {
       largeDrawnCount: (await heldRows(page)).length,
-      loadedRowCount: rows.length,
+      loadedRowCount: rowsIn(queries).length,
       saysPartial: await saysPartial(page),
     };
   });

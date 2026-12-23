@@ -1,5 +1,5 @@
 import type { ExplorationContext } from "./context.js";
-import type { RegisteredSourceInput } from "./types.js";
+import type { AttachSourceOptions, RegisteredSourceInput } from "./types.js";
 
 export const HONUA_EXPLORATION_CONTEXT_KEY = Symbol.for("honua.exploration.context");
 
@@ -52,10 +52,10 @@ export async function hydrateSourceInput(
   ctx: ExplorationContext,
   input: RegisteredSourceInput,
   fallbackId: string,
-  colorField?: string,
+  options: Pick<AttachSourceOptions, "colorField" | "load"> = {},
 ): Promise<void> {
   if (typeof input === "object" && input !== null && "query" in input && typeof input.query === "function") {
-    await ctx.attachSource(input, { colorField });
+    await ctx.attachSource(input, options);
     return;
   }
   if (!input || !("features" in input) || !Array.isArray(input.features)) return;
@@ -64,7 +64,7 @@ export async function hydrateSourceInput(
     sourceId: input.id ?? fallbackId,
     fields: input.fields,
     capabilities: input.capabilities,
-    colorField: input.colorField ?? colorField,
+    colorField: input.colorField ?? options.colorField,
   });
 }
 

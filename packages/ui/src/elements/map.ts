@@ -24,6 +24,7 @@ import {
   isTruthyAttr,
   openRing,
   parseCsvNumbers,
+  parseLoadMode,
   prefersReducedMotion,
   resolveBasemapPalette,
 } from "../cartography.js";
@@ -37,6 +38,7 @@ import {
   formatLabel,
   interpolateFeatureTemplate,
   parseCsvList,
+  partialText,
 } from "../format.js";
 import { parseDeclarativeActionString } from "../interactions.js";
 import type { CameraState, ExplorationSnapshot, LayerEntry } from "../types.js";
@@ -181,6 +183,7 @@ export class HonuaMapElement extends HonuaBaseElement {
     "popup-title",
     "tooltip",
     "color-field",
+    "load",
     "on-select",
     ...HONUA_COUPLING_ATTRIBUTES,
   ] as const;
@@ -204,6 +207,7 @@ export class HonuaMapElement extends HonuaBaseElement {
   #sc: HonuaClient | null = null;
   protected ls: ExplorationSnapshot | null = null;
   #iSt = false;
+  #giveNoArea: (() => void) | null = null;
   protected iLd = false;
   protected lBm: string | null = null;
   protected lCs = -1;
@@ -402,10 +406,12 @@ export class HonuaMapElement extends HonuaBaseElement {
       void this.#lSolo(localCtx, src);
     }
     this.#attrP();
+    if (this.canPublish("extent")) this.#giveNoArea = this.cx?.expectVisibleArea() ?? null;
     void this.#initR();
   }
 
   protected override onDisconnected(): void {
+    this.#giveNoArea?.();
     this.clearExtCam();
     if (this.#pRf && typeof cancelAnimationFrame === "function") cancelAnimationFrame(this.#pRf);
     this.#pRf = 0;
@@ -413,7 +419,7 @@ export class HonuaMapElement extends HonuaBaseElement {
     this.#g()?.dispose();
     this.scCtrl = null;
     this.pCam = null;
-    this.ready = false;
+    this.ready = this.iLd = false;
     this.#iSt = false;
     if (this.#sc) {
       void this.#sc.dispose();
@@ -545,6 +551,7 @@ export class HonuaMapElement extends HonuaBaseElement {
     if (this.svgMode) return;
     this.svgMode = true;
     this.ready = false;
+    this.#giveNoArea?.();
     const t = failedMap ?? this.ml;
     if (t) {
       try {
@@ -715,10 +722,12 @@ export class HonuaMapElement extends HonuaBaseElement {
 
   async #lSolo(ctx: ReturnType<typeof createExplorationContext>, sourceName: string): Promise<void> {
     const reg = getRegisteredHonuaSource(sourceName);
-    if (reg) return hydrateSourceInput(ctx, reg, sourceName, this.ga("color-field") ?? undefined);
+    const options = { colorField: this.ga("color-field") ?? undefined, load: parseLoadMode(this.ga("load")) };
+    if (reg) return hydrateSourceInput(ctx, reg, sourceName, options);
     this.#sc = createHonua();
     try {
-      await ctx.attachSource(await this.#sc.open(sourceName), { colorField: this.ga("color-field") ?? undefined });
+      const client = this.#sc;
+      await ctx.openSource(() => client.open(sourceName), options);
     } catch (e) {
       ctx.notify({ severity: "error", title: "Map source failed", detail: e instanceof Error ? e.message : String(e) });
     }
@@ -756,6 +765,7 @@ export class HonuaMapElement extends HonuaBaseElement {
     this.#iSt = true;
     const enterSvg = () => {
       this.svgMode = true;
+      this.#giveNoArea?.();
       const s = this.#sn();
       if (s && this.isConnected) {
         if (this.followsSlice("camera")) this.#apCam(s);
@@ -945,12 +955,14 @@ export class HonuaMapElement extends HonuaBaseElement {
 
   #uStat(snapshot: ExplorationSnapshot): void {
     if (!this.#stEl) return;
+    const { loading, refreshing, error, loadedRows } = snapshot;
     const shown = snapshot.features.length;
+    const count = partialText(loadedRows) || `${shown} / ${snapshot.allFeatures.length} features`;
     const inView = snapshot.extent ? snapshot.extentFeatures.length : shown;
     const af = Object.keys(snapshot.filterClauses).filter((k) => k !== "base").length + (snapshot.searchText ? 1 : 0);
     const viz = this.#gViz(snapshot);
     const items = [
-      `${shown} / ${snapshot.allFeatures.length} features`,
+      error ? `Could not load: ${error}` : loading || refreshing ? "Loading features…" : count,
       ...(snapshot.extent && inView !== shown ? [`${inView} in view`] : []),
       ...(af ? [`${af} active filter${af > 1 ? "s" : ""}`] : []),
       ...(viz ? [viz.kind] : []),

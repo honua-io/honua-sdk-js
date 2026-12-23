@@ -1,7 +1,7 @@
 import { createHonua, escapeHtml } from "@honua/sdk";
 import type { FilterExpr, HonuaClient, VisualizationPreset } from "@honua/sdk";
 import type { QueryFeature } from "@honua/sdk/query";
-import { isTruthyAttr, openRing } from "../cartography.js";
+import { isTruthyAttr, openRing, parseLoadMode } from "../cartography.js";
 import {
   type ContextRequestEvent,
   HONUA_EXPLORATION_CONTEXT_KEY,
@@ -10,7 +10,7 @@ import {
   onRegisteredHonuaSource,
 } from "../context-protocol.js";
 import { type ExplorationContext, createExplorationContext, getFeatureId } from "../context.js";
-import { ICONS, btnHtml } from "../format.js";
+import { ICONS, btnHtml, renderPartialPill } from "../format.js";
 import { ensureHonuaTheme } from "../theme.js";
 import type { ExplorationSnapshot, InteractionRule, RegisteredSourceInput } from "../types.js";
 import { BaseHTMLElement } from "./base.js";
@@ -37,6 +37,7 @@ export class HonuaExplorationElement extends BaseHTMLElement {
     "presentation",
     "theme",
     "color-field",
+    "load",
     "sync-url",
     "drawer-toggle",
     "visibility-toggle",
@@ -91,9 +92,8 @@ export class HonuaExplorationElement extends BaseHTMLElement {
 
   connectedCallback(): void {
     ensureHonuaTheme();
-    if (this.#context.isDisposed) {
-      this.#context = createExplorationContext();
-    }
+    const previous = this.#context.isDisposed ? this.#context : null;
+    if (previous) this.#context = createExplorationContext();
     this.addEventListener("context-request", this.#onContextRequest as EventListener);
     this.addEventListener("click", this.#onToggleClick);
     if (typeof document !== "undefined") {
@@ -106,7 +106,9 @@ export class HonuaExplorationElement extends BaseHTMLElement {
     }
     this.#readInline();
     this.#syncWidgets();
-    void this.#hydrateAttributes();
+    const hasSourceAttribute = Boolean(this.getAttribute("source"));
+    if (previous) this.#context.continueFrom(previous, { withData: !hasSourceAttribute });
+    if (hasSourceAttribute) void this.#hydrateAttributes();
     this.#startUrlSync();
   }
 
@@ -124,6 +126,7 @@ export class HonuaExplorationElement extends BaseHTMLElement {
     this.#stopUrlSync();
     this.#loadAbort?.abort();
     this.#loadAbort = null;
+    this.#hydrationKey = null;
     this.#context.dispose();
     if (this.#client) {
       void this.#client.dispose();
@@ -140,7 +143,7 @@ export class HonuaExplorationElement extends BaseHTMLElement {
       this.querySelectorAll("honua-map").forEach((el) => {
         (el as { syncTheme?: () => void }).syncTheme?.();
       });
-    } else if (name === "endpoint" || name === "source") {
+    } else if (name === "endpoint" || name === "source" || name === "load") {
       void this.#hydrateAttributes();
     } else if (name === "sync-url" || name === "share-toggle") {
       this.#startUrlSync();
@@ -360,7 +363,7 @@ export class HonuaExplorationElement extends BaseHTMLElement {
     const visLbl = hid ? "Show widgets" : "Hide widgets";
     const pop =
       hasS && this.#shareOpen
-        ? `<div class="honua-share-pop" role="menu">${btnHtml("honua-btn-sm", 'data-honua-share="link"', "Copy Link")}${btnHtml("honua-btn-sm", 'data-honua-share="embed"', "Copy Embed")}</div>`
+        ? `<div class="honua-share-pop" role="menu">${btnHtml("honua-btn-sm", 'data-honua-share="link"', "Copy Link")}${btnHtml("honua-btn-sm", 'data-honua-share="embed"', "Copy Embed")}${renderPartialPill(this.#context.getSnapshot().loadedRows)}</div>`
         : "";
     this.#widgetBar.innerHTML = `${hasD ? btnHtml("", `data-honua-toggle="${side}" aria-expanded="${exp}" aria-label="Toggle panel" title="Toggle panel"`, ICONS.menu) : ""}${hasV ? btnHtml(hid ? "is-active" : "", `data-honua-toggle="widgets" aria-pressed="${hid}" aria-label="${visLbl}" title="${visLbl}"`, hid ? ICONS.eyeOff : ICONS.eye) : ""}${hasS ? btnHtml(this.#shareOpen ? "is-active" : "", `data-honua-toggle="share" aria-expanded="${this.#shareOpen}" aria-label="Share map" title="Share map"`, ICONS.share) : ""}${pop}`;
   }
@@ -388,7 +391,11 @@ export class HonuaExplorationElement extends BaseHTMLElement {
         void navigator.clipboard?.writeText?.(kind === "embed" ? embedHtml : url)?.catch?.(() => {});
       } catch {}
       this.dispatchEvent(
-        new CustomEvent("honua:share", { bubbles: true, composed: true, detail: { kind, url, embedHtml } }),
+        new CustomEvent("honua:share", {
+          bubbles: true,
+          composed: true,
+          detail: { kind, url, embedHtml, loadedRows: this.#context.getSnapshot().loadedRows },
+        }),
       );
       const orig = shareBtn.textContent;
       shareBtn.textContent = "Copied!";
@@ -454,7 +461,7 @@ export class HonuaExplorationElement extends BaseHTMLElement {
     const src = this.getAttribute("source");
     const ep = this.getAttribute("endpoint");
     if (!src) return;
-    const key = `${ep ?? ""}::${src}`;
+    const key = `${ep ?? ""}::${src}::${this.getAttribute("load") ?? ""}`;
     if (this.#hydrationKey === key) return;
     this.#hydrationKey = key;
     const reg = getRegisteredHonuaSource(src);
@@ -483,12 +490,10 @@ export class HonuaExplorationElement extends BaseHTMLElement {
       this.#clientEndpoint = normalizedEndpoint;
     }
     const loc = parseSourceLocator(ep, src);
+    const client = this.#client;
     try {
-      const source = await this.#client.open(loc, { signal: abort.signal });
-      await this.#context.attachSource(source, {
-        colorField: this.getAttribute("color-field") ?? undefined,
-        signal: abort.signal,
-      });
+      const options = { ...this.#attachOptions(), signal: abort.signal };
+      await this.#context.openSource(() => client.open(loc, { signal: abort.signal }), options);
     } catch (err) {
       if (!abort.signal.aborted)
         this.#context.notify({
@@ -500,11 +505,13 @@ export class HonuaExplorationElement extends BaseHTMLElement {
   }
 
   async #hydrateInput(input: RegisteredSourceInput): Promise<void> {
-    await hydrateSourceInput(
-      this.#context,
-      input,
-      this.getAttribute("source") ?? "dataset",
-      this.getAttribute("color-field") ?? undefined,
-    );
+    await hydrateSourceInput(this.#context, input, this.getAttribute("source") ?? "dataset", this.#attachOptions());
+  }
+
+  #attachOptions() {
+    return {
+      colorField: this.getAttribute("color-field") ?? undefined,
+      load: parseLoadMode(this.getAttribute("load")),
+    };
   }
 }

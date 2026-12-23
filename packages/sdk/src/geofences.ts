@@ -2,7 +2,7 @@ import type { BBox, Feature, Geometry } from "geojson";
 import { bboxToGeometry } from "./bbox-geometry.js";
 import { type HonuaEventBus, createSubscription } from "./events.js";
 import { geometryIntersects, hasGeometry } from "./filter.js";
-import { queryAll } from "./query/index.js";
+import { queryAll } from "./query/collect.js";
 import type {
   FeatureDelta,
   GeofenceEvent,

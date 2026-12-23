@@ -25,7 +25,15 @@ export interface AutoBreaksOptions {
   readonly palette?: readonly string[] | string | boolean;
 }
 
+/** How many rows each category has, and how many have none. */
+export interface CategoryTally {
+  readonly counts: ReadonlyMap<string, number>;
+  readonly nulls: number;
+}
+
 export interface GroupCategoriesOptions {
+  /** Counts of the whole Layer and of the rows in scope, when the features are only a part of them. */
+  readonly tallies?: { readonly layer: CategoryTally; readonly scope: CategoryTally };
   readonly scopeFeatures?: readonly QueryFeature[];
   readonly explicitCategories?: Readonly<Record<string, string>>;
   readonly fallbackColors?: Readonly<Record<string, string>>;
@@ -211,10 +219,7 @@ export function resolveProportionalRadius(
   return computeAreaScaledRadius(num, valueRange[0], valueRange[1], radiusRange[0], radiusRange[1]);
 }
 
-function tallyCategoryField(
-  list: readonly QueryFeature[],
-  field: string,
-): { counts: Map<string, number>; nulls: number } {
+function tallyCategoryField(list: readonly QueryFeature[], field: string): CategoryTally {
   const counts = new Map<string, number>();
   let nulls = 0;
   for (const f of list) {
@@ -234,8 +239,9 @@ export function groupCategoriesWithOverflow(
   const maxCats = Math.max(1, options?.maxCategories ?? MAX_QUALITATIVE_CATEGORIES);
   const otherLabel = options?.otherLabel ?? "Other";
   const otherColor = options?.otherColor ?? DEFAULT_OTHER_COLOR;
-  const globalCounts = tallyCategoryField(allFeatures, field).counts;
-  const { counts: scopeCounts, nulls: nullCount } = tallyCategoryField(options?.scopeFeatures ?? allFeatures, field);
+  const { counts: globalCounts } = options?.tallies?.layer ?? tallyCategoryField(allFeatures, field);
+  const { counts: scopeCounts, nulls: nullCount } =
+    options?.tallies?.scope ?? tallyCategoryField(options?.scopeFeatures ?? allFeatures, field);
   const keys = [
     ...new Set<string>([
       ...Object.keys(options?.explicitCategories ?? {}),

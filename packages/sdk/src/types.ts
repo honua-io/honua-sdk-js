@@ -198,6 +198,18 @@ export interface HonuaQuery {
   readonly crs?: number | string;
 }
 
+/** How much of a Layer to load: its first page, the rows in the visible area, or every row. */
+export type LoadMode = "page" | "viewport" | "all";
+
+/** How much of a Layer was loaded. */
+export interface LoadedRows {
+  readonly rowsLoaded: number;
+  /** Rows that match the query in the whole Layer, or null when the source cannot count them. */
+  readonly rowsTotal: number | null;
+  /** Why rows are missing: only the first page or the visible area was loaded, or a row limit was reached. */
+  readonly partialReason: "page" | "viewport" | "limit" | null;
+}
+
 export interface ExecutionReceipt {
   readonly sourceId: string;
   readonly protocol: SourceProtocol;
@@ -296,6 +308,9 @@ export interface HonuaEventMap {
   readonly "feature.selected": { readonly feature: Feature | null; readonly sourceId?: string };
   readonly "feature.hovered": { readonly feature: Feature | null; readonly sourceId?: string };
   readonly "map.ready": { readonly sourceId?: string };
+  readonly "layer.loaded": { readonly sourceId: string; readonly loadedRows: LoadedRows };
+  /** A load of a mounted source failed. The map keeps the rows of the last one that succeeded. */
+  readonly "layer.error": { readonly sourceId: string; readonly error: Error };
   readonly "map.viewport": { readonly bbox: BBox; readonly zoom: number; readonly center: [number, number] };
   readonly "realtime.delta": FeatureDelta<Record<string, unknown>>;
   readonly "realtime.snapshot": FeatureDelta<Record<string, unknown>>;
@@ -504,7 +519,13 @@ export interface MountOptions {
   readonly query?: HonuaQuery;
   readonly popup?: string | PopupConfig | ((feature: Feature) => string);
   readonly tooltip?: string | ((feature: Feature) => string);
-  readonly viewportQuery?: boolean | { readonly limit?: number; readonly debounceMs?: number };
+  /**
+   * How much of the Layer to load. By default a Layer of up to 10,000 rows is loaded whole, and a larger one by its
+   * visible area.
+   */
+  readonly load?: LoadMode;
+  /** Longest wait for the basemap in milliseconds before the mount fails. Default: 30,000. */
+  readonly basemapTimeoutMs?: number;
   readonly maplibre?: unknown;
   readonly signal?: AbortSignal;
 }
@@ -553,12 +574,16 @@ export interface MountedMap extends AsyncDisposable {
   readonly map: HonuaMapLike;
   readonly ready: Promise<void>;
   readonly sourceId: string;
+  /** Show another source. Its id must differ from the ones that are already mounted. */
   addLayer(
     source: string | SourceLocator | HonuaSource<any>,
     options?: Omit<MountOptions, "source" | "center" | "zoom" | "basemap" | "maplibre">,
   ): Promise<string>;
   setFeatures(features: FeatureCollection<Geometry | null> | readonly QueryFeature[], sourceId?: string): void;
+  /** Narrow the rows that the mount options select. Null shows all of those rows again. */
   setFilter(expr: FilterExpr | null, sourceId?: string): Promise<void>;
+  /** How much of a mounted source the map holds, or null for tiles and for features set by the app. */
+  loadedRows(sourceId?: string): LoadedRows | null;
   setVisualization(preset: VisualizationPreset | null, sourceId?: string): void;
   fitBounds(bbox: BBox, options?: { readonly padding?: number; readonly maxZoom?: number }): void;
   on<K extends keyof HonuaEventMap>(

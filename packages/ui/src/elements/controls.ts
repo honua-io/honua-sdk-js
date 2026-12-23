@@ -1,6 +1,7 @@
 import { escapeHtml, filter } from "@honua/sdk";
 import type { FilterExpr, HonuaClient } from "@honua/sdk";
 import {
+  type LegendModelOptions,
   type SnapshotLegend,
   type SnapshotLegendItem,
   buildLegendModel,
@@ -8,145 +9,46 @@ import {
   captureMapSnapshot,
   clampLayerOpacity,
   filterFeaturesBySearch,
+  legendCategoryField,
   renderTocBodyHtml,
 } from "@honua/sdk/cartography";
 import { isTruthyAttr, resolveBasemapStyleSpec } from "../cartography.js";
 import { getFeatureId } from "../context.js";
 import {
   ICONS,
+  UNREADABLE,
   btnHtml,
   downloadBlob,
   downloadHref,
   emptyHtml,
+  exportFileName,
   formatLabel,
   formatMetricValue,
   metaHtml,
   panelHtml,
   parseCsvList,
+  partialText,
+  renderPartialPill,
   swatchHtml,
 } from "../format.js";
-import type { ExplorationSnapshot, LayerEntry } from "../types.js";
+import type { ChartGroups, ExplorationSnapshot, LayerEntry, ReadingStatus } from "../types.js";
 import { BaseHTMLElement, HONUA_COUPLING_ATTRIBUTES, HonuaBaseElement } from "./base.js";
+import {
+  type LayerAction,
+  type LayerActionsCallback,
+  type NestedLayerEntry,
+  layerPath,
+  matchesGroup,
+  mountLayerActions,
+  nestTocGroups,
+} from "./layer-tree.js";
 import type { HonuaGeocodeResult, HonuaGeocoder } from "./search-geocode.js";
 
-export type { HonuaGeocodeResult, HonuaGeocoder };
+export type { HonuaGeocodeResult, HonuaGeocoder, LayerAction, LayerActionsCallback };
 
-export interface LayerAction {
-  readonly id: string;
-  readonly label: string;
-  readonly icon?: string;
-  readonly title?: string;
-  readonly onClick?: (layer: LayerEntry) => void;
-}
-
-export type LayerActionsCallback = (layer: LayerEntry) => readonly LayerAction[] | string | null | undefined;
-
-type NestedLayerEntry = LayerEntry & { readonly parentGroup?: string };
-
-const layerPath = (l: NestedLayerEntry): string[] =>
-  [l.parentGroup, l.group]
-    .flatMap((r) =>
-      r?.trim()
-        ? r
-            .trim()
-            .split(/\s*\/\s*/)
-            .flatMap((s) => (/\d\.\d/.test(s) ? [s] : s.split(/\s*\.\s*/)))
-        : [],
-    )
-    .filter(Boolean);
-
-const matchesGroup = (l: NestedLayerEntry, target: string): boolean => {
-  if (l.group?.trim() === target) return true;
-  const full = layerPath(l).join(" / ");
-  return full === target || full.startsWith(`${target} / `);
-};
-
-function cloneGroupNode(proto: HTMLElement, path: string, col: ReadonlySet<string>): HTMLElement {
-  const el = proto.cloneNode(true) as HTMLElement;
-  el.dataset.layerGroup = path;
-  const h = el.firstElementChild!;
-  const cb = h.firstElementChild as HTMLElement;
-  const tb = h.lastElementChild as HTMLElement;
-  const b = el.lastElementChild as HTMLElement;
-  cb.dataset.groupCollapse = tb.dataset.groupToggle = path;
-  b.innerHTML = "";
-  b.hidden = col.has(path);
-  cb.setAttribute("aria-expanded", String(!b.hidden));
-  return el;
-}
-
-function updateGroupCounters(gs: Map<string, HTMLElement>, layers: readonly NestedLayerEntry[]): void {
-  for (const [path, el] of gs) {
-    const ms = layers.filter((l) => matchesGroup(l, path));
-    const vis = ms.filter((l) => l.visible).length;
-    const h = el.firstElementChild!;
-    h.firstElementChild!.children[2].textContent = `${vis}/${ms.length}`;
-    const tb = h.lastElementChild as HTMLElement;
-    tb.setAttribute("aria-pressed", String(vis > 0));
-    tb.innerHTML = vis > 0 ? ICONS.eye : ICONS.eyeOff;
-  }
-}
-
-function nestTocGroups(list: Element, layers: readonly NestedLayerEntry[], col: ReadonlySet<string>): void {
-  const gs = new Map<string, HTMLElement>();
-  for (const el of list.querySelectorAll<HTMLElement>("[data-layer-group]")) {
-    if (el.dataset.layerGroup) gs.set(el.dataset.layerGroup, el);
-  }
-  const proto = gs.values().next().value;
-  if (!proto) return;
-  const mk = (path: string): HTMLElement => {
-    let el = gs.get(path);
-    const segs = path.split(" / ");
-    if (!el) {
-      el = cloneGroupNode(proto, path, col);
-      gs.set(path, el);
-    }
-    el.dataset.groupDepth = String(segs.length - 1);
-    el.firstElementChild!.firstElementChild!.children[1].textContent = segs.at(-1)!;
-    if (segs.length > 1) {
-      el.style.marginLeft = "10px";
-      const p = mk(segs.slice(0, -1).join(" / "));
-      if (!p.parentElement) list.insertBefore(p, el.parentElement === list ? el : null);
-      if (el.parentElement !== p.lastElementChild) p.lastElementChild!.appendChild(el);
-    }
-    return el;
-  };
-  for (const path of [...gs.keys()]) mk(path);
-  updateGroupCounters(gs, layers);
-}
-
-interface LayerActionsOpts {
-  readonly list: Element;
-  readonly layers: readonly LayerEntry[];
-  readonly cb: LayerActionsCallback | null;
-  readonly sl: string;
-}
-
-function mountLayerActions({ list, layers, cb, sl }: LayerActionsOpts): Map<string, LayerAction> {
-  const actions = new Map<string, LayerAction>();
-  if (!cb && !sl) return actions;
-  for (const row of list.querySelectorAll<HTMLElement>("[data-toc-layer]")) {
-    const l = layers.find((x) => x.id === row.dataset.tocLayer);
-    const bar = row.querySelector(".honua-toc-actions");
-    if (!l || !bar) continue;
-    const res = cb?.(l);
-    const wrap = (h: string) => `<span class="honua-toc-custom-actions">${h}</span>`;
-    const html =
-      (sl ? wrap(sl) : "") +
-      (typeof res === "string" && res
-        ? wrap(res)
-        : Array.isArray(res)
-          ? res
-              .map((a) => {
-                actions.set(`${l.id}::${a.id}`, a);
-                return `<button type="button" class="honua-toc-btn" data-layer-action="${escapeHtml(a.id)}" data-layer-action-for="${escapeHtml(l.id)}" title="${escapeHtml(a.title ?? a.label)}" aria-label="${escapeHtml(a.label)}">${a.icon ?? escapeHtml(a.label)}</button>`;
-              })
-              .join("")
-          : "");
-    if (html) bar.insertAdjacentHTML("beforeend", html);
-  }
-  return actions;
-}
+/** Rows of the Layer that match the filters, also when not all of them are loaded. */
+const matchingRows = ({ loadedRows, features }: ExplorationSnapshot): number =>
+  (loadedRows?.partialReason ? loadedRows.rowsTotal : null) ?? features.length;
 
 const GHOST_SM = "honua-btn-ghost honua-btn-sm";
 const findMapEl = (el: Element) =>
@@ -386,9 +288,13 @@ export class HonuaLayerListElement extends HonuaBaseElement {
     this.#bn();
     this.#sh(this.ga("label") ?? "Layers");
     const ce = this.querySelector("[data-toc-count]");
-    if (ce) ce.textContent = `${snapshot.layers.filter((l) => l.visible).length}/${snapshot.layers.length}`;
+    const hasLayers = snapshot.layers.length > 0;
+    const loadBody = this.rowsBody(snapshot);
+    const partialPill = renderPartialPill(snapshot.loadedRows);
+    const visibleCount = snapshot.layers.filter((l) => l.visible).length;
+    if (ce) ce.textContent = loadBody && !hasLayers ? "" : `${visibleCount}/${snapshot.layers.length}`;
     const opts = {
-      primaryCount: snapshot.features.length,
+      primaryCount: matchingRows(snapshot),
       query: this.#q,
       collapsedGroups: this.#c,
       expandedLayers: this.#e,
@@ -396,7 +302,7 @@ export class HonuaLayerListElement extends HonuaBaseElement {
       allowZoom,
       showOpacity,
     };
-    const key = `${buildTocStructKey(snapshot.layers, opts)}\u001d${snapshot.layers.map((l) => (l as NestedLayerEntry).parentGroup ?? "").join("|")}\u001d${this.#av}`;
+    const key = `${buildTocStructKey(snapshot.layers, opts)}\u001d${snapshot.layers.map((l) => (l as NestedLayerEntry).parentGroup ?? "").join("|")}\u001d${this.#av}\u001d${loadBody}\u001d${partialPill}`;
     if (key === this.#k) {
       this.#op(snapshot);
       return;
@@ -404,22 +310,44 @@ export class HonuaLayerListElement extends HonuaBaseElement {
     this.#k = key;
     const list = this.querySelector(".honua-toc-list");
     if (!list) return;
-    const hasN = snapshot.layers.some((l) => layerPath(l as NestedLayerEntry).length > 1);
+    if (!hasLayers && loadBody) {
+      list.innerHTML = loadBody;
+      return;
+    }
+    this.#drawLayers(snapshot.layers, opts);
+    list.insertAdjacentHTML("afterbegin", loadBody + partialPill);
+  }
+
+  #drawLayers(layers: readonly LayerEntry[], options: Omit<Parameters<typeof renderTocBodyHtml>[1], "icons">): void {
+    const list = this.querySelector(".honua-toc-list")!;
+    const hasN = layers.some((l) => layerPath(l as NestedLayerEntry).length > 1);
     const norm = hasN
-      ? snapshot.layers.map((l) => {
+      ? layers.map((l) => {
           const p = layerPath(l as NestedLayerEntry).join(" / ");
           return p ? { ...l, group: p } : l;
         })
-      : snapshot.layers;
-    list.innerHTML = renderTocBodyHtml(norm, { ...opts, icons: ICONS });
-    if (hasN) nestTocGroups(list, snapshot.layers as readonly NestedLayerEntry[], this.#c);
-    this.#am = mountLayerActions({ list, layers: snapshot.layers, cb: this.#ac, sl: this.#sl });
+      : layers;
+    list.innerHTML = renderTocBodyHtml(norm, { ...options, icons: ICONS });
+    if (hasN) nestTocGroups(list, layers as readonly NestedLayerEntry[], this.#c);
+    this.#am = mountLayerActions({ list, layers, cb: this.#ac, sl: this.#sl });
   }
 }
 
 export type { SnapshotLegend, SnapshotLegendItem };
 
 const fmtCompact = (v: number) => formatMetricValue(v, { format: "compact" });
+
+interface LegendCounts {
+  readonly status: ReadingStatus;
+  readonly tallies: NonNullable<LegendModelOptions["tallies"]>;
+}
+
+const NO_CATEGORY = "Unknown";
+
+const tallyOf = ({ groups }: ChartGroups) => ({
+  counts: new Map(groups.flatMap((group) => (group.category === NO_CATEGORY ? [] : [[group.category, group.count]]))),
+  nulls: groups.find((group) => group.category === NO_CATEGORY)?.count ?? 0,
+});
 
 export class HonuaLegendElement extends HonuaBaseElement {
   static readonly observedAttributes = [
@@ -435,12 +363,43 @@ export class HonuaLegendElement extends HonuaBaseElement {
     super("legend");
   }
 
+  /** The counts of a category legend from server statistics, or null when the loaded rows give the legend. */
+  #readCounts(snapshot: ExplorationSnapshot): LegendCounts | null {
+    const field = legendCategoryField(snapshot, this.ga("field"));
+    if (!field || !this.cx?.readsStatistics || snapshot.loading || snapshot.error) return null;
+    const options = { followExtent: this.followsSlice("extent"), ignoreFilters: !this.followsSlice("filters") };
+    const layer = this.cx.readGroups(field, "count", undefined, undefined, {
+      followExtent: false,
+      ignoreFilters: true,
+    });
+    const scope = this.cx.readGroups(field, "count", undefined, "legend", options);
+    const isIn = (status: ReadingStatus) => layer.status === status || scope.status === status;
+    const hasBoth = layer.groups.length > 0 && scope.status === "ready";
+    return {
+      status: isIn("failed") ? "failed" : hasBoth ? "ready" : isIn("loading") ? "loading" : "ready",
+      tallies: { layer: tallyOf(layer), scope: tallyOf(scope) },
+    };
+  }
+
+  #pendingBody(snapshot: ExplorationSnapshot, counts: LegendCounts | null): string {
+    if (!counts) return this.rowsBody(snapshot);
+    const { status } = counts;
+    return this.loadBody({ ...snapshot, loading: status === "loading" }, status === "failed" ? UNREADABLE : "");
+  }
+
   protected override render(snapshot: ExplorationSnapshot): void {
     const title = this.ga("title") ?? "Legend";
+    const counts = this.#readCounts(snapshot);
+    const loadBody = this.#pendingBody(snapshot, counts);
+    if (loadBody) {
+      this.innerHTML = panelHtml(escapeHtml(title), loadBody, "", "honua-legend-items", "honua-legend-header");
+      return;
+    }
     const interactive = isTruthyAttr(this, "interactive") && this.canPublish("filters") && snapshot.capabilities.filter;
     const model = buildLegendModel(snapshot, this.vis(snapshot, "legend"), {
       field: this.ga("field"),
       unit: this.ga("unit"),
+      tallies: counts?.tallies,
       activeClause: this.followsSlice("filters") ? snapshot.filterClauses.legend : undefined,
       formatLabel,
       formatCompact: fmtCompact,
@@ -471,7 +430,7 @@ export class HonuaLegendElement extends HonuaBaseElement {
     this.innerHTML = panelHtml(
       `${escapeHtml(title)}${subtitle ? `<span class="honua-panel-meta" style="font-weight:400">· ${escapeHtml(subtitle)}</span>` : ""}`,
       intHtml || statHtml || ovHtml ? `${statHtml}${intHtml}${ovHtml}` : emptyHtml("No legend items."),
-      `<div class="honua-panel-actions">${this.scope(snapshot, this.vis(snapshot).length)}${hasAct && interactive ? btnHtml(GHOST_SM, "data-legend-reset", "Clear") : ""}</div>`,
+      `<div class="honua-panel-actions">${this.scope(snapshot, this.vis(snapshot).length)}${counts ? "" : renderPartialPill(snapshot.loadedRows)}${hasAct && interactive ? btnHtml(GHOST_SM, "data-legend-reset", "Clear") : ""}</div>`,
       "honua-legend-items",
       "honua-legend-header",
     );
@@ -605,6 +564,12 @@ export class HonuaSearchElement extends HonuaBaseElement {
       .join("");
   }
 
+  #describeMatches(snapshot: ExplorationSnapshot): string {
+    const { error, loadedRows, features, allFeatures } = snapshot;
+    if (error || this.rowsBody(snapshot)) return error ? "Unavailable" : "…";
+    return partialText(loadedRows) || `${features.length}/${allFeatures.length}`;
+  }
+
   #pk(r: HonuaGeocodeResult): void {
     if (this.#in) this.#in.value = r.label;
     this.#sr([]);
@@ -631,7 +596,7 @@ export class HonuaSearchElement extends HonuaBaseElement {
       this.#in.disabled = !ok;
       if (this.#in.value !== snapshot.searchText && !g) this.#in.value = snapshot.searchText;
     }
-    if (this.#mt) this.#mt.textContent = `${snapshot.features.length}/${snapshot.allFeatures.length}`;
+    if (this.#mt) this.#mt.textContent = this.#describeMatches(snapshot);
   }
 }
 
@@ -659,7 +624,10 @@ export class HonuaExportElement extends HonuaBaseElement {
     const scopeF = this.vis(snapshot);
     const count = scopeF.length;
     const isMap = (f: string) => f === "png" || f === "style";
-    const isDis = (f: string) => !isMap(f) && (!snapshot.capabilities.query || !count);
+    const { loadedRows } = snapshot;
+    const partial = partialText(loadedRows);
+    const cannotExport = !snapshot.capabilities.query || !count || snapshot.loading || snapshot.error !== null;
+    const isDis = (f: string) => !isMap(f) && cannotExport;
     const lblF = (f: string) => (f === "geojson" ? "GeoJSON" : f === "style" ? "Style" : f.toUpperCase());
 
     const ea = (f: string) => `data-export-btn data-export-format="${escapeHtml(f)}" ${isDis(f) ? "disabled" : ""}`;
@@ -668,9 +636,9 @@ export class HonuaExportElement extends HonuaBaseElement {
         ? btnHtml(
             "",
             ea(list[0]),
-            `${ICONS.download}<span>${escapeHtml(this.ga("label") ?? `Export ${lblF(list[0])}`)}</span>${isMap(list[0]) ? "" : metaHtml(`(${count})`)}`,
+            `${ICONS.download}<span>${escapeHtml(this.ga("label") ?? `Export ${lblF(list[0])}`)}</span>${isMap(list[0]) || snapshot.error || this.rowsBody(snapshot) ? "" : metaHtml(`(${partial || count})`)}`,
           )
-        : `<div class="honua-basemap-bar">${list.map((f) => btnHtml("honua-btn-sm", ea(f), `${ICONS.download}<span>${escapeHtml(lblF(f))}</span>`)).join("")}</div>`;
+        : `<div class="honua-basemap-bar">${list.map((f) => btnHtml("honua-btn-sm", ea(f), `${ICONS.download}<span>${escapeHtml(lblF(f))}</span>`)).join("")}${renderPartialPill(loadedRows)}</div>`;
 
     this.on<HTMLButtonElement>("[data-export-btn]", (btn) => {
       const f = btn.dataset.exportFormat ?? list[0];
@@ -679,14 +647,14 @@ export class HonuaExportElement extends HonuaBaseElement {
       const base = fnAttr ?? snapshot.sourceId ?? "honua-export";
       const mapEl = findMapEl(this);
       const emitExp = (filename: string, content: string, extra?: Record<string, unknown>) =>
-        this.emit("honua:export", { format: f, filename, count, content, ...extra });
+        this.emit("honua:export", { format: f, filename, count, content, loadedRows, ...extra });
       if (f === "png") {
         const snap = captureMapSnapshot(mapEl, {
-          title: this.ga("title") ?? this.ga("label") ?? undefined,
+          title: [this.ga("title") ?? this.ga("label"), partial].filter(Boolean).join(" · "),
           snapshot,
           scopeFeatures: scopeF,
         });
-        const fn = base.endsWith(".png") ? base : `${base}.png`;
+        const fn = exportFileName(base.endsWith(".png") ? base : `${base}.png`, loadedRows);
         const dataUrl = snap?.dataUrl ?? "";
         emitExp(fn, dataUrl, { dataUrl });
         if (dataUrl) downloadHref(dataUrl, fn);
@@ -709,7 +677,7 @@ export class HonuaExportElement extends HonuaBaseElement {
           : f === "geojson"
             ? [this.cx.exportGeoJson(scOpts), "geojson", "application/geo+json"]
             : [this.cx.exportCsv(ef.length ? ef : undefined, scOpts), "csv", "text/csv;charset=utf-8"];
-      const fn = fnAttr ?? `${base}.${ext}`;
+      const fn = exportFileName(fnAttr ?? `${base}.${ext}`, f === "style" ? null : loadedRows);
       emitExp(fn, payload);
       downloadBlob(payload, mime, fn);
     });
@@ -749,14 +717,26 @@ export class HonuaAlertBannerElement extends HonuaBaseElement {
     super("alert-banner");
   }
 
+  /** "All clear" is only true when the rules have seen every row. */
+  #nominalHtml({ loading, refreshing, error, loadedRows, features }: ExplorationSnapshot): string {
+    if (error) return `<div class="honua-error" role="status">Alerts could not be checked: ${escapeHtml(error)}</div>`;
+    const unchecked =
+      loading || refreshing
+        ? "Checking for alerts…"
+        : loadedRows
+          ? loadedRows.partialReason && `No alerts in the loaded rows. ${partialText(loadedRows)}`
+          : "No data to check for alerts";
+    if (unchecked) return `<div class="honua-alert-unchecked" role="status">${metaHtml(unchecked)}</div>`;
+    const label = this.ga("nominal-label") ?? "All monitored geofences clear · Live stream active";
+    return `<div class="honua-alert-nominal" role="status"><span class="honua-alert-main"><span class="honua-pulse-dot"></span><span>${escapeHtml(label)}</span></span>${metaHtml(`${features.length} tracked`)}</div>`;
+  }
+
   protected override render(snapshot: ExplorationSnapshot): void {
     const maxI = this.gn("max-items");
     const allowAck = this.hasAttribute("allow-acknowledge");
     const alerts = snapshot.alerts.slice(0, maxI && maxI > 0 ? Math.floor(maxI) : 3);
     if (!alerts.length) {
-      this.innerHTML = this.hasAttribute("show-nominal")
-        ? `<div class="honua-alert-nominal" role="status"><span class="honua-alert-main"><span class="honua-pulse-dot"></span><span>${escapeHtml(this.ga("nominal-label") ?? "All monitored geofences clear · Live stream active")}</span></span>${metaHtml(`${snapshot.features.length} tracked`)}</div>`
-        : "";
+      this.innerHTML = this.hasAttribute("show-nominal") ? this.#nominalHtml(snapshot) : "";
       return;
     }
     this.innerHTML = `<div class="honua-alert-stack">${alerts
