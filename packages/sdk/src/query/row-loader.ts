@@ -1,0 +1,210 @@
+import type { BBox, Geometry } from "geojson";
+import { HonuaCapabilityNotSupportedError, HonuaValidationError } from "../errors.js";
+import { filter } from "../filter.js";
+import type { FilterExpr, HonuaQuery, HonuaSource, LoadMode, LoadedRows, SourceMetadata } from "../types.js";
+import { type CollectedFeatures, queryAll } from "./collect.js";
+
+/** A Layer with more rows than this is not loaded whole unless `load` is `all`. */
+export const WHOLE_LAYER_ROW_LIMIT = 10_000;
+/** The most rows that one visible area loads, unless the query has its own `limit`. */
+export const VISIBLE_AREA_ROW_LIMIT = 5_000;
+
+export interface LoadOptions {
+  /** How much to load. By default a Layer is loaded whole up to `WHOLE_LAYER_ROW_LIMIT` rows, else by visible area. */
+  readonly load?: LoadMode;
+}
+
+export interface LoadedFeatures<P extends Record<string, unknown>> extends CollectedFeatures<P> {
+  readonly loadedRows: LoadedRows;
+}
+
+/** What narrows a load: a filter on top of the query, and the visible area or a geometry in its place. */
+export interface RowScope {
+  readonly filter?: FilterExpr | null;
+  readonly visibleArea?: BBox | null;
+  readonly intersects?: Geometry | null;
+}
+
+type CountQuery = Parameters<HonuaSource["count"]>[0];
+type RowReader<P extends Record<string, unknown>> = {
+  readonly source: HonuaSource<P>;
+  readonly query: HonuaQuery;
+  readonly signal: AbortSignal;
+  /** Number of rows that match the query in the whole Layer, or null when the source cannot tell. */
+  readonly countRows: () => Promise<number | null>;
+};
+
+const hasGeometryFilter = ({ intersects, within, contains }: HonuaQuery) => Boolean(intersects ?? within ?? contains);
+
+const either = (caller: AbortSignal | undefined, own: AbortSignal) => (caller ? AbortSignal.any([caller, own]) : own);
+
+/** The extent that a source declares, when it is in longitude and latitude. */
+export const lonLatExtent = (metadata: SourceMetadata | null): BBox | null =>
+  metadata?.bbox && (!metadata.crs || /(?:CRS84|\b4326)$/i.test(metadata.crs)) ? metadata.bbox : null;
+
+/** A view that reaches over the edge of the world reads the full width, so no row on the other side is missed. */
+function withinWorld([west, south, east, north]: BBox): BBox {
+  const crossesEdge = west < -180 || east > 180;
+  return [crossesEdge ? -180 : west, Math.max(-90, south), crossesEdge ? 180 : east, Math.min(90, north)];
+}
+
+/** The part of the visible area inside the query's own area, or null when they do not touch. */
+function overlap(area: BBox, own: BBox | undefined): BBox | null {
+  if (!own) return area;
+  const [west, south] = [Math.max(area[0], own[0]), Math.max(area[1], own[1])];
+  const [east, north] = [Math.min(area[2], own[2]), Math.min(area[3], own[3])];
+  return west <= east && south <= north ? [west, south, east, north] : null;
+}
+
+async function countOf(source: HonuaSource<any>, query: HonuaQuery, signal?: AbortSignal): Promise<number | null> {
+  const { where, filter: expr, bbox, intersects, within, contains, time } = query;
+  const scope: CountQuery = { where, filter: expr, bbox, intersects, within, contains, time };
+  try {
+    return await source.count(scope, { signal });
+  } catch (error) {
+    if (error instanceof HonuaCapabilityNotSupportedError) return null;
+    throw error;
+  }
+}
+
+function describe<P extends Record<string, unknown>>(
+  rows: CollectedFeatures<P>,
+  rowsTotal: number | null,
+  partialReason: LoadedRows["partialReason"],
+): LoadedFeatures<P> {
+  const rowsLoaded = rows.features.length;
+  return { ...rows, loadedRows: { rowsLoaded, rowsTotal: partialReason ? rowsTotal : rowsLoaded, partialReason } };
+}
+
+async function readPage<P extends Record<string, unknown>>(reader: RowReader<P>): Promise<LoadedFeatures<P>> {
+  const { source, query, signal, countRows } = reader;
+  const page = await source.query(query, { signal });
+  const isPartial = page.truncated || Boolean(query.offset);
+  return describe(page, isPartial ? await countRows() : null, isPartial ? "page" : null);
+}
+
+async function readAll<P extends Record<string, unknown>>(reader: RowReader<P>): Promise<LoadedFeatures<P>> {
+  const { source, query, signal, countRows } = reader;
+  const rows = await queryAll(source, query, { signal });
+  const isPartial = rows.truncated || Boolean(query.offset);
+  return describe(rows, isPartial ? await countRows() : null, isPartial ? "limit" : null);
+}
+
+async function readVisibleArea<P extends Record<string, unknown>>(
+  reader: RowReader<P>,
+  area: BBox,
+): Promise<LoadedFeatures<P>> {
+  const { source, query, signal, countRows } = reader;
+  const bbox = overlap(withinWorld(area), query.bbox);
+  const areaQuery = { ...query, limit: query.limit ?? VISIBLE_AREA_ROW_LIMIT, ...(bbox && { bbox }) };
+  const nothing: CollectedFeatures<P> = { type: "FeatureCollection", features: [], truncated: false };
+  const [rows, rowsTotal] = await Promise.all([bbox ? queryAll(source, areaQuery, { signal }) : nothing, countRows()]);
+  const isWhole = !rows.truncated && rows.features.length === rowsTotal;
+  return describe(rows, rowsTotal, isWhole ? null : rows.truncated ? "limit" : "viewport");
+}
+
+/**
+ * Loads one source for a map or a dashboard. It keeps the query, and builds every request from it and the current
+ * scope. A newer load cancels the one before it, whose result is then `null`.
+ */
+export class RowLoader<P extends Record<string, unknown> = Record<string, unknown>> {
+  readonly #source: HonuaSource<P>;
+  readonly #query: HonuaQuery;
+  #mode: LoadMode | null;
+  #current: AbortController | null = null;
+  #counted: { readonly key: string; readonly total: Promise<number | null>; readonly stop: AbortController } | null =
+    null;
+
+  constructor(source: HonuaSource<P>, { load, ...query }: HonuaQuery & LoadOptions = {}) {
+    this.#source = source;
+    this.#query = query;
+    this.#mode = load ?? null;
+  }
+
+  /** Null until the first load has settled how much to load. */
+  get mode(): LoadMode | null {
+    return this.#mode;
+  }
+
+  cancel(): void {
+    this.#current?.abort();
+    this.#current = null;
+    this.#counted?.stop.abort();
+    this.#counted = null;
+  }
+
+  async load(scope: RowScope = {}, signal?: AbortSignal): Promise<LoadedFeatures<P> | null> {
+    this.#current?.abort();
+    const current = new AbortController();
+    this.#current = current;
+    try {
+      const rows = await this.#read(scope, either(signal, current.signal), signal);
+      return this.#current === current ? rows : null;
+    } catch (error) {
+      if (this.#current !== current) return null;
+      throw error;
+    }
+  }
+
+  /** Settle how much to load, without loading rows where the source can count them. */
+  async settleMode(signal?: AbortSignal): Promise<LoadMode> {
+    if (this.#mode) return this.#mode;
+    const total = await countOf(this.#source, this.#query, signal);
+    const isWhole =
+      total === null ? !(await this.#source.query(this.#query, { signal })).truncated : total <= WHOLE_LAYER_ROW_LIMIT;
+    this.#mode ??= isWhole ? "all" : "viewport";
+    return this.#mode;
+  }
+
+  async #read(scope: RowScope, signal: AbortSignal, caller?: AbortSignal): Promise<LoadedFeatures<P>> {
+    const mode = await this.settleMode(signal);
+    const query = this.#narrow(scope);
+    const reader = { source: this.#source, query, signal, countRows: () => this.#countRows(query, caller) };
+    if (mode === "all") return readAll(reader);
+    if (mode === "viewport" && hasGeometryFilter(query)) {
+      return readAll({ ...reader, query: { ...query, limit: query.limit ?? VISIBLE_AREA_ROW_LIMIT } });
+    }
+    return mode === "viewport" && scope.visibleArea ? readVisibleArea(reader, scope.visibleArea) : readPage(reader);
+  }
+
+  #narrow({ filter: expr, intersects }: RowScope): HonuaQuery {
+    const own = this.#query;
+    const combined = own.filter && expr ? filter.and(own.filter, expr) : (expr ?? own.filter);
+    return { ...own, ...(combined && { filter: combined }), ...(intersects && { intersects }) };
+  }
+
+  /** Moving the visible area does not change the total, so one count serves until the filter changes. */
+  #countRows(query: HonuaQuery, caller?: AbortSignal): Promise<number | null> {
+    const key = JSON.stringify([query.filter, query.intersects]);
+    if (this.#counted?.key !== key) {
+      this.#counted?.stop.abort();
+      const stop = new AbortController();
+      const total = countOf(this.#source, query, either(caller, stop.signal));
+      const counted = { key, total, stop };
+      this.#counted = counted;
+      total.catch(() => {
+        if (this.#counted === counted) this.#counted = null;
+      });
+    }
+    return this.#counted!.total;
+  }
+}
+
+/**
+ * Load a source and say how much of it was loaded. With `load: "viewport"` the visible area is the query's `bbox`.
+ * Without `load`, a Layer of up to `WHOLE_LAYER_ROW_LIMIT` rows is loaded whole. A larger one is loaded by its
+ * visible area, or by its first page when the query has no `bbox`.
+ */
+export async function loadFeatures<P extends Record<string, unknown>>(
+  source: HonuaSource<P>,
+  query: HonuaQuery & LoadOptions = {},
+  options: { readonly signal?: AbortSignal } = {},
+): Promise<LoadedFeatures<P>> {
+  const { bbox, ...rest } = query;
+  if (query.load === "viewport" && !bbox) {
+    throw new HonuaValidationError('Loading by visible area needs the area. Set `bbox`, or use load: "page"');
+  }
+  const loader = new RowLoader(source, query.load === "viewport" ? rest : query);
+  const loaded = await loader.load({ visibleArea: bbox }, options.signal);
+  return loaded!;
+}

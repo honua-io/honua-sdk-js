@@ -198,6 +198,18 @@ export interface HonuaQuery {
   readonly crs?: number | string;
 }
 
+/** How much of a Layer to load: its first page, the rows in the visible area, or every row. */
+export type LoadMode = "page" | "viewport" | "all";
+
+/** How much of a Layer was loaded. */
+export interface LoadedRows {
+  readonly rowsLoaded: number;
+  /** Rows that match the query in the whole Layer, or null when the source cannot count them. */
+  readonly rowsTotal: number | null;
+  /** Why rows are missing: only the first page or the visible area was loaded, or a row limit was reached. */
+  readonly partialReason: "page" | "viewport" | "limit" | null;
+}
+
 export interface ExecutionReceipt {
   readonly sourceId: string;
   readonly protocol: SourceProtocol;

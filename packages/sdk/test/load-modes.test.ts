@@ -1,0 +1,65 @@
+import { filter } from "@honua/sdk";
+import { type LoadMode, VISIBLE_AREA_ROW_LIMIT, loadFeatures, queryAll } from "@honua/sdk/query";
+import type { BBox } from "geojson";
+import { expect, it } from "vitest";
+import { openPointLayer, rowRequests } from "./support/point-layer.js";
+
+const AREA: BBox = [-150, -40, -140, -30];
+const boxOf = (url: URL) => JSON.parse(url.searchParams.get("geometry") ?? "null");
+
+it("loads a Layer up to the row limit whole, and says that nothing is missing", async () => {
+  const { source } = openPointLayer(2_500);
+  const { features, loadedRows } = await loadFeatures(source);
+  expect(features).toHaveLength(2_500);
+  expect(loadedRows).toEqual({ rowsLoaded: 2_500, rowsTotal: 2_500, partialReason: null });
+});
+
+it("loads only the visible area of a larger Layer, and says how many rows there are", async () => {
+  const { layer, source } = openPointLayer(25_001);
+  const loader = await loadFeatures(source, { bbox: AREA, load: "viewport" });
+  const visible = layer.rows.filter(({ geometry: { x, y } }) => x <= AREA[2] && y <= AREA[3]).length;
+  expect(loader.features).toHaveLength(visible);
+  expect(loader.loadedRows).toEqual({ rowsLoaded: visible, rowsTotal: 25_001, partialReason: "viewport" });
+  for (const request of rowRequests(layer)) expect(boxOf(request)).toMatchObject({ xmin: -150, xmax: -140 });
+});
+
+it("stops at the row limit of the visible area and says so", async () => {
+  const { source } = openPointLayer(25_001);
+  const { loadedRows } = await loadFeatures(source, { bbox: [-180, -90, 180, 90], load: "viewport" });
+  expect(loadedRows).toEqual({ rowsLoaded: VISIBLE_AREA_ROW_LIMIT, rowsTotal: 25_001, partialReason: "limit" });
+});
+
+it.each<[LoadMode | undefined, number]>([
+  ["page", 1_000],
+  ["all", 12_000],
+  [undefined, 1_000],
+])("loads a 12,000 row Layer with load: %s as %i rows", async (load, rowsLoaded) => {
+  const { source } = openPointLayer(12_000);
+  const { loadedRows, features } = await loadFeatures(source, { load });
+  expect(features).toHaveLength(rowsLoaded);
+  expect(loadedRows).toEqual({ rowsLoaded, rowsTotal: 12_000, partialReason: load === "all" ? null : "page" });
+});
+
+it("counts the rows of the whole Layer that match the filter", async () => {
+  const { layer, source } = openPointLayer(25_001);
+  const { loadedRows } = await loadFeatures(source, { load: "viewport", bbox: AREA, filter: filter.eq("rank", 3) });
+  expect(loadedRows.rowsTotal).toBe(layer.select(({ rank }) => rank === 3).length);
+});
+
+it("refuses to load by visible area without an area", async () => {
+  const { source } = openPointLayer(10);
+  await expect(loadFeatures(source, { load: "viewport" })).rejects.toThrow("needs the area");
+});
+
+it("reads the full width when the visible area reaches over the edge of the world", async () => {
+  const { layer, source } = openPointLayer(25_001);
+  await loadFeatures(source, { load: "viewport", bbox: [170, -40, 200, -39] });
+  expect(boxOf(rowRequests(layer)[0])).toMatchObject({ xmin: -180, xmax: 180, ymin: -40, ymax: -39 });
+});
+
+it("asks the last page only for the rows that are still wanted", async () => {
+  const { layer, source } = openPointLayer(3_000);
+  const { features, truncated } = await queryAll(source, { limit: 1_250 });
+  expect([features.length, truncated]).toEqual([1_250, true]);
+  expect(rowRequests(layer).map(({ searchParams }) => searchParams.get("resultRecordCount"))).toEqual(["1250", "250"]);
+});
