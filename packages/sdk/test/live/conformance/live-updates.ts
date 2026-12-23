@@ -1,7 +1,7 @@
 import type { FeatureDelta, HonuaStream } from "@honua/sdk";
 import { LAYERS, SERVICE, storedRows } from "../environment.js";
 import { type Fault, type LoggedRequest, armFault, proxyLog } from "../fault-proxy.js";
-import type { Scenario, ScenarioRun } from "./scenario-run.js";
+import { type Scenario, type ScenarioRun, describeError } from "./scenario-run.js";
 
 const UPDATES = 100;
 const UPDATES_BEFORE_RECONNECT = 90;
@@ -23,14 +23,15 @@ async function waitUntil(isDone: () => boolean, longestMs: number): Promise<bool
 /** Everything that a subscriber hears until the stream is closed. */
 class Subscriber {
   readonly changes: FeatureDelta[] = [];
-  readonly finished: Promise<void>;
+  /** Settles with the error that ended the stream, or without one when it was closed. */
+  readonly finished: Promise<unknown>;
   #connections = 0;
 
   constructor(readonly stream: HonuaStream) {
     stream.on("state", ({ data }) => {
       if (data.state === "live") this.#connections += 1;
     });
-    this.finished = this.#listen();
+    this.finished = this.#listen().catch((error: unknown) => error);
   }
 
   async #listen(): Promise<void> {
@@ -53,12 +54,15 @@ class Subscriber {
   }
 }
 
-/** Seconds before each attempt to connect after the second cut: from the cut, and then from each refusal. */
+/** Seconds before each attempt to connect after the last cut: from the cut, and then from each refusal. */
 function reconnectDelays(log: readonly LoggedRequest[]): number[] {
-  const connections = log.filter(({ event }) => event === "request").slice(CUT_AFTER.length);
-  return connections.map(({ at, sequence }) => {
-    const ended = log.filter((entry) => entry.event === "response" && entry.sequence < sequence).at(-1);
-    return at - (ended?.at ?? Number.NaN);
+  const cuts = log.filter(({ outcome }) => outcome === "stream-cut");
+  if (cuts.length !== CUT_AFTER.length) throw new Error(`The proxy cut the stream ${cuts.length} times`);
+  let endedAt = cuts[cuts.length - 1].at;
+  return log.slice(log.indexOf(cuts[cuts.length - 1]) + 1).flatMap(({ event, at }) => {
+    if (event === "request") return [at - endedAt];
+    endedAt = at;
+    return [];
   });
 }
 
@@ -92,7 +96,8 @@ export const followChanges: Scenario = async (run) => {
   await updateRows(run, late, ids.slice(UPDATES_BEFORE_RECONNECT));
   await waitUntil(() => late.every((name) => subscriber.names.includes(name)), DELIVERY_MS);
   await subscriber.stream.close();
-  await subscriber.finished;
+  const failure = await subscriber.finished;
+  if (failure) run.problems.push(`stream: ${describeError(failure)}`);
 
   const received = subscriber.names;
   const distinct = new Set(received);

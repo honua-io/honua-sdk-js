@@ -1,21 +1,26 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { subscribe, unsubscribe } from "node:diagnostics_channel";
 import { queryAll } from "@honua/sdk/query";
 import { environment, expected } from "../environment.js";
 import { idsHash, objectIdField } from "../sources.js";
 import { type Scenario, describeError } from "./scenario-run.js";
 
-const SETTLE_MS = 5_000;
-const POLL_MS = 50;
+/** The HTTP client of Node.js reports a cancelled request shortly after the read that it belonged to has ended. */
+const REPORT_MS = 100;
 
 type SentRequest = { readonly request: { readonly origin?: unknown } };
 
-/** Counts the requests of this process to the server that still hold a connection. */
+/** Knows which requests of this process to the server hold a connection, and tells a read when it sends one. */
 function watchConnections() {
   const holding = new Set<unknown>();
+  const reads = new AsyncLocalStorage<() => void>();
   const { origin } = new URL(environment.proxyUrl);
   const hold = (message: unknown) => {
     const { request } = message as SentRequest;
-    if (String(request.origin) === origin) holding.add(request);
+    if (String(request.origin) !== origin) return;
+    holding.add(request);
+    const onSent = reads.getStore();
+    if (onSent) queueMicrotask(onSent);
   };
   const letGo = (message: unknown) => void holding.delete((message as SentRequest).request);
   subscribe("undici:request:create", hold);
@@ -25,10 +30,7 @@ function watchConnections() {
     get count() {
       return holding.size;
     },
-    async settle() {
-      const end = performance.now() + SETTLE_MS;
-      while (holding.size && performance.now() < end) await new Promise((resolve) => setTimeout(resolve, POLL_MS));
-    },
+    start: <T>(read: () => Promise<T>, onSent: () => void): Promise<T> => reads.run(onSent, read),
     [Symbol.dispose]() {
       unsubscribe("undici:request:create", hold);
       unsubscribe("undici:request:trailers", letGo);
@@ -42,23 +44,28 @@ export const shareClient: Scenario = async (run) => {
   using connections = watchConnections();
   const source = await run.open("points_50k");
   const orderBy = [{ field: objectIdField(run.transport) }];
-  let mostAtOnce = 0;
+  const sent = new Set<number>();
   const reads = Array.from({ length: windowCount }, (_, n) => {
     const controller = new AbortController();
-    const page = queryAll(source, { orderBy, offset: n * windowSize, limit: windowSize }, controller);
-    if (n % 2) controller.abort();
-    return page.finally(() => {
-      mostAtOnce = Math.max(mostAtOnce, connections.count);
-    });
+    const query = { orderBy, offset: n * windowSize, limit: windowSize };
+    return connections.start(
+      () => queryAll(source, query, controller),
+      () => {
+        sent.add(n);
+        if (n % 2) controller.abort();
+      },
+    );
   });
   const outcomes = await Promise.allSettled(reads);
-  await connections.settle();
+  await new Promise((resolve) => setTimeout(resolve, REPORT_MS));
+  const connectionsInUse = connections.count;
   const evenWindowsIdsSha256 = outcomes.flatMap((outcome, n) => {
     if (n % 2) return [];
     if (outcome.status === "fulfilled") return [idsHash(outcome.value.features)];
     run.problems.push(`window ${n}: ${describeError(outcome.reason)}`);
     return [];
   });
-  if (!mostAtOnce) run.problems.push("No connection was seen while the reads ran, so the count proves nothing");
-  run.observe({ evenWindowsIdsSha256, connectionsInUse: connections.count });
+  if (sent.size !== windowCount)
+    run.problems.push(`Only ${sent.size} of ${windowCount} reads were seen on the network`);
+  run.observe({ evenWindowsIdsSha256, connectionsInUse });
 };

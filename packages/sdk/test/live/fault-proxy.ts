@@ -27,6 +27,8 @@ export interface LoggedRequest {
   /** Seconds since 1970. */
   readonly at: number;
   readonly event: "request" | "response";
+  /** What became of a response. */
+  readonly outcome?: string;
   readonly method: string;
   readonly path: string;
   readonly headerSha256: Readonly<Record<string, string>>;
