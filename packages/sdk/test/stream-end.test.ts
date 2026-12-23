@@ -1,0 +1,130 @@
+import { HonuaCapabilityNotSupportedError, type HonuaStream, type StreamOptions, createHonua } from "@honua/sdk";
+import { afterEach, expect, it, vi } from "vitest";
+
+const url = "https://stream.example/events";
+const event = (id: number) => `id: ${id}\ndata: ${JSON.stringify({ kind: "delete", id })}\n\n`;
+const eventReply = (...ids: number[]) =>
+  new Response(ids.map(event).join(""), { headers: { "Content-Type": "text/event-stream" } });
+
+async function openStream(fetch: typeof globalThis.fetch, options: StreamOptions = {}): Promise<HonuaStream> {
+  const client = createHonua({ fetch });
+  return client.stream({ id: "fleet", features: [] }, { url, ...options });
+}
+
+async function drain(stream: HonuaStream): Promise<{ readonly ids: unknown[]; readonly error?: unknown }> {
+  const ids: unknown[] = [];
+  try {
+    for await (const { data } of stream) ids.push(data.id);
+  } catch (error) {
+    return { ids, error };
+  }
+  return { ids };
+}
+
+/** A reply that delivers events and then loses its connection. */
+function brokenReply(...ids: number[]): Response {
+  const chunks = ids.map((id) => new TextEncoder().encode(event(id)));
+  const body = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      const chunk = chunks.shift();
+      if (chunk) controller.enqueue(chunk);
+      else controller.error(new TypeError("connection reset"));
+    },
+  });
+  return new Response(body, { headers: { "Content-Type": "text/event-stream" } });
+}
+
+class FakeWebSocket extends EventTarget {
+  static last: FakeWebSocket;
+  constructor() {
+    super();
+    FakeWebSocket.last = this;
+  }
+  receive(id: number): void {
+    this.dispatchEvent(new MessageEvent("message", { data: JSON.stringify({ kind: "upsert", id, feature: {} }) }));
+  }
+  finish(code: number, wasClean: boolean): void {
+    this.dispatchEvent(Object.assign(new Event("close"), { code, wasClean }));
+  }
+  close(): void {}
+}
+
+afterEach(() => vi.unstubAllGlobals());
+
+it("ends the iterator with the error when a stream fails and reconnect is off", async () => {
+  const refused = await openStream(async () => new Response("", { status: 403 }), { reconnect: false });
+  expect(await drain(refused)).toMatchObject({ ids: [], error: { kind: "auth", status: 403 } });
+  const broken = await openStream(async () => brokenReply(1, 2), { reconnect: false });
+  expect((await drain(broken)).error).toMatchObject({ message: expect.stringContaining("connection reset") });
+});
+
+it("delivers the events that arrived before the failure first", async () => {
+  const stream = await openStream(async () => brokenReply(1, 2), { reconnect: false });
+  const failed = vi.fn();
+  stream.on("error", failed);
+  await vi.waitFor(() => expect(failed).toHaveBeenCalledOnce());
+  const { ids, error } = await drain(stream);
+  expect(ids).toEqual([1, 2]);
+  expect(error).toBe(failed.mock.calls[0][0].data.error);
+});
+
+it("reports the failure once and releases every waiting reader", async () => {
+  const stream = await openStream(async () => new Response("", { status: 403 }), { reconnect: false });
+  const events = stream[Symbol.asyncIterator]();
+  const reads = await Promise.allSettled([events.next(), events.next()]);
+  expect(reads).toMatchObject([{ status: "rejected" }, { status: "fulfilled", value: { done: true } }]);
+  expect(await events.next()).toMatchObject({ done: true });
+});
+
+it("ends the iterator with the last error once the reconnect attempts are used up", async () => {
+  const fetch = vi.fn(async () => new Response("", { status: 503 }));
+  const stream = await openStream(fetch, { reconnect: true, maxReconnectAttempts: 2, reconnectBaseMs: 1 });
+  expect((await drain(stream)).error).toMatchObject({ status: 503 });
+  expect(fetch).toHaveBeenCalledTimes(3);
+});
+
+it("ends the iterator without an error when the server finishes the stream", async () => {
+  expect(await drain(await openStream(async () => eventReply(1, 2)))).toEqual({ ids: [1, 2] });
+});
+
+it("ends the iterator without an error when the stream is closed after a failure", async () => {
+  const stream = await openStream(async () => new Response("", { status: 403 }), { reconnect: false });
+  const failed = vi.fn();
+  stream.on("error", failed);
+  await vi.waitFor(() => expect(failed).toHaveBeenCalledOnce());
+  await stream.close();
+  expect(await drain(stream)).toEqual({ ids: [] });
+});
+
+it("stops waiting to reconnect when the stream is closed", async () => {
+  const fetch = vi.fn(async () => new Response("", { status: 503 }));
+  const stream = await openStream(fetch, { reconnect: true, reconnectBaseMs: 30 });
+  const drained = drain(stream);
+  await new Promise((resolve) => stream.on("reconnecting", resolve));
+  await stream.close();
+  expect(await drained).toEqual({ ids: [] });
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  expect(fetch).toHaveBeenCalledOnce();
+});
+
+it.each([
+  ["loses its connection", (socket: FakeWebSocket) => socket.finish(1006, false), { kind: "network" }],
+  ["reports an error", (socket: FakeWebSocket) => socket.dispatchEvent(new Event("error")), { kind: "network" }],
+  ["is finished by the server", (socket: FakeWebSocket) => socket.finish(1000, true), undefined],
+])("ends the iterator when a WebSocket %s", async (_case, stop, error) => {
+  vi.stubGlobal("WebSocket", FakeWebSocket);
+  const stream = await openStream(fetch, { transport: "websocket" });
+  const drained = drain(stream);
+  FakeWebSocket.last.receive(1);
+  stop(FakeWebSocket.last);
+  const result = await drained;
+  expect(result.ids).toEqual([1]);
+  if (error) expect(result.error).toMatchObject(error);
+  else expect(result.error).toBeUndefined();
+});
+
+it("ends the iterator with an error where WebSocket is missing", async () => {
+  vi.stubGlobal("WebSocket", undefined);
+  const { error } = await drain(await openStream(fetch, { transport: "websocket" }));
+  expect(error).toBeInstanceOf(HonuaCapabilityNotSupportedError);
+});

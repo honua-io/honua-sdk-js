@@ -151,6 +151,10 @@ A cancelled call always rejects with `HonuaAbortError`.
 - When the server refuses a token (401, 498 or 499), a `token` callback is called once more with `{ rejectedToken }`. If it returns another token, the request is sent once more: `token: (refused) => (refused ? refreshToken() : currentToken())`.
 - A `nextPage()` call that failed can be made again.
 
+### When a stream ends
+
+`for await (const event of stream)` finishes when you call `stream.close()` or the server ends the stream. With `reconnect: true` a stream that the server ended is opened again instead. It throws the error when the stream fails and will not reconnect: `reconnect` is `false`, the attempts are used up, or it is a WebSocket. Events that arrived before the failure are delivered first. A connection that is lost is opened again up to `maxReconnectAttempts` times (5 by default), and `stream.on("reconnecting", handler)` reports each attempt.
+
 ### Remote queries and offline edits
 
 Use `queryAll` when a server can cap each page below your requested total. It applies the initial offset once, follows continuation links and returns a GeoJSON collection. It rejects pages that repeat IDs from earlier pages. A zero limit skips network access. Supply an abort signal to cancel between pages or during a request.

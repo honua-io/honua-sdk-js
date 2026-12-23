@@ -1,8 +1,14 @@
 import type { Feature, Geometry } from "geojson";
+import { HonuaCapabilityNotSupportedError, HonuaNetworkError } from "./errors.js";
 import { createEventBus } from "./events.js";
 import { createGeofences } from "./geofences.js";
 import type { HttpTransport } from "./http.js";
 import type { FeatureDelta, HonuaEvent, HonuaStream, StreamOptions } from "./types.js";
+
+interface Waiter<T> {
+  readonly resolve: (result: IteratorResult<T>) => void;
+  readonly reject: (error: Error) => void;
+}
 
 export function createFeatureStream<P extends Record<string, unknown> = Record<string, unknown>>(
   sourceId: string,
@@ -12,14 +18,17 @@ export function createFeatureStream<P extends Record<string, unknown> = Record<s
   const bus = createEventBus();
   const controller = new AbortController();
   const queue: HonuaEvent<FeatureDelta<P>>[] = [];
-  const waiters: Array<(result: IteratorResult<HonuaEvent<FeatureDelta<P>>>) => void> = [];
+  const waiters: Waiter<HonuaEvent<FeatureDelta<P>>>[] = [];
   const { evaluateWatchers, registerZoneWatcher, clear } = createGeofences<P>(sourceId, bus, controller.signal);
 
   let closed = false;
+  /** No more events will arrive, although `close()` was not called. */
+  let ended = false;
+  /** Why the stream ended, until the iterator has reported it. */
+  let failure: Error | undefined;
   let lastCursor = options.cursor;
   let ws: WebSocket | undefined;
   let activeReader: ReadableStreamDefaultReader<Uint8Array> | undefined;
-  let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
 
   if (options.signal) {
     if (options.signal.aborted) {
@@ -45,10 +54,29 @@ export function createFeatureStream<P extends Record<string, unknown> = Record<s
 
     const waiter = waiters.shift();
     if (waiter) {
-      waiter({ value: event, done: false });
+      waiter.resolve({ value: event, done: false });
     } else {
       queue.push(event);
     }
+  }
+
+  function finishWaiters(): void {
+    for (const waiter of waiters.splice(0)) waiter.resolve({ value: undefined, done: true });
+  }
+
+  function end(error?: Error): void {
+    if (closed || ended) return;
+    ended = true;
+    const waiter = error && waiters.shift();
+    if (waiter) waiter.reject(error);
+    else failure = error;
+    finishWaiters();
+  }
+
+  function reportError(cause: unknown): Error {
+    const error = cause instanceof Error ? cause : new Error(String(cause));
+    bus.emit("realtime.error", { error }, { sourceId });
+    return error;
   }
 
   function parseWirePayload(raw: string, eventType?: string, id?: string): void {
@@ -77,8 +105,42 @@ export function createFeatureStream<P extends Record<string, unknown> = Record<s
         );
       }
     } catch (err) {
-      bus.emit("realtime.error", { error: err instanceof Error ? err : new Error(String(err)) }, { sourceId });
+      reportError(err);
     }
+  }
+
+  async function readSseBody(body: ReadableStream<Uint8Array>): Promise<void> {
+    const reader = body.getReader();
+    activeReader = reader;
+    const decoder = new TextDecoder();
+    let buffer = "";
+    try {
+      while (!closed) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const frames = buffer.split(/\r?\n\r?\n/);
+        buffer = frames.pop() ?? "";
+        for (const frame of frames) processSseChunk(frame);
+      }
+    } finally {
+      if (activeReader === reader) activeReader = undefined;
+      reader.releaseLock();
+    }
+    if (buffer.trim() && !closed) processSseChunk(buffer);
+  }
+
+  function waitToReconnect(delayMs: number): Promise<void> {
+    return new Promise((resolve) => {
+      const finish = () => {
+        clearTimeout(timer);
+        controller.signal.removeEventListener("abort", finish);
+        resolve();
+      };
+      const timer = setTimeout(finish, delayMs);
+      controller.signal.addEventListener("abort", finish, { once: true });
+      if (controller.signal.aborted) finish();
+    });
   }
 
   async function startSseLoop(streamUrl: string): Promise<void> {
@@ -102,67 +164,27 @@ export function createFeatureStream<P extends Record<string, unknown> = Record<s
         });
         attempt = 0;
 
-        if (closed || controller.signal.aborted) {
+        if (closed) {
           await response.body?.cancel().catch(() => {});
-          break;
+          return;
         }
-
         if (!response.body) {
-          const text = await response.text();
-          processSseChunk(text);
+          processSseChunk(await response.text());
           break;
         }
-
-        const reader = response.body.getReader();
-        activeReader = reader;
-        const decoder = new TextDecoder();
-        let buffer = "";
-        try {
-          while (!closed) {
-            const { done, value } = await reader.read();
-            if (done) break;
-            buffer += decoder.decode(value, { stream: true });
-            const frames = buffer.split(/\r?\n\r?\n/);
-            buffer = frames.pop() ?? "";
-            for (const frame of frames) {
-              processSseChunk(frame);
-            }
-          }
-        } finally {
-          if (activeReader === reader) activeReader = undefined;
-          reader.releaseLock();
-        }
-        if (buffer.trim() && !closed) processSseChunk(buffer);
+        await readSseBody(response.body);
         if (!options.reconnect) break;
-      } catch (err) {
-        if (closed || controller.signal.aborted) break;
-        const error = err instanceof Error ? err : new Error(String(err));
-        bus.emit("realtime.error", { error }, { sourceId });
-        if (options.reconnect === false || attempt >= maxAttempts) break;
+      } catch (cause) {
+        if (closed) return;
+        const error = reportError(cause);
+        if (options.reconnect === false || attempt >= maxAttempts) return end(error);
         attempt += 1;
         const delayMs = Math.min(10_000, baseMs * 2 ** (attempt - 1));
         bus.emit("realtime.reconnecting", { attempt, delayMs }, { sourceId });
-        await new Promise<void>((resolve) => {
-          if (closed || controller.signal.aborted) {
-            resolve();
-            return;
-          }
-          const onAbort = () => {
-            if (reconnectTimer !== undefined) {
-              clearTimeout(reconnectTimer);
-              reconnectTimer = undefined;
-            }
-            resolve();
-          };
-          controller.signal.addEventListener("abort", onAbort, { once: true });
-          reconnectTimer = setTimeout(() => {
-            reconnectTimer = undefined;
-            controller.signal.removeEventListener("abort", onAbort);
-            resolve();
-          }, delayMs);
-        });
+        await waitToReconnect(delayMs);
       }
     }
+    end();
   }
 
   function processSseChunk(frame: string): void {
@@ -181,7 +203,10 @@ export function createFeatureStream<P extends Record<string, unknown> = Record<s
   }
 
   function startWebSocket(wsUrl: string): void {
-    if (typeof WebSocket === "undefined") return;
+    if (typeof WebSocket === "undefined") {
+      end(new HonuaCapabilityNotSupportedError("websocket", "stream", sourceId));
+      return;
+    }
     const url = lastCursor
       ? `${wsUrl}${wsUrl.includes("?") ? "&" : "?"}cursor=${encodeURIComponent(lastCursor)}`
       : wsUrl;
@@ -189,8 +214,13 @@ export function createFeatureStream<P extends Record<string, unknown> = Record<s
     ws.addEventListener("message", (msg) => {
       if (typeof msg.data === "string") parseWirePayload(msg.data);
     });
-    ws.addEventListener("error", () => {
-      bus.emit("realtime.error", { error: new Error("WebSocket stream error") }, { sourceId });
+    const fail = (reason: string) => {
+      if (!closed && !ended) end(reportError(new HonuaNetworkError(reason, { url: wsUrl })));
+    };
+    ws.addEventListener("error", () => fail("WebSocket stream error"));
+    ws.addEventListener("close", ({ code, wasClean }) => {
+      if (wasClean) end();
+      else fail(`WebSocket stream closed with code ${code}`);
     });
   }
 
@@ -207,10 +237,6 @@ export function createFeatureStream<P extends Record<string, unknown> = Record<s
   async function close(): Promise<void> {
     if (closed) return;
     closed = true;
-    if (reconnectTimer !== undefined) {
-      clearTimeout(reconnectTimer);
-      reconnectTimer = undefined;
-    }
     controller.abort();
     if (activeReader) {
       const readerToCancel = activeReader;
@@ -231,9 +257,7 @@ export function createFeatureStream<P extends Record<string, unknown> = Record<s
     }
     clear();
     bus.clear();
-    while (waiters.length > 0) {
-      waiters.shift()?.({ value: undefined as any, done: true });
-    }
+    finishWaiters();
   }
 
   return {
@@ -268,11 +292,16 @@ export function createFeatureStream<P extends Record<string, unknown> = Record<s
           if (item !== undefined) {
             return Promise.resolve({ value: item, done: false });
           }
-          if (closed) {
+          if (failure && !closed) {
+            const error = failure;
+            failure = undefined;
+            return Promise.reject(error);
+          }
+          if (closed || ended) {
             return Promise.resolve({ value: undefined as any, done: true });
           }
-          return new Promise((resolve) => {
-            waiters.push(resolve);
+          return new Promise((resolve, reject) => {
+            waiters.push({ resolve, reject });
           });
         },
         async return() {
