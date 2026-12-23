@@ -166,3 +166,88 @@ it("does not create a download checkpoint from an upload-only response", async (
   expect(sync.serverGen).toBe(20);
   expect(store.get(replicaId)).toBeNull();
 });
+
+/** A server with one change per generation that sends two of them in each reply. */
+function pagedServer(newest: number) {
+  const askedFrom: number[] = [];
+  const fetch = async (_input: RequestInfo | URL, init?: RequestInit) => {
+    const from = JSON.parse(String(init?.body)).replicaServerGen as number;
+    askedFrom.push(from);
+    const serverGen = Math.min(from + 2, newest);
+    const deleteIds = Array.from({ length: serverGen - from }, (_, index) => from + index + 1);
+    const edits = [{ id: 0, deletes: deleteIds.length, deleteIds }];
+    return Response.json({ success: true, serverGen, edits, exceededTransferLimit: serverGen < newest });
+  };
+  return { askedFrom, fetch };
+}
+
+function checkpointAt(serverGen: number, storage = webStorage()) {
+  const store = createReplicaStore({ storage });
+  store.save({ replicaId, serviceId: "Demo", layers: [0], syncModel: "perReplica", serverGen, createdAt: "now" });
+  return { storage, store };
+}
+
+it("keeps the generation of the last complete download until every page is applied, also across a reload", async () => {
+  const server = pagedServer(15);
+  await using client = createHonua({ baseUrl, fetch: server.fetch });
+  const { storage, store } = checkpointAt(10);
+  const applied: unknown[] = [];
+  const download = (target: typeof store) =>
+    syncReplica(client, "Demo", {
+      replicaId,
+      store: target,
+      direction: "download",
+      onDownload: ({ edits }) => void applied.push(...(edits[0].deleteIds as unknown[])),
+    });
+  await download(store);
+  expect(store.get(replicaId)).toMatchObject({
+    serverGen: 10,
+    exceededTransferLimit: true,
+    resumeFrom: { serverGen: 12 },
+  });
+
+  const reloaded = createReplicaStore({ storage });
+  await download(reloaded);
+  expect(reloaded.get(replicaId)).toMatchObject({ serverGen: 10, resumeFrom: { serverGen: 14 } });
+  await download(reloaded);
+  expect(reloaded.get(replicaId)).toMatchObject({ serverGen: 15, exceededTransferLimit: false });
+  expect(reloaded.get(replicaId)).not.toHaveProperty("resumeFrom");
+  expect(applied).toEqual([11, 12, 13, 14, 15]);
+  expect(server.askedFrom).toEqual([10, 12, 14]);
+});
+
+it("keeps the applied pages when an upload runs between them", async () => {
+  const server = pagedServer(15);
+  await using client = createHonua({ baseUrl, fetch: server.fetch });
+  const { store } = checkpointAt(10);
+  await syncReplica(client, "Demo", { replicaId, store, direction: "download", onDownload: () => {} });
+  const partway = store.get(replicaId);
+  expect(partway).toMatchObject({ serverGen: 10, resumeFrom: { serverGen: 12 } });
+  await syncReplica(client, "Demo", { replicaId, store, direction: "upload", edits: [{ id: 0, deletes: [1] }] });
+  expect(store.get(replicaId)).toEqual(partway);
+  expect(server.askedFrom).toEqual([10, 12]);
+});
+
+it("accepts an upload reply that only counts the changes", async () => {
+  const reply = { success: true, serverGen: 20, edits: [{ id: 0, adds: 1 }] };
+  await using client = createHonua({ baseUrl, fetch: async () => Response.json(reply) });
+  const { store } = checkpointAt(10);
+  const edits = [{ id: 0, adds: [{ attributes: { name: "new" } }] }];
+  await syncReplica(client, "Demo", { replicaId, store, direction: "upload", edits });
+  expect(store.get(replicaId)?.pendingUpload).toBeUndefined();
+});
+
+it.each([
+  { adds: 2, addFeatures: [{ attributes: { OBJECTID: 1 } }] },
+  { updates: "1" },
+  { deletes: 3, deleteIds: [1, 2] },
+])("does not deliver a reply that lacks announced changes or advance past it (%j)", async (changed) => {
+  const reply = { success: true, serverGen: 20, edits: [{ id: 0, ...changed }] };
+  await using client = createHonua({ baseUrl, fetch: async () => Response.json(reply) });
+  const { store } = checkpointAt(10);
+  const onDownload = vi.fn();
+  const attempt = syncReplica(client, "Demo", { replicaId, store, direction: "download", onDownload });
+  await expect(attempt).rejects.toMatchObject({ code: "honua.replica.incomplete_reply" });
+  expect(onDownload).not.toHaveBeenCalled();
+  expect(store.get(replicaId)?.serverGen).toBe(10);
+});

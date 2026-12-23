@@ -169,10 +169,7 @@ export const REQUEST_KINDS = {
         reconnect: false,
       });
       try {
-        return await new Promise((resolve, reject) => {
-          stream.on("error", (event) => reject(event.data.error));
-          void stream[Symbol.asyncIterator]().next().then(resolve);
-        });
+        return await stream[Symbol.asyncIterator]().next();
       } finally {
         await stream.close();
       }

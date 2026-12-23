@@ -1,6 +1,6 @@
 import { HonuaValidationError } from "../errors.js";
 import type { HttpTransport } from "../http.js";
-import { type RequestContext, readGrpcStatus } from "../server-reply.js";
+import { type RequestContext, readBytes, readGrpcStatus } from "../server-reply.js";
 
 export const GRPC_WEB_DATA_FLAG = 0x00;
 export const GRPC_WEB_TRAILER_FLAG = 0x80;
@@ -102,7 +102,7 @@ export function sendUnary(transport: HttpTransport, url: string, request: UnaryR
     url,
     { method: "POST", headers, body, signal: request.signal, retries: request.retries },
     async (response, context) => {
-      const decoded = decodeGrpcWebFrames(new Uint8Array(await response.arrayBuffer()));
+      const decoded = decodeGrpcWebFrames(new Uint8Array(await readBytes(response, context)));
       await assertGrpcStatus(decoded, response, context);
       return { data: decoded.messages[0] ?? new Uint8Array(0), ...decoded, status: 0 };
     },

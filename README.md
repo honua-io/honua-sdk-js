@@ -131,7 +131,7 @@ Register `honua.on("map.ready", handler)` before mounting. The client receives e
 
 ### Errors
 
-Every failed call rejects with a `HonuaError`, whatever protocol the server answered in. A failure sent with a 200 status rejects too.
+Every failed call rejects with a `HonuaError`, whatever protocol the server answered in. A failure sent with a 200 status rejects too, also when it arrives in place of a file, a tile or a stream. For an edit, see `honua.edit.indeterminate` below: the server's explanation is its `cause`.
 
 | Field | Content |
 | --- | --- |
@@ -150,6 +150,10 @@ A cancelled call always rejects with `HonuaAbortError`.
 - Edits and other writes are never repeated for you. A reply that cannot be read is not requested again.
 - When the server refuses a token (401, 498 or 499), a `token` callback is called once more with `{ rejectedToken }`. If it returns another token, the request is sent once more: `token: (refused) => (refused ? refreshToken() : currentToken())`.
 - A `nextPage()` call that failed can be made again.
+
+### When a stream ends
+
+`for await (const event of stream)` finishes when you call `stream.close()` or the server ends the stream. With `reconnect: true` a stream that the server ended is opened again instead. It throws the error when the stream fails and will not reconnect: `reconnect` is `false`, the attempts are used up, or it is a WebSocket. Events that arrived before the failure are delivered first. A connection that is lost is opened again up to `maxReconnectAttempts` times (5 by default), and `stream.on("reconnecting", handler)` reports each attempt. A new connection resumes after the last event, also when the server redirects the stream to another origin; sign-in details still stay behind. In a browser that origin has to allow the `Last-Event-ID` header.
 
 ### Remote queries and offline edits
 
@@ -175,6 +179,8 @@ GeoServices and in-memory updates require `feature.id` or an object ID attribute
 The offline queue snapshots edits at enqueue time. Give each layer a unique source ID, especially when different services share a layer number. You can set the ID when opening a source with `{ id: "maui-parcels" }`. Calling `queue.flush(source)` sends the batches for that ID and leaves the others queued. For a mixed queue, pass a resolver such as `queue.flush(id => sources[id])`. Concurrent calls to `replay()` and `flush()` share the first call's resolver and options.
 
 The queue saves each batch as its own `localStorage` entry, so several tabs can add edits at once. If the storage is full or blocked, `enqueue` throws `HonuaOfflineStorageError` and the edit is not queued. Pass `{ storage: null }` for a queue that lives only in memory. Entries that cannot be read stay in the storage and are listed by `queue.unreadable()`; delete one with `queue.remove(id)`. A rejected batch stays queued with any later batch that touches the same features, while other batches are sent.
+
+A feature created offline needs an ID of its own, so that later edits can name it. Give it one that no server assigns, such as `crypto.randomUUID()` or a negative number. When the server saves the feature under another ID, the queue uses that ID in every update and delete of the feature that is still queued or is queued later. An ID that is a number or ends in a dot and a number, such as `40` or `parcels.40`, is only followed in edits that were already queued, because later it may mean another row. An edit that is changed this way gets a new `idempotencyKey` and keeps its batch `id`.
 
 `applyEdits` accepts an `idempotencyKey`. If the reply is lost, sending the same edits with the same key applies them once. This needs a server that honours the `Idempotency-Key` header, as Honua Server does for feature edits. On another server, check for the record before you repeat an add. Without a key, a lost reply raises `honua.edit.indeterminate`. WFS has no such key, so there it always does. To queue an edit that was already tried, pass its key: `queue.enqueue(source.id, edits, { idempotencyKey })`. In an update, properties that you leave out keep their stored values. So does a geometry that is left out or `null`.
 

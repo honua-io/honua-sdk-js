@@ -9,6 +9,7 @@ import {
   initialLayers,
   lowestGeneration,
   optionalRecords,
+  readEdits,
   replicaGenerations,
   validateLayerIds,
 } from "./replica-response.js";
@@ -20,6 +21,7 @@ export type {
   PendingReplicaUpload,
   ReplicaCheckpoint,
   ReplicaLayerEdits,
+  ReplicaPosition,
   ReplicaStore,
   ReplicaStoreOptions,
   ReplicaSyncDirection,
@@ -44,8 +46,8 @@ export interface CreateReplicaOptions {
 
 export interface SyncReplicaOptions extends ReplicaUploadOptions {
   /**
-   * Apply downloaded edits before the checkpoint advances. A shortened or full-resync reply advances it only
-   * through this callback.
+   * Apply downloaded edits before the checkpoint is saved. After a shortened reply the checkpoint keeps its
+   * generation and stores where the next request continues.
    */
   readonly onDownload?: (result: SyncReplicaResult) => void | Promise<void>;
   readonly replicaId: string;
@@ -142,6 +144,16 @@ export async function createReplica(
   return result;
 }
 
+/** Keep the generation of the last complete download, and note how far the applied pages reach. */
+const unfinishedDownload = (
+  { serverGen, layerServerGens }: ReplicaCheckpoint,
+  result: SyncReplicaResult,
+): Partial<ReplicaCheckpoint> => ({
+  serverGen,
+  layerServerGens,
+  resumeFrom: { serverGen: result.serverGen, layerServerGens: result.layerServerGens },
+});
+
 function syncedCheckpoint(
   serviceId: string,
   existing: ReplicaCheckpoint | null | undefined,
@@ -157,14 +169,16 @@ function syncedCheckpoint(
     serverGen,
     layerServerGens,
     exceededTransferLimit: result.exceededTransferLimit,
+    ...(existing && result.exceededTransferLimit ? unfinishedDownload(existing, result) : {}),
     createdAt: existing?.createdAt ?? syncedAt,
     lastSyncedAt: syncedAt,
   };
 }
 
 function heldGenerations(options: SyncReplicaOptions, existing?: ReplicaCheckpoint | null) {
-  const { layerServerGens = options.replicaServerGen === undefined ? existing?.layerServerGens : undefined } = options;
-  const replicaServerGen = options.replicaServerGen ?? lowestGeneration(layerServerGens) ?? existing?.serverGen;
+  const held = existing?.resumeFrom ?? existing;
+  const { layerServerGens = options.replicaServerGen === undefined ? held?.layerServerGens : undefined } = options;
+  const replicaServerGen = options.replicaServerGen ?? lowestGeneration(layerServerGens) ?? held?.serverGen;
   return {
     ...(replicaServerGen !== undefined ? { replicaServerGen } : {}),
     ...(layerServerGens?.length ? { layerServerGens: JSON.stringify(layerServerGens) } : {}),
@@ -191,12 +205,13 @@ async function saveDownload(
 
 function readSyncReply(
   body: Record<string, unknown>,
+  direction: ReplicaSyncDirection,
   existing?: ReplicaCheckpoint | null,
 ): Omit<SyncReplicaResult, "replicaId" | "direction"> {
   const model = existing?.syncModel ?? (body.layerServerGens != null ? "perLayer" : "perReplica");
   return {
     ...replicaGenerations(body, model, existing?.layers ?? []),
-    edits: optionalRecords(body.edits, "edits"),
+    edits: direction === "upload" ? optionalRecords(body.edits, "edits") : readEdits(body.edits),
     conflicts: optionalRecords(body.conflicts, "conflicts"),
     exceededTransferLimit: moreRowsRemain(body),
     fullResyncRequired: body.fullResyncRequired === true,
@@ -237,7 +252,7 @@ export async function syncReplica(
   const { existing, direction, body } = await (options.direction === "download"
     ? exchange()
     : withUploadLock(replicaId, exchange));
-  const result = { replicaId, direction, ...readSyncReply(body, existing) };
+  const result = { replicaId, direction, ...readSyncReply(body, direction, existing) };
   // An upload can echo a newer server generation even if a previous download failed locally.
   if (direction === "upload") return result;
   return saveDownload(result, options, syncedCheckpoint(serviceId, existing, result));

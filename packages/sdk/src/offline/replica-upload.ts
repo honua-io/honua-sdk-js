@@ -55,7 +55,8 @@ class UnsuccessfulSyncError extends HonuaValidationError {
 
 function isRefusal(error: unknown): boolean {
   if (error instanceof UnsuccessfulSyncError) return error.isRefusal;
-  return error instanceof HonuaHttpError && error.kind === "validation";
+  if (!(error instanceof HonuaHttpError)) return false;
+  return error.kind === "validation" || (error.body as ReplicaReply | undefined)?.success === false;
 }
 
 /** Two uploads of one replica at once would each send the edits under a key of their own. */

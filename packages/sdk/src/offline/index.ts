@@ -1,4 +1,5 @@
 import type { FeatureEdits } from "../types.js";
+import { followEarlierCreates, releaseReusedIds } from "./assigned-ids.js";
 import {
   type QueuedEditBatch,
   type UnreadableQueueEntry,
@@ -39,7 +40,7 @@ export interface OfflineEditQueue {
    */
   replay: Replay;
   flush: Replay;
-  /** Remove all batches. Unreadable entries stay. */
+  /** Remove all batches and forget the IDs of created features. Unreadable entries stay. */
   clear(sourceId?: string): void;
 }
 
@@ -56,7 +57,9 @@ export function createOfflineQueue(options: OfflineQueueOptions = {}): OfflineEd
       { idempotencyKey = createIdempotencyKey() }: EnqueueOptions = {},
     ) {
       const batch = { id: idempotencyKey, sourceId, edits, createdAt: new Date().toISOString() };
-      return records.append(batch as QueuedEditBatch) as QueuedEditBatch<P>;
+      const followed = followEarlierCreates(batch as QueuedEditBatch, records);
+      releaseReusedIds(followed, records);
+      return records.append(followed) as QueuedEditBatch<P>;
     },
     list,
     pending: list,
@@ -73,6 +76,7 @@ export function createOfflineQueue(options: OfflineQueueOptions = {}): OfflineEd
     flush: replay,
     clear(sourceId) {
       for (const { key } of records.list(sourceId)) records.remove(key);
+      records.assignedIds.clear(sourceId);
     },
   };
 }
@@ -91,6 +95,7 @@ export type {
   ReplicaLayerEdits,
   ReplicaLayerGeneration,
   ReplicaLayerSnapshot,
+  ReplicaPosition,
   ReplicaStore,
   ReplicaStoreOptions,
   ReplicaSyncDirection,

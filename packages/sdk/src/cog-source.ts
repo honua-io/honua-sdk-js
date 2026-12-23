@@ -1,6 +1,7 @@
 import type { BBox } from "geojson";
 import { HonuaCapabilityNotSupportedError, HonuaValidationError, assertNotAborted } from "./errors.js";
 import { type HttpTransport, type SourceAccess, withSourceAccess } from "./http.js";
+import { discardReply, readBytes } from "./server-reply.js";
 import type { HonuaSource, OpenOptions, SourceCapabilities, SourceMetadata } from "./types.js";
 
 export interface CogHeaderInfo {
@@ -34,9 +35,9 @@ export function openGeoTiff<Tiff>(
       transport.request(
         url,
         { headers: { ...headers, ...range.headers }, signal: range.signal },
-        async (response: Response) => {
+        async (response, request) => {
           const partial = response.status === 206;
-          if (!partial) await response.body?.cancel();
+          if (!partial) await discardReply(response, request);
           const data = partial ? await response.arrayBuffer() : new ArrayBuffer(0);
           return {
             ok: true,
@@ -80,7 +81,7 @@ async function loadCogMeta(url: string, transport: HttpTransport, opts: CogLoadO
   let h = await transport.request(
     url,
     { headers: { Range: "bytes=0-16383", ...opts.headers }, signal: opts.signal },
-    async (response) => validateTiffHeader(await response.arrayBuffer()),
+    async (...reply) => validateTiffHeader(await readBytes(...reply)),
   );
   const pkg = "geotiff";
   const mod: any = opts.driver ?? (await import(/* @vite-ignore */ pkg).catch(() => null));
