@@ -1,5 +1,4 @@
 import { createHonua } from "@honua/sdk";
-import { openFlatGeobufSource } from "@honua/sdk/cloud-native";
 import "maplibre-gl/dist/maplibre-gl.css";
 
 const EMPTY_STYLE = { version: 8, sources: {}, layers: [] };
@@ -20,8 +19,8 @@ async function mountMap(address: string) {
 }
 
 const readers: Record<string, Reader> = {
-  "places-wkb.parquet": async (address) => (await (await honua.geoparquet(address)).query()).features.length,
-  "places.fgb": async (address) => (await openFlatGeobufSource(honua, address).query()).features.length,
+  "places-wkb.parquet": async (address) => (await (await honua.open(address)).query()).features.length,
+  "places.fgb": async (address) => (await (await honua.open(address)).query()).features.length,
   "places.pmtiles": async (address) => {
     const map = await mountMap(address);
     map.addLayer({ id: "dots", type: "circle", source: "places", "source-layer": "places" });

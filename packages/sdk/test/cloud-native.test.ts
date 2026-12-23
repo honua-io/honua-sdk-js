@@ -263,7 +263,7 @@ it("queries FlatGeobuf by bbox through the client with the source's own headers"
   expect(await roads.extent({ limit: 1 })).toEqual([-156.45, 20.82, -150, 20.82]);
   expect(new Set(seenHeaders)).toEqual(new Set(["fgb-secret"]));
 
-  vi.doMock("flatgeobuf/geojson", () => Promise.reject(new Error("The optional package is not installed")));
+  vi.doMock("flatgeobuf/generic", () => Promise.reject(new Error("The optional package is not installed")));
   const withoutPeer = openFlatGeobufSource(client, "https://cdn.honua.io/roads.fgb");
   await expect(withoutPeer.query()).rejects.toBeInstanceOf(HonuaCapabilityNotSupportedError);
 });

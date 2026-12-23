@@ -20,7 +20,7 @@ const LIBRARIES = {
     }),
   proj4: () => reprojectPoint([1, 2], "EPSG:3857", "EPSG:4326"),
 };
-const MODULES: Partial<Record<string, string>> = { flatgeobuf: "flatgeobuf/geojson" };
+const MODULES: Partial<Record<string, string>> = { flatgeobuf: "flatgeobuf/generic" };
 
 afterEach(() => vi.resetModules());
 

@@ -1,6 +1,6 @@
 import { type FilterExpr, filter } from "@honua/sdk";
 
-/** The rows of `visits.parquet` as every source has to return them. */
+/** The rows of `visits.parquet` and `visits.fgb` as every source has to return them. */
 export const VISITS = [
   { id: 1, amount: 5, day: "2026-01-01", seen: "2026-01-01T00:00:00Z" },
   { id: 2, amount: 9007199254740991, day: "2026-02-28", seen: "2026-02-28T12:30:00.250Z" },

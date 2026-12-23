@@ -1,10 +1,13 @@
+import type { FlatGeobufOptions } from "./cloud-native/types.js";
 import { HonuaValidationError } from "./errors.js";
 import { createMemorySource, createRemoteFeatureSource } from "./feature-source.js";
 import type { HttpTransport } from "./http.js";
 import { resolveLayer } from "./layer.js";
 import type { HonuaSource, OpenOptions, SourceLocator, SourceProtocol } from "./types.js";
 
-const PROTOCOLS = new Set("grpc ogc wfs odata geoservices geoparquet pmtiles cog stac geojson memory".split(" "));
+const PROTOCOLS = new Set(
+  "grpc ogc wfs odata geoservices geoparquet flatgeobuf pmtiles cog stac geojson memory".split(" "),
+);
 
 export function detectProtocol(url: string, override?: SourceProtocol): Exclude<SourceProtocol, "auto"> {
   if (override && override !== "auto") {
@@ -13,6 +16,7 @@ export function detectProtocol(url: string, override?: SourceProtocol): Exclude<
   }
   const clean = url.split(/[?#]/)[0].toLowerCase();
   if (clean.endsWith(".parquet") || clean.endsWith(".geoparquet")) return "geoparquet";
+  if (clean.endsWith(".fgb")) return "flatgeobuf";
   if (clean.endsWith(".pmtiles")) return "pmtiles";
   if (clean.endsWith(".tif") || clean.endsWith(".tiff") || clean.endsWith(".cog")) return "cog";
   if (/\/stac\b|catalog\.json$/i.test(clean)) return "stac";
@@ -75,6 +79,10 @@ export async function openSource<P extends Record<string, unknown> = Record<stri
     case "geoparquet": {
       const { createGeoParquetSource } = await import("./geoparquet.js");
       return createGeoParquetSource<P>(url, transport, mergedOptions);
+    }
+    case "flatgeobuf": {
+      const { createFlatGeobufSource } = await import("./cloud-native/flatgeobuf.js");
+      return createFlatGeobufSource<P>(url, transport, mergedOptions as FlatGeobufOptions);
     }
     case "pmtiles": {
       const { createPMTilesSource } = await import("./pmtiles.js");

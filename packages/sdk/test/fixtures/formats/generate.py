@@ -47,23 +47,24 @@ def write_geoparquet_places(name, geometry, encoding):
     }, encoding=encoding, geometry_types=["Point"], bbox=[-157.87, 19.72, -155.09, 21.31])
 
 
+# Whole numbers on both sides of 2^53, dates and times.
+VISITS = [
+    (1, 5, date(2026, 1, 1), datetime(2026, 1, 1, tzinfo=timezone.utc)),
+    (2, 2**53 - 1, date(2026, 2, 28), datetime(2026, 2, 28, 12, 30, 0, 250000, timezone.utc)),
+    (3, 2**53, None, None),
+    (2**53 + 1, 2**53 + 1, date(2026, 3, 1), datetime(2026, 3, 1, 8, tzinfo=timezone.utc)),
+    (2**53 + 3, -(2**53 + 1), date(1969, 12, 31), datetime(1969, 12, 31, 23, 59, 59, tzinfo=timezone.utc)),
+]
+
+
 def write_visits():
-    """Whole numbers on both sides of 2^53, dates and times."""
-    noon = datetime(2026, 2, 28, 12, 30, 0, 250000, timezone.utc)
-    visits = [
-        (1, 5, date(2026, 1, 1), datetime(2026, 1, 1, tzinfo=timezone.utc)),
-        (2, 2**53 - 1, date(2026, 2, 28), noon),
-        (3, 2**53, None, None),
-        (2**53 + 1, 2**53 + 1, date(2026, 3, 1), datetime(2026, 3, 1, 8, tzinfo=timezone.utc)),
-        (2**53 + 3, -(2**53 + 1), date(1969, 12, 31), datetime(1969, 12, 31, 23, 59, 59, tzinfo=timezone.utc)),
-    ]
-    ids, amounts, days, times = zip(*visits)
+    ids, amounts, days, times = zip(*VISITS)
     write_geoparquet("visits.parquet", {
         "id": pa.array(ids, pa.int64()),
         "amount": pa.array(amounts, pa.int64()),
         "day": pa.array(days, pa.date32()),
         "seen": pa.array(times, pa.timestamp("ms", tz="UTC")),
-        "geometry": pa.array([shapely.to_wkb(shapely.Point(-157, 21))] * len(visits), pa.binary()),
+        "geometry": pa.array([shapely.to_wkb(shapely.Point(-157, 21))] * len(VISITS), pa.binary()),
     }, encoding="WKB", geometry_types=["Point"])
 
 
@@ -98,6 +99,48 @@ def write_places(name, driver, crs="EPSG:4326", **options):
     fields = {"place_id": np.array([place[0] for place in MAPPED]), "name": np.array([place[1] for place in MAPPED], object)}
     pyogrio.raw.write(HERE / name, shapes, list(fields.values()), list(fields), geometry_type="Point", crs=crs,
                       driver=driver, layer="places", **options)
+
+
+def write_flatgeobuf(name, shapes, fields, **options):
+    (HERE / name).unlink(missing_ok=True)
+    wkb = np.array([shape and shapely.to_wkb(shape) for shape in shapes], object)
+    pyogrio.raw.write(HERE / name, wkb, list(fields.values()), list(fields), driver="FlatGeobuf",
+                      layer=name.removesuffix(".fgb"), **{"geometry_type": "Unknown", "crs": "OGC:CRS84", **options})
+
+
+def write_flatgeobuf_visits():
+    """The format has no type for a date without a time, so days are text."""
+    ids, amounts, days, times = zip(*VISITS)
+    fields = {"id": np.array(ids), "amount": np.array(amounts), "day": np.array([day and day.isoformat() for day in days], object),
+              "seen": np.array([time and time.replace(tzinfo=None) for time in times], "datetime64[ms]")}
+    write_flatgeobuf("visits.fgb", [shapely.Point(-157, 21)] * len(VISITS), fields, geometry_type="Point",
+                     gdal_tz_offsets={"seen": np.full(len(VISITS), 100)}, layer_options={"SPATIAL_INDEX": "NO"})
+
+
+def write_flatgeobuf_shapes():
+    """One shape of every type and one row without a shape, in a file without an index; and a line with heights."""
+    polygon, hole = shapely.Polygon(RING, [HOLE]), shapely.Polygon(HOLE)
+    point, line = shapely.Point(-157, 21), shapely.LineString(LINE)
+    shapes = [point, line, polygon, shapely.MultiPoint(LINE), shapely.MultiLineString([LINE, HOLE]),
+              shapely.MultiPolygon([polygon, hole]), shapely.GeometryCollection([point, line]), None]
+    write_flatgeobuf("shapes.fgb", shapes, {"kind": np.array([shape and shape.geom_type for shape in shapes], object)},
+                     layer_options={"SPATIAL_INDEX": "NO"})
+    write_flatgeobuf("heights.fgb", [shapely.LineString([(-157, 21, 5), (-156, 20.5, 7)])], {"cell": np.array([1])},
+                     geometry_type="LineString Z")
+
+
+def write_flatgeobuf_grid():
+    """A thousand points in an indexed file, on a grid of 0.1 degree."""
+    cells = np.arange(1000)
+    shapes = shapely.points(-160 + cells % 40 / 10, 19 + cells // 40 / 10)
+    write_flatgeobuf("grid.fgb", shapes, {"cell": cells, "note": np.full(1000, "one cell of the grid", object)},
+                     geometry_type="Point")
+
+
+def write_flatgeobuf_local():
+    """Coordinates in a system that has no code."""
+    write_flatgeobuf("local.fgb", [shapely.Point(0, 0)], {"cell": np.array([1])}, geometry_type="Point",
+                     crs="+proj=laea +lat_0=20.8 +lon_0=-156.4 +units=m")
 
 
 def png(color):
@@ -137,6 +180,10 @@ write_geoparquet_places("places-point.parquet",
                  pa.array([place[4] and dict(zip("xy", place[4])) for place in PLACES], POINT), "point")
 write_visits()
 write_native_shapes()
+write_flatgeobuf_visits()
+write_flatgeobuf_shapes()
+write_flatgeobuf_grid()
+write_flatgeobuf_local()
 write_places("places.fgb", "FlatGeobuf")
 write_places("places-utm.fgb", "FlatGeobuf", crs="EPSG:32604")
 write_places("places.pmtiles", "PMTiles", dataset_options={"MINZOOM": 0, "MAXZOOM": 4, "NAME": "places"})

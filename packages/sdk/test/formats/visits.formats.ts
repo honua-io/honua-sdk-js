@@ -23,6 +23,7 @@ const ROWS_IN_MEMORY = VISITS.map(({ id, amount, day, seen }) => ({
 const SOURCES: readonly (readonly [string, () => Promise<HonuaSource>])[] = [
   ["memory", () => createHonua().open({ features: ROWS_IN_MEMORY })],
   ["GeoParquet", () => createHonua().geoparquet(`${server.origin}/files/visits.parquet`)],
+  ["FlatGeobuf", () => createHonua().open(`${server.origin}/files/visits.fgb`)],
   ["gRPC", async () => openGrpcVisits()],
   ["GeoServices REST", openGeoServicesVisits],
 ];

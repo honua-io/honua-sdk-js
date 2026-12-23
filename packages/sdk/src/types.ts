@@ -45,6 +45,7 @@ export type SourceProtocol =
   | "odata"
   | "geoservices"
   | "geoparquet"
+  | "flatgeobuf"
   | "pmtiles"
   | "cog"
   | "stac"

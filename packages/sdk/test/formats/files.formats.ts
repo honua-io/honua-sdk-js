@@ -1,5 +1,6 @@
-import { type HonuaClient, createHonua, filter } from "@honua/sdk";
+import { type HonuaClient, type HonuaQuery, createHonua, filter } from "@honua/sdk";
 import { openFlatGeobufSource } from "@honua/sdk/cloud-native";
+import { reprojectPoint } from "@honua/sdk/geometry";
 import type { Feature as GeoJsonFeature, Geometry } from "geojson";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from "vitest";
 import { type FileServer, startFileServer } from "./file-server.js";
@@ -124,20 +125,96 @@ it("FlatGeobuf: finds a row by a whole number", async () => {
   expect(namesOf((await source.query({ filter: filter.eq("place_id", 3) })).features)).toEqual(["Market"]);
 });
 
-it.fails("FlatGeobuf: reads a whole number above 2^53 without rounding it", async () => {
+it("FlatGeobuf: reads a whole number above 2^53 without rounding it", async () => {
   const source = openFlatGeobufSource(honua, addressOf("places.fgb"));
   const museum = (await source.query({ filter: filter.eq("name", "Museum") })).features[0];
   expect(comparable(museum.properties?.place_id)).toBe("9007199254740993");
 });
 
-it.fails("FlatGeobuf: opens by its address alone", async () => {
+it("FlatGeobuf: opens by its address alone", async () => {
   const source = await honua.open(addressOf("places.fgb"));
   expect(byName((await source.query()).features.map(mappedPlaceOf))).toEqual(MAPPED_BY_NAME);
 });
 
-it.fails("FlatGeobuf: does not present projected coordinates as degrees", async () => {
-  const source = openFlatGeobufSource(honua, addressOf("places-utm.fgb"));
-  expect((await source.inspect()).crs).not.toBe("OGC:CRS84");
+it("FlatGeobuf: names the coordinate system of the file, and refuses another one", async () => {
+  const source = await honua.open(addressOf("places-utm.fgb"));
+  const { crs, features } = await source.query();
+  expect([crs, (await source.inspect()).crs]).toEqual(["EPSG:32604", "EPSG:32604"]);
+  for (const feature of features) {
+    const [longitude, latitude] = await reprojectPoint(positionOf(feature) as [number, number], crs!, "EPSG:4326");
+    const { position } = MAPPED_PLACES.find(({ name }) => name === feature.properties?.name)!;
+    expect([longitude, latitude]).toEqual(position!.map((degrees) => expect.closeTo(degrees, 6)));
+  }
+  expect((await source.query({ crs: 32604, limit: 1 })).features).toHaveLength(1);
+  await expect(source.query({ crs: "EPSG:4326" })).rejects.toThrow("crs OGC:CRS84");
+});
+
+it("FlatGeobuf: refuses a coordinate system that has no code", async () => {
+  const source = await honua.open(addressOf("local.fgb"));
+  await expect(source.inspect()).rejects.toThrow("coordinate system without a code");
+  await expect(source.query()).rejects.toThrow("coordinate system without a code");
+});
+
+it("FlatGeobuf: describes a file from its header", async () => {
+  const { protocol, crs, featureCount, bbox, fields } = await (await honua.open(addressOf("grid.fgb"))).inspect();
+  expect({ protocol, crs, featureCount }).toEqual({ protocol: "flatgeobuf", crs: "OGC:CRS84", featureCount: 1000 });
+  expect(bbox).toEqual([-160, 19, -156.1, 21.4].map((degrees) => expect.closeTo(degrees, 9)));
+  expect(fields).toEqual([
+    { name: "cell", type: "number" },
+    { name: "note", type: "string" },
+  ]);
+});
+
+it("FlatGeobuf: reads every type of shape and a row without one", async () => {
+  const multiPolygon = [[RING, HOLE], [HOLE]];
+  const line = { type: "LineString", coordinates: LINE };
+  const { features } = await (await honua.open(addressOf("shapes.fgb"))).query();
+  expect(features.map(({ geometry }) => geometry)).toEqual([
+    { type: "Point", coordinates: [-157, 21] },
+    line,
+    { type: "Polygon", coordinates: [RING, HOLE] },
+    { type: "MultiPoint", coordinates: LINE },
+    { type: "MultiLineString", coordinates: [LINE, HOLE] },
+    { type: "MultiPolygon", coordinates: multiPolygon },
+    { type: "GeometryCollection", geometries: [{ type: "Point", coordinates: [-157, 21] }, line] },
+    null,
+  ]);
+  expect(features.map(({ properties }) => properties.kind)).toEqual(features.map((f) => f.geometry?.type ?? null));
+  const heights = await (await honua.open(addressOf("heights.fgb"))).query();
+  expect(heights.features[0].geometry).toEqual({
+    type: "LineString",
+    coordinates: [
+      [-157, 21, 5],
+      [-156, 20.5, 7],
+    ],
+  });
+});
+
+const GRID_QUERIES: readonly HonuaQuery[] = [
+  {},
+  { bbox: [-159.05, 19.95, -158.75, 20.15] },
+  { bbox: [10, 10, 11, 11] },
+  { bbox: [-159.05, 19.95, -158.75, 20.15], limit: 5, offset: 3, orderBy: [{ field: "cell", dir: "desc" }] },
+  { filter: filter.lt("cell", 83), fields: ["cell"] },
+  { where: "cell BETWEEN 100 AND 120", limit: 7 },
+  { limit: 10, offset: 40 },
+  { limit: 10, offset: 995 },
+  { limit: 10, offset: 2000 },
+  { intersects: { type: "Polygon", coordinates: [RING] }, includeGeometry: false },
+];
+
+it.each(GRID_QUERIES)("FlatGeobuf: answers %j as the same rows in GeoJSON do", async (query) => {
+  const stored = await honua.open(addressOf("grid.fgb"));
+  const everyRow = (await stored.query()).features;
+  expect(new Set(everyRow.map(({ properties }) => properties.cell)).size).toBe(1000);
+  const same = await honua.open({ features: everyRow });
+  const [answer, expected] = await Promise.all([stored.query(query), same.query(query)]);
+  expect(answer.features).toEqual(expected.features);
+  expect([answer.truncated, answer.nextOffset]).toEqual([expected.truncated, expected.nextOffset]);
+  const { limit, offset, ...everyMatch } = query;
+  expect(await stored.count(query)).toBe(await same.count(everyMatch));
+  const box = await stored.extent(query);
+  expect(box).toEqual((await same.extent(everyMatch))?.map((degrees) => expect.closeTo(degrees, 9)) ?? null);
 });
 
 it.each([

@@ -240,7 +240,7 @@ function resolveWfsTypeName(resolvedUrl: string, id: string, explicit?: string):
 }
 
 type RemoteOptions = OpenOptions & {
-  readonly protocol: Exclude<SourceProtocol, "auto" | "geoparquet" | "pmtiles" | "cog" | "memory">;
+  readonly protocol: Exclude<SourceProtocol, "auto" | "geoparquet" | "flatgeobuf" | "pmtiles" | "cog" | "memory">;
 };
 
 const isStaticFile = (protocol: SourceProtocol, url: string): boolean =>
