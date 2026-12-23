@@ -15,6 +15,7 @@ import {
   errorHtml,
   formatLabel,
   formatMetricValue,
+  formatTick,
   metaHtml,
   panelHtml,
   renderPartialPill,
@@ -36,7 +37,7 @@ interface Cfg {
   readonly xf: string;
   readonly yf: string;
   readonly l: string;
-  readonly f: string;
+  readonly f: string | undefined;
   readonly xo: boolean;
   readonly fe: boolean;
   readonly ig: boolean;
@@ -110,6 +111,7 @@ export class HonuaChartElement extends HonuaBaseElement {
     const st = (mStat ?? a("stat") ?? (m === "timeseries" && vf ? "sum" : "count")) as MetricStat;
     const nf = a("field") ?? vf ?? g;
     const rm = a("source-mode") === "raster" || nf === "raster";
+    const counts = st === "count" && (m === "bar" || m === "timeseries");
     const [xf, yf] = [a("x-field") ?? nf, a("y-field") ?? vf ?? g];
     const l = this.#resolveLabel(rm ? "raster" : m, [g, vf ?? nf, nf, xf, yf]);
     const tag = m === "histogram" ? "hist:" : m === "range" ? "range:" : m === "timeseries" ? "ts:" : "";
@@ -126,7 +128,7 @@ export class HonuaChartElement extends HonuaBaseElement {
       yf,
       l,
       rm,
-      f: a("format") ?? (st === "count" || m === "histogram" ? "number" : "compact"),
+      f: a("format") ?? (counts ? "number" : snapshot.fields.find(({ name }) => name === (vf ?? nf))?.format),
       xo: a("cross-filter") !== "false" && this.canPublish("filters") && snapshot.capabilities.filter,
       fe: this.followsSlice("extent"),
       ig: !this.followsSlice("filters"),
@@ -176,12 +178,12 @@ export class HonuaChartElement extends HonuaBaseElement {
     return status === "loading" ? this.loadBody({ ...snap, loading: true }) : this.rowsBody(snap);
   }
 
-  #fm(n: number, f: string): string {
+  #fm(n: number, f: string | undefined): string {
     return formatMetricValue(n, { format: f });
   }
 
   #fc(n: number): string {
-    return this.#fm(n, "compact");
+    return formatTick(n);
   }
 
   get #rst(): string {
@@ -373,7 +375,6 @@ export class HonuaChartElement extends HonuaBaseElement {
       binCount: bc,
       activeClause: ac,
       fieldLabel: fl,
-      formatCompact: (n) => this.#fc(n),
     });
     if (!bm) {
       this.#paint(c, emptyHtml(`No numeric values for ${escapeHtml(fl)}.`), metaHtml(isR ? "0 vals" : "0 bins"));

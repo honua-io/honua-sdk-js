@@ -1,0 +1,92 @@
+// @vitest-environment jsdom
+import type { SourceField } from "@honua/sdk";
+import { formatCellValue, formatMetricValue, formatTick } from "@honua/sdk/cartography";
+import { type HonuaExplorationElement, defineHonuaElements, getFeatureId } from "@honua/ui";
+import { beforeEach, expect, it, vi } from "vitest";
+
+const ROW = {
+  value: 0.4326,
+  price: 1234.5,
+  rate: 0.07125,
+  heading: 271.25,
+  year: 1987,
+  lat: 21.306944,
+  parcel_id: 2400401100,
+};
+const COLUMNS = Object.keys(ROW);
+const FORMATS: SourceField[] = [
+  { name: "price", type: "number", format: "currency" },
+  { name: "rate", type: "number", format: "percent" },
+];
+
+beforeEach(() => {
+  defineHonuaElements();
+});
+
+async function show(html: string, fields?: readonly SourceField[]): Promise<HonuaExplorationElement> {
+  document.body.innerHTML = `<honua-exploration>${html}</honua-exploration>`;
+  const exploration = document.querySelector<HonuaExplorationElement>("honua-exploration")!;
+  const feature = { type: "Feature" as const, id: 7, geometry: null, properties: ROW };
+  exploration.context.setFeatures([feature], { fields });
+  exploration.context.selectFeature(feature, { openDrawer: true });
+  return exploration;
+}
+const textsOf = (selector: string) => [...document.querySelectorAll(selector)].map((cell) => cell.textContent);
+
+const EXACT = ["0.4326", "1234.5", "0.07125", "271.25", "1987", "21.306944", "2400401100"];
+
+it.each([
+  ["table", "honua-feature-table", "tbody td"],
+  ["virtual table", "honua-feature-table virtual", "tbody td"],
+  ["inspection", "honua-feature-inspection", "dd"],
+])("shows the numbers of a %s with every digit, whatever the fields are called", async (_name, tag, selector) => {
+  await show(`<${tag} fields="${COLUMNS}"></${tag.split(" ")[0]}>`);
+  await vi.waitFor(() => expect(textsOf(selector).filter(Boolean)).toEqual(EXACT));
+});
+
+it("shows a number in the format of its field", async () => {
+  await show(`<honua-feature-table fields="price,rate,year"></honua-feature-table>`, FORMATS);
+  expect(textsOf("tbody td")).toEqual(["$1,235", "0.1%", "1987"]);
+});
+
+it.each([
+  ["", undefined, "1234.5"],
+  ["", FORMATS, "$1,235"],
+  ['format="number" decimals="2"', FORMATS, "1,234.50"],
+])("prefers the format %s of an indicator over the one of its field", async (attributes, fields, expected) => {
+  await show(`<honua-indicator stat="sum" field="price" ${attributes}></honua-indicator>`, fields);
+  expect(textsOf(".honua-kpi-value")).toEqual([expected]);
+});
+
+it("formats a value that has no field", () => {
+  expect([null, "", true, 1e9, "R-1"].map((value) => formatCellValue(value))).toEqual([
+    "—",
+    "—",
+    "Yes",
+    "1000000000",
+    "R-1",
+  ]);
+  expect(formatMetricValue(1234.5678)).toBe("1234.5678");
+});
+
+it("keeps the digits of a small number on an axis", () => {
+  expect([1987, 0.4326, 12_500, 3_400_000].map(formatTick)).toEqual(["1987", "0.4326", "12.5K", "3.4M"]);
+});
+
+it("tells rows without an id apart and shows nothing special for their status", async () => {
+  document.body.innerHTML = "<honua-exploration><honua-feature-table></honua-feature-table></honua-exploration>";
+  const { context } = document.querySelector<HonuaExplorationElement>("honua-exploration")!;
+  const row = (name: string) => ({ type: "Feature" as const, geometry: null, properties: { name, status: "Active" } });
+  context.setFeatures([row("Pier"), row("Pier")]);
+  await vi.waitFor(() => expect(document.querySelectorAll("tbody tr")).toHaveLength(2));
+  document.querySelectorAll<HTMLElement>("tbody tr")[1].click();
+  await vi.waitFor(() => expect(document.querySelectorAll("tbody tr.is-selected")).toHaveLength(1));
+  expect(context.getSnapshot().selectedFeatureId).toBe("feature-1");
+  expect(document.querySelector("tbody td:last-child")?.innerHTML).toBe("Active");
+});
+
+it("knows a feature by its id only", () => {
+  const properties = { name: "Harbor", code: "H1" };
+  expect(getFeatureId({ type: "Feature", geometry: null, properties }, 3)).toBe("feature-3");
+  expect(getFeatureId({ type: "Feature", geometry: null, properties: { ...properties, id: 9 } }, 3)).toBe("9");
+});

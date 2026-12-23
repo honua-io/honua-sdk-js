@@ -113,6 +113,8 @@ export interface SourceField {
   readonly type: "string" | "number" | "boolean" | "date" | "geometry" | "json" | "unknown";
   readonly nullable?: boolean;
   readonly alias?: string;
+  /** How to show its numbers. Without a format they keep every digit. */
+  readonly format?: "number" | "decimal" | "compact" | "percent" | "currency";
 }
 
 export interface SourceCapabilities {

@@ -2,12 +2,11 @@ import { DEFAULT_HEATMAP_PALETTE } from "../style.js";
 import type { VisualizationPreset } from "../types.js";
 import { type MapTheme, resolveThreeStops } from "./color.js";
 
-const POLY_FILTER = ["==", ["geometry-type"], "Polygon"];
-const LINE_FILTER = ["in", ["geometry-type"], ["literal", ["Polygon", "LineString", "MultiLineString"]]];
-const PT_FILTER = ["==", ["geometry-type"], "Point"];
-const IS_GHOST = ["==", ["get", "__honuaGhost"], 1];
-const IS_SEL = ["==", ["get", "__honuaSelected"], 1];
-const IS_ALERT = ["==", ["get", "__honuaAlert"], 1];
+export const POLY_FILTER = ["==", ["geometry-type"], "Polygon"];
+export const LINE_FILTER = ["in", ["geometry-type"], ["literal", ["Polygon", "LineString", "MultiLineString"]]];
+export const PT_FILTER = ["==", ["geometry-type"], "Point"];
+export const IS_GHOST = ["==", ["get", "__honuaGhost"], 1];
+export const IS_SEL = ["==", ["get", "__honuaSelected"], 1];
 const GET_COL = ["get", "__honuaColor"];
 const GET_RAD = ["get", "__honuaRadius"];
 
@@ -53,8 +52,9 @@ export function findFirstLabelLayerId(map: {
     if (
       x &&
       typeof x.id === "string" &&
-      (x.id === "honua-satellite-labels" ||
-        (x.type === "symbol" && x.layout && "text-field" in (x.layout as Record<string, unknown>)))
+      x.type === "symbol" &&
+      x.layout &&
+      "text-field" in (x.layout as Record<string, unknown>)
     ) {
       return x.id;
     }
@@ -195,7 +195,7 @@ function buildPolygonLineSpecs(
   ];
 }
 
-function buildPointHaloSpec(sourceId: string, viz: VisualizationPreset | null, alC: unknown): Record<string, unknown> {
+function buildPointHaloSpec(sourceId: string, viz: VisualizationPreset | null): Record<string, unknown> {
   const isProp = viz?.kind === "proportional-symbol";
   const hR = (m: number, s: number, n: number) => ["+", m === 1 ? GET_RAD : ["*", GET_RAD, m], caseSel(s, n)];
   return makeLayer(
@@ -203,13 +203,9 @@ function buildPointHaloSpec(sourceId: string, viz: VisualizationPreset | null, a
     {
       "circle-radius": isProp
         ? zoomLinear(hR(0.65, 4, 2.5), hR(1, 5.5, 3.5), hR(1.25, 7, 4.5))
-        : zoomLinear(
-            ["case", IS_ALERT, 10, IS_SEL, 9.5, 6.5],
-            ["case", IS_ALERT, 16, IS_SEL, 15, 10.5],
-            ["case", IS_ALERT, 22, IS_SEL, 20, 14.5],
-          ),
-      "circle-color": alC,
-      "circle-opacity": ["case", IS_ALERT, 0.34, IS_SEL, 0.34, 0.2],
+        : zoomLinear(caseSel(9.5, 6.5), caseSel(15, 10.5), caseSel(20, 14.5)),
+      "circle-color": GET_COL,
+      "circle-opacity": caseSel(0.34, 0.2),
     },
   );
 }
@@ -222,18 +218,17 @@ function buildPointSpecs(
   const isDark = theme === "dark";
   const isProp = viz?.kind === "proportional-symbol";
   const ghostCol = isDark ? "#475569" : "#94a3b8";
-  const alC = ["case", IS_ALERT, "#f2555a", GET_COL];
   const pR = (m: number, g: number, s: number) =>
     m === 1 ? caseGhostSel(g, ["+", GET_RAD, s], GET_RAD) : ["*", caseGhostSel(g, ["+", GET_RAD, s], GET_RAD), m];
   return [
-    buildPointHaloSpec(sourceId, viz, alC),
+    buildPointHaloSpec(sourceId, viz),
     makeLayer(
       { sourceId, suffix: "point", type: "circle", filter: PT_FILTER },
       {
         "circle-radius": isProp
           ? zoomLinear(pR(0.65, 3.5, 2), pR(1, 4.5, 2.5), pR(1.25, 5.5, 3))
           : zoomLinear(caseGhostSel(2.8, 6, 3.8), caseGhostSel(4.5, 8.5, 6.5), caseGhostSel(6, 12, 9.5)),
-        "circle-color": alC,
+        "circle-color": GET_COL,
         "circle-opacity": caseGhost(0.16, 0.94),
         "circle-stroke-color": caseGhost(ghostCol, isDark ? "#0f172a" : "#fff"),
         "circle-stroke-opacity": caseGhost(0.28, 1),

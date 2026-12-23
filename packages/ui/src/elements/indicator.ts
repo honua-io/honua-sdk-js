@@ -65,7 +65,8 @@ export class HonuaIndicatorElement extends HonuaBaseElement {
     const label = a("label") ?? (isRaster ? formatLabel(rawStat) : field ? formatLabel(field) : "Total Features");
     const unit = a("unit");
     const fmtOpts = {
-      format: a("format"),
+      format:
+        a("format") ?? (rawStat === "count" ? "number" : snapshot.fields.find(({ name }) => name === field)?.format),
       prefix: a("prefix"),
       suffix: a("suffix") ?? (unit ? (unit === "%" ? "%" : ` ${unit}`) : null),
       decimals: this.gn("decimals"),

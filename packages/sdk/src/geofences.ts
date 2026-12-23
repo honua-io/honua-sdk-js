@@ -48,7 +48,7 @@ function zoneIdentifier(zone: Feature<Geometry, Record<string, unknown>>, index:
 
 function featureIdentifier(feature: Feature<Geometry, Record<string, unknown>>): string {
   if (feature.id !== undefined && feature.id !== null) return String(feature.id);
-  const propId = feature.properties?.id ?? feature.properties?.unitId ?? feature.properties?.assetId;
+  const propId = feature.properties?.id;
   return propId !== undefined ? String(propId) : "feature-unknown";
 }
 

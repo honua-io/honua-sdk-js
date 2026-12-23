@@ -233,7 +233,7 @@ export class ExplorationContext implements Disposable {
   }
 
   #applyFeatures(features: readonly QueryFeature[], fields: readonly SourceField[] | undefined, label?: string): void {
-    this.#allFeatures = [...features];
+    this.#allFeatures = features.map((row, index) => (getFeatureId(row) ? row : { ...row, id: `feature-${index}` }));
     this.#fields = fields?.length ? [...fields] : inferFields(this.#allFeatures);
     this.#hasData = true;
     Object.assign(this.#state, { loading: false, refreshing: false, error: null });

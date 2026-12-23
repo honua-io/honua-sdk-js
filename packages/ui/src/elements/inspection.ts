@@ -5,7 +5,7 @@ import {
   btnHtml,
   computeGeometryCentroid,
   emptyHtml,
-  formatCellValue,
+  fieldText,
   formatLabel,
   interpolateFeatureTemplate,
   parseCsvList,
@@ -46,15 +46,13 @@ export class HonuaFeatureInspectionElement extends HonuaBaseElement {
       ? explicitFields
       : Object.keys(props).filter((k) => !k.startsWith("__"));
     const c = computeGeometryCentroid(feature?.geometry);
-    const coordMeta = c
-      ? `${c[1].toFixed(4)}° N, ${Math.abs(c[0]).toFixed(4)}° ${c[0] < 0 ? "W" : "E"}`
-      : (feature?.geometry?.type ?? "");
+    const coordMeta = c ? `${c[1]}, ${c[0]}` : (feature?.geometry?.type ?? "");
     const rowsHtml =
       feature && displayFields.length
         ? displayFields
             .map(
               (k) =>
-                `<div class="honua-kv-row"><dt>${escapeHtml(formatLabel(k))}</dt><dd>${escapeHtml(formatCellValue(props[k], k))}</dd></div>`,
+                `<div class="honua-kv-row"><dt>${escapeHtml(formatLabel(k))}</dt><dd>${escapeHtml(fieldText(props, k, snapshot.fields))}</dd></div>`,
             )
             .join("")
         : emptyHtml("Select a feature to inspect.");

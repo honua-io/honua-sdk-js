@@ -42,17 +42,12 @@ function renderSvgFeature(
   const fid = getFeatureId(f, index);
   const col = escapeHtml(ctx.featureColor(f));
   const sel = opts.selectedId === fid;
-  const alert = Boolean((f.properties as Record<string, unknown> | null)?.inRestrictedZone);
   const isH = ctx.viz?.kind === "heatmap";
   const r = isH ? 22 : ctx.viz?.kind === "proportional-symbol" ? ctx.featureRadius(f) : sel ? 8 : 6;
   const idA = `data-feature-id="${escapeHtml(fid)}" style="cursor:pointer"`;
   return ctx.renderGeom(f.geometry, {
     r,
-    pt: ctx.st(
-      `${isH ? "#e69f00" : alert ? "#f2555a" : col}|${isH ? ".28" : ".94"}`,
-      `#fff|${sel ? "2.4" : "1.6"}`,
-      idA,
-    ),
+    pt: ctx.st(`${isH ? "#e69f00" : col}|${isH ? ".28" : ".94"}`, `#fff|${sel ? "2.4" : "1.6"}`, idA),
     poly: ctx.st(`${col}|${sel ? ".92" : ".78"}`, `${sel ? "var(--honua-ink)" : "#fff"}|${sel ? "2.5" : "1.1"}`, idA),
   });
 }

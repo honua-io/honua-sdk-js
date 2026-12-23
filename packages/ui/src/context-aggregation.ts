@@ -125,7 +125,7 @@ export type AggregationStore = [
 export function getFeatureId(feature: QueryFeature | null | undefined, fallbackIndex?: number): string {
   if (!feature) return "";
   const p = feature.properties as Record<string, unknown> | null | undefined;
-  const c = feature.id ?? p?.id ?? p?.tmk ?? p?.unitId ?? p?.assetId ?? p?.code ?? p?.name;
+  const c = feature.id ?? p?.id;
   return c != null && `${c}` ? `${c}` : fallbackIndex !== undefined ? `feature-${fallbackIndex}` : "";
 }
 

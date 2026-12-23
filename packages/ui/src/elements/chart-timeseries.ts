@@ -1,5 +1,5 @@
 import { escapeHtml, filter } from "@honua/sdk";
-import { aggregateMetric, formatLabel, formatMetricValue } from "@honua/sdk/cartography";
+import { aggregateMetric, formatLabel, formatMetricValue, formatTick } from "@honua/sdk/cartography";
 import type { QueryFeature } from "@honua/sdk/query";
 import type { WidgetAggregationResult } from "../context-aggregation.js";
 import type { ExplorationContext } from "../context.js";
@@ -10,7 +10,7 @@ export interface TimeseriesChartCfg {
   readonly vf?: string;
   readonly st: MetricStat;
   readonly l: string;
-  readonly f: string;
+  readonly f: string | undefined;
   readonly ow: string;
   readonly xo: boolean;
   readonly ig: boolean;
@@ -40,7 +40,7 @@ interface TimeseriesRenderHost {
   readonly stat: MetricStat;
   readonly bins: number;
   readonly label: string;
-  readonly format: string;
+  readonly format: string | undefined;
   readonly owner: string;
   readonly actorId: string;
   readonly crossFilter: boolean;
@@ -79,10 +79,6 @@ type ApplyRangeFn = (a: number, b: number) => void;
 
 function parseTimeValue(raw: unknown): number {
   return typeof raw === "number" ? (Number.isFinite(raw) ? raw : Number.NaN) : Date.parse(String(raw ?? ""));
-}
-
-function formatNum(value: number, fmt: string): string {
-  return formatMetricValue(value, { format: fmt });
 }
 
 function collectLocalPoints(host: TimeseriesRenderHost): TsPoint[] {
@@ -185,10 +181,10 @@ function buildTimeseriesSvg(host: TimeseriesRenderHost, model: TsPlotModel): str
   const circles = model.coords
     .map(
       ([x, y, p]) =>
-        `<circle class="honua-ts-pt" cx="${x}" cy="${y}" r="2.8" stroke="none"><title>${escapeHtml(`${p[2] ?? model.formatTime(p[0])}: ${formatNum(p[1], host.format)}`)}</title></circle>`,
+        `<circle class="honua-ts-pt" cx="${x}" cy="${y}" r="2.8" stroke="none"><title>${escapeHtml(`${p[2] ?? model.formatTime(p[0])}: ${formatMetricValue(p[1], { format: host.format })}`)}</title></circle>`,
     )
     .join("");
-  return `<svg class="honua-scatter honua-ts-svg" viewBox="0 0 240 128" role="img" aria-label="${escapeHtml(host.label)}"><path class="honua-scatter-ax" d="M36 8V104H230" fill="none"/><text class="honua-scatter-tick" x="32" y="15" text-anchor="end">${escapeHtml(formatNum(model.maxV, "compact"))}</text><text class="honua-scatter-tick" x="32" y="104" text-anchor="end">${escapeHtml(formatNum(model.minV, "compact"))}</text><text class="honua-scatter-tick" x="36" y="117">${escapeHtml(startLabel)}</text><text class="honua-scatter-tick" x="230" y="117" text-anchor="end">${escapeHtml(endLabel)}</text><g style="color:var(--honua-accent)" fill="currentColor" stroke="currentColor"><path class="honua-ts-area" d="${lineD} L${model.coords.at(-1)![0]} 104 L${model.coords[0][0]} 104 Z" fill-opacity=".18" stroke="none"/><path class="honua-ts-line" d="${lineD}" fill="none" stroke-width="1.8"/><rect class="honua-ts-brush" x="${model.bx0}" y="10" width="${brushW}" height="94" fill-opacity=".22"/>${circles}</g></svg>`;
+  return `<svg class="honua-scatter honua-ts-svg" viewBox="0 0 240 128" role="img" aria-label="${escapeHtml(host.label)}"><path class="honua-scatter-ax" d="M36 8V104H230" fill="none"/><text class="honua-scatter-tick" x="32" y="15" text-anchor="end">${escapeHtml(formatTick(model.maxV))}</text><text class="honua-scatter-tick" x="32" y="104" text-anchor="end">${escapeHtml(formatTick(model.minV))}</text><text class="honua-scatter-tick" x="36" y="117">${escapeHtml(startLabel)}</text><text class="honua-scatter-tick" x="230" y="117" text-anchor="end">${escapeHtml(endLabel)}</text><g style="color:var(--honua-accent)" fill="currentColor" stroke="currentColor"><path class="honua-ts-area" d="${lineD} L${model.coords.at(-1)![0]} 104 L${model.coords[0][0]} 104 Z" fill-opacity=".18" stroke="none"/><path class="honua-ts-line" d="${lineD}" fill="none" stroke-width="1.8"/><rect class="honua-ts-brush" x="${model.bx0}" y="10" width="${brushW}" height="94" fill-opacity=".22"/>${circles}</g></svg>`;
 }
 
 function buildRangeSliders(host: TimeseriesRenderHost, model: TsPlotModel): string {

@@ -274,7 +274,6 @@ export class MapGlLayerManager {
       __honuaColor: wrapCtx.ghostColor,
       __honuaRadius: 4.5,
       __honuaSelected: 0,
-      __honuaAlert: 0,
       __honuaGhost: 1,
     };
     return { ...feature, properties: props };
@@ -290,7 +289,6 @@ export class MapGlLayerManager {
       __honuaColor: resolveFeatureFillColor(feature, allFeatures, wrapCtx.fillOptions),
       __honuaRadius: resolveFeatureSymbolRadius(feature, allFeatures, viz),
       __honuaSelected: wrapCtx.snapshot.selectedFeatureId === featureId ? 1 : 0,
-      __honuaAlert: (feature.properties as Record<string, unknown> | null)?.inRestrictedZone ? 1 : 0,
       __honuaGhost: 0,
     };
     return { ...feature, properties };

@@ -1,7 +1,6 @@
 import { resolveMutedBasemapPalette } from "../style.js";
 import type { QueryFeature } from "../types.js";
 import type { MapTheme } from "./color.js";
-import { formatLabel, formatMetricValue } from "./format.js";
 import { type LegendModel, type LegendModelInput, buildLegendModel } from "./legend-model.js";
 
 export interface SnapshotLegendItem {
@@ -202,8 +201,6 @@ export interface MapSnapshotOptions {
   readonly dark?: boolean;
 }
 
-const fmtCompact = (v: number) => formatMetricValue(v, { format: "compact" });
-
 function resolveSnapshotLegend(
   mapEl: Element | null,
   snap: MapSnapshotOptions["snapshot"],
@@ -218,8 +215,6 @@ function resolveSnapshotLegend(
           buildLegendModel(snap, options?.scopeFeatures ?? snap.features, {
             field: lEl?.getAttribute("field"),
             unit: lEl?.getAttribute("unit"),
-            formatLabel,
-            formatCompact: fmtCompact,
           }),
           lEl?.getAttribute("title"),
         )

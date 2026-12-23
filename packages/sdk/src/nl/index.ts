@@ -120,7 +120,7 @@ function applySelectionCue(
   const pool = snap?.allFeatures ?? snap?.features ?? [];
   const match = pool.find((f) => {
     const props = f.properties as Record<string, unknown> | null | undefined;
-    const fid = f.id ?? props?.id ?? props?.tmk ?? props?.name;
+    const fid = f.id ?? props?.id;
     return fid !== undefined && String(fid) === selectedId;
   });
   if (!match) return null;

@@ -23,7 +23,6 @@ import {
   emptyHtml,
   exportFileName,
   formatLabel,
-  formatMetricValue,
   metaHtml,
   panelHtml,
   parseCsvList,
@@ -337,8 +336,6 @@ export class HonuaLayerListElement extends HonuaBaseElement {
 
 export type { SnapshotLegend, SnapshotLegendItem };
 
-const fmtCompact = (v: number) => formatMetricValue(v, { format: "compact" });
-
 interface LegendCounts {
   readonly status: ReadingStatus;
   readonly tallies: NonNullable<LegendModelOptions["tallies"]>;
@@ -396,8 +393,6 @@ export class HonuaLegendElement extends HonuaBaseElement {
       unit: this.ga("unit"),
       tallies: counts?.tallies,
       activeClause: this.followsSlice("filters") ? snapshot.filterClauses.legend : undefined,
-      formatLabel,
-      formatCompact: fmtCompact,
     });
     const { subtitle, items, overlays } = model;
     const statHtml = model.ramp
@@ -512,7 +507,7 @@ export class HonuaSearchElement extends HonuaBaseElement {
 
   #dom(): void {
     if (this.#in) return;
-    const ph = this.ga("placeholder") ?? "Search parcels, zones, IDs…";
+    const ph = this.ga("placeholder") ?? "Search…";
     this.innerHTML = `<div class="honua-search-box"><span class="honua-search-icon">${ICONS.search}</span><input type="search" class="honua-input" placeholder="${escapeHtml(ph)}" aria-label="${escapeHtml(ph)}"/><span class="honua-search-meta"></span></div><div class="honua-search-results" role="listbox" hidden></div>`;
     this.#in = this.querySelector("input");
     this.#mt = this.querySelector(".honua-search-meta");
@@ -725,7 +720,7 @@ export class HonuaAlertBannerElement extends HonuaBaseElement {
           ? loadedRows.partialReason && `No alerts in the loaded rows. ${partialText(loadedRows)}`
           : "No data to check for alerts";
     if (unchecked) return `<div class="honua-alert-unchecked" role="status">${metaHtml(unchecked)}</div>`;
-    const label = this.ga("nominal-label") ?? "All monitored geofences clear · Live stream active";
+    const label = this.ga("nominal-label") ?? "No alerts";
     return `<div class="honua-alert-nominal" role="status"><span class="honua-alert-main"><span class="honua-pulse-dot"></span><span>${escapeHtml(label)}</span></span>${metaHtml(`${features.length} tracked`)}</div>`;
   }
 

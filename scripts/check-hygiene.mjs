@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
+import { findDemoTerms } from "./lib/demo-terms.mjs";
 import { findDirectNetworkCalls, findUnreadHttpErrors } from "./lib/request-path.mjs";
 import { SKILLS_COMMAND, findUnnamedSkillsCommands } from "./lib/skills-command.mjs";
 
@@ -96,7 +97,16 @@ for (const file of shippedSources) {
   }
 }
 
-// 2b. Zero standalone trademark terms or vendor tile hosts across packages/ and skills/
+// 2b. The packages carry nothing of a demo
+for (const file of shippedSources) {
+  const terms = findDemoTerms(readFileSync(file, "utf8"));
+  if (terms.length) {
+    console.error(`[FAIL] ${relative(process.cwd(), file)} names parts of a demo: ${terms.join(", ")}`);
+    failed = true;
+  }
+}
+
+// 2c. Zero standalone trademark terms or vendor tile hosts across packages/ and skills/
 const trademarkFiles = [
   ...walk(resolve(process.cwd(), "packages"), (f) => /\.(ts|tsx|js|mjs|json|css|html|md)$/.test(f)),
   ...walk(resolve(process.cwd(), "skills"), (f) => /\.(ts|tsx|js|mjs|json|css|html|md)$/.test(f)),
@@ -112,7 +122,7 @@ for (const file of trademarkFiles) {
   }
 }
 
-// 2c. Docs freshness & zero vendor trademark names in README.md
+// 2d. Docs freshness & zero vendor trademark names in README.md
 // (llms.txt and docs/bundle-sizes.md are trunk/release-owned derived files.)
 for (const docRel of ["README.md"]) {
   const docPath = resolve(process.cwd(), docRel);
@@ -134,7 +144,7 @@ for (const docRel of ["README.md"]) {
   }
 }
 
-// 2d. Skills hygiene: <= 100 lines, 0 `as any`, 0 vendor trademark names
+// 2e. Skills hygiene: <= 100 lines, 0 `as any`, 0 vendor trademark names
 const skillFiles = walk(resolve(process.cwd(), "skills"), (f) => f.endsWith("SKILL.md"));
 for (const file of skillFiles) {
   const rel = relative(process.cwd(), file).replaceAll("\\", "/");
@@ -155,7 +165,7 @@ for (const file of skillFiles) {
   }
 }
 
-// 2e. Docs, skills and help text run the skills CLI from the SDK package
+// 2f. Docs, skills and help text run the skills CLI from the SDK package
 const skillsCommandFiles = [
   ...readdirSync(process.cwd())
     .filter((name) => name.endsWith(".md") && name !== "CHANGELOG.md")
@@ -204,5 +214,5 @@ if (failed) {
 }
 
 console.log(
-  `[PASS] Hygiene verified: 0 NUL bytes, 0 legacy wire leaks in @honua/sdk, 0 stale v0 refs or vendor trademarks in docs/skills, ${skillFiles.length} skills (<=100L), ${exportedSymbols.length} root exports (<=50), ${scriptCount} npm scripts (<=25), ${workflows.length} workflows (<=8).`,
+  `[PASS] Hygiene verified: 0 NUL bytes, 0 legacy wire leaks in @honua/sdk, 0 demo terms, 0 stale v0 refs or vendor trademarks in docs/skills, ${skillFiles.length} skills (<=100L), ${exportedSymbols.length} root exports (<=50), ${scriptCount} npm scripts (<=25), ${workflows.length} workflows (<=8).`,
 );

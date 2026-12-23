@@ -1,8 +1,9 @@
-import { escapeHtml } from "@honua/sdk";
+import { type SourceField, escapeHtml } from "@honua/sdk";
 import {
   formatCellValue,
   formatLabel,
   formatMetricValue,
+  formatTick,
   interpolateFeatureTemplate,
   parseCsvList,
 } from "@honua/sdk/cartography";
@@ -14,9 +15,21 @@ export {
   formatCellValue,
   formatLabel,
   formatMetricValue,
+  formatTick,
   interpolateFeatureTemplate,
   parseCsvList,
 };
+
+/** The value of a field, in the format that its source gives. */
+export const fieldText = (
+  row: Readonly<Record<string, unknown>>,
+  name: string,
+  fields: readonly SourceField[],
+): string =>
+  formatCellValue(
+    row[name],
+    fields.find((field) => field.name === name),
+  );
 
 export function renderScopePill(extentActive: boolean, shown: number, total: number): string {
   return extentActive

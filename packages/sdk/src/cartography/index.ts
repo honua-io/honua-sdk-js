@@ -88,6 +88,7 @@ export {
   formatCellValue,
   formatLabel,
   formatMetricValue,
+  formatTick,
   inferFields,
   interpolateFeatureTemplate,
   parseCsvList,

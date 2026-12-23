@@ -35,7 +35,7 @@ import {
   ICONS,
   btnHtml,
   computeGeometryCentroid,
-  formatCellValue,
+  fieldText,
   formatLabel,
   interpolateFeatureTemplate,
   parseCsvList,
@@ -1061,7 +1061,7 @@ export class HonuaMapElement extends HonuaBaseElement {
     const props = (feat.properties ?? {}) as Record<string, unknown>;
     const titleHtml = interpolateFeatureTemplate(this.ga("popup-title") ?? `{${fields[0] ?? "id"}}`, feat);
     const rows = fields
-      .map((f) => `<dt>${escapeHtml(formatLabel(f))}</dt><dd>${escapeHtml(formatCellValue(props[f], f))}</dd>`)
+      .map((f) => `<dt>${escapeHtml(formatLabel(f))}</dt><dd>${escapeHtml(fieldText(props, f, snapshot.fields))}</dd>`)
       .join("");
     pp.hidden = false;
     this.paint(

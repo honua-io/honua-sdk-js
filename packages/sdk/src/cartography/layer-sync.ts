@@ -2,7 +2,7 @@ import type { BBox, Geometry } from "geojson";
 import { computeGeometryCentroid } from "../geometry/index.js";
 import type { VisualizationPreset } from "../types.js";
 import type { MapTheme } from "./color.js";
-import { findFirstLabelLayerId } from "./layers.js";
+import { IS_GHOST, IS_SEL, LINE_FILTER, POLY_FILTER, PT_FILTER, findFirstLabelLayerId } from "./layers.js";
 import { type TocLayerInput, clampLayerOpacity } from "./toc.js";
 
 export interface MapCameraTarget {
@@ -39,12 +39,6 @@ export interface MapLayerOrderTarget {
   moveLayer?(id: string, beforeId?: string): void;
 }
 
-const IS_GHOST = ["==", ["get", "__honuaGhost"], 1];
-const IS_SEL = ["==", ["get", "__honuaSelected"], 1];
-const IS_ALERT = ["==", ["get", "__honuaAlert"], 1];
-const POLY_FILTER = ["==", ["geometry-type"], "Polygon"];
-const LINE_FILTER = ["in", ["geometry-type"], ["literal", ["Polygon", "LineString", "MultiLineString"]]];
-const PT_FILTER = ["==", ["geometry-type"], "Point"];
 const UNDER_LABEL_RE = /-(?:fill|selected-halo|outline|heatmap)$/;
 
 export function resolveOverlayPaintOpacity(
@@ -123,7 +117,7 @@ function applyPrimaryPointOpacity(
   } else if (id.endsWith("-cluster-count")) {
     setP(id, "text-opacity", op);
   } else if (id.endsWith("-point-halo")) {
-    setP(id, "circle-opacity", ["case", IS_ALERT, 0.34 * op, IS_SEL, 0.34 * op, 0.2 * op]);
+    setP(id, "circle-opacity", ["case", IS_SEL, 0.34 * op, 0.2 * op]);
   } else if (id.endsWith("-point")) {
     const cOp =
       viz?.kind === "heatmap"

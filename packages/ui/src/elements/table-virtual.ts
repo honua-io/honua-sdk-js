@@ -1,4 +1,4 @@
-import { escapeHtml } from "@honua/sdk";
+import { type SourceField, escapeHtml } from "@honua/sdk";
 import { formatCellValue, formatLabel } from "@honua/sdk/cartography";
 import type { QueryFeature } from "@honua/sdk/query";
 import type { ExplorationContext, TablePageResult, WidgetAggregationProvider } from "../context.js";
@@ -12,7 +12,7 @@ type VArgs = readonly [
   ExplorationSnapshot,
   readonly QueryFeature[],
   readonly string[],
-  ReadonlySet<string>,
+  ReadonlyMap<string, SourceField>,
   number,
   number,
   string,
@@ -66,16 +66,13 @@ function computeWindow(total: number, scrollTop: number, metrics: readonly [numb
 
 function renderRowHtml(row: readonly [QueryFeature, number, readonly string[]], env: HostEnv): string {
   const [feature, gi, cols] = row;
-  const [snap, , , nf, , flags] = env[4][1];
+  const [snap, , , numeric, , flags] = env[4][1];
   const fid = env[4][7](feature, gi);
   const sel = (flags & 2) !== 0 && snap.selectedFeatureId === fid;
   const cells = cols
     .map((col) => {
       const val = feature.properties?.[col];
-      if (col === "status" && (val === "Alert" || val === "Active")) {
-        return `<td><span class="honua-status-pill ${val === "Alert" ? "honua-status-alert" : "honua-status-active"}">${val}</span></td>`;
-      }
-      return `<td class="${nf.has(col) || typeof val === "number" ? "is-num" : ""}">${escapeHtml(formatCellValue(val, col))}</td>`;
+      return `<td class="${numeric.has(col) || typeof val === "number" ? "is-num" : ""}">${escapeHtml(formatCellValue(val, numeric.get(col)))}</td>`;
     })
     .join("");
   return `<tr data-row-id="${escapeHtml(fid)}" data-row-index="${gi}" class="${sel ? "is-selected" : ""}" style="height:${env[2]}px" tabindex="0">${cells}</tr>`;
@@ -233,13 +230,13 @@ class VirtualTableController {
     const nextKey = `${cols.join(",")}|${sortField ?? ""}|${sortDir}|${env[3]}`;
     if (this.#dom[0] && nextKey !== this.#headerKey) {
       this.#headerKey = nextKey;
-      const nf = env[4][1][3];
+      const numeric = env[4][1][3];
       this.#dom[0].innerHTML = cols
         .map((col) => {
           const arrow = sortField === col ? (sortDir === "asc" ? " ↑" : " ↓") : "";
           const lbl = escapeHtml(formatLabel(col));
           const inner = env[3] ? `<button type="button" data-sort="${escapeHtml(col)}">${lbl}${arrow}</button>` : lbl;
-          return `<th class="${nf.has(col) ? "is-num" : ""}">${inner}</th>`;
+          return `<th class="${numeric.has(col) ? "is-num" : ""}">${inner}</th>`;
         })
         .join("");
     }
