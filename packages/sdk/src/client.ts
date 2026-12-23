@@ -1,7 +1,7 @@
 import { HonuaValidationError } from "./errors.js";
 import { createEventBus } from "./events.js";
 import { createRemoteFeatureSource } from "./feature-source.js";
-import { CLIENT_TRANSPORTS, createHttpTransport } from "./http.js";
+import { bindClientTransport, createHttpTransport } from "./http.js";
 import { resolveLayer } from "./layer.js";
 import { openSource } from "./open.js";
 import type {
@@ -96,7 +96,7 @@ export function createHonua(options: HonuaOptions = {}): HonuaClient {
       ensureActive();
       const { mountMap } = await import("./mount.js");
       ensureActive();
-      const mounted = await mountMap(target, mountOpts, { resolveSource: resolveAnySource, events: bus });
+      const mounted = await mountMap(target, mountOpts, { resolveSource: resolveAnySource, events: bus, transport });
       if (disposed) {
         await mounted.dispose();
         ensureActive();
@@ -143,6 +143,6 @@ export function createHonua(options: HonuaOptions = {}): HonuaClient {
     },
   };
 
-  CLIENT_TRANSPORTS.set(client, transport);
+  bindClientTransport(client, transport);
   return client;
 }

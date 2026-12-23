@@ -42,7 +42,7 @@ it.each(["inspect", "query", "count", "extent"] as const)(
     await expect(client.layer(parks, index)[operation]()).rejects.toMatchObject({
       name: "HonuaHttpError",
       kind: "validation",
-      message: error.message,
+      message: "Invalid request: Unsupported expression",
       body: { error },
       receipt: { status: 400, method: "GET" },
     });
@@ -192,7 +192,7 @@ it.each(["Geometry", "geometry"])(
   },
 );
 
-it.each(["client", "options"])("keeps the OData %s timeout active while reading a stalled body", async (mode) => {
+it("keeps the OData timeout active while reading a stalled body", async () => {
   const fetch = async (_url: RequestInfo | URL, init?: RequestInit) =>
     new Response(
       new ReadableStream<Uint8Array>({
@@ -203,11 +203,8 @@ it.each(["client", "options"])("keeps the OData %s timeout active while reading 
         },
       }),
     );
-  const options = { baseUrl, fetch, timeoutMs: 20, retries: 0 };
-  await using client = createHonua(options);
-  await expect(queryODataCollection(mode === "client" ? client : options, "Features")).rejects.toThrow(
-    HonuaTimeoutError,
-  );
+  await using client = createHonua({ baseUrl, fetch, timeoutMs: 20, retries: 0 });
+  await expect(queryODataCollection(client, "Features")).rejects.toThrow(HonuaTimeoutError);
 });
 
 it("rejects a recycled result and a repeated feature page even when the server ignores offsets", async () => {

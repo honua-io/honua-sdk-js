@@ -1,5 +1,5 @@
-import type { BBox, Feature, Geometry, Position } from "geojson";
-import { HonuaCapabilityNotSupportedError, HonuaValidationError } from "./errors.js";
+import type { BBox, Feature, Geometry } from "geojson";
+import { HonuaCapabilityNotSupportedError } from "./errors.js";
 import { applyQueryInMemory, bboxesIntersect, computeFeaturesBBox } from "./filter.js";
 import {
   type ParameterizedGeometryType,
@@ -21,6 +21,7 @@ import type {
   SourceField,
   SourceMetadata,
 } from "./types.js";
+import { decodeWkb } from "./wkb.js";
 
 export { parseGeoParquetMetadata, parseParameterizedGeometryType };
 export type { ParameterizedGeometryType, ParquetColumnSchema };
@@ -37,87 +38,6 @@ function extractCoveringKeys(covering: unknown): CoveringKeys | undefined {
 }
 
 const CONTENT_RANGE_TOTAL_RE = /^bytes\s+\d+-\d+\/(\d+)$/i;
-
-/** Minimal zero-dependency WKB (ISO/OGC & EWKB) decoder for Point/LineString/Polygon/Multi* geometries. */
-export function decodeWkb(bytes: Uint8Array): Geometry {
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  let offset = 0;
-
-  function readGeometry(): Geometry {
-    const littleEndian = view.getUint8(offset) === 1;
-    offset += 1;
-    let rawType = view.getUint32(offset, littleEndian);
-    offset += 4;
-
-    let hasZ = false;
-    let hasM = false;
-    if ((rawType & 0x80000000) !== 0) hasZ = true;
-    if ((rawType & 0x40000000) !== 0) hasM = true;
-    const hasSrid = (rawType & 0x20000000) !== 0;
-    rawType &= 0x0fffffff;
-    if (hasSrid) offset += 4;
-
-    const geomType = rawType % 1000;
-    const dimTag = Math.floor(rawType / 1000);
-    if (dimTag === 1 || dimTag === 3) hasZ = true;
-    if (dimTag === 2 || dimTag === 3) hasM = true;
-
-    const u32 = (): number => {
-      const v = view.getUint32(offset, littleEndian);
-      offset += 4;
-      return v;
-    };
-    const f64 = (): number => {
-      const v = view.getFloat64(offset, littleEndian);
-      offset += 8;
-      return v;
-    };
-    const readPoint = (): Position => {
-      const x = f64();
-      const y = f64();
-      const z = hasZ ? f64() : undefined;
-      if (hasM) offset += 8;
-      return z !== undefined ? [x, y, z] : [x, y];
-    };
-    const readMany = <T>(fn: () => T): T[] => {
-      const n = u32();
-      const out: T[] = [];
-      for (let i = 0; i < n; i += 1) out.push(fn());
-      return out;
-    };
-    const readRing = (): Position[] => readMany(readPoint);
-
-    switch (geomType) {
-      case 1:
-        return { type: "Point", coordinates: readPoint() };
-      case 2:
-        return { type: "LineString", coordinates: readRing() };
-      case 3:
-        return { type: "Polygon", coordinates: readMany(readRing) };
-      case 4:
-        return {
-          type: "MultiPoint",
-          coordinates: readMany(readGeometry).flatMap((g) => (g.type === "Point" ? [g.coordinates] : [])),
-        };
-      case 5:
-        return {
-          type: "MultiLineString",
-          coordinates: readMany(readGeometry).flatMap((g) => (g.type === "LineString" ? [g.coordinates] : [])),
-        };
-      case 6:
-        return {
-          type: "MultiPolygon",
-          coordinates: readMany(readGeometry).flatMap((g) => (g.type === "Polygon" ? [g.coordinates] : [])),
-        };
-      case 7:
-        return { type: "GeometryCollection", geometries: readMany(readGeometry) };
-      default:
-        throw new HonuaValidationError(`Unsupported WKB geometry type: ${geomType}`);
-    }
-  }
-
-  return readGeometry();
-}
 
 function rowToFeature<P extends Record<string, unknown>>(
   row: Record<string, unknown>,
@@ -268,50 +188,68 @@ function createRangeFetcher(
       const s = Math.max(0, Math.floor(start));
       const e = Math.min(byteLength, Math.floor(end ?? byteLength));
       if (e <= s) return new ArrayBuffer(0);
-      const res = await transport.request(url, {
-        headers: { ...headers, Range: `bytes=${s}-${e - 1}` },
-        signal,
+      const range = { ...headers, Range: `bytes=${s}-${e - 1}` };
+      return transport.request(url, { headers: range, signal }, async (response) => {
+        const bytes = await response.arrayBuffer();
+        return response.status === 206 ? bytes : bytes.slice(s, e);
       });
-      const buf = await res.arrayBuffer();
-      return res.status === 206 ? buf : buf.slice(s, e);
     },
   };
 }
 
-async function openParquetFile(
-  url: string,
-  transport: HttpTransport,
-  opts: {
-    readonly headers?: Readonly<Record<string, string>>;
-    readonly signal?: AbortSignal;
-  },
-): Promise<{ readonly source: ParquetFileSource; readonly ranged: boolean }> {
-  const { headers, signal } = opts;
-  try {
-    const head = await transport.request(url, { method: "HEAD", headers, signal, retries: 0 });
-    const len = Number(head.headers.get("content-length"));
-    if (len > 0 && Number.isFinite(len) && /\bbytes\b/i.test(head.headers.get("accept-ranges") ?? "")) {
-      return { source: createRangeFetcher(url, transport, { byteLength: len, headers }), ranged: true };
+interface ParquetFileRequest {
+  readonly url: string;
+  readonly transport: HttpTransport;
+  readonly headers?: Readonly<Record<string, string>>;
+  readonly signal?: AbortSignal;
+}
+
+interface OpenedParquetFile {
+  readonly source: ParquetFileSource;
+  readonly ranged: boolean;
+}
+
+function rangedFile(
+  { url, transport, headers }: ParquetFileRequest,
+  byteLength: number,
+): OpenedParquetFile | undefined {
+  if (!(byteLength > 0 && Number.isFinite(byteLength))) return undefined;
+  return { source: createRangeFetcher(url, transport, { byteLength, headers }), ranged: true };
+}
+
+async function openByHead(file: ParquetFileRequest): Promise<OpenedParquetFile | undefined> {
+  const { url, transport, headers, signal } = file;
+  const probe = { method: "HEAD", headers, signal, retries: 0 };
+  const head = await transport.request(url, probe, async (response) => response.headers);
+  const takesRanges = /\bbytes\b/i.test(head.get("accept-ranges") ?? "");
+  return takesRanges ? rangedFile(file, Number(head.get("content-length"))) : undefined;
+}
+
+async function openByRange(file: ParquetFileRequest): Promise<OpenedParquetFile | undefined> {
+  const { url, transport, headers, signal } = file;
+  const range = { ...headers, Range: "bytes=0-0" };
+  const probe = await transport.request(url, { headers: range, signal, retries: 0 }, async (response) => ({
+    status: response.status,
+    contentRange: response.headers.get("content-range") ?? "",
+    buffer: await response.arrayBuffer(),
+  }));
+  if (probe.status === 200) return { source: { kind: "buffer", buffer: probe.buffer }, ranged: false };
+  if (probe.status !== 206) return undefined;
+  return rangedFile(file, Number(CONTENT_RANGE_TOTAL_RE.exec(probe.contentRange.trim())?.[1]));
+}
+
+/** Read by ranges when the server offers them, or else the whole file. */
+async function openParquetFile(file: ParquetFileRequest): Promise<OpenedParquetFile> {
+  const { url, transport, headers, signal } = file;
+  for (const open of [openByHead, openByRange]) {
+    try {
+      const opened = await open(file);
+      if (opened) return opened;
+    } catch (error) {
+      if (signal?.aborted) throw error;
     }
-  } catch (err) {
-    if (signal?.aborted) throw err;
-    // HEAD unsupported; try Range probe.
   }
-  try {
-    const probe = await transport.request(url, { headers: { ...headers, Range: "bytes=0-0" }, signal, retries: 0 });
-    if (probe.status === 206) {
-      const len = Number(CONTENT_RANGE_TOTAL_RE.exec((probe.headers.get("content-range") ?? "").trim())?.[1]);
-      if (len > 0 && Number.isFinite(len)) {
-        return { source: createRangeFetcher(url, transport, { byteLength: len, headers }), ranged: true };
-      }
-    } else if (probe.status === 200) {
-      return { source: { kind: "buffer", buffer: await probe.arrayBuffer() }, ranged: false };
-    }
-  } catch (err) {
-    if (signal?.aborted) throw err;
-    // Range rejected; fall back to full GET.
-  }
-  const buffer = await (await transport.request(url, { headers, signal })).arrayBuffer();
+  const buffer = await transport.request(url, { headers, signal }, (response) => response.arrayBuffer());
   return { source: { kind: "buffer", buffer }, ranged: false };
 }
 
@@ -475,7 +413,9 @@ async function loadGeoParquetHeader(ctx: {
       ctx.id,
     );
   }
-  const { source, ranged } = await openParquetFile(ctx.url, ctx.transport, {
+  const { source, ranged } = await openParquetFile({
+    url: ctx.url,
+    transport: ctx.transport,
     headers: ctx.options.headers,
     signal: ctx.signal,
   });

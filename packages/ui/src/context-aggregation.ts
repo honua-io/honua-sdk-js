@@ -168,14 +168,14 @@ export function upsertBy<T>(list: readonly T[], match: (item: T) => boolean, ite
 function runCachedQuery<T extends WidgetAggregationResult | TablePageResult>(
   store: AggregationStore,
   slotKey: readonly [slot: string, key?: string],
-  invoke: (signal?: AbortSignal) => T | Promise<T | null> | null,
+  invoke: (signal: AbortSignal) => T | Promise<T | null> | null,
 ): T | null {
   const [slot, key] = slotKey;
   const ver = store[1];
   const cached = store[2].get(slot);
   if (cached?.[0] === ver && cached[2] === key) return cached[1] as T | null;
   cached?.[3]?.abort();
-  const ctrl = key ? new AbortController() : undefined;
+  const ctrl = new AbortController();
   const prev = (cached?.[1] as T | null) ?? null;
   const put = (res: T | null, active?: AbortController) => store[2].set(slot, [ver, res, key, active]);
   const fail = (err: unknown) => {
@@ -183,9 +183,9 @@ function runCachedQuery<T extends WidgetAggregationResult | TablePageResult>(
     store[4](errMsg(err));
     return prev;
   };
-  const live = () => store[1] === ver && (!ctrl || store[2].get(slot)?.[3] === ctrl);
+  const live = () => store[1] === ver && store[2].get(slot)?.[3] === ctrl;
   try {
-    const out = invoke(ctrl?.signal);
+    const out = invoke(ctrl.signal);
     if (out && "then" in out) {
       put(prev, ctrl);
       out.then(
@@ -212,7 +212,13 @@ export function runWidgetAggregation(
 ): WidgetAggregationResult | null {
   const agg = store[0];
   return agg?.aggregate
-    ? runCachedQuery(store, [JSON.stringify(req)], () => agg.aggregate!({ ...req, ...getScope() }))
+    ? runCachedQuery(store, [JSON.stringify(req)], (signal) =>
+        agg.aggregate!({
+          ...req,
+          ...getScope(),
+          signal: req.signal ? AbortSignal.any([req.signal, signal]) : signal,
+        }),
+      )
     : null;
 }
 

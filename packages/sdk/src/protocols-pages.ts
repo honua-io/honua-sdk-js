@@ -3,7 +3,7 @@ import { HonuaValidationError } from "./errors.js";
 import { applyQueryInMemory, computeFeaturesBBox } from "./filter.js";
 import { rowToFeature } from "./odata/codec.js";
 import { firstCount, linkHrefs, matchedRows, moreRowsRemain, nextPageHref } from "./page-signals.js";
-import { trackPages } from "./page-tracker.js";
+import { loadOnce, trackPages } from "./page-tracker.js";
 import { extractFeatures, makeQueryResult } from "./protocols-result.js";
 import { type QueryContext, buildQueryUrl } from "./protocols.js";
 import type { HonuaQuery, QueryResult } from "./types.js";
@@ -49,21 +49,19 @@ function pageTarget(url: string, ctx: PageContext, state: PageState) {
   }
   const seen = state.seen ?? new Set<string>();
   if (seen.has(target.href)) throw new HonuaValidationError("Repeated pagination link");
-  seen.add(target.href);
   return { target, seen };
 }
 
 async function fetchPage(url: string, ctx: PageContext, state: PageState) {
   if (ctx.isStatic) {
     const { payload, url: effectiveUrl } = await ctx.getJson(url, ctx.signal);
-    return { payload, effectiveUrl, seen: undefined };
+    return { payload, effectiveUrl, seen: undefined, requested: url };
   }
   const { target, seen } = pageTarget(url, ctx, state);
   const { payload, url: effectiveUrl } = await ctx.getJson(target.href, ctx.signal);
   if (effectiveUrl !== target.href && seen.has(effectiveUrl))
     throw new HonuaValidationError("Repeated pagination link");
-  seen.add(effectiveUrl);
-  return { payload, effectiveUrl, seen };
+  return { payload, effectiveUrl, seen, requested: target.href };
 }
 
 function continuation(
@@ -87,8 +85,9 @@ export async function readPage<P extends Record<string, unknown>>(
   const { url, pushdown } = buildQueryUrl(query, ctx);
   const meta = { sourceId: ctx.id, protocol: ctx.protocol, start, pushdown };
   if (query.limit === 0) return { result: makeQueryResult<P>(meta, { features: [], truncated: false }) };
-  const { payload, effectiveUrl, seen } = await fetchPage(url, ctx, state);
+  const { payload, effectiveUrl, seen, requested } = await fetchPage(url, ctx, state);
   const features = await pageFeatures<P>(payload, effectiveUrl, ctx);
+  seen?.add(requested).add(effectiveUrl);
   if (ctx.protocol === "odata" && query.includeGeometry === false) {
     for (const feature of features) feature.geometry = null;
   }
@@ -105,17 +104,8 @@ export async function readPage<P extends Record<string, unknown>>(
   track(result);
   if (!truncated) return { result, total };
 
-  let pending: Promise<QueryResult<P>> | undefined;
-  const nextPage = async (): Promise<QueryResult<P>> => {
-    const next = nextOffset ?? offset + features.length;
-    pending ??= readPage<P>({ ...query, offset: next }, ctx, {
-      link,
-      seen,
-      track,
-      matched,
-    }).then((page) => page.result);
-    return pending;
-  };
+  const next = { ...query, offset: nextOffset ?? offset + features.length };
+  const nextPage = loadOnce(async () => (await readPage<P>(next, ctx, { link, seen, track, matched })).result);
   return { result: { ...result, nextPage }, total };
 }
 

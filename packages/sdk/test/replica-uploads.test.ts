@@ -94,7 +94,7 @@ it.each([200, 400])("shows the server's own error with HTTP %i and accepts corre
   const { store } = openStore();
   await using client = createHonua({ baseUrl, fetch: server.fetch });
   await expect(syncReplica(client, "Demo", { ...upload, store, edits })).rejects.toMatchObject({
-    message: error.message,
+    message: "Uploaded replica edits failed to apply: Layer 0: name",
     status: 400,
     body: { error },
   });

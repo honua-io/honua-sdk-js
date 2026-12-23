@@ -9,12 +9,21 @@ export interface HonuaErrorOptions extends ErrorOptions {
   readonly retryable?: boolean;
   readonly status?: number;
   readonly retryAfterMs?: number;
+  readonly url?: string;
+  readonly method?: string;
+  readonly headers?: Headers | Readonly<Record<string, string | readonly string[] | undefined>>;
+  readonly fieldErrors?: readonly HonuaFieldFailure[];
+  readonly correlationId?: string;
+  readonly requestId?: string;
+  /** Extra facts for the receipt. */
+  readonly details?: Readonly<Record<string, unknown>>;
   readonly receipt?: HonuaFailureReceipt;
 }
 
 export function classifyHttpStatus(status: number): FailureKind {
-  if (status === 401 || status === 403) return "auth";
-  if (status === 408) return "timeout";
+  if (status === 401 || status === 403 || status === 498 || status === 499) return "auth";
+  if (status === 404 || status === 410) return "not_found";
+  if (status === 408 || status === 504) return "timeout";
   if (status === 409) return "conflict";
   if (status === 422 || status === 400) return "validation";
   if (status === 429) return "rate_limit";
@@ -36,20 +45,9 @@ export function parseRetryAfterMs(headerValue: string | null | undefined): numbe
   return undefined;
 }
 
-export function createFailureReceipt(input: {
-  readonly kind: FailureKind;
-  readonly code: string;
-  readonly retryable?: boolean;
-  readonly status?: number;
-  readonly retryAfterMs?: number;
-  readonly correlationId?: string;
-  readonly requestId?: string;
-  readonly url?: string;
-  readonly method?: string;
-  readonly headers?: Headers | Readonly<Record<string, string | readonly string[] | undefined>>;
-  readonly fieldErrors?: readonly HonuaFieldFailure[];
-  readonly details?: Readonly<Record<string, unknown>>;
-}): HonuaFailureReceipt {
+export function createFailureReceipt(
+  input: HonuaErrorOptions & { readonly kind: FailureKind; readonly code: string },
+): HonuaFailureReceipt {
   const safeHeaders = input.headers ? redactHeaders(input.headers) : undefined;
   const correlationId =
     input.correlationId ??
@@ -57,20 +55,25 @@ export function createFailureReceipt(input: {
     safeHeaders?.["x-request-id"] ??
     safeHeaders?.["x-correlation-id"] ??
     undefined;
-  const requestId = input.requestId ?? correlationId;
+  const { kind, code, status, retryAfterMs, method, details } = input;
+  const known = {
+    status,
+    retryAfterMs,
+    correlationId,
+    requestId: input.requestId ?? correlationId,
+    url: input.url && redactUrl(input.url),
+    method,
+    headers: safeHeaders,
+    details,
+  };
+  const isKnown = ([, value]: [string, unknown]) =>
+    value !== undefined && value !== "" && (typeof value !== "object" || Object.keys(value as object).length > 0);
   return {
-    kind: input.kind,
-    code: input.code,
-    retryable: input.retryable ?? (input.status !== undefined && RETRYABLE_HTTP_STATUSES.has(input.status)),
-    ...(input.status !== undefined ? { status: input.status } : {}),
-    ...(input.retryAfterMs !== undefined ? { retryAfterMs: input.retryAfterMs } : {}),
-    ...(correlationId ? { correlationId } : {}),
-    ...(requestId ? { requestId } : {}),
-    ...(input.url ? { url: redactUrl(input.url) } : {}),
-    ...(input.method ? { method: input.method } : {}),
-    ...(safeHeaders && Object.keys(safeHeaders).length > 0 ? { headers: safeHeaders } : {}),
+    kind,
+    code,
+    retryable: input.retryable ?? RETRYABLE_HTTP_STATUSES.has(status ?? 0),
+    ...Object.fromEntries(Object.entries(known).filter(isKnown)),
     fieldErrors: input.fieldErrors ?? [],
-    ...(input.details && Object.keys(input.details).length > 0 ? { details: input.details } : {}),
     timestamp: new Date().toISOString(),
   };
 }
@@ -91,77 +94,37 @@ export class HonuaError extends Error {
     this.retryable = options.retryable ?? options.receipt?.retryable ?? false;
     this.status = options.status ?? options.receipt?.status;
     this.retryAfterMs = options.retryAfterMs ?? options.receipt?.retryAfterMs;
-    this.receipt =
-      options.receipt ??
-      createFailureReceipt({
-        kind: this.kind,
-        code: this.code,
-        retryable: this.retryable,
-        status: this.status,
-        retryAfterMs: this.retryAfterMs,
-      });
+    const { kind, code, retryable, status, retryAfterMs } = this;
+    this.receipt = options.receipt ?? createFailureReceipt({ ...options, kind, code, retryable, status, retryAfterMs });
   }
 }
 
 export interface HonuaHttpErrorOptions extends Omit<HonuaErrorOptions, "status"> {
   readonly body?: unknown;
-  readonly url?: string;
-  readonly method?: string;
-  readonly headers?: Headers | Readonly<Record<string, string | readonly string[] | undefined>>;
-  readonly fieldErrors?: readonly HonuaFieldFailure[];
-  readonly correlationId?: string;
-  readonly requestId?: string;
-  readonly details?: Readonly<Record<string, unknown>>;
+  readonly serverCode?: string;
+  readonly serverDetails?: readonly string[];
 }
 
 export class HonuaHttpError extends HonuaError {
   readonly body?: unknown;
+  /** Error code as the server sent it, such as `498` or `InvalidParameterValue`. */
+  readonly serverCode?: string;
+  /** Explanations the server added to its message; they are part of `message` too. */
+  readonly serverDetails: readonly string[];
 
   constructor(status: number, message: string, options: HonuaHttpErrorOptions = {}) {
-    const kind = options.kind ?? classifyHttpStatus(status);
-    const retryable = options.retryable ?? RETRYABLE_HTTP_STATUSES.has(status);
-    const code = options.code ?? `honua.http.${status}`;
-    const receipt =
-      options.receipt ??
-      createFailureReceipt({
-        kind,
-        code,
-        retryable,
-        status,
-        retryAfterMs: options.retryAfterMs,
-        correlationId: options.correlationId,
-        requestId: options.requestId,
-        url: options.url,
-        method: options.method,
-        headers: options.headers,
-        fieldErrors: options.fieldErrors,
-        details: options.details,
-      });
     super(message, {
       ...options,
-      kind,
-      code,
-      retryable,
       status,
-      receipt,
+      kind: options.kind ?? classifyHttpStatus(status),
+      code: options.code ?? `honua.http.${status}`,
+      retryable: options.retryable ?? RETRYABLE_HTTP_STATUSES.has(status),
     });
     this.name = "HonuaHttpError";
     this.body = options.body;
+    this.serverCode = options.serverCode;
+    this.serverDetails = options.serverDetails ?? [];
   }
-}
-
-/** GeoServices REST can return a failure envelope with HTTP 200. */
-export function rejectServiceError(
-  body: Readonly<Record<string, unknown>>,
-  request: { readonly method: string; readonly url?: string },
-): void {
-  if (body.error == null) return;
-  const { code, message } = Object(body.error) as { readonly code?: unknown; readonly message?: unknown };
-  const status = typeof code === "number" ? code : 502;
-  throw new HonuaHttpError(status, typeof message === "string" ? message : "GeoServices request failed", {
-    ...request,
-    body,
-  });
 }
 
 export class HonuaAuthError extends HonuaHttpError {
@@ -197,13 +160,6 @@ export class HonuaTimeoutError extends HonuaError {
       kind: "timeout",
       code: options.code ?? "honua.timeout",
       retryable: true,
-      receipt:
-        options.receipt ??
-        createFailureReceipt({
-          kind: "timeout",
-          code: options.code ?? "honua.timeout",
-          retryable: true,
-        }),
     });
     this.name = "HonuaTimeoutError";
     this.timeoutMs = timeoutMs;
@@ -217,13 +173,6 @@ export class HonuaNetworkError extends HonuaError {
       kind: "network",
       code: options.code ?? "honua.network",
       retryable: true,
-      receipt:
-        options.receipt ??
-        createFailureReceipt({
-          kind: "network",
-          code: options.code ?? "honua.network",
-          retryable: true,
-        }),
     });
     this.name = "HonuaNetworkError";
   }
@@ -236,13 +185,6 @@ export class HonuaAbortError extends HonuaError {
       kind: "aborted",
       code: options.code ?? "honua.aborted",
       retryable: false,
-      receipt:
-        options.receipt ??
-        createFailureReceipt({
-          kind: "aborted",
-          code: options.code ?? "honua.aborted",
-          retryable: false,
-        }),
     });
     this.name = "HonuaAbortError";
   }
@@ -259,11 +201,6 @@ export class HonuaCapabilityNotSupportedError extends HonuaError {
       kind: "capability",
       code: "honua.capability.unsupported",
       retryable: false,
-      receipt: createFailureReceipt({
-        kind: "capability",
-        code: "honua.capability.unsupported",
-        retryable: false,
-      }),
     });
     this.name = "HonuaCapabilityNotSupportedError";
     this.capability = capability;
@@ -279,13 +216,6 @@ export class HonuaValidationError extends HonuaError {
       kind: "validation",
       code: options.code ?? "honua.validation",
       retryable: false,
-      receipt:
-        options.receipt ??
-        createFailureReceipt({
-          kind: "validation",
-          code: options.code ?? "honua.validation",
-          retryable: false,
-        }),
     });
     this.name = "HonuaValidationError";
   }
@@ -293,4 +223,8 @@ export class HonuaValidationError extends HonuaError {
 
 export function isHonuaError(value: unknown): value is HonuaError {
   return value instanceof HonuaError;
+}
+
+export function assertNotAborted(signal?: AbortSignal): void {
+  if (signal?.aborted) throw new HonuaAbortError(undefined, { cause: signal.reason });
 }

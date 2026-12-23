@@ -1,5 +1,8 @@
 import { type TileDstRect, type TileEncoder, blitCogTileRgba, encodeRgbaTile } from "./cog-png.js";
+import { type GeoTiffDriver, openGeoTiff } from "./cog-source.js";
 import { HonuaCapabilityNotSupportedError, HonuaValidationError } from "./errors.js";
+import { type SourceAccess, clientTransport } from "./http.js";
+import type { HonuaClient } from "./types.js";
 
 export { createCogSource, validateTiffHeader } from "./cog-source.js";
 export type { CogHeaderInfo } from "./cog-source.js";
@@ -358,10 +361,6 @@ interface GeoTiffHandleLike {
   readRasters?(options?: GeoTiffReadOptions): Promise<RasterValueArray | readonly RasterValueArray[]>;
 }
 
-interface GeoTiffModuleLike {
-  fromUrl(url: string, options?: unknown, signal?: AbortSignal): Promise<GeoTiffHandleLike>;
-}
-
 function parseCogTileUrl(
   rawUrl: string,
   protocol: string,
@@ -682,7 +681,7 @@ async function handleCogTileRequest(
   return { data: await encodeRgbaTile(rgba, size, options.encodeTile) };
 }
 
-function createTiffCache(geotiff: GeoTiffModuleLike) {
+function createTiffCache(geotiff: GeoTiffDriver<GeoTiffHandleLike>, access: SourceAccess) {
   const tiffCache = new Map<string, Promise<GeoTiffHandleLike>>();
   const domainCache = new Map<string, Promise<readonly [number, number] | undefined>>();
   const getTiff = (tifUrl: string): Promise<GeoTiffHandleLike> => {
@@ -695,7 +694,7 @@ function createTiffCache(geotiff: GeoTiffModuleLike) {
           domainCache.delete(oldest);
         }
       }
-      pending = geotiff.fromUrl(tifUrl).catch((err) => {
+      pending = openGeoTiff(geotiff, tifUrl, access).catch((err) => {
         tiffCache.delete(tifUrl);
         domainCache.delete(tifUrl);
         throw err;
@@ -714,13 +713,50 @@ function createTiffCache(geotiff: GeoTiffModuleLike) {
   };
 }
 
+const mountedSchemes = new WeakMap<object, Set<string>>();
+
+/** Serve one opened file under a scheme of its own, apart from other sources and from `registerCogProtocol`. */
+export async function openCogTiles(
+  maplibregl: MapLibreProtocolHost,
+  url: string,
+  access: SourceAccess,
+): Promise<{ readonly url: string; close(): void }> {
+  const taken = mountedSchemes.get(maplibregl) ?? new Set<string>();
+  mountedSchemes.set(maplibregl, taken);
+  let protocol = "honua-cog";
+  for (let n = 2; taken.has(protocol); n += 1) protocol = `honua-cog-${n}`;
+  taken.add(protocol);
+  try {
+    const unregister = await registerCogTiles(maplibregl, access, { protocol });
+    return {
+      url: `${protocol}://${encodeURIComponent(url)}/{z}/{x}/{y}`,
+      close() {
+        unregister();
+        taken.delete(protocol);
+      },
+    };
+  } catch (error) {
+    taken.delete(protocol);
+    throw error;
+  }
+}
+
 /**
  * Register a client-side `cog://` MapLibre custom protocol that streams Cloud Optimized GeoTIFF
  * windows via the optional `geotiff` peer, applies RGB or single-band colormaps, and returns PNG tiles.
  */
 export async function registerCogProtocol(
+  client: HonuaClient,
   maplibregl: MapLibreProtocolHost,
   options: CogProtocolOptions = {},
+): Promise<() => void> {
+  return registerCogTiles(maplibregl, { transport: clientTransport(client) }, options);
+}
+
+async function registerCogTiles(
+  maplibregl: MapLibreProtocolHost,
+  access: SourceAccess,
+  options: CogProtocolOptions,
 ): Promise<() => void> {
   const protocol = options.protocol ?? "cog";
   if (!maplibregl || typeof maplibregl.addProtocol !== "function") {
@@ -729,11 +765,11 @@ export async function registerCogProtocol(
   const geotiffPkg = "geotiff";
   const resolvedDriver =
     "driver" in options ? options.driver : await import(/* @vite-ignore */ geotiffPkg).catch(() => null);
-  const geotiff = resolvedDriver as GeoTiffModuleLike | null | undefined;
-  if (!geotiff || typeof geotiff.fromUrl !== "function") {
+  const geotiff = resolvedDriver as GeoTiffDriver<GeoTiffHandleLike> | null | undefined;
+  if (!geotiff || typeof geotiff.fromCustomClient !== "function") {
     throw new HonuaCapabilityNotSupportedError("cog-protocol (install optional peer `geotiff`)", "cog", protocol);
   }
-  const cache = createTiffCache(geotiff);
+  const cache = createTiffCache(geotiff, access);
   const runtime: CogProtocolRuntime = {
     protocol,
     tileSize: Math.max(1, Math.floor(options.tileSize ?? 256)),

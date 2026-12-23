@@ -24,3 +24,15 @@ export function trackPages(initialOffset: number) {
     }
   };
 }
+
+/** Load a page once for every caller, and again after a failure. */
+export function loadOnce<T>(load: () => Promise<T>): () => Promise<T> {
+  let pending: Promise<T> | undefined;
+  return () => {
+    pending ??= load().catch((error) => {
+      pending = undefined;
+      throw error;
+    });
+    return pending;
+  };
+}

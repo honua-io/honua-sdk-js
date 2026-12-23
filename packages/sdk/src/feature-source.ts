@@ -1,7 +1,7 @@
 import type { BBox, FeatureCollection, Geometry } from "geojson";
-import { HonuaValidationError, rejectServiceError } from "./errors.js";
+import { HonuaValidationError } from "./errors.js";
 import { applyQueryInMemory, computeFeaturesBBox } from "./filter.js";
-import { type HttpTransport, operationPath } from "./http.js";
+import { type HttpTransport, operationPath, withSourceAccess } from "./http.js";
 import { extractFeatures, makeQueryResult } from "./protocols-result.js";
 import { createFeatureStream } from "./realtime.js";
 import type {
@@ -16,9 +16,10 @@ import type {
   SourceProtocol,
 } from "./types.js";
 
-import { readFeatureJson } from "./feature-json.js";
+import { parseFeatureJson } from "./feature-json.js";
 import { createGrpcSource } from "./grpc-web/source.js";
 import { layerAddress } from "./layer.js";
+import { readReply } from "./server-reply.js";
 import { DEFAULT_CAPS, remoteCapabilities, requireCap } from "./source-capabilities.js";
 
 const CRS84 = "OGC:CRS84";
@@ -219,7 +220,11 @@ type RemoteOptions = OpenOptions & {
   readonly protocol: Exclude<SourceProtocol, "auto" | "geoparquet" | "pmtiles" | "cog" | "memory">;
 };
 
+const isStaticFile = (protocol: SourceProtocol, url: string): boolean =>
+  protocol === "geojson" || (protocol === "stac" && /\.json(?:[?#].*)?$/i.test(url));
+
 function remoteReader(base: string, transport: HttpTransport, options: RemoteOptions) {
+  const isFile = isStaticFile(options.protocol, base);
   const isGs = options.protocol === "geoservices";
   let objectIdField = options.objectIdField ?? "OBJECTID";
   const getJson = async (u: string, signal?: AbortSignal) => {
@@ -230,12 +235,13 @@ function remoteReader(base: string, transport: HttpTransport, options: RemoteOpt
         headersFor: base,
         signal: signal ?? options.signal,
       },
-      async (response) => ({
-        payload: await readFeatureJson(response),
-        url: response.url || u,
-      }),
+      async (response, request) => {
+        const payload = isFile
+          ? parseFeatureJson(await response.text())
+          : await readReply<Record<string, unknown>>(response, request, parseFeatureJson);
+        return { payload, url: response.url || u };
+      },
     );
-    if (isGs) rejectServiceError(p, { method: "GET", url });
     const field = p.objectIdFieldName ?? p.objectIdField;
     if (isGs && !options.objectIdField && isStr(field) && field) objectIdField = field;
     const payload = isGs && Array.isArray(p.features) ? { ...p, objectIdFieldName: objectIdField } : p;
@@ -249,7 +255,6 @@ function remoteContext(url: string, transport: HttpTransport, options: RemoteOpt
   const base = transport.resolveUrl(url);
   const id =
     options.id ?? layerAddress(base)?.id ?? (base.split(/[?#]/)[0].split("/").filter(Boolean).pop() || protocol);
-  const isStatic = protocol === "geojson" || (protocol === "stac" && /\.json(?:[?#].*)?$/i.test(base));
   const capabilities = remoteCapabilities(protocol, base, id);
   const wfsTypeName = resolveWfsTypeName(base, id, options.typeName);
   return {
@@ -257,7 +262,7 @@ function remoteContext(url: string, transport: HttpTransport, options: RemoteOpt
     protocol,
     id,
     wfsTypeName,
-    isStatic,
+    isStatic: isStaticFile(protocol, base),
     ...remoteReader(base, transport, options),
     capabilities,
     get caps() {
@@ -351,7 +356,7 @@ export function createRemoteFeatureSource<P extends Props = Props>(
   const ctx = remoteContext(url, transport, options);
   const { id, protocol, base } = ctx;
   const reads = remoteReads<P>(ctx);
-  return {
+  const source: HonuaSource<P> = {
     id,
     protocol,
     url: base,
@@ -380,4 +385,5 @@ export function createRemoteFeatureSource<P extends Props = Props>(
       });
     },
   };
+  return withSourceAccess(source, { transport, headers: options.headers });
 }

@@ -1,6 +1,6 @@
 import type { BBox } from "geojson";
-import { createHttpTransport } from "../http.js";
-import type { HonuaOptions } from "../types.js";
+import { clientTransport } from "../http.js";
+import type { HonuaClient } from "../types.js";
 
 export interface GeocodeResult {
   readonly label: string;
@@ -20,8 +20,8 @@ export interface HonuaGeocoder {
   ): Promise<GeocodeResult | null>;
 }
 
-export function createGeocoder(options: HonuaOptions): HonuaGeocoder {
-  const transport = createHttpTransport(options);
+export function createGeocoder(client: HonuaClient): HonuaGeocoder {
+  const transport = clientTransport(client);
 
   return {
     async forward(query, opts) {

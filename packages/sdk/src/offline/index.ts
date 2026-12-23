@@ -88,8 +88,6 @@ export type {
   CreateReplicaResult,
   PendingReplicaUpload,
   ReplicaCheckpoint,
-  ReplicaClientInput,
-  ReplicaClientLike,
   ReplicaLayerEdits,
   ReplicaLayerGeneration,
   ReplicaLayerSnapshot,

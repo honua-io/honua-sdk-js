@@ -1,5 +1,5 @@
 import type { BBox, Feature } from "geojson";
-import type { HonuaClient, HonuaOptions, HonuaSource, OpenOptions, SourceMetadata } from "../types.js";
+import type { HonuaSource, OpenOptions, SourceMetadata } from "../types.js";
 import type { ZarrStore } from "../zarr/index.js";
 
 export type CloudNativeAssetKind =
@@ -71,8 +71,6 @@ export interface CloudNativeLayerBundle<P extends Record<string, unknown> = Reco
 }
 
 export interface StaticCatalogOptions {
-  readonly fetch?: typeof globalThis.fetch;
-  readonly headers?: Readonly<Record<string, string>>;
   readonly signal?: AbortSignal;
   readonly maxDepth?: number;
   readonly maxItems?: number;
@@ -93,21 +91,18 @@ export interface StaticCatalogHandle {
   readonly assets: readonly ClassifiedCloudNativeAsset[];
   openAsset(
     asset: ClassifiedCloudNativeAsset,
-    client?: HonuaClient | HonuaOptions,
     options?: OpenOptions,
   ): Promise<HonuaSource<Record<string, unknown>> | ZarrStore>;
   openBundle<P extends Record<string, unknown> = Record<string, unknown>>(
     itemOrCollection:
       | StacNodeSummary
       | { readonly assets: readonly ClassifiedCloudNativeAsset[] | Readonly<Record<string, RawStacAsset>> },
-    client?: HonuaClient | HonuaOptions,
     options?: OpenLayerBundleOptions,
   ): Promise<CloudNativeLayerBundle<P>>;
 }
 
-export interface OpenLayerBundleOptions extends OpenOptions {
+export interface OpenLayerBundleOptions extends Omit<OpenOptions, "headers"> {
   readonly baseUrl?: string;
-  readonly fetch?: typeof globalThis.fetch;
   readonly readme?: string;
   readonly agents?: string;
   readonly versions?: unknown;
@@ -123,19 +118,14 @@ export interface OpenHonuaExportOptions {
   readonly version?: string;
   readonly includeDocs?: boolean;
   readonly signal?: AbortSignal;
-  readonly headers?: Readonly<Record<string, string>>;
   readonly drivers?: OpenLayerBundleOptions["drivers"];
 }
 
 export interface FlatGeobufDriverLike {
-  deserialize(
-    input: string | ReadableStream<Uint8Array> | Uint8Array,
-    rect?: { readonly minX: number; readonly minY: number; readonly maxX: number; readonly maxY: number },
-  ): AsyncIterable<Feature>;
+  deserialize(input: Uint8Array): AsyncIterable<Feature>;
 }
 
 export interface FlatGeobufOptions extends OpenOptions {
-  readonly fetch?: typeof globalThis.fetch;
   readonly driver?: FlatGeobufDriverLike;
 }
 

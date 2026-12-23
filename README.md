@@ -8,7 +8,7 @@
 Honua JS SDK v1 is a lean, Apache-2.0 TypeScript monorepo built around two composable packages:
 
 - **[`@honua/sdk`](./packages/sdk/package.json)** (`<= 25 KB gz` root) — Protocol-neutral geospatial client (`createHonua`) for Honua REST, OGC API Features, WFS / WFS-T 2.0, GeoServices REST, OData v4, STAC v1.1, GeoParquet v1/v2 (HTTP Range + row-group bbox pruning), PMTiles, COG (`registerCogProtocol`), FlatGeobuf, Zarr, and native `fetch` gRPC-Web, plus one-call `honua.mount()`, live geofenced streams, receipt-based `applyEdits`, and focused tree-shakeable subpaths.
-- **[`@honua/ui`](./packages/ui/package.json)** (`<= 45 KB gz` root) — 18 framework-free `<honua-*>` Web Components (3D `terrain`/`sky` + `registerCustomLayers()`, time-series & COG raster BI widgets, pluggable `WidgetAggregationProvider`, remote `geocode-url` search, nested TOC groups, raster/vector-tile curtain swipe) backed by one reactive `ExplorationContext` store, React 18/19 hooks & built-in JSX types (`@honua/ui/react`), and an opt-in spatial editor (`@honua/ui/editor`) tree-shaken out of the root bundle.
+- **[`@honua/ui`](./packages/ui/package.json)** (`<= 45 KB gz` root) — 18 framework-free `<honua-*>` Web Components (3D `terrain`/`sky` + `registerCustomLayers()`, time-series & COG raster BI widgets, pluggable `WidgetAggregationProvider`, place search through a client, nested TOC groups, raster/vector-tile curtain swipe) backed by one reactive `ExplorationContext` store, React 18/19 hooks & built-in JSX types (`@honua/ui/react`), and an opt-in spatial editor (`@honua/ui/editor`) tree-shaken out of the root bundle.
 
 ---
 
@@ -123,9 +123,33 @@ Register `honua.on("map.ready", handler)` before mounting. The client receives e
 ### Sign-in details and other hosts
 
 - `apiKey`, `token` and `headers` on `createHonua` go only to the origin (scheme, host and port) of `baseUrl`. The rule is applied again to every address, further page, asset and redirect. Without a `baseUrl` they go only to the page's own origin in a browser, and to no absolute address elsewhere.
-- For a source on another host, set headers on that source: `honua.open(url, { headers })`. They go only to the origin of that address. Headers passed to `openStaticCatalog`, `openLayerBundle` and `openHonuaExport` go only to the origin of the document you opened, or of the data asset when a bundle has no document address; pass `headers` to `openAsset` for an asset stored elsewhere.
+- Every helper takes the client returned by `createHonua()` as its first argument and uses its sign-in, `fetch`, timeout, retries and typed errors: `createGeocoder(honua)`, `createAdminClient(honua)`, `createRouter(honua)`, `openStaticCatalog(honua, url)`, `openLayerBundle(honua, assets)`, `openZarrStore(honua, url)`, `registerCogProtocol(honua, maplibregl)`, `createReplica(honua, serviceId, options)`. `createSourceAggregationProvider(source)` uses the client that opened the source, and `<honua-search>` takes a `client` property.
+- For a source on another host, set headers on that source: `honua.open(url, { headers })`. They go only to the origin of that address. `openFlatGeobufSource` and a catalogue's `openAsset` accept `headers` for the same purpose. For a catalogue, bundle or store on another host that needs a sign-in, create a second client with that host as its `baseUrl`.
+- `openFlatGeobufSource` reads the whole file for each query, so that it shares the client's requests. Use GeoParquet or PMTiles for files too large for that.
 - Reads follow redirects. Writes do not: any `POST` that is redirected fails with `honua.http.redirect_refused`, so set `baseUrl` to the final address.
 - Browsers hide redirect addresses from scripts. A redirected read that carries an API key or custom headers is followed only when the page and the server share an origin and the redirect stays there; otherwise it fails with the same code. Bearer tokens are not affected, because the browser removes them when a redirect leaves the origin. `openHonuaExport` avoids the redirect when you pass `version`.
+
+### Errors
+
+Every failed call rejects with a `HonuaError`, whatever protocol the server answered in. A failure sent with a 200 status rejects too.
+
+| Field | Content |
+| --- | --- |
+| `kind` | `auth` (401, 403, 498, 499), `not_found`, `validation`, `conflict`, `rate_limit`, `timeout`, `network`, `capability`, `aborted` or `http` |
+| `message` | The server's own text, followed by its details |
+| `serverCode`, `serverDetails` | The server's error code as text and its details as a list, on errors that came from a server |
+| `retryable` | Whether the same request may succeed later |
+| `receipt` | The above with the address, request ID and headers, without credentials |
+
+A cancelled call always rejects with `HonuaAbortError`.
+
+### Timeouts, retries and token renewal
+
+- `timeoutMs` (30 seconds by default) limits a whole call: its token callback, every attempt, the waits between them and reading the reply. It does not apply to streams.
+- Reads are repeated up to `retries` times (2 by default) after a lost connection or a 408, 429, 502, 503 or 504. A `Retry-After` wait is honoured up to 10 seconds. When it is longer, or does not fit in the timeout, the call rejects at once with `retryAfterMs`.
+- Edits and other writes are never repeated for you. A reply that cannot be read is not requested again.
+- When the server refuses a token (401, 498 or 499), a `token` callback is called once more with `{ rejectedToken }`. If it returns another token, the request is sent once more: `token: (refused) => (refused ? refreshToken() : currentToken())`.
+- A `nextPage()` call that failed can be made again.
 
 ### Remote queries and offline edits
 
@@ -201,7 +225,7 @@ All 18 built-in custom elements register automatically when importing `@honua/ui
 | `@honua/sdk/deck` | deck.gl GPU overlay & layer helpers (`arcLayer`, `tripsLayer`, `h3Layer`, `quadbinLayer`, `hexbinLayer`, `bindDeckToContext`) |
 | `@honua/sdk/analytics` | Feature collection clustering, buffering, aggregation, and spatial joins |
 | `@honua/sdk/geocoding` | Forward & reverse geocoding client |
-| `@honua/sdk/routing` | Routing and drive/walk/cycle isochrones |
+| `@honua/sdk/routing` | Driving, walking and cycling routes from a Honua Server that offers routing; rejects with a "not supported" error otherwise |
 | `@honua/sdk/offline` | Offline edit queue (`localStorage`, or memory with `storage: null`) & replica sync |
 | `@honua/sdk/admin` | Honua Server admin REST client |
 | `@honua/sdk/nl` | Natural-language filter/query translator |

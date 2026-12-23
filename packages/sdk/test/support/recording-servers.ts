@@ -94,6 +94,9 @@ const CONTENT: Readonly<Record<string, Route>> = {
     headers: { "Content-Type": "text/event-stream" },
     body: `data: ${JSON.stringify(place)}\n\n`,
   }),
+  "/ogc/features/collections/dem/coverage": () => json({ type: "Coverage" }),
+  "/ogc/features/collections/places/clusters": () => json({ type: "FeatureCollection", features: [] }),
+  "/api/v1/nl/translate": () => json({ summary: "Parks" }),
   "/places.Service/Get": () => ({ headers: { "grpc-status": "0" }, body: new Uint8Array(5) }),
 };
 

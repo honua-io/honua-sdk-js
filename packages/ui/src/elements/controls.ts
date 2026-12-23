@@ -1,5 +1,5 @@
 import { escapeHtml, filter } from "@honua/sdk";
-import type { FilterExpr } from "@honua/sdk";
+import type { FilterExpr, HonuaClient } from "@honua/sdk";
 import {
   type SnapshotLegend,
   type SnapshotLegendItem,
@@ -492,14 +492,14 @@ export class HonuaLegendElement extends HonuaBaseElement {
 }
 
 export class HonuaSearchElement extends HonuaBaseElement {
-  static readonly observedAttributes = ["fields", "placeholder", "geocode-url", ...HONUA_COUPLING_ATTRIBUTES] as const;
+  static readonly observedAttributes = ["fields", "placeholder", ...HONUA_COUPLING_ATTRIBUTES] as const;
   #in: HTMLInputElement | null = null;
   #mt: HTMLSpanElement | null = null;
   #re: HTMLDivElement | null = null;
   #g: HonuaGeocoder | null = null;
   #gr: readonly HonuaGeocodeResult[] = [];
-  #gs = 0;
-  #gt: ReturnType<typeof setTimeout> | null = null;
+  #cl: HonuaClient | null = null;
+  #ac: AbortController | null = null;
 
   constructor() {
     super("search");
@@ -514,26 +514,30 @@ export class HonuaSearchElement extends HonuaBaseElement {
     if (this.#in) this.#in.disabled = false;
   }
 
+  /** Client whose server looks up places; a `geocoder` takes precedence. */
+  get client(): HonuaClient | null {
+    return this.#cl;
+  }
+
+  set client(value: HonuaClient | null) {
+    this.#cl = value;
+    if (this.#in) this.#in.disabled = false;
+  }
+
   protected override subscribeSelfEcho(): boolean {
     return true;
   }
 
   protected override onDisconnected(): void {
-    clearTimeout(this.#gt ?? undefined);
-    this.#gt = null;
-    this.#gs += 1;
+    this.#ac?.abort();
   }
 
   protected override renderDisconnected(): void {
     this.#dom();
   }
 
-  #hg(): boolean {
-    return Boolean(this.#g || this.ga("geocode-url")?.trim());
-  }
-
   #si(v: string): void {
-    const g = this.#hg();
+    const g = this.#g ?? this.#cl;
     const q = v.trim();
     if (this.cx && this.canPublish("filters")) {
       this.cx.setSearch(
@@ -541,14 +545,13 @@ export class HonuaSearchElement extends HonuaBaseElement {
         this.ao,
       );
     }
-    clearTimeout(this.#gt ?? undefined);
+    this.#ac?.abort();
     if (!g || q.length < 2) {
-      this.#gs += 1;
       this.#sr([]);
       return;
     }
-    const seq = ++this.#gs;
-    this.#gt = setTimeout(() => void this.#go(q, seq), 120);
+    this.#ac = new AbortController();
+    void this.#go(g, q, this.#ac.signal);
   }
 
   #dom(): void {
@@ -575,13 +578,18 @@ export class HonuaSearchElement extends HonuaBaseElement {
     });
   }
 
-  async #go(q: string, seq: number): Promise<void> {
-    this.#gt = null;
+  async #go(via: HonuaGeocoder | HonuaClient, q: string, signal: AbortSignal): Promise<void> {
+    await new Promise((resolve) => setTimeout(resolve, 120));
+    if (signal.aborted) return;
     try {
-      const res = await (await import("./search-geocode.js")).runGeocode(this.#g, this.ga("geocode-url")?.trim(), q);
-      if (seq === this.#gs && this.isConnected) this.#sr(res);
-    } catch {
-      if (seq === this.#gs && this.isConnected) this.#sr([]);
+      const res = await (await import("./search-geocode.js")).runGeocode(via, q, signal);
+      if (!signal.aborted) this.#sr(res);
+    } catch (error) {
+      if (signal.aborted) return;
+      this.#sr([]);
+      this.#re?.replaceChildren(error instanceof Error ? error.message : String(error));
+      if (this.#re) this.#re.hidden = false;
+      this.emit("honua:geocode-error", { error });
     }
   }
 
@@ -615,12 +623,13 @@ export class HonuaSearchElement extends HonuaBaseElement {
   }
 
   protected override render(snapshot: ExplorationSnapshot): void {
+    const g = this.#g ?? this.#cl;
     const ok =
-      ((snapshot.capabilities.query || snapshot.capabilities.filter) && this.canPublish("filters")) || this.#hg();
+      ((snapshot.capabilities.query || snapshot.capabilities.filter) && this.canPublish("filters")) || Boolean(g);
     this.#dom();
     if (this.#in) {
       this.#in.disabled = !ok;
-      if (this.#in.value !== snapshot.searchText && !this.#hg()) this.#in.value = snapshot.searchText;
+      if (this.#in.value !== snapshot.searchText && !g) this.#in.value = snapshot.searchText;
     }
     if (this.#mt) this.#mt.textContent = `${snapshot.features.length}/${snapshot.allFeatures.length}`;
   }

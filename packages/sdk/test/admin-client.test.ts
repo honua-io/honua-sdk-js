@@ -1,6 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { createAdminClient } from "../src/admin/index.js";
 import { HonuaTimeoutError } from "../src/errors.js";
+import { createHonua } from "../src/index.js";
 
 function jsonResponse(payload: unknown): Response {
   return new Response(JSON.stringify(payload), {
@@ -52,11 +53,13 @@ const CAPABILITIES_ENVELOPE = {
 
 it("unwraps Honua server ApiResponse<ServiceListPage> envelope for listServices", async () => {
   const mockFetch = vi.fn(async () => jsonResponse(SERVICE_LIST_ENVELOPE));
-  const admin = createAdminClient({
-    baseUrl: "http://localhost:5000",
-    apiKey: "test-key",
-    fetch: mockFetch as typeof fetch,
-  });
+  const admin = createAdminClient(
+    createHonua({
+      baseUrl: "http://localhost:5000",
+      apiKey: "test-key",
+      fetch: mockFetch as typeof fetch,
+    }),
+  );
 
   const services = await admin.listServices();
   expect(services).toEqual([
@@ -72,7 +75,7 @@ it("retains flat { services } array support for listServices", async () => {
   const mockFetch = vi.fn(async () =>
     jsonResponse({ services: [{ id: "svc-1", name: "parcels", layerCount: 1, protocols: ["OgcFeatures"] }] }),
   );
-  const admin = createAdminClient({ baseUrl: "http://localhost:5000", fetch: mockFetch as typeof fetch });
+  const admin = createAdminClient(createHonua({ baseUrl: "http://localhost:5000", fetch: mockFetch as typeof fetch }));
 
   expect(await admin.listServices()).toEqual([
     { id: "svc-1", name: "parcels", layerCount: 1, protocols: ["OgcFeatures"] },
@@ -81,14 +84,14 @@ it("retains flat { services } array support for listServices", async () => {
 
 it("parses text/plain readiness responses from /healthz/ready", async () => {
   const mockFetch = vi.fn(async () => textResponse("Ready"));
-  const admin = createAdminClient({ baseUrl: "http://localhost:5000", fetch: mockFetch as typeof fetch });
+  const admin = createAdminClient(createHonua({ baseUrl: "http://localhost:5000", fetch: mockFetch as typeof fetch }));
 
   expect(await admin.health()).toEqual({ status: "Ready" });
 });
 
 it("parses JSON readiness responses from /healthz/ready", async () => {
   const mockFetch = vi.fn(async () => jsonResponse({ status: "healthy", version: "2026.1.0" }));
-  const admin = createAdminClient({ baseUrl: "http://localhost:5000", fetch: mockFetch as typeof fetch });
+  const admin = createAdminClient(createHonua({ baseUrl: "http://localhost:5000", fetch: mockFetch as typeof fetch }));
 
   expect(await admin.health()).toEqual({ status: "healthy", version: "2026.1.0" });
 });
@@ -114,23 +117,27 @@ it("enforces timeoutMs while reading a delayed /healthz/ready body", async () =>
     });
   });
 
-  const admin = createAdminClient({
-    baseUrl: "http://localhost:5000",
-    timeoutMs: 10,
-    retries: 0,
-    fetch: mockFetch as typeof fetch,
-  });
+  const admin = createAdminClient(
+    createHonua({
+      baseUrl: "http://localhost:5000",
+      timeoutMs: 10,
+      retries: 0,
+      fetch: mockFetch as typeof fetch,
+    }),
+  );
 
   await expect(admin.health()).rejects.toThrow(HonuaTimeoutError);
 });
 
 it("unwraps Honua server ApiResponse<AdminCapabilitiesResponse> for compatibility", async () => {
   const mockFetch = vi.fn(async () => jsonResponse(CAPABILITIES_ENVELOPE));
-  const admin = createAdminClient({
-    baseUrl: "http://localhost:5000",
-    apiKey: "test-key",
-    fetch: mockFetch as typeof fetch,
-  });
+  const admin = createAdminClient(
+    createHonua({
+      baseUrl: "http://localhost:5000",
+      apiKey: "test-key",
+      fetch: mockFetch as typeof fetch,
+    }),
+  );
 
   expect(await admin.compatibility()).toEqual({
     serverVersion: "2026.1.0-preview.1",

@@ -395,5 +395,5 @@ it("isolates per-operation AbortSignals across overlapping query() and inspect()
   const res = await queryPromise;
   expect(res.features).toHaveLength(4);
   expect(rangeSignals).toHaveLength(3);
-  for (const sig of rangeSignals) expect(sig).toBe(acA.signal);
+  expect(rangeSignals.map((signal) => signal?.aborted)).toEqual([false, false, false]);
 });

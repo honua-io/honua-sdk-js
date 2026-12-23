@@ -1,3 +1,4 @@
+import { createHonua } from "@honua/sdk";
 // @vitest-environment jsdom
 import {
   type HonuaExplorationElement,
@@ -62,7 +63,7 @@ describe("<honua-search> custom geocoder property", () => {
 
     typeQuery(search, "Wailuku");
     await vi.waitFor(() => {
-      expect(geocode).toHaveBeenCalledWith("Wailuku");
+      expect(geocode).toHaveBeenCalledWith("Wailuku", { signal: expect.any(AbortSignal) });
       expect(search.querySelectorAll(".honua-search-result")).toHaveLength(2);
     });
     expect(exp.context.getSnapshot().features).toHaveLength(1);
@@ -104,33 +105,51 @@ describe("<honua-search> remote vs local-only filtering", () => {
   });
 });
 
-describe("<honua-search> geocode-url fetch support", () => {
-  it("queries geocode-url attribute via fetch and zooms to point result on Enter", async () => {
-    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue({
-      ok: true,
-      json: async () => ({
-        type: "FeatureCollection",
-        features: [
-          {
-            type: "Feature",
-            geometry: { type: "Point", coordinates: [-157.858, 21.307] },
-            properties: { label: "Honolulu, HI" },
-          },
-        ],
-      }),
-    } as Response);
+const place = { label: "Honolulu, HI", coordinates: [-157.858, 21.307] };
 
-    document.body.innerHTML = `<honua-exploration source="search-src"><honua-search id="s" geocode-url="https://geo.example/find?text={query}"></honua-search></honua-exploration>`;
-    await flush();
-    const exp = document.querySelector<HonuaExplorationElement>("honua-exploration")!;
-    const search = document.querySelector<HonuaSearchElement>("#s")!;
+async function mountSearch(fetch: typeof globalThis.fetch) {
+  document.body.innerHTML = `<honua-exploration source="search-src"><honua-search id="s"></honua-search></honua-exploration>`;
+  await flush();
+  const search = document.querySelector<HonuaSearchElement>("#s")!;
+  search.client = createHonua({ baseUrl: "https://gis.example", apiKey: "secret-key", retries: 0, fetch });
+  return { search, exploration: document.querySelector<HonuaExplorationElement>("honua-exploration")! };
+}
+
+describe("<honua-search> client property", () => {
+  it("looks places up on the client's server, signed in, and zooms to the result on Enter", async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json({ results: [place] }));
+    const { search, exploration } = await mountSearch(fetch);
     const input = typeQuery(search, "Honolulu");
-    await vi.waitFor(() => {
-      expect(fetchSpy).toHaveBeenCalledWith("https://geo.example/find?text=Honolulu");
-      expect(search.querySelectorAll(".honua-search-result")).toHaveLength(1);
-    });
+    await vi.waitFor(() => expect(search.querySelectorAll(".honua-search-result")).toHaveLength(1));
+    expect(fetch.mock.calls[0][0]).toBe("https://gis.example/api/v1/geocode?q=Honolulu&limit=6");
+    expect(new Headers(fetch.mock.calls[0][1]?.headers).get("x-api-key")).toBe("secret-key");
+
     input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     await flush();
-    expect(exp.context.getSnapshot().camera).toMatchObject({ center: [-157.858, 21.307], zoom: 14 });
+    expect(exploration.context.getSnapshot().camera).toMatchObject({ center: [-157.858, 21.307], zoom: 14 });
+  });
+
+  it("cancels a search that newer typing replaces", async () => {
+    const signals: (AbortSignal | null | undefined)[] = [];
+    const { search } = await mountSearch(async (url, init) => {
+      signals.push(init?.signal);
+      if (String(url).includes("q=Hono&")) return new Promise(() => {});
+      return Response.json({ results: [place] });
+    });
+    typeQuery(search, "Hono");
+    await vi.waitFor(() => expect(signals).toHaveLength(1));
+    typeQuery(search, "Honolulu");
+    await vi.waitFor(() => expect(search.querySelectorAll(".honua-search-result")).toHaveLength(1));
+    expect(signals.map((signal) => signal?.aborted)).toEqual([true, false]);
+  });
+
+  it("shows why a search failed", async () => {
+    const { search } = await mountSearch(async () => Response.json({ message: "Sign in first" }, { status: 401 }));
+    const failures: CustomEvent[] = [];
+    search.addEventListener("honua:geocode-error", (event) => failures.push(event as CustomEvent));
+    typeQuery(search, "Honolulu");
+    await vi.waitFor(() => expect(failures).toHaveLength(1));
+    expect(failures[0].detail.error).toMatchObject({ kind: "auth" });
+    expect(search.querySelector(".honua-search-results")?.textContent).toContain("Sign in first");
   });
 });

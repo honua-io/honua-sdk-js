@@ -190,7 +190,7 @@ describe("SDK review and security fixes", () => {
     const abortController = new AbortController();
     const slowJsonFetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
       const response = new Response("", { status: 200, headers: { "Content-Type": "application/json" } });
-      response.json = () =>
+      response.text = () =>
         new Promise((_resolve, reject) => {
           init?.signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")), {
             once: true,

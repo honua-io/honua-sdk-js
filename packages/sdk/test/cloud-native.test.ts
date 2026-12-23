@@ -132,10 +132,13 @@ function buildStacCatalogDocs(): Record<string, unknown> {
 }
 
 it("traverses static STAC catalogs with 2D & 3D bbox pruning and companion docs", async () => {
-  const catalog = await openStaticCatalog("https://cdn.honua.io/stac/catalog.json", {
-    fetch: buildMockStacFetch(buildStacCatalogDocs()),
-    bbox: [-156.8, 20.4, -155.8, 21.2],
-  });
+  const catalog = await openStaticCatalog(
+    createHonua({ fetch: buildMockStacFetch(buildStacCatalogDocs()) }),
+    "https://cdn.honua.io/stac/catalog.json",
+    {
+      bbox: [-156.8, 20.4, -155.8, 21.2],
+    },
+  );
   expect(catalog.id).toBe("maui-sdi");
   expect(catalog.readme).toBe("# Maui SDI Docs");
   expect(catalog.agents).toBe("Agent guidance");
@@ -168,11 +171,9 @@ it("pairs PMTiles + GeoParquet items as hybrid bundles", async () => {
   };
   const mockFetch: typeof globalThis.fetch = async () =>
     new Response(new Uint8Array(64), { headers: { "Content-Length": "64" } });
-  const bundle = await openLayerBundle(
-    pmAndPq,
-    { fetch: mockFetch },
-    { drivers: { hyparquet: buildMockHyparquet(feat) } },
-  );
+  const bundle = await openLayerBundle(createHonua({ fetch: mockFetch }), pmAndPq, {
+    drivers: { hyparquet: buildMockHyparquet(feat) },
+  });
   expect(bundle.mode).toBe("hybrid");
   expect(bundle.renderProtocol).toBe("pmtiles");
   expect(bundle.tileUrl).toBe("https://cdn.honua.io/v1/parcels.pmtiles");
@@ -231,39 +232,39 @@ it("opens authenticated Honua exports following current.json redirect", async ()
   await honua.dispose();
 });
 
-it("queries FlatGeobuf with bbox pushdown and forwards custom fetch and auth headers", async () => {
-  const rects: unknown[] = [];
-  const seenInputs: unknown[] = [];
-  const fetchSpy = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
-    expect((init?.headers as Record<string, string>)["X-API-Key"]).toBe("fgb-secret");
-    return new Response(new Uint8Array([1, 2, 3]), { status: 200 });
+it("queries FlatGeobuf by bbox through the client with the source's own headers", async () => {
+  const feature = (id: string, lng: number): Feature => ({
+    type: "Feature",
+    id,
+    geometry: { type: "Point", coordinates: [lng, 20.82] },
+    properties: { class: "primary" },
+  });
+  const seenHeaders: unknown[] = [];
+  const client = createHonua({
+    fetch: async (_url, init) => {
+      seenHeaders.push(new Headers(init?.headers).get("x-api-key"));
+      return new Response(new Uint8Array([1, 2, 3]));
+    },
   });
   const driver = {
-    async *deserialize(input: string | ReadableStream<Uint8Array> | Uint8Array, rect?: unknown) {
-      seenInputs.push(input);
-      rects.push(rect);
-      yield {
-        type: "Feature" as const,
-        id: "r-1",
-        geometry: { type: "Point" as const, coordinates: [-156.45, 20.82] },
-        properties: { class: "primary" },
-      };
+    async *deserialize(input: Uint8Array) {
+      expect([...input]).toEqual([1, 2, 3]);
+      yield* [feature("inside", -156.45), feature("outside", -150)];
     },
   };
-  const fgb = openFlatGeobufSource("https://cdn.honua.io/roads.fgb", {
-    fetch: fetchSpy as typeof globalThis.fetch,
-    headers: { "X-API-Key": "fgb-secret" },
-    driver,
-  });
-  const res = await fgb.query({ bbox: [-156.7, 20.6, -156.0, 21.0] });
-  expect(res.features).toHaveLength(1);
-  expect(res.receipt.pushdown).toEqual(["bbox"]);
-  expect(fetchSpy).toHaveBeenCalledTimes(1);
-  expect(typeof seenInputs[0]).not.toBe("string");
-  expect(rects[0]).toEqual({ minX: -156.7, minY: 20.6, maxX: -156.0, maxY: 21.0 });
+  const headers = { "X-API-Key": "fgb-secret" };
+  const roads = openFlatGeobufSource(client, "https://cdn.honua.io/roads.fgb", { headers, driver });
+  const inMaui = { bbox: [-156.7, 20.6, -156.0, 21.0] } as const;
 
-  const missingPeer = openFlatGeobufSource("https://cdn.honua.io/roads.fgb");
-  await expect(missingPeer.query()).rejects.toBeInstanceOf(HonuaCapabilityNotSupportedError);
+  const { features, receipt } = await roads.query({ ...inMaui, bbox: [...inMaui.bbox] });
+  expect(features.map(({ id }) => id)).toEqual(["inside"]);
+  expect(receipt.pushdown).toEqual([]);
+  expect(await roads.count()).toBe(2);
+  expect(await roads.extent({ limit: 1 })).toEqual([-156.45, 20.82, -150, 20.82]);
+  expect(new Set(seenHeaders)).toEqual(new Set(["fgb-secret"]));
+
+  const withoutPeer = openFlatGeobufSource(client, "https://cdn.honua.io/roads.fgb");
+  await expect(withoutPeer.query()).rejects.toBeInstanceOf(HonuaCapabilityNotSupportedError);
 });
 
 it("inspects LAS 1.4 COPC binary headers via Range requests", async () => {
@@ -272,7 +273,7 @@ it("inspects LAS 1.4 COPC binary headers via Range requests", async () => {
     expect((init?.headers as Record<string, string>).Range).toBe("bytes=0-1023");
     return new Response(copcBuf, { status: 206 });
   };
-  const info = await inspectCopcHeader("https://cdn.honua.io/maui.copc.laz", { fetch: copcFetch });
+  const info = await inspectCopcHeader(createHonua({ fetch: copcFetch }), "https://cdn.honua.io/maui.copc.laz");
   expect(info.version).toBe("1.4");
   expect(info.pointCount).toBe(1_250_000);
   expect(info.bbox).toEqual([-156.6, 20.6, -156.1, 21.0]);

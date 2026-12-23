@@ -1,7 +1,8 @@
 import type { BBox, Feature, FeatureCollection } from "geojson";
-import { HonuaCapabilityNotSupportedError, HonuaValidationError } from "./errors.js";
+import { HonuaValidationError } from "./errors.js";
 import { type HonuaEventBus, createChildBus } from "./events.js";
 import { computeFeaturesBBox, hasGeometry } from "./filter.js";
+import { type HttpTransport, sourceAccess } from "./http.js";
 import { layerInteractions } from "./mount-interactions.js";
 import { queryAll } from "./query/index.js";
 import {
@@ -26,8 +27,6 @@ async function queryDrawable(...args: Parameters<typeof queryAll>): Promise<Feat
   const collection = await queryAll(...args);
   return { ...collection, features: collection.features.filter(hasGeometry) };
 }
-
-const registeredCogHosts = new WeakSet<object>();
 
 function isHonuaSource(value: unknown): value is HonuaSource<any> {
   return typeof value === "object" && value !== null && typeof (value as HonuaSource<any>).query === "function";
@@ -240,9 +239,11 @@ export async function mountMap(
   {
     resolveSource,
     events,
+    transport,
   }: {
     resolveSource: (locator: string | SourceLocator | HonuaSource<any>) => Promise<HonuaSource<any>>;
     events: HonuaEventBus;
+    transport: HttpTransport;
   },
 ): Promise<MountedMap> {
   const maplibre = await resolveMapLibre(options.maplibre);
@@ -303,10 +304,11 @@ export async function mountMap(
     const layerIds: string[] = [];
 
     if (source.protocol === "pmtiles" && source.url) {
-      const { ensurePMTilesProtocol } = await import("./pmtiles.js");
-      await ensurePMTilesProtocol(maplibre);
+      const { openArchiveTiles } = await import("./pmtiles.js");
+      const tiles = await openArchiveTiles(maplibre, source.url, sourceAccess(source) ?? { transport });
+      cleanups.push(tiles.close);
       if (typeof map.addSource === "function" && !map.getSource?.(sourceId)) {
-        map.addSource(sourceId, { type: "vector", url: `pmtiles://${source.url}` });
+        map.addSource(sourceId, { type: "vector", url: tiles.url });
       }
       if (typeof map.addLayer === "function") {
         const lid = `${sourceId}-vector`;
@@ -326,19 +328,10 @@ export async function mountMap(
     if (source.protocol === "cog" && source.url) {
       let tileUrl = source.url;
       if (!/\{[zxy]\}/i.test(source.url)) {
-        if (typeof maplibre.addProtocol !== "function") {
-          throw new HonuaCapabilityNotSupportedError(
-            "cog-protocol (MapLibre instance missing addProtocol)",
-            "cog",
-            sourceId,
-          );
-        }
-        if (!registeredCogHosts.has(maplibre)) {
-          const { registerCogProtocol } = await import("./cog.js");
-          await registerCogProtocol(maplibre);
-          registeredCogHosts.add(maplibre);
-        }
-        tileUrl = `cog://${encodeURIComponent(source.url)}/{z}/{x}/{y}`;
+        const { openCogTiles } = await import("./cog.js");
+        const tiles = await openCogTiles(maplibre, source.url, sourceAccess(source) ?? { transport });
+        cleanups.push(tiles.close);
+        tileUrl = tiles.url;
       }
       if (typeof map.addSource === "function" && !map.getSource?.(sourceId)) {
         map.addSource(sourceId, { type: "raster", tiles: [tileUrl], tileSize: 256 });

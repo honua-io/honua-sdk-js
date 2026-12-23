@@ -1,10 +1,8 @@
-import { trimSlashes } from "../client-request.js";
 import { HonuaHttpError, HonuaValidationError } from "../errors.js";
-import { type HttpTransport, createSingleAttemptTransport, trimTrailingSlashes } from "../http.js";
+import { type HttpTransport, clientTransport, trimSlashes, trimTrailingSlashes } from "../http.js";
+import type { HonuaClient } from "../types.js";
 
 export interface ZarrOpenOptions {
-  readonly fetch?: typeof globalThis.fetch;
-  readonly headers?: Readonly<Record<string, string>>;
   readonly signal?: AbortSignal;
 }
 
@@ -37,7 +35,7 @@ export interface ZarrStore {
   readChunk(
     arrayPath: string,
     coords: readonly number[],
-    options?: { readonly signal?: AbortSignal; readonly headers?: Readonly<Record<string, string>> },
+    options?: { readonly signal?: AbortSignal },
   ): Promise<Uint8Array>;
 }
 
@@ -81,7 +79,10 @@ function parseV3Array(path: string, raw: Record<string, unknown>): ZarrArrayMeta
   };
 }
 
-type ZarrRequestOptions = Omit<ZarrOpenOptions, "fetch">;
+/** How an opened asset reaches its store: the headers were set for that one asset. */
+interface ZarrRequestOptions extends ZarrOpenOptions {
+  readonly headers?: Readonly<Record<string, string>>;
+}
 
 async function fetchJsonOrNull(
   transport: HttpTransport,
@@ -101,25 +102,19 @@ function buildChunkKey(coords: readonly number[], sep: string, prefix: string): 
   return `${prefix}${coords.join(sep)}`;
 }
 
-/** Fetch a single Zarr chunk binary buffer by array path and grid coordinates. */
+/** Fetch a single Zarr chunk by store address, array path and grid coordinates. */
 export async function readZarrChunk(
-  storeOrUrl: ZarrStore | string,
+  client: HonuaClient,
+  storeUrl: string,
   request: ReadZarrChunkRequest,
 ): Promise<Uint8Array> {
-  const arrayPath = request.arrayPath ?? "";
-  if (typeof storeOrUrl !== "string") {
-    return storeOrUrl.readChunk(arrayPath, request.coords, {
-      headers: request.headers,
-      signal: request.signal,
-    });
-  }
-  return fetchChunk(createSingleAttemptTransport({ fetch: request.fetch }), storeOrUrl, request);
+  return fetchChunk(clientTransport(client), storeUrl, request);
 }
 
 async function fetchChunk(
   transport: HttpTransport,
   storeUrl: string,
-  request: Omit<ReadZarrChunkRequest, "fetch">,
+  request: ReadZarrChunkRequest & ZarrRequestOptions,
 ): Promise<Uint8Array> {
   const base = trimTrailingSlashes(storeUrl);
   const cleanPath = trimSlashes(request.arrayPath ?? "");
@@ -170,8 +165,12 @@ async function loadV2Store(
 }
 
 /** Open a Zarr v2 (`.zmetadata` / `.zarray`) or v3 (`zarr.json`) store over HTTP. */
-export async function openZarrStore(url: string, options: ZarrOpenOptions = {}): Promise<ZarrStore> {
-  return openZarrStoreOver(createSingleAttemptTransport({ fetch: options.fetch }), url, options);
+export async function openZarrStore(
+  client: HonuaClient,
+  url: string,
+  options: ZarrOpenOptions = {},
+): Promise<ZarrStore> {
+  return openZarrStoreOver(clientTransport(client), url, options);
 }
 
 export async function openZarrStoreOver(
@@ -200,7 +199,7 @@ export async function openZarrStoreOver(
       return fetchChunk(transport, base, {
         arrayPath: clean,
         coords,
-        headers: { ...options.headers, ...chunkOpts?.headers },
+        headers: options.headers,
         signal: chunkOpts?.signal ?? options.signal,
         format: fmt,
         dimensionSeparator: meta?.dimensionSeparator ?? (fmt === 3 ? "/" : "."),

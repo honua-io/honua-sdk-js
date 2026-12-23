@@ -1,6 +1,8 @@
-import { HonuaCapabilityNotSupportedError } from "@honua/sdk";
+import { HonuaCapabilityNotSupportedError, createHonua } from "@honua/sdk";
 import { type MapLibreProtocolHost, registerCogProtocol, renderRasterToRgba, tileToMercatorBBox } from "@honua/sdk/cog";
 import { expect, it, vi } from "vitest";
+
+const client = createHonua();
 
 type ProtocolHandler = (params: { readonly url: string }, ac?: AbortController) => Promise<{ readonly data: unknown }>;
 
@@ -38,7 +40,7 @@ function createWindowedDriver(opts: {
       return [band];
     },
   );
-  const fromUrl = vi.fn(async () => ({
+  const fromCustomClient = vi.fn(async () => ({
     getImage: async () => ({
       getWidth: () => opts.width,
       getHeight: () => opts.height,
@@ -47,7 +49,7 @@ function createWindowedDriver(opts: {
       readRasters,
     }),
   }));
-  return { driver: { fromUrl }, fromUrl, readRasters };
+  return { driver: { fromCustomClient }, fromCustomClient, readRasters };
 }
 
 it("computes Web Mercator EPSG:3857 tile bounding boxes accurately", () => {
@@ -91,10 +93,14 @@ it("maps 3-band RGB rasters directly into RGBA pixels", () => {
 it("registers cog:// protocol, caches GeoTIFF handles, reads exact pixel windows, and returns PNG bytes", async () => {
   const { host, addProtocol, removeProtocol, invoke } = createProtocolHost();
   const worldBBox = tileToMercatorBBox(0, 0, 0);
-  const { driver, fromUrl, readRasters } = createWindowedDriver({ width: 1024, height: 1024, bbox: worldBBox });
+  const { driver, fromCustomClient, readRasters } = createWindowedDriver({
+    width: 1024,
+    height: 1024,
+    bbox: worldBBox,
+  });
   const fakePool = { id: "pool-1" };
 
-  const unregister = await registerCogProtocol(host, { driver, colormap: "viridis", pool: fakePool });
+  const unregister = await registerCogProtocol(client, host, { driver, colormap: "viridis", pool: fakePool });
   expect(addProtocol).toHaveBeenCalledTimes(1);
 
   const tifUrl = "https://cdn.example.com/dem/maui.tif";
@@ -102,22 +108,13 @@ it("registers cog:// protocol, caches GeoTIFF handles, reads exact pixel windows
   const res1 = await invoke(`cog://${encoded}/2/1/1`);
   const res2 = await invoke(`cog://${encoded}/2/1/2`);
 
-  expect(fromUrl).toHaveBeenCalledTimes(1);
-  expect(fromUrl).toHaveBeenCalledWith(tifUrl);
+  expect(fromCustomClient).toHaveBeenCalledTimes(1);
+  expect(fromCustomClient).toHaveBeenCalledWith(expect.objectContaining({ url: tifUrl }));
   expect(readRasters).toHaveBeenCalledTimes(2);
   // Tile 2/1/1 covers X=[256..512], Y=[256..512]; tile 2/1/2 covers X=[256..512], Y=[512..768] (inverted Y axis)
-  expect(readRasters.mock.calls[0][0]).toEqual({
-    window: [256, 256, 512, 512],
-    width: 256,
-    height: 256,
-    pool: fakePool,
-  });
-  expect(readRasters.mock.calls[1][0]).toEqual({
-    window: [256, 512, 512, 768],
-    width: 256,
-    height: 256,
-    pool: fakePool,
-  });
+  const read = { width: 256, height: 256, pool: fakePool };
+  expect(readRasters.mock.calls[0][0]).toEqual({ ...read, window: [256, 256, 512, 512] });
+  expect(readRasters.mock.calls[1][0]).toEqual({ ...read, window: [256, 512, 512, 768] });
   expect(readRasters.mock.calls[0][0].bbox).toBeUndefined();
 
   expect(res1.data).toBeInstanceOf(ArrayBuffer);
@@ -135,7 +132,7 @@ it("returns transparent RGBA tile without calling readRasters when requested til
   const { driver, readRasters } = createWindowedDriver({ width: 512, height: 512, bbox: nwBBox });
   const encodedTiles: Uint8ClampedArray[] = [];
 
-  const unregister = await registerCogProtocol(host, {
+  const unregister = await registerCogProtocol(client, host, {
     driver,
     tileSize: 2,
     encodeTile: async (rgba) => {
@@ -153,8 +150,8 @@ it("returns transparent RGBA tile without calling readRasters when requested til
 });
 
 it("throws HonuaCapabilityNotSupportedError when addProtocol or geotiff peer is unavailable", async () => {
-  await expect(registerCogProtocol({})).rejects.toThrow(HonuaCapabilityNotSupportedError);
-  await expect(registerCogProtocol({ addProtocol: vi.fn() }, { driver: null })).rejects.toThrow(
+  await expect(registerCogProtocol(client, {})).rejects.toThrow(HonuaCapabilityNotSupportedError);
+  await expect(registerCogProtocol(client, { addProtocol: vi.fn() }, { driver: null })).rejects.toThrow(
     HonuaCapabilityNotSupportedError,
   );
 });
@@ -163,7 +160,7 @@ it("throws HonuaCapabilityNotSupportedError for non-4326/3857 COGs unless transf
   const { host, invoke } = createProtocolHost();
   const readRasters = vi.fn(async () => [new Float32Array(4).fill(42)]);
   const utmDriver = {
-    fromUrl: vi.fn(async () => ({
+    fromCustomClient: vi.fn(async () => ({
       getImage: async () => ({
         getGeoKeys: () => ({ ProjectedCSTypeGeoKey: 32604, GeographicTypeGeoKey: 4326 }),
         getGDALNoData: () => null,
@@ -172,7 +169,7 @@ it("throws HonuaCapabilityNotSupportedError for non-4326/3857 COGs unless transf
     })),
   };
 
-  const unregister1 = await registerCogProtocol(host, { driver: utmDriver, tileSize: 2 });
+  const unregister1 = await registerCogProtocol(client, host, { driver: utmDriver, tileSize: 2 });
   const encoded = encodeURIComponent("https://cdn.example.com/sentinel-utm.tif");
   await expect(invoke(`cog://${encoded}/4/2/6`)).rejects.toThrow(/EPSG:32604[\s\S]*transformBBox/);
   await expect(invoke(`cog://${encoded}/4/2/6`)).rejects.toThrow(HonuaCapabilityNotSupportedError);
@@ -180,7 +177,7 @@ it("throws HonuaCapabilityNotSupportedError for non-4326/3857 COGs unless transf
 
   const transformed: [number, number, number, number] = [700000, 2290000, 750000, 2340000];
   const transformBBox = vi.fn(() => transformed);
-  const unregister2 = await registerCogProtocol(host, { driver: utmDriver, tileSize: 2, transformBBox });
+  const unregister2 = await registerCogProtocol(client, host, { driver: utmDriver, tileSize: 2, transformBBox });
   await invoke(`cog://${encoded}/4/2/6`);
   expect(transformBBox).toHaveBeenCalledWith(tileToMercatorBBox(4, 2, 6), 32604);
   expect(readRasters).toHaveBeenCalledWith(expect.objectContaining({ bbox: transformed }));
@@ -195,7 +192,7 @@ function createOverviewCogDriver(fullBBox: readonly [number, number, number, num
     return [tileCall === 1 ? new Float32Array([100, 100, 200, 200]) : new Float32Array([200, 200, 300, 300])];
   });
   const driver = {
-    fromUrl: vi.fn(async () => ({
+    fromCustomClient: vi.fn(async () => ({
       getImageCount: async () => 2,
       getImage: async (idx = 0) => ({
         getWidth: () => (idx === 0 ? 2048 : 32),
@@ -214,7 +211,7 @@ it("caches a consistent global [min, max] domain from the smallest overview when
   const { driver, overviewRead, mainRead } = createOverviewCogDriver(tileToMercatorBBox(0, 0, 0));
   const encodedTiles: Uint8ClampedArray[] = [];
 
-  const unregister = await registerCogProtocol(host, {
+  const unregister = await registerCogProtocol(client, host, {
     driver,
     tileSize: 2,
     colormap: "grayscale",
@@ -241,7 +238,7 @@ it("preserves transparent margins when a COG only covers the northwest quadrant 
   const { driver, readRasters } = createWindowedDriver({ width: 512, height: 512, bbox: tileToMercatorBBox(1, 0, 0) });
   const encodedTiles: Uint8ClampedArray[] = [];
 
-  const unregister = await registerCogProtocol(host, {
+  const unregister = await registerCogProtocol(client, host, {
     driver,
     tileSize: 4,
     encodeTile: async (rgba) => {
@@ -274,7 +271,7 @@ function createWgs84MarkerCogDriver() {
     return [band];
   });
   return {
-    fromUrl: vi.fn(async () => ({
+    fromCustomClient: vi.fn(async () => ({
       getImage: async () => ({
         getWidth: () => 360,
         getHeight: () => 180,
@@ -290,7 +287,7 @@ function createWgs84MarkerCogDriver() {
 it("resamples EPSG:4326 COG rows nonlinearly onto Mercator latitudes (45° lands near row 92, not linear row 60)", async () => {
   const { host, invoke } = createProtocolHost();
   let renderedTile: Uint8ClampedArray | undefined;
-  const unregister = await registerCogProtocol(host, {
+  const unregister = await registerCogProtocol(client, host, {
     driver: createWgs84MarkerCogDriver(),
     tileSize: 256,
     domain: [0, 100],

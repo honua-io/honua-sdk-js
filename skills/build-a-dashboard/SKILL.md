@@ -20,7 +20,7 @@ Use ONE `<honua-exploration>` backed by ONE `ExplorationContext`. Controls disco
 | --- | --- | --- |
 | `honua-exploration` | `layout`, `surface`, `theme`, `sync-url`, `drawer-toggle`, `visibility-toggle`, `share-toggle`, `widget-controls` | `canvas`\|`workbench`\|`split`\|`grid`; `solid`\|`glass`\|`editorial`; opt-in bar + per-widget `visibility-toggle`/`menu` headers |
 | `honua-map` | `basemap`, `terrain`, `sky`, `scale-unit`, `preset`, `field`, `palette` | 3D terrain/sky, `registerCustomLayers()`, auto-pitch on `extrusion` |
-| `honua-search` | `fields`, `placeholder`, `geocode-url` (+ `geocoder` prop) | Local feature search + debounced remote geocoding (`honua:geocode-select`) |
+| `honua-search` | `fields`, `placeholder` (+ `client` or `geocoder` prop) | Local feature search + debounced place lookup on the client's server (`honua:geocode-select`, `honua:geocode-error`) |
 | `honua-indicator` | `stat`, `field`, `where`, `source-mode`, `unit`, `follow-extent` | `stat="count\|sum\|avg\|min\|max\|mean\|stdDev"`; `source-mode="raster"` |
 | `honua-chart` | `type`, `group-by`, `stat`, `metric`, `value-field`, `field`, `source-mode` | `bar`, `histogram`, `scatter`, `range`, `timeseries` (brush), `source-mode="raster"` |
 | `honua-feature-table` | `fields`, `sort-by`, `sort-dir`, `filterable`, `zoom-on-select`, `virtual`, `row-height` | Virtual scroll windowing (100k+ rows) & automatic provider `queryPage()` pushdown |
@@ -35,7 +35,7 @@ Use ONE `<honua-exploration>` backed by ONE `ExplorationContext`. Controls disco
   <honua-map center="-156.34,20.80" zoom="10" basemap="dark" scale-unit="metric" preset="choropleth" field="delta_pct" palette="blue-neutral-rust" popup-fields="tmk,zone,assessed_value">
     <honua-basemap-switcher position="top-left" compact presets="paper,dark,daylight,terrain,satellite"></honua-basemap-switcher>
   </honua-map>
-  <div slot="top" class="honua-panel"><honua-search placeholder="Search TMK or address" geocode-url="https://demo.honua.io/geocode?q={query}"></honua-search><honua-export formats="csv,geojson,png" fields="tmk,zone,assessed_value" follow-extent title="Maui Parcels"></honua-export><button type="button" data-honua-toggle="left">Filters</button><button type="button" data-honua-toggle="right">Metrics</button><button type="button" data-honua-toggle="presentation">Present</button></div>
+  <div slot="top" class="honua-panel"><honua-search placeholder="Search TMK or address"></honua-search><honua-export formats="csv,geojson,png" fields="tmk,zone,assessed_value" follow-extent title="Maui Parcels"></honua-export><button type="button" data-honua-toggle="left">Filters</button><button type="button" data-honua-toggle="right">Metrics</button><button type="button" data-honua-toggle="presentation">Present</button></div>
   <div slot="left"><honua-alert-banner allow-acknowledge show-nominal nominal-label="All parcels nominal" max-items="2"></honua-alert-banner><honua-layer-list label="Layers" allow-reorder show-opacity searchable></honua-layer-list><honua-filter-builder fields="zone,assessed_value"></honua-filter-builder><honua-legend title="Anomaly" interactive follow-extent></honua-legend></div>
   <div slot="right"><honua-indicator stat="count" follow-extent label="In View"></honua-indicator><honua-indicator stat="mean" source-mode="raster" label="COG Mean"></honua-indicator><honua-chart type="timeseries" field="recorded_at" metric="avg" value-field="assessed_value" follow-extent label="Value Trend"></honua-chart><honua-chart group-by="zone" stat="avg" value-field="assessed_value" follow-extent cross-filter="true" label="Avg by Zone"></honua-chart><honua-chart type="range" field="assessed_value" bins="10" follow-extent label="Value Brush"></honua-chart><honua-chart source-mode="raster" label="COG Histogram"></honua-chart><honua-feature-table fields="tmk,zone,assessed_value" sort-by="assessed_value" sort-dir="desc" filterable follow-extent zoom-on-select virtual row-height="34" page-size="8"></honua-feature-table></div>
   <div slot="bottom"><honua-time-slider field="year" interval="850" speeds="1,4,10" label="Build Year"></honua-time-slider></div>
@@ -45,15 +45,15 @@ Use ONE `<honua-exploration>` backed by ONE `ExplorationContext`. Controls disco
 
 ## 4. `ExplorationContext`, scale pushdown (server & DuckDB) & React hooks
 ```ts
-import { filter, type HonuaSource } from "@honua/sdk";
+import { filter, type HonuaClient, type HonuaSource } from "@honua/sdk";
 import { createSourceAggregationProvider } from "@honua/sdk/analytics";
 import { createDuckDbAggregationProvider, createDuckDbVirtualTable, type DuckDbConnectionLike } from "@honua/sdk/duckdb";
-import { defineHonuaElements, ensureHonuaTheme, escapeHtml, registerHonuaSource, type FilterClause, type HonuaExplorationElement, type HonuaLayerListElement } from "@honua/ui";
+import { defineHonuaElements, ensureHonuaTheme, escapeHtml, registerHonuaSource, type FilterClause, type HonuaExplorationElement, type HonuaLayerListElement, type HonuaSearchElement } from "@honua/ui";
 import type { Feature } from "geojson";
 
-export async function wireDashboard(exp: HonuaExplorationElement, layerList: HonuaLayerListElement, features: readonly Feature[], remoteSource: HonuaSource, signal: AbortSignal, duckConn?: DuckDbConnectionLike, existingDuckTable?: string): Promise<() => Promise<void>> {
+export async function wireDashboard(exp: HonuaExplorationElement, layerList: HonuaLayerListElement, features: readonly Feature[], remoteSource: HonuaSource, honua: HonuaClient, signal: AbortSignal, duckConn?: DuckDbConnectionLike, existingDuckTable?: string): Promise<() => Promise<void>> {
   ensureHonuaTheme(); registerHonuaSource("maui-parcels", { features, colorField: "zone", layers: [{ id: "res", label: "Residential", group: "Parcels / Residential", visible: true, kind: "overlay", features }] }); defineHonuaElements();
-  const ctx = exp.context;
+  const ctx = exp.context; const search = exp.querySelector<HonuaSearchElement>("honua-search"); if (search) search.client = honua; // place lookup, signed in as the client
   layerList.layerActions = (layer) => [{ id: "focus", label: "Filter", onClick: () => ctx.setSearch(layer.label) }];
   let disposeDuck: (() => Promise<void>) | undefined;
   if (duckConn && existingDuckTable) ctx.setAggregationProvider(createDuckDbAggregationProvider({ connection: duckConn, tableName: existingDuckTable }));

@@ -1,5 +1,6 @@
 import { HonuaValidationError } from "../errors.js";
-import { createSingleAttemptTransport } from "../http.js";
+import { clientTransport } from "../http.js";
+import type { HonuaClient } from "../types.js";
 import type { CopcHeaderInfo, CopcVlrInfo } from "./types.js";
 
 function readAscii(bytes: Uint8Array, offset: number, length: number): string {
@@ -13,23 +14,21 @@ function readAscii(bytes: Uint8Array, offset: number, length: number): string {
   return out;
 }
 
-async function fetchCopcBytes(
-  url: string,
-  options: {
-    readonly fetch?: typeof globalThis.fetch;
-    readonly headers?: Readonly<Record<string, string>>;
-    readonly signal?: AbortSignal;
-    readonly buffer?: ArrayBuffer | Uint8Array;
-  },
-): Promise<Uint8Array> {
+interface CopcHeaderOptions {
+  readonly signal?: AbortSignal;
+  /** Header bytes already at hand; no request is sent. */
+  readonly buffer?: ArrayBuffer | Uint8Array;
+}
+
+async function fetchCopcBytes(client: HonuaClient, url: string, options: CopcHeaderOptions): Promise<Uint8Array> {
   if (options.buffer) {
     return options.buffer instanceof Uint8Array ? options.buffer : new Uint8Array(options.buffer);
   }
-  const res = await createSingleAttemptTransport({ fetch: options.fetch }).request(url, {
-    headers: { Range: "bytes=0-1023", ...options.headers },
-    signal: options.signal,
-  });
-  return new Uint8Array(await res.arrayBuffer());
+  return clientTransport(client).request(
+    url,
+    { headers: { Range: "bytes=0-1023" }, signal: options.signal },
+    async (response) => new Uint8Array(await response.arrayBuffer()),
+  );
 }
 
 function findCopcVlr(bytes: Uint8Array, view: DataView, headerSize: number): CopcVlrInfo | undefined {
@@ -60,15 +59,11 @@ function findCopcVlr(bytes: Uint8Array, view: DataView, headerSize: number): Cop
 
 /** Parse a LAS 1.4 + COPC VLR header directly from a `.copc.laz` file via HTTP Range (`bytes=0-1023`). */
 export async function inspectCopcHeader(
+  client: HonuaClient,
   url: string,
-  options: {
-    readonly fetch?: typeof globalThis.fetch;
-    readonly headers?: Readonly<Record<string, string>>;
-    readonly signal?: AbortSignal;
-    readonly buffer?: ArrayBuffer | Uint8Array;
-  } = {},
+  options: CopcHeaderOptions = {},
 ): Promise<CopcHeaderInfo> {
-  const bytes = await fetchCopcBytes(url, options);
+  const bytes = await fetchCopcBytes(client, url, options);
   if (bytes.byteLength < 227) throw new HonuaValidationError("COPC/LAS header truncated (expected at least 227 bytes)");
   const magic = readAscii(bytes, 0, 4);
   if (magic !== "LASF") throw new HonuaValidationError(`Invalid LAS/COPC signature "${magic}" (expected "LASF")`);

@@ -1,8 +1,8 @@
 import type { BBox, FeatureCollection, Geometry } from "geojson";
-import { type RequestClientLike, sendClientJson } from "../client-request.js";
 import { HonuaValidationError } from "../errors.js";
 import { compileFilter } from "../filter.js";
-import type { FilterExpr, HonuaClient, HonuaOptions } from "../types.js";
+import { clientTransport } from "../http.js";
+import type { FilterExpr, HonuaClient } from "../types.js";
 
 export type AnalyticsStatType = "count" | "sum" | "min" | "max" | "avg" | "stddev" | "var";
 export type DistanceUnit = "meters" | "kilometers" | "feet" | "miles";
@@ -37,7 +37,6 @@ export interface AnalyticsFilterOptions {
   readonly spatialRel?: string;
   readonly time?: string | readonly [string | Date, string | Date];
   readonly signal?: AbortSignal;
-  readonly headers?: Readonly<Record<string, string>>;
 }
 
 export interface ClusterCollectionOptions extends AnalyticsFilterOptions {
@@ -82,10 +81,6 @@ export interface AggregateCollectionOptions extends AnalyticsFilterOptions {
   readonly outStatistics?: readonly AnalyticsStatistic[];
 }
 
-export type AnalyticsRequestClient = RequestClientLike;
-
-export type AnalyticsClientInput = HonuaClient | HonuaOptions | AnalyticsRequestClient;
-
 // Approximate average H3 cell edge length in meters (resolutions 0..11) for H3->density cellSize fallback.
 const H3_EDGE_METERS = [1_107_712, 418_676, 158_245, 59_811, 22_606, 8_544, 3_229, 1_221, 461, 174, 66, 25] as const;
 
@@ -123,16 +118,17 @@ function buildFilterPayload(options: AnalyticsFilterOptions): Record<string, unk
 }
 
 async function postAnalytics<P extends Record<string, unknown>>(
-  client: AnalyticsClientInput,
+  client: HonuaClient,
   path: string,
   request: { readonly payload: Record<string, unknown>; readonly options: AnalyticsFilterOptions },
 ): Promise<SpatialAnalyticsResult<P>> {
-  return sendClientJson<SpatialAnalyticsResult<P>>(client, path, {
+  const transport = clientTransport(client);
+  return transport.json<SpatialAnalyticsResult<P>>(path, {
     method: "POST",
+    retries: transport.retries,
     headers: {
       Accept: "application/geo+json, application/json",
       "Content-Type": "application/json",
-      ...request.options.headers,
     },
     body: JSON.stringify(request.payload),
     signal: request.options.signal,
@@ -144,7 +140,7 @@ async function postAnalytics<P extends Record<string, unknown>>(
  * (`POST /ogc/features/collections/{collectionId}/clusters`).
  */
 export async function clusterCollection<P extends Record<string, unknown> = Record<string, unknown>>(
-  client: AnalyticsClientInput,
+  client: HonuaClient,
   collectionId: string,
   options: ClusterCollectionOptions,
 ): Promise<SpatialAnalyticsResult<P>> {
@@ -180,7 +176,7 @@ export async function clusterCollection<P extends Record<string, unknown> = Reco
  * (`POST /ogc/features/collections/{collectionId}/spatial-join`).
  */
 export async function spatialJoin<P extends Record<string, unknown> = Record<string, unknown>>(
-  client: AnalyticsClientInput,
+  client: HonuaClient,
   collectionId: string,
   options: SpatialJoinOptions,
 ): Promise<SpatialAnalyticsResult<P>> {
@@ -213,7 +209,7 @@ export async function spatialJoin<P extends Record<string, unknown> = Record<str
  * (`POST /ogc/features/collections/{collectionId}/buffer-aggregate`).
  */
 export async function bufferCollection<P extends Record<string, unknown> = Record<string, unknown>>(
-  client: AnalyticsClientInput,
+  client: HonuaClient,
   collectionId: string,
   options: BufferCollectionOptions,
 ): Promise<SpatialAnalyticsResult<P>> {
@@ -240,7 +236,7 @@ export async function bufferCollection<P extends Record<string, unknown> = Recor
  * (`POST /ogc/features/collections/{collectionId}/density`).
  */
 export async function aggregateCollection<P extends Record<string, unknown> = Record<string, unknown>>(
-  client: AnalyticsClientInput,
+  client: HonuaClient,
   collectionId: string,
   options: AggregateCollectionOptions,
 ): Promise<SpatialAnalyticsResult<P>> {
