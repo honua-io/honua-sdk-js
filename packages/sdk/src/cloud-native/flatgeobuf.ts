@@ -6,6 +6,7 @@ import { type HttpTransport, clientTransport } from "../http.js";
 import { applyQueryInMemory, matchesEveryRow } from "../memory-query.js";
 import { loadLibrary } from "../optional-peer.js";
 import { makeQueryResult } from "../protocols-result.js";
+import { everyMatch, requirePageBounds } from "../query/page-bounds.js";
 import { openRemoteBytes } from "../remote-bytes.js";
 import { timeAsFilter } from "../time-filter.js";
 import type { HonuaClient, HonuaQuery, HonuaSource, SourceMetadata } from "../types.js";
@@ -39,7 +40,8 @@ const queryBox = ({ bbox, intersects, within, contains }: HonuaQuery): BBox | nu
   bbox ?? computeGeometryBBox(intersects ?? within ?? contains);
 
 /** Every row that matches, wherever the query starts or stops. */
-async function readMatches(file: FlatGeobufFile, { offset, limit, ...query }: HonuaQuery) {
+async function readMatches(file: FlatGeobufFile, wanted: HonuaQuery) {
+  const query = everyMatch(wanted);
   const box = queryBox(query);
   const rows = await file.readRows(box ? { box } : undefined);
   return applyQueryInMemory(rows, query).features;
@@ -50,8 +52,7 @@ async function readPage(file: FlatGeobufFile, query: HonuaQuery) {
   const pushdown = (...parts: string[]) => (file.readsParts ? ["http-range", ...parts] : []);
   const box = queryBox(query);
   if (box) return { ...applyQueryInMemory(await file.readRows({ box }), query), pushdown: pushdown("bbox-index") };
-  const isPage = Number.isInteger(limit) && Number(limit) >= 0 && Number.isInteger(offset) && offset >= 0;
-  if (!file.readsParts || limit === undefined || !isPage || query.orderBy?.length || !matchesEveryRow(query)) {
+  if (!file.readsParts || limit === undefined || query.orderBy?.length || !matchesEveryRow(query)) {
     return { ...applyQueryInMemory(await file.readRows(), query), pushdown: pushdown() };
   }
   // One row more shows whether the page is the last one.
@@ -95,6 +96,7 @@ function flatGeobufReads<P extends Record<string, unknown>>(
 ): Pick<HonuaSource<P>, "query" | "count" | "extent"> {
   return {
     async query(query = {}, opts = {}) {
+      requirePageBounds(query);
       const start = performance.now();
       const { file, crs, wanted } = await openFor(source, query, opts.signal);
       const page = await readPage(file, wanted);

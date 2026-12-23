@@ -16,6 +16,7 @@ import type { HttpTransport } from "./http.js";
 import { applyQueryInMemory, matchesEveryRow } from "./memory-query.js";
 import { loadLibrary } from "./optional-peer.js";
 import { makeQueryResult } from "./protocols-result.js";
+import { everyMatch, requirePageBounds } from "./query/page-bounds.js";
 import { readBytes } from "./server-reply.js";
 import { timeAsFilter } from "./time-filter.js";
 import type {
@@ -647,6 +648,7 @@ export function createGeoParquetSource<P extends Record<string, unknown> = Recor
     },
 
     async query(requested: HonuaQuery = {}, opts?: { readonly signal?: AbortSignal }): Promise<QueryResult<P>> {
+      requirePageBounds(requested);
       const start = performance.now();
       const opSignal = opts?.signal ?? options.signal;
       const header = await getHeader(opSignal);
@@ -684,7 +686,7 @@ export function createGeoParquetSource<P extends Record<string, unknown> = Recor
         const total = statNum((await getHeader(opts?.signal)).fileMeta.num_rows);
         if (total !== undefined) return total;
       }
-      return (await this.query({ ...query, includeGeometry: false }, opts)).features.length;
+      return (await this.query(everyMatch(query), opts)).features.length;
     },
 
     async extent(query, opts) {
@@ -692,7 +694,7 @@ export function createGeoParquetSource<P extends Record<string, unknown> = Recor
         const meta = await this.inspect({ signal: opts?.signal });
         if (meta.bbox) return meta.bbox;
       }
-      return computeFeaturesBBox((await this.query(query, opts)).features);
+      return computeFeaturesBBox((await this.query(everyMatch(query), opts)).features);
     },
 
     stream() {

@@ -23,6 +23,7 @@ import { createGrpcSource } from "./grpc-web/source.js";
 import { layerDescription } from "./layer-description.js";
 import { layerAddress } from "./layer.js";
 import { loadOnce } from "./page-tracker.js";
+import { everyMatch } from "./query/page-bounds.js";
 import { type ReadRequest, readRequest } from "./read-request.js";
 import { type RequestContext, isExceptionReport, readReply, rejectFailure } from "./server-reply.js";
 import { DEFAULT_CAPS, remoteCapabilities, requireCap } from "./source-capabilities.js";
@@ -166,10 +167,10 @@ function memoryReads<P extends Props>(
       return makeQueryResult({ sourceId: id, protocol, start, pushdown: [] }, page);
     },
     async count(query) {
-      return (await this.query({ ...query, includeGeometry: false })).features.length;
+      return (await this.query(everyMatch(query))).features.length;
     },
     async extent(query) {
-      return computeFeaturesBBox((await this.query(query)).features);
+      return computeFeaturesBBox((await this.query(everyMatch(query))).features);
     },
   };
 }

@@ -1,6 +1,13 @@
 import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { type HonuaClient, type HonuaQuery, type HonuaSource, createHonua, filter } from "@honua/sdk";
+import {
+  type HonuaClient,
+  type HonuaQuery,
+  type HonuaSource,
+  HonuaValidationError,
+  createHonua,
+  filter,
+} from "@honua/sdk";
 import { openFlatGeobufSource } from "@honua/sdk/cloud-native";
 import { reprojectPoint } from "@honua/sdk/geometry";
 import type { Feature as GeoJsonFeature, Geometry } from "geojson";
@@ -237,7 +244,6 @@ const GRID_QUERIES: readonly HonuaQuery[] = [
   { limit: 10, offset: 40 },
   { limit: 10, offset: 995 },
   { limit: 10, offset: 2000 },
-  { limit: 3, offset: -2 },
   { limit: 0 },
   { intersects: { type: "Polygon", coordinates: [RING] }, includeGeometry: false },
 ];
@@ -254,6 +260,11 @@ it.each(GRID_QUERIES)("FlatGeobuf: answers %j as the same rows in GeoJSON do", a
   expect(await stored.count(query)).toBe(await same.count(everyMatch));
   const box = await stored.extent(query);
   expect(box).toEqual((await same.extent(everyMatch))?.map((degrees) => expect.closeTo(degrees, 9)) ?? null);
+});
+
+it.each(["grid.fgb", "places-wkb.parquet"])("%s: refuses a negative offset", async (file) => {
+  const source = await honua.open(addressOf(file));
+  await expect(source.query({ limit: 3, offset: -2 })).rejects.toBeInstanceOf(HonuaValidationError);
 });
 
 const GRID_BYTES = statSync(join(FIXTURES, "grid.fgb")).size;

@@ -12,6 +12,7 @@ import { firstCount, linkHrefs, matchedRows, moreRowsRemain, nextPageHref } from
 import { loadOnce, trackPages } from "./page-tracker.js";
 import { extractFeatures, makeQueryResult } from "./protocols-result.js";
 import { type QueryContext, buildQueryUrl } from "./protocols.js";
+import { everyMatch, requirePageBounds } from "./query/page-bounds.js";
 import type { HonuaQuery, QueryResult, SourceProtocol } from "./types.js";
 
 interface Reply {
@@ -193,8 +194,10 @@ async function readPage<P extends Record<string, unknown>>(
   return { result: { ...result, nextPage }, total };
 }
 
-export const readQuery = <P extends Record<string, unknown>>(query: HonuaQuery, ctx: PageContext) =>
-  readPartPages<P>(splitLongList(query, ctx.protocol), async (part) => (await readPage<P>(part, ctx)).result);
+export async function readQuery<P extends Record<string, unknown>>(query: HonuaQuery, ctx: PageContext) {
+  requirePageBounds(query);
+  return readPartPages<P>(splitLongList(query, ctx.protocol), async (part) => (await readPage<P>(part, ctx)).result);
+}
 
 export const readCount = (query: HonuaQuery, ctx: PageContext): Promise<number> =>
   sumParts(splitMatches(query, ctx.protocol), (part) => countRows(part, ctx));
@@ -230,7 +233,7 @@ async function askExtent(query: HonuaQuery, ctx: PageContext): Promise<BBox | nu
 
 async function extentOfRows(query: HonuaQuery, ctx: PageContext): Promise<BBox | null> {
   let bbox: BBox | null = null;
-  let page = await readQuery({ ...query, orderBy: undefined, offset: undefined, limit: undefined }, ctx);
+  let page = await readQuery(everyMatch(query), ctx);
   for (;;) {
     bbox = unionBBox(bbox, computeFeaturesBBox(page.features));
     if (!page.nextPage) return bbox;
