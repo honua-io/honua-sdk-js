@@ -1,4 +1,5 @@
 import type { Feature, Geometry, Position } from "geojson";
+import { instantText } from "./cell-value.js";
 import { CRS84, crsName } from "./crs.js";
 import { pointInRing } from "./filter.js";
 import type { QueryResult, SourceProtocol } from "./types.js";
@@ -79,7 +80,7 @@ function fromGsGeom(raw: unknown): Geometry | null {
 function withIsoDates(attributes: Record<string, unknown>, dateFields: readonly string[]): Record<string, unknown> {
   const dates = dateFields.flatMap((name) => {
     const value = attributes[name];
-    return typeof value === "number" ? [[name, new Date(value).toISOString().replace(".000Z", "Z")]] : [];
+    return typeof value === "number" ? [[name, instantText(value)]] : [];
   });
   return dates.length ? { ...attributes, ...Object.fromEntries(dates) } : attributes;
 }

@@ -4,7 +4,6 @@ import {
   DEFAULT_NULL_COLOR_DARK,
   DEFAULT_OTHER_COLOR,
   HONUA_PALETTES,
-  type HonuaPaletteName,
   MAX_QUALITATIVE_CATEGORIES,
   MUTED_BASEMAP_PALETTES,
   classifyBreaks,
@@ -140,19 +139,6 @@ export function isDivergingPalette(palette?: readonly string[] | string | boolea
     return palette.length === div.length && palette.every((c, i) => c === div[i]);
   }
   return false;
-}
-
-export function resolveThreeStops(
-  palette: readonly string[] | string | undefined,
-  fallback: readonly string[],
-  defaultName: HonuaPaletteName = "blues",
-): readonly [string, string, string] {
-  const r = palette ? resolvePalette(palette, defaultName) : fallback;
-  return [
-    r[0] ?? fallback[0],
-    r[Math.floor(r.length / 2)] ?? fallback[1] ?? fallback[0],
-    r[r.length - 1] ?? fallback[2] ?? fallback[0],
-  ];
 }
 
 export function isExtrusionCategorical(

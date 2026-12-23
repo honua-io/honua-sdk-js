@@ -1,4 +1,5 @@
 import { create, fromBinary, toBinary } from "@bufbuild/protobuf";
+import type { AttributeValue } from "@honua/geospatial-grpc/geospatial/v1/common_pb.js";
 import {
   QueryFeaturesRequestSchema,
   type QueryFeaturesResponse,
@@ -10,6 +11,7 @@ import type {
   Geometry as WireGeometry,
 } from "@honua/geospatial-grpc/geospatial/v1/spatial_types_pb.js";
 import type { BBox, Feature, Geometry } from "geojson";
+import { cellValue, instantText, utcText } from "../cell-value.js";
 import { crsName, declaredCrs, requestedEpsg, resultCrs } from "../crs.js";
 import { HonuaCapabilityNotSupportedError, HonuaValidationError, isHonuaError } from "../errors.js";
 import { readPartPages, splitLongList, splitMatches, sumParts, unionBBox } from "../list-parts.js";
@@ -57,23 +59,18 @@ function toGeometry(geometry?: WireGeometry): Geometry | null {
   }
 }
 
-function scalar(value: bigint): number | string;
-function scalar(value: unknown): unknown;
-function scalar(value: unknown) {
-  if (typeof value !== "bigint") return value;
-  return Number.isSafeInteger(Number(value)) ? Number(value) : String(value);
+function attribute({ value: { case: kind, value } }: AttributeValue): unknown {
+  if (kind === "nullValue") return null;
+  if (kind === "datetimeValue") return instantText(Number(value));
+  if (kind === "timestampOffsetValue") return utcText(value);
+  return cellValue(value);
 }
 
 function toFeature<P extends Record<string, unknown>>(wire: WireFeature): Feature<Geometry | null, P> {
-  const properties = Object.fromEntries(
-    Object.entries(wire.attributes).map(([key, { value }]) => [
-      key,
-      value.case === "nullValue" ? null : scalar(value.value),
-    ]),
-  );
+  const properties = Object.fromEntries(Object.entries(wire.attributes).map(([key, value]) => [key, attribute(value)]));
   return {
     type: "Feature",
-    id: scalar(wire.id),
+    id: cellValue(wire.id) as number | string,
     properties: properties as P,
     geometry: toGeometry(wire.geometry),
   };

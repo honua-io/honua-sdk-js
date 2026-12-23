@@ -45,6 +45,7 @@ export type SourceProtocol =
   | "odata"
   | "geoservices"
   | "geoparquet"
+  | "flatgeobuf"
   | "pmtiles"
   | "cog"
   | "stac"
@@ -190,6 +191,7 @@ export interface HonuaQuery {
   readonly intersects?: Geometry;
   readonly within?: Geometry;
   readonly contains?: Geometry;
+  /** From and to, both included. A file or rows in memory need exactly one field with dates. */
   readonly time?: readonly [string | Date, string | Date];
   readonly orderBy?: readonly { readonly field: string; readonly dir?: "asc" | "desc" }[];
   readonly limit?: number;
@@ -578,7 +580,10 @@ export interface MountedMap extends AsyncDisposable {
   readonly map: HonuaMapLike;
   readonly ready: Promise<void>;
   readonly sourceId: string;
-  /** Show another source. Its id must differ from the ones that are already mounted. */
+  /**
+   * Show another source. Its id must differ from the ones that are already mounted. Rejects with `HonuaAbortError`
+   * when the map was disposed, also while the source was being added.
+   */
   addLayer(
     source: string | SourceLocator | HonuaSource<any>,
     options?: Omit<MountOptions, "source" | "center" | "zoom" | "basemap" | "maplibre">,

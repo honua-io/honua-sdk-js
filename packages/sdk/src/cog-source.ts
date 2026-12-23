@@ -1,6 +1,7 @@
 import type { BBox } from "geojson";
 import { HonuaCapabilityNotSupportedError, HonuaValidationError, assertNotAborted } from "./errors.js";
 import { type HttpTransport, type SourceAccess, withSourceAccess } from "./http.js";
+import { findLibrary } from "./optional-peer.js";
 import { discardReply, readBytes } from "./server-reply.js";
 import type { HonuaSource, OpenOptions, SourceCapabilities, SourceMetadata } from "./types.js";
 
@@ -83,8 +84,7 @@ async function loadCogMeta(url: string, transport: HttpTransport, opts: CogLoadO
     { headers: { Range: "bytes=0-16383", ...opts.headers }, signal: opts.signal },
     async (...reply) => validateTiffHeader(await readBytes(...reply)),
   );
-  const pkg = "geotiff";
-  const mod: any = opts.driver ?? (await import(/* @vite-ignore */ pkg).catch(() => null));
+  const mod: any = opts.driver ?? (await findLibrary("geotiff"));
   if (mod?.fromCustomClient) {
     try {
       const img = await (await openGeoTiff<any>(mod, url, { transport, headers: opts.headers })).getImage();
@@ -145,5 +145,5 @@ export function createCogSource(
     },
     applyEdits: no("edit"),
   };
-  return withSourceAccess(source, { transport, headers: options.headers });
+  return withSourceAccess(source, { transport, headers: options.headers, driver: options.driver });
 }

@@ -2,21 +2,18 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { type Browser, type Page, chromium } from "@playwright/test";
-import { build } from "esbuild";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from "vitest";
 import { bundlePage } from "../../../../scripts/lib/page-bundle.mjs";
 import { prepareExtensions } from "./duckdb-extension.js";
 import { type FileServer, startFileServer } from "./file-server.js";
 import type {} from "./page.js";
 import { FIXTURES, MAPPED_PLACES, PLACES } from "./places.js";
+import { VISITS, VISIT_CASES } from "./visits.js";
 
 const ROOT = resolve(import.meta.dirname, "../../../..");
-/** The SDK asks the browser for these libraries by their bare names. */
-const IMPORT_MAP = { imports: { geotiff: "./geotiff.js", pmtiles: "./pmtiles.js" } };
 const PAGE_HTML = `<!doctype html>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="page.css">
-<script type="importmap">${JSON.stringify(IMPORT_MAP)}</script>
 <script type="module" src="page.js"></script>
 <body><div id="map" style="width: 600px; height: 400px"></div></body>`;
 const EMPTY_STYLE = { version: 8 as const, sources: {}, layers: [] };
@@ -29,13 +26,6 @@ let problems: string[];
 
 beforeAll(async () => {
   await bundlePage({ entry: resolve(import.meta.dirname, "page.ts"), root: ROOT, outDir: directory });
-  await build({
-    entryPoints: ["geotiff", "pmtiles"].map((name) => ({ in: name, out: name })),
-    absWorkingDir: ROOT,
-    outdir: directory,
-    bundle: true,
-    format: "esm",
-  });
   writeFileSync(join(directory, "index.html"), PAGE_HTML);
   server = await startFileServer({
     page: directory,
@@ -88,6 +78,15 @@ it("the SQL engine reads every value of a GeoParquet file", async () => {
 it("the SQL engine finds a row by a whole number above 2^53", async () => {
   expect(await readTable("SELECT name FROM places WHERE id = 9007199254740993")).toEqual([{ name: "Museum" }]);
   expect(await readTable("SELECT name FROM places WHERE id = 9007199254740992")).toEqual([]);
+});
+
+it("the SQL engine returns and compares whole numbers and dates as every source does", async () => {
+  const { rows, matches } = await page.evaluate(([root, url]) => formats.readVisitCases(root, url), [
+    server.origin,
+    addressOf("visits.parquet"),
+  ] as const);
+  expect(rows).toEqual(VISITS);
+  expect(matches).toEqual(Object.fromEntries(VISIT_CASES.map(({ name, ids }) => [name, ids])));
 });
 
 it("the SQL engine answers a widget with pages and totals", async () => {

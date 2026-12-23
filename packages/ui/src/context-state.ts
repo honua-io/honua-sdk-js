@@ -49,3 +49,7 @@ export const initialState = ({ visualization, basemap, rasterStats }: Exploratio
   error: null,
   rasterStats: rasterStats ?? null,
 });
+
+/** The rows that are shown are about to be replaced, or are not there yet. */
+export const isReadingRows = ({ loading, refreshing }: Pick<ContextUiState, "loading" | "refreshing">): boolean =>
+  loading || refreshing;

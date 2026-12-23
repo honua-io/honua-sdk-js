@@ -1,6 +1,6 @@
 import type { BBox, Feature, Geometry, Position } from "geojson";
-import { HonuaValidationError } from "./errors.js";
-import type { FilterExpr, FilterValue, HonuaQuery } from "./types.js";
+import { comparableCell, compareCells } from "./cell-value.js";
+import type { FilterExpr, FilterValue } from "./types.js";
 
 const SAFE_FIELD_RE = /^[A-Za-z_][A-Za-z0-9_.-]*$/;
 
@@ -110,7 +110,7 @@ export function compileFilter(expr: FilterExpr, dialect: "sql" | "cql2" = "sql")
 }
 
 /** SQL LIKE, which tells upper from lower case as servers do. */
-function matchLike(s: string, p: string): boolean {
+export function matchLike(s: string, p: string): boolean {
   let si = 0;
   let pi = 0;
   let starIdx = -1;
@@ -135,7 +135,7 @@ function matchLike(s: string, p: string): boolean {
   return pi === p.length;
 }
 
-function getProperty(feature: Feature<Geometry | null> | Record<string, unknown>, field: string): unknown {
+export function getProperty(feature: Feature<Geometry | null> | Record<string, unknown>, field: string): unknown {
   const props =
     "type" in feature && feature.type === "Feature" && "properties" in feature
       ? ((feature.properties as Record<string, unknown> | null) ?? {})
@@ -155,30 +155,36 @@ function getProperty(feature: Feature<Geometry | null> | Record<string, unknown>
   return undefined;
 }
 
+const includesCell = (values: readonly unknown[], value: unknown): boolean => {
+  const wanted = comparableCell(value);
+  return values.some((candidate) => comparableCell(candidate) === wanted);
+};
+
+const isTextOrNumber = (value: unknown): boolean => typeof value === "string" || typeof value === "number";
+
+/** Order a value and a bound. The text of a number has an order with a number. */
+function filterOrder(value: unknown, bound: unknown): number {
+  const order = compareCells(value, bound);
+  if (!Number.isNaN(order) || !isTextOrNumber(value) || !isTextOrNumber(bound)) return order;
+  return compareCells(Number(value), Number(bound));
+}
+
 export function evaluateFilter(feature: Feature<Geometry | null> | Record<string, unknown>, expr: FilterExpr): boolean {
   switch (expr.op) {
     case "eq":
-      return getProperty(feature, expr.field) === expr.value;
+      return comparableCell(getProperty(feature, expr.field)) === comparableCell(expr.value);
     case "neq":
-      return getProperty(feature, expr.field) !== expr.value;
-    case "gt": {
-      const v = getProperty(feature, expr.field);
-      return (typeof v === "number" || typeof v === "string") && v > (expr.value as number | string);
-    }
-    case "gte": {
-      const v = getProperty(feature, expr.field);
-      return (typeof v === "number" || typeof v === "string") && v >= (expr.value as number | string);
-    }
-    case "lt": {
-      const v = getProperty(feature, expr.field);
-      return (typeof v === "number" || typeof v === "string") && v < (expr.value as number | string);
-    }
-    case "lte": {
-      const v = getProperty(feature, expr.field);
-      return (typeof v === "number" || typeof v === "string") && v <= (expr.value as number | string);
-    }
+      return comparableCell(getProperty(feature, expr.field)) !== comparableCell(expr.value);
+    case "gt":
+      return filterOrder(getProperty(feature, expr.field), expr.value) > 0;
+    case "gte":
+      return filterOrder(getProperty(feature, expr.field), expr.value) >= 0;
+    case "lt":
+      return filterOrder(getProperty(feature, expr.field), expr.value) < 0;
+    case "lte":
+      return filterOrder(getProperty(feature, expr.field), expr.value) <= 0;
     case "in":
-      return expr.values.includes(getProperty(feature, expr.field) as FilterValue);
+      return includesCell(expr.values, getProperty(feature, expr.field));
     case "like": {
       const v = getProperty(feature, expr.field);
       return (
@@ -188,7 +194,7 @@ export function evaluateFilter(feature: Feature<Geometry | null> | Record<string
     }
     case "between": {
       const v = getProperty(feature, expr.field);
-      return (typeof v === "number" || typeof v === "string") && v >= expr.min && v <= expr.max;
+      return filterOrder(v, expr.min) >= 0 && filterOrder(v, expr.max) <= 0;
     }
     case "isNull": {
       const v = getProperty(feature, expr.field);
@@ -581,376 +587,4 @@ export function geometryWithin(inner: Geometry | null | undefined, outer: Geomet
   const atomsOuter = flattenAtomicGeometries(outer);
   if (atomsInner.length === 0 || atomsOuter.length === 0) return false;
   return atomsInner.every((ga) => atomsOuter.some((gb) => atomicGeometryWithin(ga, gb)));
-}
-
-type WhereToken =
-  | { readonly kind: "op"; readonly value: string }
-  | { readonly kind: "punct"; readonly value: "(" | ")" | "," }
-  | { readonly kind: "kw"; readonly value: string }
-  | { readonly kind: "ident"; readonly value: string }
-  | { readonly kind: "literal"; readonly value: string | number | boolean | null };
-
-const WHERE_KEYWORDS = new Set(["AND", "OR", "NOT", "IS", "NULL", "IN", "BETWEEN", "LIKE", "ILIKE", "TRUE", "FALSE"]);
-
-function tokenizeWhere(clause: string): WhereToken[] {
-  const tokens: WhereToken[] = [];
-  let i = 0;
-  while (i < clause.length) {
-    const ch = clause[i];
-    if (ch <= " ") {
-      i += 1;
-      continue;
-    }
-    if (ch === "(" || ch === ")" || ch === ",") {
-      tokens.push({ kind: "punct", value: ch });
-      i += 1;
-      continue;
-    }
-    const two = clause.slice(i, i + 2);
-    if (two === "<=" || two === ">=" || two === "<>" || two === "!=") {
-      tokens.push({ kind: "op", value: two });
-      i += 2;
-      continue;
-    }
-    if (ch === "=" || ch === "<" || ch === ">") {
-      tokens.push({ kind: "op", value: ch });
-      i += 1;
-      continue;
-    }
-    if (ch === "'") {
-      let str = "";
-      i += 1;
-      let closed = false;
-      while (i < clause.length) {
-        if (clause[i] === "'") {
-          if (clause[i + 1] === "'") {
-            str += "'";
-            i += 2;
-          } else {
-            i += 1;
-            closed = true;
-            break;
-          }
-        } else {
-          str += clause[i];
-          i += 1;
-        }
-      }
-      if (!closed) throw new HonuaValidationError(`Unterminated string literal in where clause: ${clause}`);
-      tokens.push({ kind: "literal", value: str });
-      continue;
-    }
-    if (ch === '"') {
-      let ident = "";
-      i += 1;
-      let closed = false;
-      while (i < clause.length) {
-        if (clause[i] === '"') {
-          if (clause[i + 1] === '"') {
-            ident += '"';
-            i += 2;
-          } else {
-            i += 1;
-            closed = true;
-            break;
-          }
-        } else {
-          ident += clause[i];
-          i += 1;
-        }
-      }
-      if (!closed || !ident) throw new HonuaValidationError(`Invalid quoted identifier in where clause: ${clause}`);
-      tokens.push({ kind: "ident", value: ident });
-      continue;
-    }
-    if (
-      (ch >= "0" && ch <= "9") ||
-      (ch === "-" && i + 1 < clause.length && clause[i + 1] >= "0" && clause[i + 1] <= "9")
-    ) {
-      const start = i;
-      if (ch === "-") i += 1;
-      while (i < clause.length && clause[i] >= "0" && clause[i] <= "9") i += 1;
-      if (clause[i] === ".") {
-        i += 1;
-        while (i < clause.length && clause[i] >= "0" && clause[i] <= "9") i += 1;
-      }
-      const num = Number(clause.slice(start, i));
-      if (!Number.isFinite(num)) throw new HonuaValidationError(`Invalid numeric literal in where clause: ${clause}`);
-      tokens.push({ kind: "literal", value: num });
-      continue;
-    }
-    if (/[A-Za-z_]/.test(ch)) {
-      const start = i;
-      i += 1;
-      while (i < clause.length && /[A-Za-z0-9_.-]/.test(clause[i])) i += 1;
-      const word = clause.slice(start, i);
-      const upper = word.toUpperCase();
-      if (upper === "TRUE" || upper === "FALSE") {
-        tokens.push({ kind: "literal", value: upper === "TRUE" });
-      } else if (upper === "NULL") {
-        tokens.push({ kind: "literal", value: null });
-      } else if (WHERE_KEYWORDS.has(upper)) {
-        tokens.push({ kind: "kw", value: upper });
-      } else {
-        tokens.push({ kind: "ident", value: word });
-      }
-      continue;
-    }
-    throw new HonuaValidationError(`Unsupported SQL where clause syntax near "${clause.slice(i, i + 12)}"`);
-  }
-  return tokens;
-}
-
-type WherePredicate = (feature: Feature<Geometry | null> | Record<string, unknown>) => boolean;
-type WhereOperand = (feature: Feature<Geometry | null> | Record<string, unknown>) => unknown;
-
-function compileWherePredicate(clause: string): WherePredicate {
-  const tokens = tokenizeWhere(clause);
-  if (tokens.length === 0) return () => true;
-  let pos = 0;
-  function fail(reason: string): never {
-    throw new HonuaValidationError(`Invalid SQL where clause (${reason}): ${clause}`);
-  }
-
-  const peek = (): WhereToken | undefined => tokens[pos];
-  const consume = (): WhereToken => {
-    const tok = tokens[pos];
-    pos += 1;
-    return tok;
-  };
-  const matchKw = (kw: string): boolean => {
-    const tok = peek();
-    if (tok?.kind === "kw" && tok.value === kw) {
-      pos += 1;
-      return true;
-    }
-    return false;
-  };
-
-  function parseOperand(): { readonly eval: WhereOperand; readonly literalBool?: boolean } {
-    const tok = peek();
-    if (!tok) fail("unexpected end");
-    if (tok.kind === "literal") {
-      consume();
-      const val = tok.value;
-      return { eval: () => val, ...(typeof val === "boolean" ? { literalBool: val } : {}) };
-    }
-    if (tok.kind === "ident") {
-      consume();
-      const field = tok.value;
-      return { eval: (f) => getProperty(f, field) };
-    }
-    fail("unsupported expression");
-  }
-
-  function parseOr(): WherePredicate {
-    let left = parseAnd();
-    while (matchKw("OR")) {
-      const right = parseAnd();
-      const prev = left;
-      left = (f) => prev(f) || right(f);
-    }
-    return left;
-  }
-
-  function parseAnd(): WherePredicate {
-    let left = parseNot();
-    while (matchKw("AND")) {
-      const right = parseNot();
-      const prev = left;
-      left = (f) => prev(f) && right(f);
-    }
-    return left;
-  }
-
-  function parseNot(): WherePredicate {
-    if (matchKw("NOT")) {
-      const inner = parseNot();
-      return (f) => !inner(f);
-    }
-    return parsePrimary();
-  }
-
-  function parsePrimary(): WherePredicate {
-    const tok = peek();
-    if (tok?.kind === "punct" && tok.value === "(") {
-      consume();
-      const inner = parseOr();
-      const close = peek();
-      if (close?.kind !== "punct" || close.value !== ")") fail('expected ")"');
-      consume();
-      return inner;
-    }
-
-    const lhs = parseOperand();
-
-    if (matchKw("IS")) {
-      const negated = matchKw("NOT");
-      const next = peek();
-      if (next?.kind !== "literal" || next.value !== null) fail("expected NULL");
-      consume();
-      return (f) => {
-        const v = lhs.eval(f);
-        const isNil = v === null || v === undefined;
-        return negated ? !isNil : isNil;
-      };
-    }
-
-    const negated = matchKw("NOT");
-    if (matchKw("IN")) {
-      const open = peek();
-      if (open?.kind !== "punct" || open.value !== "(") fail('expected "("');
-      consume();
-      const items: WhereOperand[] = [];
-      if (peek()?.kind !== "punct" || (peek() as { value: string }).value !== ")") {
-        do {
-          items.push(parseOperand().eval);
-        } while (peek()?.kind === "punct" && (peek() as { value: string }).value === "," && Boolean(consume()));
-      }
-      const close = peek();
-      if (close?.kind !== "punct" || close.value !== ")") fail('expected ")"');
-      consume();
-      return (f) => {
-        const v = lhs.eval(f);
-        const matched = items.some((item) => item(f) === v);
-        return negated ? !matched : matched;
-      };
-    }
-
-    if (matchKw("BETWEEN")) {
-      const low = parseOperand().eval;
-      if (!matchKw("AND")) fail("expected AND");
-      const high = parseOperand().eval;
-      return (f) => {
-        const v = lhs.eval(f);
-        const lo = low(f);
-        const hi = high(f);
-        const matched =
-          (typeof v === "number" && typeof lo === "number" && typeof hi === "number" && v >= lo && v <= hi) ||
-          (typeof v === "string" && typeof lo === "string" && typeof hi === "string" && v >= lo && v <= hi);
-        return negated ? !matched : matched;
-      };
-    }
-
-    const ignoresCase = matchKw("ILIKE");
-    if (ignoresCase || matchKw("LIKE")) {
-      const comparable = (text: string) => (ignoresCase ? text.toLowerCase() : text);
-      const pat = parseOperand().eval;
-      return (f) => {
-        const v = lhs.eval(f);
-        const p = pat(f);
-        const matched =
-          (typeof v === "string" || typeof v === "number" || typeof v === "boolean") &&
-          typeof p === "string" &&
-          matchLike(comparable(String(v)), comparable(p));
-        return negated ? !matched : matched;
-      };
-    }
-
-    if (negated) fail("unexpected NOT");
-
-    const opTok = peek();
-    if (opTok?.kind === "op") {
-      consume();
-      const rhs = parseOperand().eval;
-      const op = opTok.value;
-      return (f) => {
-        const lv = lhs.eval(f);
-        const rv = rhs(f);
-        if (lv === null || lv === undefined || rv === null || rv === undefined) return false;
-        if (op === "=") return lv === rv;
-        if (op === "<>" || op === "!=") return lv !== rv;
-        if ((typeof lv === "number" && typeof rv === "number") || (typeof lv === "string" && typeof rv === "string")) {
-          if (op === "<") return lv < rv;
-          if (op === "<=") return lv <= rv;
-          if (op === ">") return lv > rv;
-          if (op === ">=") return lv >= rv;
-        }
-        return false;
-      };
-    }
-
-    if (lhs.literalBool !== undefined) {
-      const b = lhs.literalBool;
-      return () => b;
-    }
-
-    fail("unsupported predicate");
-  }
-
-  const predicate = parseOr();
-  if (pos < tokens.length) fail("trailing tokens");
-  return predicate;
-}
-
-export function applyQueryInMemory<P extends Record<string, unknown>>(
-  features: readonly Feature<Geometry | null, P>[],
-  query: HonuaQuery = {},
-): { readonly features: Feature<Geometry | null, P>[]; readonly truncated: boolean; readonly nextOffset?: number } {
-  let list = features.slice();
-
-  if (query.where && query.where.trim().length > 0) {
-    const predicate = compileWherePredicate(query.where);
-    list = list.filter((f) => predicate(f));
-  }
-  if (query.filter) {
-    list = list.filter((f) => evaluateFilter(f, query.filter!));
-  }
-  if (query.bbox) {
-    const qb = query.bbox;
-    list = list.filter((f) => {
-      const fb = computeGeometryBBox(f.geometry);
-      return fb !== null && bboxesIntersect(fb, qb);
-    });
-  }
-  if (query.intersects) {
-    const target = query.intersects;
-    list = list.filter((f) => geometryIntersects(f.geometry, target));
-  }
-  if (query.within) {
-    const container = query.within;
-    list = list.filter((f) => geometryWithin(f.geometry, container));
-  }
-  if (query.contains) {
-    const inner = query.contains;
-    list = list.filter((f) => geometryWithin(inner, f.geometry));
-  }
-  if (query.orderBy && query.orderBy.length > 0) {
-    const order = query.orderBy;
-    list.sort((a, b) => {
-      for (const spec of order) {
-        const av = getProperty(a, spec.field);
-        const bv = getProperty(b, spec.field);
-        if (av === bv) continue;
-        const dir = spec.dir === "desc" ? -1 : 1;
-        if (av === undefined || av === null) return 1 * dir;
-        if (bv === undefined || bv === null) return -1 * dir;
-        return av < bv ? -1 * dir : 1 * dir;
-      }
-      return 0;
-    });
-  }
-
-  const offset = query.offset ?? 0;
-  const sliced = offset > 0 ? list.slice(offset) : list;
-  const limit = query.limit;
-  const truncated = limit !== undefined && sliced.length > limit;
-  const page = limit !== undefined ? sliced.slice(0, limit) : sliced;
-
-  const projected = page.map((feature) => {
-    const props = query.fields
-      ? (Object.fromEntries(query.fields.map((k) => [k, feature.properties?.[k]])) as P)
-      : feature.properties;
-    return {
-      ...feature,
-      geometry: query.includeGeometry === false ? null : feature.geometry,
-      properties: props,
-    };
-  });
-
-  return {
-    features: projected,
-    truncated,
-    ...(truncated && limit !== undefined ? { nextOffset: offset + limit } : {}),
-  };
 }

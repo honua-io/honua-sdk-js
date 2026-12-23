@@ -13,6 +13,7 @@ import {
   renderTocBodyHtml,
 } from "@honua/sdk/cartography";
 import { isTruthyAttr, resolveBasemapStyleSpec } from "../cartography.js";
+import { isReadingRows } from "../context-state.js";
 import { getFeatureId } from "../context.js";
 import {
   ICONS,
@@ -631,8 +632,8 @@ export class HonuaExportElement extends HonuaBaseElement {
     const isMap = (f: string) => f === "png" || f === "style";
     const { loadedRows } = snapshot;
     const partial = partialText(loadedRows);
-    const cannotExport = !snapshot.capabilities.query || !count || snapshot.loading || snapshot.error !== null;
-    const isDis = (f: string) => !isMap(f) && cannotExport;
+    const cannotExport = !snapshot.capabilities.query || !count || snapshot.error !== null;
+    const isDis = (f: string) => isReadingRows(snapshot) || (!isMap(f) && cannotExport);
     const lblF = (f: string) => (f === "geojson" ? "GeoJSON" : f === "style" ? "Style" : f.toUpperCase());
 
     const ea = (f: string) => `data-export-btn data-export-format="${escapeHtml(f)}" ${isDis(f) ? "disabled" : ""}`;
@@ -647,7 +648,7 @@ export class HonuaExportElement extends HonuaBaseElement {
 
     this.on<HTMLButtonElement>("[data-export-btn]", (btn) => {
       const f = btn.dataset.exportFormat ?? list[0];
-      if (!this.cx || isDis(f)) return;
+      if (!this.cx || isDis(f) || isReadingRows(this.cx.getSnapshot())) return;
       const fnAttr = this.ga("filename");
       const base = fnAttr ?? snapshot.sourceId ?? "honua-export";
       const mapEl = findMapEl(this);

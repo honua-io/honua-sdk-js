@@ -1,19 +1,23 @@
 import type { BBox, Feature, Geometry } from "geojson";
-import { HonuaCapabilityNotSupportedError } from "./errors.js";
-import { applyQueryInMemory, bboxesIntersect, computeFeaturesBBox } from "./filter.js";
+import { cellValues, dayText } from "./cell-value.js";
+import { HonuaCapabilityNotSupportedError, HonuaValidationError } from "./errors.js";
+import { bboxesIntersect, computeFeaturesBBox } from "./filter.js";
+import { type GeometryColumn, readGeometry, requireReadableEncoding } from "./geoparquet-geometry.js";
 import {
   type ParameterizedGeometryType,
   type ParquetColumnSchema,
   asStringPath,
   getCoveringBBox,
-  isPlainRecord,
   parseGeoParquetMetadata,
   parseParameterizedGeometryType,
   toBBox,
 } from "./geoparquet-meta.js";
 import type { HttpTransport } from "./http.js";
+import { applyQueryInMemory, matchesEveryRow } from "./memory-query.js";
+import { loadLibrary } from "./optional-peer.js";
 import { makeQueryResult } from "./protocols-result.js";
 import { readBytes } from "./server-reply.js";
+import { timeAsFilter } from "./time-filter.js";
 import type {
   FilterExpr,
   HonuaQuery,
@@ -23,7 +27,6 @@ import type {
   SourceField,
   SourceMetadata,
 } from "./types.js";
-import { decodeWkb } from "./wkb.js";
 
 export { parseGeoParquetMetadata, parseParameterizedGeometryType };
 export type { ParameterizedGeometryType, ParquetColumnSchema };
@@ -39,32 +42,25 @@ function extractCoveringKeys(covering: unknown): CoveringKeys | undefined {
     : undefined;
 }
 
+/** The columns that hold the box of each shape, which can also be the shape itself. */
+function boxColumnsOf(covering: unknown, geometryName: string): string[] {
+  const paths = Object.values(getCoveringBBox(covering) ?? {}).map(asStringPath);
+  return [...new Set(paths.flatMap((path) => path?.slice(0, 1) ?? []))].filter((name) => name !== geometryName);
+}
+
 const CONTENT_RANGE_TOTAL_RE = /^bytes\s+\d+-\d+\/(\d+)$/i;
 
 function rowToFeature<P extends Record<string, unknown>>(
   row: Record<string, unknown>,
-  geomCol: string,
+  column: GeometryColumn,
   index: number,
-): Feature<Geometry, P> | null {
-  const rawGeom = row[geomCol];
-  let geometry: Geometry | null = null;
-  if (rawGeom instanceof Uint8Array) {
-    geometry = decodeWkb(rawGeom);
-  } else if (ArrayBuffer.isView(rawGeom)) {
-    geometry = decodeWkb(new Uint8Array(rawGeom.buffer, rawGeom.byteOffset, rawGeom.byteLength));
-  } else if (rawGeom instanceof ArrayBuffer) {
-    geometry = decodeWkb(new Uint8Array(rawGeom));
-  } else if (isPlainRecord(rawGeom) && typeof rawGeom.type === "string") {
-    geometry = rawGeom as unknown as Geometry;
-  }
-  if (!geometry) return null;
-
-  const props: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(row)) {
-    if (k !== geomCol) props[k] = v;
-  }
+): Feature<Geometry | null, P> {
+  const { [column.name]: shape, ...others } = row;
+  const geometry = readGeometry(shape, column);
+  const props = cellValues(geometry === undefined ? row : others);
+  for (const name of column.boxColumns) delete props[name];
   const id = typeof props.id === "string" || typeof props.id === "number" ? props.id : index;
-  return { type: "Feature", id, geometry, properties: props as P };
+  return { type: "Feature", id, geometry: geometry ?? null, properties: props as P };
 }
 
 export interface ParquetAsyncBuffer {
@@ -105,10 +101,15 @@ interface ParquetFileMeta {
     readonly name?: string;
     readonly type?: string;
     readonly logical_type?: { readonly type?: string };
+    readonly num_children?: number;
   }[];
   readonly key_value_metadata?: readonly { readonly key: string; readonly value?: string }[];
   readonly row_groups?: readonly ParquetRowGroupMeta[];
 }
+
+const DAY_MS = 86_400_000;
+/** A date without a time stays a date; the library's own reader makes it an instant. */
+const PARSERS = { dateFromDays: (days: number) => dayText(days * DAY_MS) };
 
 interface HyparquetDriver {
   parquetMetadata(buffer: ArrayBuffer | Uint8Array): ParquetFileMeta;
@@ -119,6 +120,7 @@ interface HyparquetDriver {
     columns?: readonly string[];
     rowStart?: number;
     rowEnd?: number;
+    parsers?: typeof PARSERS;
   }): Promise<Record<string, unknown>[]>;
   parquetRead(options: {
     file: ArrayBuffer | ParquetAsyncBuffer;
@@ -126,6 +128,7 @@ interface HyparquetDriver {
     columns?: readonly string[];
     rowStart?: number;
     rowEnd?: number;
+    parsers?: typeof PARSERS;
     rowFormat: "object";
     onComplete: (rows: Record<string, unknown>[]) => void;
   }): Promise<void>;
@@ -270,20 +273,26 @@ interface ParquetReadRequest {
   readonly columns?: readonly string[];
 }
 
-function readParquetRows(hyparquet: HyparquetDriver, req: ParquetReadRequest): Promise<Record<string, unknown>[]> {
-  const baseOpts = {
-    file: req.file,
-    metadata: req.metadata,
-    ...(req.rowStart !== undefined ? { rowStart: req.rowStart } : {}),
-    ...(req.rowEnd !== undefined ? { rowEnd: req.rowEnd } : {}),
-    ...(req.columns?.length ? { columns: [...req.columns] } : {}),
+async function readParquetRows(
+  hyparquet: HyparquetDriver,
+  { file, metadata, columns, rowStart = 0, rowEnd = statNum(metadata.num_rows) }: ParquetReadRequest,
+): Promise<Record<string, unknown>[]> {
+  const options = {
+    file,
+    metadata,
+    parsers: PARSERS,
+    rowStart,
+    rowEnd,
+    ...(columns?.length ? { columns: [...columns] } : {}),
   };
-  if (typeof hyparquet.parquetReadObjects === "function") {
-    return hyparquet.parquetReadObjects(baseOpts);
-  }
-  return new Promise((resolve, reject) => {
-    hyparquet.parquetRead({ ...baseOpts, rowFormat: "object", onComplete: resolve }).catch(reject);
-  });
+  const rows = hyparquet.parquetReadObjects
+    ? await hyparquet.parquetReadObjects(options)
+    : await new Promise<Record<string, unknown>[]>((resolve, reject) => {
+        hyparquet.parquetRead({ ...options, rowFormat: "object", onComplete: resolve }).catch(reject);
+      });
+  if (rowEnd !== undefined && rows.length !== rowEnd - rowStart)
+    throw new HonuaValidationError(`The file gave ${rows.length} of the ${rowEnd - rowStart} rows that it declares`);
+  return rows;
 }
 
 interface LoadedHeader {
@@ -291,7 +300,7 @@ interface LoadedHeader {
   readonly source: ParquetFileSource;
   readonly ranged: boolean;
   readonly fileMeta: ParquetFileMeta;
-  readonly geomCol: string;
+  readonly geometryColumn: GeometryColumn;
   readonly hasIdColumn: boolean;
   readonly coveringKeys?: CoveringKeys;
   metadata: SourceMetadata;
@@ -302,18 +311,11 @@ interface RowRange {
   rowEnd: number;
 }
 
-function decodeRows<P extends Record<string, unknown>>(
+const decodeRows = <P extends Record<string, unknown>>(
   rows: readonly Record<string, unknown>[],
-  geomCol: string,
+  column: GeometryColumn,
   offset: number,
-): Feature<Geometry, P>[] {
-  const out: Feature<Geometry, P>[] = [];
-  for (let i = 0; i < rows.length; i += 1) {
-    const f = rowToFeature<P>(rows[i], geomCol, offset + i);
-    if (f) out.push(f);
-  }
-  return out;
-}
+) => rows.map((row, i) => rowToFeature<P>(row, column, offset + i));
 
 const NO_ROWS = { features: [], truncated: false };
 const GEOPARQUET_CAPS = {
@@ -335,29 +337,44 @@ function mapParquetFieldType(type: string): SourceField["type"] {
   return /DATE|TIME/i.test(type) ? "date" : "string";
 }
 
+interface SchemaElement extends ParquetColumnSchema {
+  readonly children?: number;
+}
+
+/** A file lists its schema depth first: the root, then each column followed by its parts. */
+function topLevelColumns(schema: readonly SchemaElement[]): SchemaElement[] {
+  const columns: SchemaElement[] = [];
+  const endOf = (index: number): number => {
+    let end = index + 1;
+    for (let child = 0; child < (schema[index]?.children ?? 0); child++) end = endOf(end);
+    return end;
+  };
+  for (let index = schema[0]?.children ? 1 : 0; index < schema.length; index = endOf(index))
+    columns.push(schema[index]);
+  return columns;
+}
+
 function buildGeoParquetHeaderMeta(
   id: string,
   url: string,
   fileMeta: ParquetFileMeta,
 ): {
-  readonly geomCol: string;
+  readonly geometryColumn: GeometryColumn;
   readonly hasIdColumn: boolean;
   readonly coveringKeys?: CoveringKeys;
   readonly metadata: SourceMetadata;
 } {
   const kv = (fileMeta.key_value_metadata ?? []).find((m) => m.key === "geo");
-  const schemaCols: ParquetColumnSchema[] = (fileMeta.schema ?? [])
-    .filter(
-      (s): s is { readonly name: string; readonly type?: string; readonly logical_type?: { readonly type?: string } } =>
-        Boolean(s.name),
-    )
-    .map((s) => ({ name: s.name, type: s.logical_type?.type ?? s.type ?? "UNKNOWN" }));
+  const schemaCols: SchemaElement[] = (fileMeta.schema ?? [])
+    .filter((s): s is typeof s & { readonly name: string } => Boolean(s.name))
+    .map((s) => ({ name: s.name, type: s.logical_type?.type ?? s.type ?? "UNKNOWN", children: s.num_children }));
   const geoMeta = kv?.value ? parseGeoParquetMetadata(kv.value, schemaCols) : undefined;
   const geomCol = geoMeta?.primaryColumn ?? "geometry";
   const hasIdColumn = schemaCols.some((c) => c.name === "id");
   const coveringKeys = geoMeta ? extractCoveringKeys(geoMeta.columns[geomCol]?.covering) : undefined;
-  const fields: SourceField[] = schemaCols
-    .filter((c) => c.name !== geomCol)
+  const boxColumns = boxColumnsOf(geoMeta?.columns[geomCol]?.covering, geomCol);
+  const fields: SourceField[] = topLevelColumns(schemaCols)
+    .filter(({ name }) => name !== geomCol && !boxColumns.includes(name))
     .map((c) => ({ name: c.name, type: mapParquetFieldType(c.type) }));
   const metadata: SourceMetadata = {
     id,
@@ -370,7 +387,9 @@ function buildGeoParquetHeaderMeta(
     geoparquet: geoMeta,
     capabilities: { ...GEOPARQUET_CAPS },
   };
-  return { geomCol, hasIdColumn, coveringKeys, metadata };
+  const geometryColumn = { name: geomCol, isDeclared: Boolean(geoMeta), encoding: geoMeta?.encoding, boxColumns };
+  requireReadableEncoding(geometryColumn, id);
+  return { geometryColumn, hasIdColumn, coveringKeys, metadata };
 }
 
 async function loadGeoParquetHeader(ctx: {
@@ -380,16 +399,11 @@ async function loadGeoParquetHeader(ctx: {
   readonly options: OpenOptions;
   readonly signal?: AbortSignal;
 }): Promise<LoadedHeader> {
-  const hyparquetPkg = "hyparquet";
-  const hyparquet = (ctx.options.driver ??
-    (await import(/* @vite-ignore */ hyparquetPkg).catch(() => null))) as HyparquetDriver | null;
-  if (!hyparquet) {
-    throw new HonuaCapabilityNotSupportedError(
-      "geoparquet-decode (install optional peer `hyparquet`)",
-      "geoparquet",
-      ctx.id,
-    );
-  }
+  const hyparquet = await loadLibrary<HyparquetDriver>("hyparquet", {
+    driver: ctx.options.driver,
+    protocol: "geoparquet",
+    id: ctx.id,
+  });
   const { source, ranged } = await openParquetFile({
     url: ctx.url,
     transport: ctx.transport,
@@ -408,7 +422,7 @@ async function loadGeoParquetHeader(ctx: {
 
 function computeProjectedColumns(header: LoadedHeader, query: HonuaQuery): string[] | undefined {
   if (!query.fields?.length || query.where) return undefined;
-  const colSet = new Set<string>([header.geomCol, ...query.fields]);
+  const colSet = new Set<string>([header.geometryColumn.name, ...query.fields]);
   if (header.hasIdColumn) colSet.add("id");
   for (const f of collectFilterFields(query.filter)) colSet.add(f);
   for (const o of query.orderBy ?? []) colSet.add(o.field);
@@ -429,7 +443,7 @@ function canEarlyStopQuery(query: HonuaQuery): boolean {
 
 function pruneRowGroups(
   rowGroups: readonly ParquetRowGroupMeta[],
-  header: Pick<LoadedHeader, "geomCol" | "coveringKeys">,
+  header: Pick<LoadedHeader, "geometryColumn" | "coveringKeys">,
   bbox?: BBox,
 ): { readonly candidates: RowRange[]; readonly pruned: number } {
   const candidates: RowRange[] = [];
@@ -437,7 +451,7 @@ function pruneRowGroups(
   let pruned = 0;
   for (const rg of rowGroups) {
     const count = Number(rg.num_rows);
-    const rgBBox = bbox ? extractRowGroupBBox(rg, header.geomCol, header.coveringKeys) : undefined;
+    const rgBBox = bbox ? extractRowGroupBBox(rg, header.geometryColumn.name, header.coveringKeys) : undefined;
     if (bbox && rgBBox && !bboxesIntersect(bbox, rgBBox)) pruned += 1;
     else if (count > 0) candidates.push({ rowStart: rowOffset, rowEnd: rowOffset + count });
     rowOffset += count;
@@ -464,8 +478,8 @@ async function readEarlyStopRows<P extends Record<string, unknown>>(
     readonly target: number;
     readonly projectedCols?: string[];
   },
-): Promise<{ readonly features: Feature<Geometry, P>[]; readonly stoppedEarlyWithMore: boolean }> {
-  const features: Feature<Geometry, P>[] = [];
+): Promise<{ readonly features: Feature<Geometry | null, P>[]; readonly stoppedEarlyWithMore: boolean }> {
+  const features: Feature<Geometry | null, P>[] = [];
   if (opts.target <= 0) return { features, stoppedEarlyWithMore: candidates.length > 0 };
   let matched = 0;
   for (let i = 0; i < candidates.length; i += 1) {
@@ -477,7 +491,7 @@ async function readEarlyStopRows<P extends Record<string, unknown>>(
       rowEnd: r.rowEnd,
       columns: opts.projectedCols,
     });
-    const decoded = decodeRows<P>(rows, header.geomCol, r.rowStart);
+    const decoded = decodeRows<P>(rows, header.geometryColumn, r.rowStart);
     for (const feat of decoded) features.push(feat);
     if (opts.query.bbox) {
       for (const f of decoded) {
@@ -496,8 +510,8 @@ async function readCoalescedRows<P extends Record<string, unknown>>(
   header: LoadedHeader,
   candidates: readonly RowRange[],
   opts: { readonly file: ArrayBuffer | ParquetAsyncBuffer; readonly projectedCols?: string[] },
-): Promise<Feature<Geometry, P>[]> {
-  const out: Feature<Geometry, P>[] = [];
+): Promise<Feature<Geometry | null, P>[]> {
+  const out: Feature<Geometry | null, P>[] = [];
   for (const r of coalesceRowRanges(candidates)) {
     const rows = await readParquetRows(header.hyparquet, {
       file: opts.file,
@@ -506,7 +520,7 @@ async function readCoalescedRows<P extends Record<string, unknown>>(
       rowEnd: r.rowEnd,
       columns: opts.projectedCols,
     });
-    for (const feat of decodeRows<P>(rows, header.geomCol, r.rowStart)) out.push(feat);
+    for (const feat of decodeRows<P>(rows, header.geometryColumn, r.rowStart)) out.push(feat);
   }
   return out;
 }
@@ -520,7 +534,7 @@ async function loadRowGroupFeatures<P extends Record<string, unknown>>(
     readonly pushdown: string[];
   },
 ): Promise<{
-  readonly features?: Feature<Geometry, P>[];
+  readonly features?: Feature<Geometry | null, P>[];
   readonly stoppedEarlyWithMore: boolean;
   readonly prunedAll?: boolean;
 }> {
@@ -553,7 +567,7 @@ async function loadRowGroupFeatures<P extends Record<string, unknown>>(
 }
 
 function finalizeGeoParquetQuery<P extends Record<string, unknown>>(
-  sourceFeatures: readonly Feature<Geometry, P>[],
+  sourceFeatures: readonly Feature<Geometry | null, P>[],
   query: HonuaQuery,
   { stoppedEarly, ...meta }: Parameters<typeof makeQueryResult>[0] & { readonly stoppedEarly: boolean },
 ): QueryResult<P> {
@@ -579,7 +593,7 @@ export function createGeoParquetSource<P extends Record<string, unknown> = Recor
       "geoparquet");
 
   let cachedHeader: LoadedHeader | undefined;
-  let cachedFeatures: Feature<Geometry, P>[] | undefined;
+  let cachedFeatures: Feature<Geometry | null, P>[] | undefined;
 
   async function refreshHeader(signal?: AbortSignal): Promise<LoadedHeader> {
     const loaded = await loadGeoParquetHeader({ id, url, transport, options, signal: signal ?? options.signal });
@@ -599,13 +613,13 @@ export function createGeoParquetSource<P extends Record<string, unknown> = Recor
     readonly header: LoadedHeader;
     readonly file: ArrayBuffer | ParquetAsyncBuffer;
     readonly projectedCols?: string[];
-  }): Promise<Feature<Geometry, P>[]> {
+  }): Promise<Feature<Geometry | null, P>[]> {
     const rows = await readParquetRows(opts.header.hyparquet, {
       file: opts.file,
       metadata: opts.header.fileMeta,
       columns: opts.projectedCols,
     });
-    const decoded = decodeRows<P>(rows, opts.header.geomCol, 0);
+    const decoded = decodeRows<P>(rows, opts.header.geometryColumn, 0);
     if (!opts.projectedCols) {
       cachedFeatures = decoded;
       if (!opts.header.metadata.bbox && cachedHeader === opts.header) {
@@ -632,10 +646,11 @@ export function createGeoParquetSource<P extends Record<string, unknown> = Recor
       return header.metadata;
     },
 
-    async query(query: HonuaQuery = {}, opts?: { readonly signal?: AbortSignal }): Promise<QueryResult<P>> {
+    async query(requested: HonuaQuery = {}, opts?: { readonly signal?: AbortSignal }): Promise<QueryResult<P>> {
       const start = performance.now();
       const opSignal = opts?.signal ?? options.signal;
       const header = await getHeader(opSignal);
+      const query = timeAsFilter(requested, { id, protocol: "geoparquet", fields: header.metadata.fields });
       const pushdown = [...(header.ranged ? ["http-range"] : [])];
       const meta = {
         sourceId: id,
@@ -665,15 +680,7 @@ export function createGeoParquetSource<P extends Record<string, unknown> = Recor
     },
 
     async count(query, opts) {
-      if (
-        !query?.filter &&
-        !query?.where &&
-        !query?.bbox &&
-        !query?.intersects &&
-        !query?.within &&
-        !query?.contains &&
-        !query?.time
-      ) {
+      if (matchesEveryRow(query ?? {})) {
         const total = statNum((await getHeader(opts?.signal)).fileMeta.num_rows);
         if (total !== undefined) return total;
       }
@@ -681,7 +688,7 @@ export function createGeoParquetSource<P extends Record<string, unknown> = Recor
     },
 
     async extent(query, opts) {
-      if (!query?.filter && !query?.where) {
+      if (matchesEveryRow(query ?? {})) {
         const meta = await this.inspect({ signal: opts?.signal });
         if (meta.bbox) return meta.bbox;
       }

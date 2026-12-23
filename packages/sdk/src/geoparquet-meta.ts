@@ -115,7 +115,7 @@ function validateGeoParquetColumn(
     const validEnc =
       typeof colValue.encoding === "string" &&
       (version.minor === 0 ? colValue.encoding === "WKB" : GP11_ENC.has(colValue.encoding));
-    if (!validEnc) parseGeoFail(`Invalid encoding on "${colName}"`);
+    if (!validEnc) parseGeoFail(`Invalid encoding "${String(colValue.encoding)}" on "${colName}"`);
     if (!isStringArray(colValue.geometry_types)) parseGeoFail(`Invalid geometry_types on "${colName}"`);
     if (hasCrs && colValue.crs !== null && !isPlainRecord(colValue.crs)) parseGeoFail(`Invalid CRS on "${colName}"`);
   } else {

@@ -177,9 +177,7 @@ describe("SDK review and security fixes", () => {
       url: "https://stream.test/events",
     });
 
-    // Wait a tick for fetch to resolve and reader.read() to start
-    await new Promise((r) => setTimeout(r, 20));
-    expect(observedSignal).toBeDefined();
+    await vi.waitFor(() => expect(observedSignal).toBeDefined());
     expect(observedSignal?.aborted).toBe(false);
 
     await stream.close();

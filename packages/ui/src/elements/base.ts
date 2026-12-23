@@ -1,6 +1,7 @@
 import type { HonuaSubscription } from "@honua/sdk";
 import { isTruthyAttr } from "../cartography.js";
 import { requestExplorationContext } from "../context-protocol.js";
+import { isReadingRows } from "../context-state.js";
 import type { ExplorationContext } from "../context.js";
 import { ICONS, btnHtml, downloadBlob, errorHtml, exportFileName, renderScopePill } from "../format.js";
 import { ensureHonuaTheme } from "../theme.js";
@@ -276,6 +277,7 @@ export abstract class HonuaBaseElement extends BaseHTMLElement {
       this.cx?.clearFilters({ keepBase: true, keepPinned: true, ...this.ao });
       this.refreshChrome();
     } else if (act === "export-csv" && this.cx) {
+      if (isReadingRows(this.cx.getSnapshot())) return;
       const csv = this.cx.exportCsv(undefined, {
         followExtent: this.followsSlice("extent"),
         ignoreFilters: !this.followsSlice("filters"),
@@ -327,7 +329,7 @@ export abstract class HonuaBaseElement extends BaseHTMLElement {
     const canClear =
       this.canPublish("filters") &&
       Object.values(snapshot.filterClauses).some((c) => c.ownerId !== "base" && !c.pinned);
-    const canCsv = snapshot.capabilities.query && this.vis(snapshot).length > 0;
+    const canCsv = snapshot.capabilities.query && !isReadingRows(snapshot) && this.vis(snapshot).length > 0;
     const item = (act: string, lbl: string, cls = "honua-btn-sm") =>
       btnHtml(cls, `role="menuitem" data-wc-act="${act}"`, lbl);
     return `<div class="honua-wc-menu" role="menu" popover="manual">${item("toggle-visibility", this.#wCol ? "Expand widget" : "Collapse widget")}${item("toggle-extent", `${fExt ? "✓ " : ""}Follow viewport`, fExt ? "honua-btn-sm is-active" : "honua-btn-sm")}${canClear ? item("clear-filter", "Clear filter") : ""}${canCsv ? item("export-csv", snapshot.loadedRows?.partialReason ? "Export CSV (partial)" : "Export CSV") : ""}</div>`;

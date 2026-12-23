@@ -301,11 +301,8 @@ describe("honua.mount() and realtime geofence streams", () => {
       exited.push(`${e.data.feature.properties.unitId}<-${e.data.zoneId}`);
     });
 
-    // Wait briefly for SSE body stream to drain
-    await new Promise((r) => setTimeout(r, 40));
-
+    await vi.waitFor(() => expect(exited).toEqual(["U7<-hazard-1"]));
     expect(entered).toEqual(["U7->hazard-1"]);
-    expect(exited).toEqual(["U7<-hazard-1"]);
 
     // Also verify push + AsyncIterable consumption
     const iter = stream[Symbol.asyncIterator]();
@@ -350,9 +347,9 @@ describe("honua.mount() and realtime geofence streams", () => {
     const alerts: string[] = [];
     stream.onZoneEnter(zones, (ev) => alerts.push(`${ev.data.featureId}@${ev.data.zone.properties.name}`));
 
-    // Allow zones.query() microtask to resolve
-    await Promise.resolve();
-    await Promise.resolve();
+    // Watching starts when the zones have been read.
+    await zones.query();
+    await new Promise((resolve) => setTimeout(resolve));
 
     stream.push({
       kind: "upsert",

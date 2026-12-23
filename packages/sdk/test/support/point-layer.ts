@@ -29,18 +29,21 @@ const rowAt = (index: number): Row => ({
 
 const LITERAL = `(?:'[^']*'|-?[\\d.]+)`;
 const COMPARISON = new RegExp(`"?(\\w+)"? (=|<=|>=|LIKE) (${LITERAL})`, "g");
+const RANGE = new RegExp(`("?\\w+"?) BETWEEN (${LITERAL}) AND (${LITERAL})`, "g");
 const readLiteral = (text: string) => (text.startsWith("'") ? text.slice(1, -1) : Number(text));
 
 /** The `AND` and `OR` combinations of comparisons that these tests send. */
 function matches(where: string, attributes: Attributes): boolean {
   if (where === "1=1") return true;
-  const outcome = where.replace(COMPARISON, (_match, ...comparison: string[]) => {
-    const [field, operator, literal] = comparison;
-    const [value, wanted] = [attributes[field], readLiteral(literal)];
-    if (operator === "LIKE") return String(String(value).includes(String(wanted).replaceAll("%", "")));
-    if (operator === "=") return String(value === wanted);
-    return String(operator === "<=" ? value <= wanted : value >= wanted);
-  });
+  const outcome = where
+    .replace(RANGE, "($1 >= $2 AND $1 <= $3)")
+    .replace(COMPARISON, (_match, ...comparison: string[]) => {
+      const [field, operator, literal] = comparison;
+      const [value, wanted] = [attributes[field], readLiteral(literal)];
+      if (operator === "LIKE") return String(String(value).includes(String(wanted).replaceAll("%", "")));
+      if (operator === "=") return String(value === wanted);
+      return String(operator === "<=" ? value <= wanted : value >= wanted);
+    });
   let reduced = outcome;
   for (let previous = ""; previous !== reduced; ) {
     previous = reduced;
@@ -53,8 +56,9 @@ function matches(where: string, attributes: Attributes): boolean {
   return reduced === "true";
 }
 
-function summarize(rows: readonly Row[], { statisticType, onStatisticField }: Statistic): number {
+function summarize(rows: readonly Row[], { statisticType, onStatisticField }: Statistic): number | null {
   if (statisticType === "count") return rows.length;
+  if (!rows.length) return null;
   const values = rows.map(({ attributes }) => Number(attributes[onStatisticField]));
   const sum = values.reduce((total, value) => total + value, 0);
   if (statisticType === "sum") return sum;

@@ -35,12 +35,14 @@ import "maplibre-gl/dist/maplibre-gl.css";
 | `pmtiles` | `^4.0.0` | PMTiles vector/raster sources |
 | `hyparquet` | `~1.33.0` | GeoParquet v1/v2 queries |
 | `geotiff` | `^2.1.0 \|\| ^3.0.0` | `@honua/sdk/cog` |
-| `flatgeobuf` | `>= 4.0.0` | `@honua/sdk/cloud-native` (`openFlatGeobufSource`) |
+| `flatgeobuf` | `^4.6.0` | FlatGeobuf (`.fgb`) files |
 | `@turf/turf` | `^6.5.0 \|\| ^7.0.0` | Optional advanced ops in `@honua/sdk/spatial` |
 | `proj4` | `^2.11.0` | Optional CRS transforms |
 | `@deck.gl/*` | `^9.0.0` | `@honua/sdk/deck` GPU overlays |
 
-All runtime peers are optional: install only the formats and renderers your app uses.
+All runtime peers are optional: install only the formats and renderers your app uses. The SDK loads an installed package when it first needs it, and an application builds without the others. When one is missing, the error names the package to install. To supply a format reader yourself, pass it as `driver`, for example `honua.open(url, { driver })`.
+
+Vite finds the worker of the map library by itself. With esbuild, add `maplibre-gl/dist/maplibre-gl-worker.mjs` as an entry point that keeps this path in the output folder.
 
 ---
 
@@ -125,7 +127,8 @@ Register `honua.on("map.ready", handler)` before mounting. The client receives e
 - `apiKey`, `token` and `headers` on `createHonua` go only to the origin (scheme, host and port) of `baseUrl`. The rule is applied again to every address, further page, asset and redirect. Without a `baseUrl` they go only to the page's own origin in a browser, and to no absolute address elsewhere.
 - Every helper takes the client returned by `createHonua()` as its first argument and uses its sign-in, `fetch`, timeout, retries and typed errors: `createGeocoder(honua)`, `createAdminClient(honua)`, `createRouter(honua)`, `openStaticCatalog(honua, url)`, `openLayerBundle(honua, assets)`, `openZarrStore(honua, url)`, `registerCogProtocol(honua, maplibregl)`, `createReplica(honua, serviceId, options)`. `createSourceAggregationProvider(source)` uses the client that opened the source, and `<honua-search>` takes a `client` property.
 - For a source on another host, set headers on that source: `honua.open(url, { headers })`. They go only to the origin of that address. `openFlatGeobufSource` and a catalogue's `openAsset` accept `headers` for the same purpose. For a catalogue, bundle or store on another host that needs a sign-in, create a second client with that host as its `baseUrl`.
-- `openFlatGeobufSource` reads the whole file for each query, so that it shares the client's requests. Use GeoParquet or PMTiles for files too large for that.
+- `honua.open("https://…/places.fgb")` and `openFlatGeobufSource` share the client's requests. In a file with a spatial index, a query for an area or for one page reads only that part of the file; `count()`, `extent()` and `inspect()` read its header. A query by attributes reads the whole file, and so does every query of a file without an index: use GeoParquet for large files of that kind.
+- A FlatGeobuf file keeps its own coordinate system, which `inspect()` and every result name. Write a `bbox` in that system. A file whose coordinate system has no code is refused.
 - Reads follow redirects. Writes do not: any `POST` that is redirected fails with `honua.http.redirect_refused`, so set `baseUrl` to the final address.
 - Browsers hide redirect addresses from scripts. A redirected read that carries an API key or custom headers is followed only when the page and the server share an origin and the redirect stays there; otherwise it fails with the same code. Bearer tokens are not affected, because the browser removes them when a redirect leaves the origin. `openHonuaExport` avoids the redirect when you pass `version`.
 

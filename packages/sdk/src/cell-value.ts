@@ -1,0 +1,73 @@
+/** The last moment that a date can hold, in milliseconds. */
+const LAST_MOMENT = 8.64e15;
+const isoText = (milliseconds: number): string | null =>
+  Math.abs(milliseconds) <= LAST_MOMENT ? new Date(milliseconds).toISOString() : null;
+
+/** An instant in UTC, as GeoJSON replies write it, or null when there is no such moment. */
+export const instantText = (milliseconds: number): string | null =>
+  isoText(milliseconds)?.replace(".000Z", "Z") ?? null;
+
+export const dayText = (milliseconds: number): string | null => isoText(milliseconds)?.slice(0, -14) ?? null;
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  if (typeof value !== "object" || value === null) return false;
+  const prototype = Object.getPrototypeOf(value);
+  return prototype === null || prototype === Object.prototype;
+}
+
+/**
+ * The form in which every source returns a value: a whole number that JavaScript cannot hold exactly as its digits,
+ * an instant as ISO 8601 text in UTC.
+ */
+export function cellValue(value: unknown): unknown {
+  if (typeof value === "bigint") return Number.isSafeInteger(Number(value)) ? Number(value) : String(value);
+  if (value instanceof Date) return instantText(+value);
+  if (Array.isArray(value)) return value.map(cellValue);
+  return isPlainObject(value) ? cellValues(value) : value;
+}
+
+export const cellValues = (row: Record<string, unknown>): Record<string, unknown> =>
+  Object.fromEntries(Object.entries(row).map(([name, value]) => [name, cellValue(value)]));
+
+const LONG_WHOLE_NUMBER = /^-?[1-9]\d{15,}$/;
+const DAY_OR_INSTANT = /^(\d{4}-\d\d-\d\d)(?:T(\d\d:\d\d(?::\d\d)?)(?:\.(\d{1,9}))?(Z|[+-]\d\d:?\d\d))?$/;
+
+/** An instant in UTC with every digit of its fraction, or undefined when the text is not a day or an instant. */
+function comparableInstant(text: string): string | undefined {
+  const [, day, time = "00:00", fraction = "", zone = "Z"] = DAY_OR_INSTANT.exec(text) ?? [];
+  if (!day || isoText(Date.parse(`${day}T00:00Z`))?.slice(0, 10) !== day) return undefined;
+  const offset = zone.replace(/^(.\d\d)(\d\d)$/, "$1:$2");
+  const seconds = isoText(Date.parse(`${day}T${time}${offset}`))?.slice(0, -5);
+  return seconds && /^\d/.test(seconds) ? `${seconds}.${fraction.padEnd(9, "0")}Z` : undefined;
+}
+
+export const isInstantText = (value: unknown): value is string =>
+  typeof value === "string" && comparableInstant(value) !== undefined;
+
+/** The same instant in UTC, or the text itself when it does not name one. */
+export function utcText(text: string): string {
+  const instant = text.includes("T") ? comparableInstant(text) : undefined;
+  return instant?.replace(/\.?(?:000)+Z$/, "Z") ?? text;
+}
+
+/** One form for equal values, such as the digits of a large whole number and the number itself. */
+export function comparableCell(raw: unknown): unknown {
+  const value = cellValue(raw);
+  if (typeof value === "number") return Number.isInteger(value) && !Number.isSafeInteger(value) ? BigInt(value) : value;
+  if (typeof value !== "string") return value;
+  if (LONG_WHOLE_NUMBER.test(value) && !Number.isSafeInteger(Number(value))) return BigInt(value);
+  return comparableInstant(value) ?? value;
+}
+
+const isNumber = (value: unknown): value is number | bigint => typeof value === "number" || typeof value === "bigint";
+const orderOf = <T extends string | number | bigint | boolean>(a: T, b: T): number =>
+  a < b ? -1 : a > b ? 1 : a <= b ? 0 : Number.NaN;
+
+/** Negative, zero or positive as `a` comes before, with or after `b`; NaN when they have no order. */
+export function compareCells(a: unknown, b: unknown): number {
+  const [x, y] = [comparableCell(a), comparableCell(b)];
+  if (isNumber(x) && isNumber(y)) return orderOf(x, y);
+  if (typeof x === "boolean" && typeof y === "boolean") return orderOf(x, y);
+  if (typeof x === "string" && typeof y === "string") return orderOf(x, y);
+  return typeof a === "string" && typeof b === "string" ? orderOf(a, b) : Number.NaN;
+}
