@@ -87,9 +87,10 @@ it("blocks unsupported gRPC operations without dispatch", async () => {
   expect(fetch).not.toHaveBeenCalled();
 });
 
-// Issue #3163: the capability is taken from the address.
-it.fails("does not claim a stream that the server has not described", async () => {
-  await using client = createHonua({ baseUrl, transport: "grpc-web", fetch: vi.fn() });
+// The capability is taken from the address.
+it.fails("does not claim a stream that the server has not described (#3163)", async () => {
+  const describe = async () => Response.json({ name: "Parks", capabilities: "Query" });
+  await using client = createHonua({ baseUrl, transport: "grpc-web", fetch: describe });
   expect((await client.layer(service, layer).inspect()).capabilities.stream).toBe(false);
 });
 

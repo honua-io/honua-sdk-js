@@ -39,13 +39,24 @@ async function runTests(directory, files, name) {
   const { text } = await output(process.execPath, args, directory);
   const { testResults } = JSON.parse(readFileSync(results, "utf8"));
   const tests = testResults.flatMap(({ name: path, assertionResults }) =>
-    assertionResults.map(({ fullName, status }) => ({ path, fullName, status })),
+    assertionResults.map(({ fullName, status, failureMessages = [] }) => ({
+      path,
+      fullName,
+      status,
+      failure: failureMessages.join("\n"),
+    })),
   );
   return { tests, text };
 }
 
-const statusesOf = (tests, { file, name }) =>
-  tests.filter(({ path, fullName }) => path.endsWith(`/${file}`) && fullName === name).map(({ status }) => status);
+const resultsOf = (tests, { file, name }) =>
+  tests.filter(({ path, fullName }) => path.endsWith(`/${file}`) && fullName === name);
+
+/**
+ * A replacement with a spelling mistake, or a busy machine, fails a test that would not notice the bug.
+ * Vitest reports a test that ran out of time as `STACK_TRACE_ERROR`.
+ */
+const PROVES_NOTHING = /^(?:Reference|Syntax)Error\b|^Error: (?:STACK_TRACE_ERROR|Test timed out)/;
 
 /** Why this bug cannot be planted, or undefined. */
 function misplaced(root, { file, search, replacement }) {
@@ -61,7 +72,7 @@ async function findUnusableTests(directory, bugs) {
   for (const group of Object.values(byKind)) {
     const { tests, text } = await runTests(directory, [...new Set(group.map(({ test }) => test.file))]);
     for (const { name, test } of group) {
-      const statuses = statusesOf(tests, test);
+      const statuses = resultsOf(tests, test).map(({ status }) => status);
       if (statuses.length === 1 && statuses[0] === "passed") continue;
       problems.push(`${name}: without the bug, "${test.name}" is ${statuses.join(", ") || "missing"}`);
       if (!tests.length) problems.push(text);
@@ -70,7 +81,7 @@ async function findUnusableTests(directory, bugs) {
   return problems;
 }
 
-/** Plant one bug and tell whether its test fails. */
+/** Plant one bug. Resolves to how its test failed, or to the problem when it did not notice the bug. */
 async function replay(directory, { file, search, replacement, test }) {
   const path = join(directory, file);
   const original = readFileSync(path, "utf8");
@@ -80,11 +91,13 @@ async function replay(directory, { file, search, replacement, test }) {
   );
   try {
     const { tests, text } = await runTests(directory, [test.file], test.name);
-    const [status] = statusesOf(tests, test);
-    if (status === "failed") return undefined;
-    return status === "passed" ? `not noticed by "${test.name}"` : `"${test.name}" did not run:\n${text}`;
+    const [result] = resultsOf(tests, test);
+    if (result?.status === "passed") return { problem: `not noticed by "${test.name}"` };
+    if (result?.status !== "failed") return { problem: `"${test.name}" did not run:\n${text}` };
+    const [failure] = result.failure.split("\n");
+    return PROVES_NOTHING.test(failure) ? { problem: `"${test.name}" failed on ${failure}` } : { failure };
   } catch (error) {
-    return error.message;
+    return { problem: error.message };
   } finally {
     writeFileSync(path, original);
   }
@@ -112,9 +125,9 @@ export async function replayPlantedBugs({ root, bugs, workers, report }) {
     const waiting = [...bugs].sort((left, right) => isBrowserTest(left.test.file) - isBrowserTest(right.test.file));
     const work = async (directory) => {
       for (let bug = waiting.shift(); bug; bug = waiting.shift()) {
-        const problem = await replay(directory, bug);
-        if (problem) problems.push(`${bug.name}: ${problem}`);
-        report(bug, problem);
+        const outcome = await replay(directory, bug);
+        if (outcome.problem) problems.push(`${bug.name}: ${outcome.problem}`);
+        report(bug, outcome);
       }
     };
     await Promise.all(copies.map(work));

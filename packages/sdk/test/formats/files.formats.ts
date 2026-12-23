@@ -262,8 +262,8 @@ it.each(GRID_QUERIES)("FlatGeobuf: answers %j as the same rows in GeoJSON do", a
   expect(box).toEqual((await same.extent(everyMatch))?.map((degrees) => expect.closeTo(degrees, 9)) ?? null);
 });
 
-// Issue #3171: a negative offset is read as a page.
-it.fails.each(["grid.fgb", "places-wkb.parquet"])("%s: refuses a negative offset", async (file) => {
+// A negative offset is read as a page.
+it.fails.each(["grid.fgb", "places-wkb.parquet"])("%s: refuses a negative offset (#3171)", async (file) => {
   const source = await honua.open(addressOf(file));
   await expect(source.query({ limit: 3, offset: -2 })).rejects.toBeInstanceOf(HonuaValidationError);
 });

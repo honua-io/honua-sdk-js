@@ -10,7 +10,7 @@
     }
   },
   {
-    "name": "The first page counts as the whole result when the server links the next page",
+    "name": "The server's link to the next page is not used",
     "file": "packages/sdk/src/page-signals.ts",
     "search": "linkHrefs(payload, \"next\")[0]",
     "replacement": "undefined",
@@ -90,7 +90,17 @@
     }
   },
   {
-    "name": "A dashboard total is computed from the loaded rows",
+    "name": "A dashboard total is computed from the loaded rows of a larger Layer",
+    "file": "packages/ui/src/context.ts",
+    "search": "status === \"ready\" && answer == null && this.readsStatistics ? \"failed\" : status",
+    "replacement": "status",
+    "test": {
+      "file": "packages/ui/test/provider-answers.test.ts",
+      "name": "shows an error, not the total of the loaded rows, when nothing gives the total of a larger layer"
+    }
+  },
+  {
+    "name": "The dashboard does not ask the server for its totals",
     "file": "packages/ui/src/followed-source.ts",
     "search": "this.#window && this.#feed ? this.#feed.complete(own) : own",
     "replacement": "own",
@@ -132,8 +142,8 @@
   {
     "name": "A header with an API key is written into error receipts",
     "file": "packages/sdk/src/redaction.ts",
-    "search": "  if (REDACTED_HEADERS.has(lower)) return true;\n  return lower.includes(\"api-key\") ||",
-    "replacement": "  return",
+    "search": "  if (REDACTED_HEADERS.has(lower)) return true;",
+    "replacement": "  if (lower === \"x-api-key\") return false;\n  if (REDACTED_HEADERS.has(lower)) return true;",
     "test": {
       "file": "packages/sdk/test/sdk-core.test.ts",
       "name": "@honua/sdk core redacts all 6 canonical sensitive headers and URL credentials in failure receipts"
@@ -180,7 +190,7 @@
     }
   },
   {
-    "name": "A partly refused edit is reported as committed",
+    "name": "A partly refused edit is reported as an edit with an unknown outcome",
     "file": "packages/sdk/src/protocols-edits.ts",
     "search": "raw.committed ?? (!rollbackOnFailure || !failed)",
     "replacement": "raw.committed ?? true",
@@ -255,8 +265,8 @@
     "search": "else caller?.addEventListener(\"abort\", cancel, { once: true });",
     "replacement": "",
     "test": {
-      "file": "packages/sdk/test/client-transport.test.ts",
-      "name": "geojson stops when the caller cancels"
+      "file": "packages/sdk/test/http-reliability.test.ts",
+      "name": "stops at once when cancelled while waiting for the reply"
     }
   },
   {

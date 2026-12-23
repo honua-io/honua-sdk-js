@@ -7,7 +7,8 @@ import { replayPlantedBugs } from "./lib/planted-bugs.mjs";
 
 const root = join(import.meta.dirname, "..");
 const bugs = JSON.parse(readFileSync(join(root, "test/planted-bugs.json"), "utf8"));
-const report = ({ name, test }, problem) => console.log(`${problem ? "MISSED " : "noticed"} ${name} (${test.file})`);
+const report = ({ name, test }, { problem, failure }) =>
+  console.log(`${problem ? "MISSED " : "noticed"} ${name} (${test.file})\n        ${failure ?? ""}`);
 const problems = await replayPlantedBugs({ root, bugs, workers: availableParallelism(), report });
 
 if (problems.length) {

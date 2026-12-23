@@ -13,6 +13,7 @@ import { expect, it } from "vitest";
 import { total } from "../src/total.mjs";
 it("adds", () => expect(total(2, 3)).toBe(5));
 it("adds nothing", () => expect(total(0, 0)).toBe(0));
+it("waits", () => new Promise((done) => total(2, 3) === 5 && done()), 200);
 it("is wrong", () => expect(total(2, 3)).toBe(6));
 `;
 const SUBTRACTS = {
@@ -55,6 +56,8 @@ it.each([
   ["a replacement that changes nothing", { ...SUBTRACTS, replacement: "a + b" }, "changes nothing"],
   ["a test that does not exist", withTest("multiplies"), '"multiplies" is missing'],
   ["a test that fails without the bug", withTest("is wrong"), '"is wrong" is failed'],
+  ["a bug with an unknown name in it", { ...SUBTRACTS, replacement: "a + bb" }, "failed on ReferenceError"],
+  ["a test that runs out of time", withTest("waits"), '"waits" failed on Error: '],
   ["a bug that keeps the test from running", { ...SUBTRACTS, replacement: "a +" }, '"adds" did not run'],
 ])("rejects %s", async (_what, bug, reason) => {
   const { problems } = await replay(bug);

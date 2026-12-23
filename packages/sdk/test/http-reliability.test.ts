@@ -218,12 +218,12 @@ it("ends at the timeout when no token arrives", async () => {
   expect(server.requests).toHaveLength(0);
 });
 
-it.each<[string, readonly Step[], number, number?]>([
-  ["before the request", [OK], 0],
-  ["while waiting for the reply", ["hang"], 1],
-  ["while reading the reply", ["half-hang"], 1],
-  ["between two attempts", [rateLimited("5"), OK], 1, 5_000],
-])("stops at once when cancelled %s", async (_case, steps, requests, pauseMs) => {
+it.each<[string, readonly Step[], { requests: number; pauseMs?: number }]>([
+  ["before the request", [OK], { requests: 0 }],
+  ["while waiting for the reply", ["hang"], { requests: 1 }],
+  ["while reading the reply", ["half-hang"], { requests: 1 }],
+  ["between two attempts", [rateLimited("5"), OK], { requests: 1, pauseMs: 5_000 }],
+])("stops at once when cancelled %s", async (_case, steps, { requests, pauseMs }) => {
   const controller = new AbortController();
   if (!requests) controller.abort();
   const call = await send(steps, {}, { signal: controller.signal });
