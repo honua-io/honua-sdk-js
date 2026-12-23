@@ -9,11 +9,18 @@ vi.setConfig({ testTimeout: 60_000 });
 const INSTALLED = join(import.meta.dirname, "../../../node_modules");
 const SOURCE = "export const total = (a, b) => a + b;\n";
 const TESTS = `
-import { expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { total } from "../src/total.mjs";
 it("adds", () => expect(total(2, 3)).toBe(5));
 it("adds nothing", () => expect(total(0, 0)).toBe(0));
 it("waits", () => new Promise((done) => total(2, 3) === 5 && done()), 200);
+it("waits for a page", () => {
+  if (total(2, 3) !== 5) throw new Error("page.waitForFunction: Timeout 200ms exceeded.\\nCall log:");
+});
+describe("prepared", () => {
+  beforeEach(() => new Promise((done) => total(2, 3) === 5 && done()), 200);
+  it("starts", () => {});
+});
 it("is wrong", () => expect(total(2, 3)).toBe(6));
 `;
 const SUBTRACTS = {
@@ -58,6 +65,12 @@ it.each([
   ["a test that fails without the bug", withTest("is wrong"), '"is wrong" is failed'],
   ["a bug with an unknown name in it", { ...SUBTRACTS, replacement: "a + bb" }, "failed on ReferenceError"],
   ["a test that runs out of time", withTest("waits"), '"waits" failed on Error: '],
+  [
+    "a test whose page runs out of time",
+    withTest("waits for a page"),
+    "failed on Error: page.waitForFunction: Timeout",
+  ],
+  ["a test whose preparation runs out of time", withTest("prepared starts"), '"prepared starts" failed on Error: '],
   ["a bug that keeps the test from running", { ...SUBTRACTS, replacement: "a +" }, '"adds" did not run'],
 ])("rejects %s", async (_what, bug, reason) => {
   const { problems } = await replay(bug);

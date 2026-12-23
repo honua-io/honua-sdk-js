@@ -54,9 +54,13 @@ const resultsOf = (tests, { file, name }) =>
 
 /**
  * A replacement with a spelling mistake, or a busy machine, fails a test that would not notice the bug.
- * Vitest reports a test that ran out of time as `STACK_TRACE_ERROR`.
+ * Vitest reports a test that ran out of time as `STACK_TRACE_ERROR`, and Playwright names the call that did.
  */
-const PROVES_NOTHING = /^(?:Reference|Syntax)Error\b|^Error: (?:STACK_TRACE_ERROR|Test timed out)/;
+const PROVES_NOTHING = [
+  /^(?:Reference|Syntax)Error\b/,
+  /^Error: (?:STACK_TRACE_ERROR|(?:Test|Hook) timed out)/,
+  /^(?:\w+: )?[\w.]+: Timeout \d+ms exceeded/,
+];
 
 /** Why this bug cannot be planted, or undefined. */
 function misplaced(root, { file, search, replacement }) {
@@ -95,7 +99,9 @@ async function replay(directory, { file, search, replacement, test }) {
     if (result?.status === "passed") return { problem: `not noticed by "${test.name}"` };
     if (result?.status !== "failed") return { problem: `"${test.name}" did not run:\n${text}` };
     const [failure] = result.failure.split("\n");
-    return PROVES_NOTHING.test(failure) ? { problem: `"${test.name}" failed on ${failure}` } : { failure };
+    return PROVES_NOTHING.some((pattern) => pattern.test(failure))
+      ? { problem: `"${test.name}" failed on ${failure}` }
+      : { failure };
   } catch (error) {
     return { problem: error.message };
   } finally {
