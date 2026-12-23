@@ -217,13 +217,17 @@ type RemoteOptions = OpenOptions & {
   readonly protocol: Exclude<SourceProtocol, "auto" | "geoparquet" | "pmtiles" | "cog" | "memory">;
 };
 
-function remoteReader(transport: HttpTransport, options: RemoteOptions) {
+function remoteReader(base: string, transport: HttpTransport, options: RemoteOptions) {
   const isGs = options.protocol === "geoservices";
   let objectIdField = options.objectIdField ?? "OBJECTID";
   const getJson = async (u: string, signal?: AbortSignal) => {
     const { payload: p, url } = await transport.request(
       u,
-      { headers: { Accept: "application/json", ...options.headers }, signal: signal ?? options.signal },
+      {
+        headers: { Accept: "application/json", ...options.headers },
+        headersFor: base,
+        signal: signal ?? options.signal,
+      },
       async (response) => ({
         payload: await readFeatureJson(response),
         url: response.url || u,
@@ -258,7 +262,7 @@ function remoteContext(url: string, transport: HttpTransport, options: RemoteOpt
     id,
     wfsTypeName,
     isStatic,
-    ...remoteReader(transport, options),
+    ...remoteReader(base, transport, options),
     capabilities,
     get caps() {
       return capabilities.caps;

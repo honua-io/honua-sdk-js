@@ -120,6 +120,13 @@ Register `honua.on("map.ready", handler)` before mounting. The client receives e
 - OData rows with `LayerId` and `ObjectId` get the composite feature ID `LayerId:ObjectId`. Preserve both columns when projecting fields. The stock geometry column is `Geometry`. Integer identifiers outside JavaScript’s safe range are preserved as strings.
 - `createHonua({ baseUrl, transport: "grpc-web" }).layer("parks", 0)` uses the binary `QueryFeatures` RPC for queries, counts, and extents. It supports filters, projections, sorting, offsets, and limits. Spatial predicates, custom output CRS, time filters, streams and edits are unsupported. Use `@honua/sdk/grpc-web` for low-level binary framing.
 
+### Sign-in details and other hosts
+
+- `apiKey`, `token` and `headers` on `createHonua` go only to the origin (scheme, host and port) of `baseUrl`. The rule is applied again to every address, further page, asset and redirect. Without a `baseUrl` they go only to the page's own origin in a browser, and to no absolute address elsewhere.
+- For a source on another host, set headers on that source: `honua.open(url, { headers })`. They go only to the origin of that address. Headers passed to `openStaticCatalog`, `openLayerBundle` and `openHonuaExport` go only to the origin of the document you opened, or of the data asset when a bundle has no document address; pass `headers` to `openAsset` for an asset stored elsewhere.
+- Reads follow redirects. Writes do not: any `POST` that is redirected fails with `honua.http.redirect_refused`, so set `baseUrl` to the final address.
+- Browsers hide redirect addresses from scripts. A redirected read that carries an API key or custom headers is followed only when the page and the server share an origin and the redirect stays there; otherwise it fails with the same code. Bearer tokens are not affected, because the browser removes them when a redirect leaves the origin. `openHonuaExport` avoids the redirect when you pass `version`.
+
 ### Remote queries and offline edits
 
 Use `queryAll` when a server can cap each page below your requested total. It applies the initial offset once, follows continuation links and returns a GeoJSON collection. It rejects pages that repeat IDs from earlier pages. A zero limit skips network access. Supply an abort signal to cancel between pages or during a request.
@@ -216,9 +223,9 @@ CI enforces strict gzip budgets via `npm run verify:bundles` (see [`docs/bundle-
 `@honua/sdk` bundles 5 concise (`<= 100` lines each), CI type-checked skills ([`skills/README.md`](./skills/README.md)) accessible with zero MCP setup:
 
 ```bash
-npx honua-skills list                    # list bundled skills
-npx honua-skills print build-a-map-app   # print a skill to stdout
-npx honua-skills install                 # install into .agents/skills/honua-sdk-js/
+npx --package @honua/sdk honua-skills list  # list bundled skills
+npx --package @honua/sdk honua-skills print build-a-map-app  # print a skill to stdout
+npx --package @honua/sdk honua-skills install  # install into .agents/skills/honua-sdk-js/
 ```
 
 For single-file LLM orientation, see [`llms.txt`](./llms.txt).

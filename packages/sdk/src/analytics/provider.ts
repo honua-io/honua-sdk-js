@@ -2,7 +2,7 @@ import type { BBox, Geometry } from "geojson";
 import { aggregateMetric, filterFeaturesBySearch } from "../cartography/format.js";
 import { HonuaCapabilityNotSupportedError } from "../errors.js";
 import { compileFilter, filter } from "../filter.js";
-import { operationUrl } from "../http.js";
+import { type HttpTransport, createSingleAttemptTransport, operationUrl } from "../http.js";
 import { trackPages } from "../page-tracker.js";
 import type { FilterExpr, HonuaQuery, HonuaSource, QueryFeature, QueryResult } from "../types.js";
 
@@ -82,7 +82,7 @@ type AggRes = SourceAggregationResult;
 type ProviderConfig = SourceAggregationProviderOptions & {
   readonly enableServerStatistics: boolean;
   readonly maxSampleRows: number;
-  readonly fetchImpl?: typeof globalThis.fetch;
+  readonly transport?: HttpTransport;
 };
 
 type ScopeQuery = Pick<HonuaQuery, "filter" | "bbox" | "intersects">;
@@ -200,15 +200,12 @@ async function tryServerStatistics<P extends Props>(
   request: AggReq,
   config: ProviderConfig,
 ): Promise<AggRes | null> {
-  if (!config.enableServerStatistics || !config.fetchImpl || source.protocol !== "geoservices" || !source.url)
+  if (!config.enableServerStatistics || !config.transport || source.protocol !== "geoservices" || !source.url)
     return null;
   const url = buildStatsUrl(source.url, request, config);
   if (!url) return null;
   try {
-    const headers = { Accept: "application/json", ...config.headers };
-    const res = await config.fetchImpl(url, { headers, signal: request.signal });
-    if (!res.ok) return null;
-    const body = (await res.json()) as Props | null;
+    const body = await config.transport.json<Props | null>(url, { headers: config.headers, signal: request.signal });
     return body && typeof body === "object" && !body.error && Array.isArray(body.features)
       ? parseStatsResponse(body.features, request)
       : null;
@@ -387,12 +384,12 @@ export function createSourceAggregationProvider<P extends Props = Props>(
   source: HonuaSource<P>,
   options: SourceAggregationProviderOptions = {},
 ): SourceAggregationProvider<P> {
-  const defaultFetch = typeof globalThis.fetch === "function" ? globalThis.fetch.bind(globalThis) : undefined;
+  const canFetch = typeof (options.fetch ?? globalThis.fetch) === "function";
   const config: ProviderConfig = {
     ...options,
     enableServerStatistics: options.enableServerStatistics ?? true,
     maxSampleRows: Math.max(1, Math.floor(options.maxSampleRows ?? DEFAULT_MAX_SAMPLE_ROWS)),
-    fetchImpl: options.fetch ?? defaultFetch,
+    transport: canFetch ? createSingleAttemptTransport({ fetch: options.fetch }) : undefined,
   };
   return {
     aggregate: (req) => executeAggregate(source, req, config),

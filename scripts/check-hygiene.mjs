@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
+import { SKILLS_COMMAND, findUnnamedSkillsCommands } from "./lib/skills-command.mjs";
 
 const FORBIDDEN_CORE_PATTERN =
   /\b(?:esri[A-Z]\w*|outFields|outSr|outSR|objectIds|maxRecordCount|mapPackage|appPackage|WebMap)\b/g;
@@ -129,6 +130,23 @@ for (const file of skillFiles) {
   const vendorMatches = text.match(FORBIDDEN_SKILL_VENDORS_PATTERN);
   if (vendorMatches && vendorMatches.length > 0) {
     console.error(`[FAIL] Forbidden vendor trademark(s) in ${rel}: ${[...new Set(vendorMatches)].join(", ")}`);
+    failed = true;
+  }
+}
+
+// 2e. Docs, skills and help text run the skills CLI from the SDK package
+const skillsCommandFiles = [
+  ...readdirSync(process.cwd())
+    .filter((name) => name.endsWith(".md") && name !== "CHANGELOG.md")
+    .map((name) => resolve(process.cwd(), name)),
+  ...["docs", "examples", "packages", "skills"].flatMap((dir) =>
+    walk(resolve(process.cwd(), dir), (f) => f.endsWith(".md") && !f.endsWith("CHANGELOG.md")),
+  ),
+  ...walk(resolve(process.cwd(), "packages/sdk/bin"), (f) => f.endsWith(".mjs")),
+];
+for (const file of skillsCommandFiles) {
+  for (const command of findUnnamedSkillsCommands(readFileSync(file, "utf8"))) {
+    console.error(`[FAIL] ${relative(process.cwd(), file)} runs "${command}"; use "${SKILLS_COMMAND} <command>"`);
     failed = true;
   }
 }

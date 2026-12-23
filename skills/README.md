@@ -21,8 +21,8 @@ Every skill is enforced in CI by `packages/ui/test/skills-compile-gate.test.ts`:
 `@honua/sdk` ships a zero-MCP `honua-skills` CLI:
 
 ```bash
-npx honua-skills list                     # list bundled skills and descriptions
-npx honua-skills print build-a-map-app    # print a skill to stdout
-npx honua-skills install                  # copy skills into .agents/skills/honua-sdk-js/
-npx honua-skills install ./my-skills      # copy skills into a custom directory
+npx --package @honua/sdk honua-skills list  # list bundled skills and descriptions
+npx --package @honua/sdk honua-skills print build-a-map-app  # print a skill to stdout
+npx --package @honua/sdk honua-skills install  # copy skills into .agents/skills/honua-sdk-js/
+npx --package @honua/sdk honua-skills install ./my-skills  # copy skills into a custom directory
 ```

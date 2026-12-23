@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
+import { SKILLS_COMMAND, findUnnamedSkillsCommands } from "../../../scripts/lib/skills-command.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const CLI_PATH = resolve(ROOT, "packages/sdk/bin/honua-skills.mjs");
@@ -121,10 +122,30 @@ describe("honua-skills CLI", () => {
   it("prints usage when invoked with help or no arguments", () => {
     const noArgs = runCli([]);
     expect(noArgs.status).toBe(0);
-    expect(noArgs.stdout).toContain("Usage: honua-skills <command> [args]");
+    expect(noArgs.stdout).toContain("Usage: npx --package @honua/sdk honua-skills <command> [args]");
 
     const help = runCli(["--help"]);
     expect(help.status).toBe(0);
     expect(help.stdout).toContain("install [targetDir]");
+  });
+});
+
+describe("skills command text", () => {
+  it.each([
+    "npx honua-skills list",
+    "npx -y honua-skills install",
+    "npm exec honua-skills",
+    "pnpm dlx honua-skills print",
+    "yarn exec honua-skills",
+    "honua-skills list",
+    "honua-skills -h",
+    "npx --package @honua/other honua-skills list",
+  ])("rejects %s", (command) => {
+    expect(findUnnamedSkillsCommands(`Run \`${command}\` now.`)).toEqual([command]);
+  });
+
+  it("accepts the SDK package form and plain mentions of the CLI", () => {
+    const text = `The \`honua-skills\` CLI ships in the SDK.\n${SKILLS_COMMAND} list   # list bundled skills\n`;
+    expect(findUnnamedSkillsCommands(text)).toEqual([]);
   });
 });

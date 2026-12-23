@@ -1,4 +1,5 @@
 import {
+  HonuaAbortError,
   HonuaCapabilityNotSupportedError,
   type HonuaQuery,
   type HonuaSource,
@@ -319,7 +320,7 @@ it("forwards AbortSignal to count, query, and GeoServices fetch without swallowi
   };
   const provider = createSourceAggregationProvider(source, { fetch: abortFetch });
   await expect(provider.aggregate({ kind: "sum", field: "value", signal: controller.signal })).rejects.toThrow(
-    "Aborted",
+    HonuaAbortError,
   );
   expect(query).not.toHaveBeenCalled();
 

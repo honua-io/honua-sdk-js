@@ -3,12 +3,13 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, realpat
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+const COMMAND = "npx --package @honua/sdk honua-skills";
 const DEFAULT_INSTALL_DIR = ".agents/skills/honua-sdk-js";
 const SCRIPT_PATH = fileURLToPath(import.meta.url);
 const PKG_ROOT = resolve(dirname(SCRIPT_PATH), "..");
 
 const USAGE = [
-  "Usage: honua-skills <command> [args]",
+  `Usage: ${COMMAND} <command> [args]`,
   "",
   "Commands:",
   "  list                 List available Honua JS SDK skills",
@@ -117,7 +118,7 @@ export function runSkillsCli(args, options = {}) {
   if (command === "print") {
     const name = rest[0];
     if (!name) {
-      stderr.write("Missing skill name.\nUsage: honua-skills print <name>\n");
+      stderr.write(`Missing skill name.\nUsage: ${COMMAND} print <name>\n`);
       return 1;
     }
     const skill = skills.find((s) => s.name === name);
