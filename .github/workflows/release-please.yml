@@ -6,11 +6,6 @@ on:
       - trunk
   workflow_dispatch:
     inputs:
-      retry_release_pr_refresh:
-        description: Regenerate release PRs once on current trunk without publishing packages.
-        type: boolean
-        required: false
-        default: false
       finish_stranded_draft:
         description: >-
           The js-sdk-* tag name of an existing DRAFT release stranded by a prior
@@ -29,22 +24,10 @@ jobs:
       cancel-in-progress: false
     permissions:
       actions: write
-      checks: write
       issues: read
       contents: write
       pull-requests: write
-    outputs:
-      releases_created: ${{ steps.release.outputs.releases_created }}
-      prs: ${{ steps.release-pr.outputs.prs }}
-      release_pr_outcome: ${{ steps.release-pr.outcome }}
-      tag_name: ${{ steps.release.outputs.tag_name }}
     steps:
-      - name: Validate refresh-only recovery inputs
-        if: ${{ inputs.retry_release_pr_refresh && inputs.finish_stranded_draft != '' }}
-        run: |
-          echo 'Refresh-only recovery cannot be combined with release publication recovery.' >&2
-          exit 1
-
       - name: Mint release automation token
         id: app-token
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
@@ -77,7 +60,7 @@ jobs:
             gh api "repos/${GITHUB_REPOSITORY}/contents/$1?ref=$2" -H "Accept: application/vnd.github.raw"
           }
           manifest="$(read_at .release-please-manifest.json "${GITHUB_SHA}")"
-          for companion in "mcp:mcp-server" "packages/create-honua-app:create-honua-app"; do
+          for companion in "packages/create-honua-app:create-honua-app"; do
             path="${companion%%:*}"
             component="${companion#*:}"
             version="$(jq -er --arg path "${path}" '.[$path]' <<<"${manifest}")"
@@ -116,8 +99,8 @@ jobs:
       - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5
         id: release
         if: >-
-          ${{ !inputs.retry_release_pr_refresh &&
-              (github.event_name != 'workflow_dispatch' || inputs.finish_stranded_draft == '') }}
+          ${{ github.event_name != 'workflow_dispatch' ||
+              inputs.finish_stranded_draft == '' }}
         with:
           token: ${{ steps.app-token.outputs.token }}
           config-file: release-please-config.json
@@ -236,7 +219,7 @@ jobs:
           private-key: ${{ secrets.BOT_APP_PRIVATE_KEY }}
           permission-contents: write
 
-      - name: Dispatch package publish workflows
+      - name: Dispatch the SDK publish workflow
         if: steps.prepare-sdk-publish.outcome == 'success'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -246,10 +229,6 @@ jobs:
           SDK_RELEASE_VERSION: ${{ steps.prepare-sdk-publish.outputs.release_version }}
           SDK_SEALED_SHA: ${{ steps.prepare-sdk-publish.outputs.sealed_sha }}
           SDK_CREATE_TAG: ${{ steps.prepare-sdk-publish.outputs.create_tag }}
-          MCP_RELEASE_CREATED: ${{ steps.release.outputs['mcp--release_created'] }}
-          MCP_TAG_NAME: ${{ steps.release.outputs['mcp--tag_name'] }}
-          CREATE_APP_RELEASE_CREATED: ${{ steps.release.outputs['packages/create-honua-app--release_created'] }}
-          CREATE_APP_TAG_NAME: ${{ steps.release.outputs['packages/create-honua-app--tag_name'] }}
         run: |
           set -Eeuo pipefail
 
@@ -257,17 +236,6 @@ jobs:
           RELEASE_FAILURE_FOOTER=""
           source ./scripts/report-release-failure.sh
           trap 'fail "The release step failed at line ${LINENO}: ${BASH_COMMAND}."' ERR
-
-          dispatch_tag_publish() {
-            local workflow="$1"
-            local tag="$2"
-            if [[ -z "${tag}" ]]; then
-              RELEASE_FAILURE_TAG="${workflow}"
-              fail "Release Please did not expose a tag for ${workflow}; refusing to dispatch a branch publish."
-            fi
-            RELEASE_FAILURE_TAG="${tag}"
-            gh workflow run "${workflow}" --repo "${GITHUB_REPOSITORY}" --ref "${tag}" -f dry_run=false
-          }
 
           publish_sdk_draft() {
             local tag="$1"
@@ -327,13 +295,6 @@ jobs:
             publish_sdk_draft "${SDK_TAG}" "${SDK_RELEASE_ID}" "${SDK_SEALED_SHA}" "${SDK_RELEASE_VERSION}"
           fi
 
-          if [[ "${MCP_RELEASE_CREATED}" == "true" ]]; then
-            dispatch_tag_publish publish-mcp-server.yml "${MCP_TAG_NAME}"
-          fi
-          if [[ "${CREATE_APP_RELEASE_CREATED}" == "true" ]]; then
-            dispatch_tag_publish publish-create-honua-app.yml "${CREATE_APP_TAG_NAME}"
-          fi
-
       - name: Verify release history before generating PRs
         id: release-history
         if: >-
@@ -347,18 +308,18 @@ jobs:
             echo "::error::$* Release PR generation stopped."
             exit 1
           }
-          if ! version="$(gh api "repos/${GITHUB_REPOSITORY}/contents/package.json?ref=trunk" -H "Accept: application/vnd.github.raw" --jq .version)"; then
-            fail_history "Could not read the current SDK package version."
+          if ! version="$(gh api "repos/${GITHUB_REPOSITORY}/contents/.release-please-manifest.json?ref=trunk" -H "Accept: application/vnd.github.raw" --jq '.["."]')"; then
+            fail_history "Could not read the last released SDK version."
           fi
           if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$ ]]; then
-            fail_history "The current SDK package version is invalid."
+            fail_history "The last released SDK version is invalid."
           fi
           tag="js-sdk-v${version}"
           if ! tag_sha="$(gh api "repos/${GITHUB_REPOSITORY}/git/matching-refs/tags/${tag}" --jq ".[] | select(.ref == \"refs/tags/${tag}\") | .object.sha")"; then
             fail_history "Could not verify the exact ${tag} ref."
           fi
           if [[ ! "$tag_sha" =~ ^[0-9a-f]{40}$ ]]; then
-            fail_history "The current SDK version has no exact immutable ${tag} tag."
+            fail_history "The last released SDK version has no exact immutable ${tag} tag."
           fi
           if ! release_state="$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${tag}" --jq '[.tag_name, .draft] | @tsv')"; then
             fail_history "Could not verify the GitHub release for ${tag}."
@@ -392,107 +353,3 @@ jobs:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
           skip-github-release: true
-
-  release-please-refresh:
-    needs: release-please
-    if: ${{ always() && needs.release-please.result == 'success' && needs.release-please.outputs.release_pr_outcome == 'success' }}
-    runs-on: ubuntu-latest
-    concurrency:
-      group: release-please-base-refresh-${{ github.repository }}
-      cancel-in-progress: false
-    permissions:
-      contents: write
-      pull-requests: write
-    outputs:
-      release_pr_present: ${{ steps.refresh.outputs.release_pr_present }}
-      release_head_sha: ${{ steps.refresh.outputs.release_head_sha }}
-      refresh_status: ${{ steps.refresh.outputs.refresh_status }}
-      candidates: ${{ steps.refresh.outputs.candidates }}
-      recovery_required: ${{ steps.refresh.outputs.recovery_required }}
-    steps:
-      - name: Check out trusted base-refresh policy
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          ref: ${{ github.sha }}
-          path: trusted-refresh-policy
-          fetch-depth: 1
-          persist-credentials: false
-
-      - name: Setup Node.js for trusted base-refresh policy
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version: "22.23.3"
-
-      - name: Mint release automation token
-        id: app-token
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
-        with:
-          app-id: ${{ secrets.BOT_APP_ID }}
-          private-key: ${{ secrets.BOT_APP_PRIVATE_KEY }}
-          permission-contents: write
-          permission-issues: write
-          permission-pull-requests: write
-
-      - name: Refresh and normalize exact Release Please candidates onto trusted trunk
-        id: refresh
-        working-directory: trusted-refresh-policy
-        env:
-          GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
-          RELEASE_PLEASE_PRS: ${{ needs.release-please.outputs.prs || '[]' }}
-          TRUSTED_POLICY_SHA: ${{ github.sha }}
-          RELEASE_PLEASE_REFRESH_RETRY: ${{ inputs.retry_release_pr_refresh || false }}
-        run: |
-          test "$(git rev-parse HEAD)" = "${TRUSTED_POLICY_SHA}"
-          node scripts/refresh-release-please-base.mjs
-
-  release-please-refresh-retry:
-    needs: release-please-refresh
-    if: ${{ needs.release-please-refresh.outputs.recovery_required == 'true' && !inputs.retry_release_pr_refresh }}
-    runs-on: ubuntu-latest
-    permissions:
-      actions: write
-    steps:
-      - name: Retry release PR generation once on current trusted trunk
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: >-
-          gh workflow run release-please.yml --ref trunk
-          -f retry_release_pr_refresh=true
-
-  release-please-disposition:
-    needs: [release-please, release-please-refresh]
-    if: >-
-      ${{ always() &&
-          needs.release-please.result == 'success' &&
-          needs.release-please-refresh.result == 'success' &&
-          needs.release-please-refresh.outputs.recovery_required != 'true' }}
-    runs-on: ubuntu-latest
-    permissions:
-      actions: read
-      checks: write
-      contents: read
-      issues: read
-      pull-requests: read
-    steps:
-      - name: Check out trusted disposition policy
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          ref: ${{ github.sha }}
-          path: trusted-policy
-          fetch-depth: 1
-          persist-credentials: false
-
-      - name: Setup Node.js for trusted disposition policy
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version: "22.23.3"
-
-      - name: Emit current Release Please disposition check
-        working-directory: trusted-policy
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          TRUSTED_POLICY_SHA: ${{ github.sha }}
-        run: |
-          test "$(git rev-parse HEAD)" = "${TRUSTED_POLICY_SHA}"
-          node scripts/check-release-please-disposition.mjs

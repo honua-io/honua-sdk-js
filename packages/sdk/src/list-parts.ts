@@ -36,14 +36,12 @@ export async function readPartPages<P extends Record<string, unknown>>(
   return withRest(result);
 }
 
-/** The rows to count, without what only shapes a page of them. */
-export const countedRows = (query: HonuaQuery): HonuaQuery => ({
-  ...query,
-  fields: undefined,
-  orderBy: undefined,
-  limit: undefined,
-  includeGeometry: false,
-});
+/** The rows a count or an extent covers, in parts and without what only shapes a page of them. */
+export const splitMatches = (query: HonuaQuery, protocol: SourceProtocol): readonly HonuaQuery[] =>
+  splitLongList(
+    { ...query, fields: undefined, orderBy: undefined, limit: undefined, offset: undefined, includeGeometry: false },
+    protocol,
+  );
 
 export async function sumParts(parts: readonly HonuaQuery[], count: (part: HonuaQuery) => Promise<number>) {
   let total = 0;

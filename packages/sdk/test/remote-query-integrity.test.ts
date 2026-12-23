@@ -163,5 +163,6 @@ it("uses advancing offsets when no continuation link is supplied", async () => {
   await using client = createHonua({ fetch });
   const source = await client.open(layer);
   expect(await source.extent()).toEqual([0, 0, 10, 20]);
-  expect(fetch).toHaveBeenCalledTimes(2);
+  // The first request asks for the extent, and this server answers it with rows.
+  expect(fetch).toHaveBeenCalledTimes(3);
 });
