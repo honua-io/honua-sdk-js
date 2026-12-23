@@ -5,9 +5,10 @@ import { defineHonuaElements } from "../src/elements/register.js";
 
 describe("UI review and security fixes", () => {
   it("parses declarative filters linearly without polynomial backtracking", () => {
-    const start = performance.now();
-    expect(parseDeclarativeFilter(`A=${" ".repeat(50_000)}`)).toBeNull();
-    expect(performance.now() - start).toBeLessThan(200);
+    // Backtracking over this many characters takes longer than a test may run.
+    const spaces = " ".repeat(200_000);
+    expect(parseDeclarativeFilter(`A=${spaces}`)).toBeNull();
+    expect(parseDeclarativeFilter(`A=a${spaces}b`)).toEqual({ op: "eq", field: "A", value: `a${spaces}b` });
 
     expect(parseDeclarativeFilter("status = active; score >= 10")).toEqual({
       op: "and",

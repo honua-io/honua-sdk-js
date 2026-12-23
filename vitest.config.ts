@@ -38,7 +38,7 @@ export default defineConfig({
     environment: "node",
     // Bound concurrent jsdom instances on large CI hosts.
     maxWorkers: 4,
-    setupFiles: ["./packages/ui/test/setup.ts"],
+    setupFiles: ["./packages/ui/test/setup.ts", "./packages/sdk/test/support/readiness.ts"],
     testTimeout: 15_000,
   },
 });
