@@ -124,6 +124,8 @@ export class HonuaLayerListElement extends HonuaBaseElement {
   #e = new Set<string>();
   #q = "";
   #d: string | null = null;
+  /** The layer that the dragged one is over. */
+  #o: string | null = null;
   #s: ExplorationSnapshot | null = null;
   #b = false;
   #ac: LayerActionsCallback | null = null;
@@ -225,31 +227,25 @@ export class HonuaLayerListElement extends HonuaBaseElement {
   #dg(ev: DragEvent): void {
     const item = (ev.target as Element | null)?.closest<HTMLElement>("[data-toc-layer]");
     const id = item?.dataset.tocLayer;
-    const cl = item?.classList;
     const dt = ev.dataTransfer;
     if (ev.type === "dragstart" && id) {
       this.#d = id;
       dt?.setData("text/plain", id);
       if (dt) dt.effectAllowed = "move";
-      cl?.add("is-dragging");
-    } else if (ev.type === "dragover" && this.#d && cl) {
+    } else if (ev.type === "dragover" && this.#d && id) {
       ev.preventDefault();
       if (dt) dt.dropEffect = "move";
-      cl.add("is-drag-over");
-    } else if (ev.type === "dragleave") cl?.remove("is-drag-over");
-    else if (ev.type === "drop" && cl && id) {
+      if (this.#o === id) return;
+      this.#o = id;
+    } else if (ev.type === "dragleave") this.#o = null;
+    else if (ev.type === "drop" && id) {
       ev.preventDefault();
-      cl.remove("is-drag-over");
       const from = this.#d || dt?.getData("text/plain");
       const to = this.#s?.layers.findIndex((l) => l.id === id) ?? -1;
-      this.#d = null;
+      this.#d = this.#o = null;
       if (from && to >= 0) this.cx?.reorderLayer(from, to, this.ao);
-    } else if (ev.type === "dragend") {
-      this.#d = null;
-      this.querySelectorAll(".is-dragging,.is-drag-over").forEach((el) =>
-        el.classList.remove("is-dragging", "is-drag-over"),
-      );
-    }
+    } else if (ev.type === "dragend") this.#d = this.#o = null;
+    if (this.#s) this.render(this.#s);
   }
 
   protected override render(snapshot: ExplorationSnapshot): void {
@@ -290,6 +286,10 @@ export class HonuaLayerListElement extends HonuaBaseElement {
       },
     );
     if (isNested) nestTocGroups(list, layers, this.#c);
+    for (const { dataset, classList } of list.querySelectorAll<HTMLElement>("[data-toc-layer]")) {
+      classList.toggle("is-dragging", dataset.tocLayer === this.#d);
+      classList.toggle("is-drag-over", dataset.tocLayer === this.#o);
+    }
     this.#am = mountLayerActions({ list, layers, cb: this.#ac, sl: this.#sl });
     return list.innerHTML;
   }

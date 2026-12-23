@@ -21,7 +21,7 @@ const openEditor = () =>
       type: "Feature" as const,
       id: index + 1,
       geometry: { type: "Point" as const, coordinates: [10 + index, 50] },
-      properties: { name, status: index ? null : "open", capacity: 12, staffed: false },
+      properties: { name, status: index ? null : "open", capacity: 12, depth: null, opened: null, staffed: false },
     }));
     honua.registerHonuaSource("places", { id: "places", features });
     document.body.innerHTML =
@@ -32,6 +32,8 @@ const openEditor = () =>
       { name: "status", type: "select", options: ["open", "closed"] },
       { name: "capacity", type: "number" },
       { name: "staffed", type: "boolean" },
+      { name: "depth", type: "number" },
+      { name: "opened", type: "date" },
     ];
     const sent: SentRow[] = [];
     const saves: EditorSaveResult[] = [];
@@ -91,6 +93,31 @@ it("keeps the caret, the focus and what was typed while the data refreshes", asy
   expect(caret).toEqual([true, 4]);
 });
 
+it.each([
+  ["depth", "-5", -5],
+  ["depth", "1e2", 100],
+  ["opened", "01152026", "2026-01-15"],
+])("keeps a value of %s that is not complete while the data refreshes", async (name, keys, saved) => {
+  await field(name).focus();
+  for (const [index, key] of [...keys].entries()) {
+    await page.keyboard.type(key);
+    await refreshData(20 + index);
+  }
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect.poll(sentProperties).toEqual([{ [name]: saved }]);
+});
+
+it("clears a value that is not complete with a click on Reset", async () => {
+  await field("name").fill("Pier");
+  await field("depth").focus();
+  await page.keyboard.type("-");
+  await page.getByRole("button", { name: "Reset" }).click();
+  await field("depth").focus();
+  await page.keyboard.type("5");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect.poll(sentProperties).toEqual([{ depth: 5 }]);
+});
+
 it("does not write what was typed for one feature into the next one", async () => {
   await field("name").click();
   await page.keyboard.press("End");
@@ -120,9 +147,12 @@ it("moves from field to field with the keyboard and keeps each change", async ()
     name: "Pier",
     status: "closed",
     capacity: 7,
+    depth: null,
+    opened: null,
     staffed: false,
   });
-  await page.keyboard.press("Tab");
+  await field("opened").focus();
+  for (let part = 0; part < 4; part += 1) await page.keyboard.press("Tab");
   expect(await page.evaluate(() => document.activeElement?.textContent)).toBe("Undo");
 });
 

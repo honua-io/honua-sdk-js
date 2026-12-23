@@ -13,11 +13,14 @@ function paintAttributes(shown: Element, wanted: Element): void {
   }
 }
 
-/** Text that the user is typing, or a slider that is being dragged, and that no handler has seen yet. */
+/**
+ * Text that the user is typing, or a slider that is being dragged, and that no handler has seen yet. A number or a date
+ * that is not complete has no value, only bad input.
+ */
 const isBeingEdited = (control: HTMLInputElement): boolean =>
   control.localName === "input" &&
   control.type !== "checkbox" &&
-  control.value !== control.getAttribute("value") &&
+  (control.validity.badInput || control.value !== control.getAttribute("value")) &&
   control.matches(":focus");
 
 /** The attributes only give a control its first state. Its current one is in its properties. */
