@@ -153,7 +153,7 @@ A cancelled call always rejects with `HonuaAbortError`.
 
 ### When a stream ends
 
-`for await (const event of stream)` finishes when you call `stream.close()` or the server ends the stream. With `reconnect: true` a stream that the server ended is opened again instead. It throws the error when the stream fails and will not reconnect: `reconnect` is `false`, the attempts are used up, or it is a WebSocket. Events that arrived before the failure are delivered first. A connection that is lost is opened again up to `maxReconnectAttempts` times (5 by default), and `stream.on("reconnecting", handler)` reports each attempt.
+`for await (const event of stream)` finishes when you call `stream.close()` or the server ends the stream. With `reconnect: true` a stream that the server ended is opened again instead. It throws the error when the stream fails and will not reconnect: `reconnect` is `false`, the attempts are used up, or it is a WebSocket. Events that arrived before the failure are delivered first. A connection that is lost is opened again up to `maxReconnectAttempts` times (5 by default), and `stream.on("reconnecting", handler)` reports each attempt. A new connection resumes after the last event, also when the server redirects the stream to another origin; sign-in details still stay behind. In a browser that origin has to allow the `Last-Event-ID` header.
 
 ### Remote queries and offline edits
 

@@ -170,13 +170,30 @@ describe("a catalogue or bundle", () => {
 });
 
 describe("redirects", () => {
-  it("keep a stream's resume cursor on the origin that issued it", async () => {
+  it("keep a stream's resume cursor, and no sign-in detail, when it reconnects on another host", async () => {
+    await using client = createHonua({ ...SIGN_IN, baseUrl: configured.origin });
+    const url = `${configured.origin}/moved/events`;
+    const stream = await client.stream(url, { url, transport: "sse", reconnect: true, headers: SOURCE_HEADERS });
+    const events = stream[Symbol.asyncIterator]();
+    for (const cursor of ["place-1", "place-1"]) expect((await events.next()).value).toMatchObject({ cursor });
+    await stream.close();
+    for (const server of [configured, other]) {
+      expect(server.requests.slice(0, 2).map(({ headers }) => headers["last-event-id"])).toEqual([
+        undefined,
+        "place-1",
+      ]);
+    }
+    expectSignedIn(configured);
+    expectSourceHeaders(configured);
+    expectNoSecrets(other);
+  });
+
+  it("keep the cursor an app resumes a stream from", async () => {
     await using client = createHonua({ baseUrl: configured.origin });
     const url = `${configured.origin}/moved/events`;
     const stream = await client.stream(url, { url, transport: "sse", cursor: "resume-7", reconnect: false });
     await stream[Symbol.asyncIterator]().next();
-    expect(configured.requests.map(({ headers }) => headers["last-event-id"])).toEqual(["resume-7"]);
-    expect(other.requests.map(({ headers }) => headers["last-event-id"])).toEqual([undefined]);
+    expect(other.requests.map(({ headers }) => headers["last-event-id"])).toEqual(["resume-7"]);
   });
 
   it("stop after a bounded number of steps", async () => {

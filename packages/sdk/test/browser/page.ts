@@ -1,3 +1,4 @@
+import { createHonua } from "@honua/sdk";
 import { type RequestKindName, sendRequestKind } from "../support/request-kinds.js";
 import { BEARER_ONLY, SIGN_IN, SOURCE_HEADERS } from "../support/sign-in.js";
 
@@ -24,4 +25,17 @@ async function send({ name, root, baseUrl, credentials }: PageRequest): Promise<
   }
 }
 
-Object.assign(globalThis, { send });
+/** Read a stream over two connections. Resolves to the cursors of its events, or to the error message. */
+async function readTwice({ root, credentials }: Omit<PageRequest, "name">): Promise<unknown[] | string> {
+  await using client = createHonua({ ...CREDENTIALS[credentials], baseUrl: root });
+  const url = `${root}/events`;
+  const stream = await client.stream(url, { url, transport: "sse", reconnect: true, maxReconnectAttempts: 0 });
+  const events = stream[Symbol.asyncIterator]();
+  try {
+    return [(await events.next()).value.cursor, (await events.next()).value.cursor];
+  } catch (error) {
+    return String(error);
+  }
+}
+
+Object.assign(globalThis, { send, readTwice });
