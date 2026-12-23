@@ -5,6 +5,18 @@ import { join } from "node:path";
 const root = join(import.meta.dirname, "..");
 const { packages: locked, lockfileVersion } = JSON.parse(readFileSync(join(root, "package-lock.json"), "utf8"));
 
+const lockedVersions = (peers) =>
+  Object.fromEntries(peers.map((peer) => [peer, locked[`node_modules/${peer}`].version]));
+
+const writeManifest = (cwd, dependencies) =>
+  writeFileSync(join(cwd, "package.json"), JSON.stringify({ private: true, type: "module", dependencies }));
+
+/** Ask for one version of our packages as the registry holds them. */
+export function preparePublishedConsumer(cwd, workspaces, { version, peers }) {
+  const published = Object.fromEntries(workspaces.map((workspace) => [locked[`packages/${workspace}`].name, version]));
+  writeManifest(cwd, { ...published, ...lockedVersions(peers) });
+}
+
 // Replace workspace links with the packed artifacts and retain the registry hashes from npm ci.
 export function prepareConsumer(cwd, workspaces, peers = []) {
   const dependencies = {};
@@ -19,7 +31,7 @@ export function prepareConsumer(cwd, workspaces, peers = []) {
     dependencies[pkg.name] = resolved;
     packages[`node_modules/${pkg.name}`] = { ...pkg, resolved, integrity: packed.integrity };
   }
-  for (const peer of peers) dependencies[peer] = locked[`node_modules/${peer}`].version;
+  Object.assign(dependencies, lockedVersions(peers));
 
   const required = new Set(Object.keys(dependencies));
   for (const name of required) {
@@ -29,7 +41,7 @@ export function prepareConsumer(cwd, workspaces, peers = []) {
     packages[key] = pkg;
     for (const dep of Object.keys(pkg.dependencies ?? {})) required.add(dep);
   }
-  writeFileSync(join(cwd, "package.json"), JSON.stringify({ private: true, type: "module", dependencies }));
+  writeManifest(cwd, dependencies);
   writeFileSync(join(cwd, "package-lock.json"), JSON.stringify({ lockfileVersion, packages }));
 }
 

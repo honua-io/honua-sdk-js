@@ -3,6 +3,8 @@ import { environment, readSuiteFile, resetData } from "../environment.js";
 import { clearFaults, clearLogs } from "../fault-proxy.js";
 import { buildDashboard, driveMap, saveOnce } from "./browser.js";
 import { explainFailures, keepCredentials } from "./failures.js";
+import { followChanges } from "./live-updates.js";
+import { shareClient } from "./load.js";
 import { resolveConflict, roundTrip } from "./offline.js";
 import {
   combineConditions,
@@ -38,6 +40,7 @@ const SCENARIOS: Readonly<Record<string, Scenario>> = {
   R13: keepCredentials,
   R14: readUnderPrefix,
   R15: combineConditions,
+  R16: shareClient,
   W01: readReceipts,
   W02: loseReply,
   W03: retryInOrder,
@@ -45,6 +48,7 @@ const SCENARIOS: Readonly<Record<string, Scenario>> = {
   W05: roundTrip,
   W08: resolveConflict,
   W09: transferAttachments,
+  W10: followChanges,
   U01: buildDashboard,
   U02: driveMap,
   U03: saveOnce,
@@ -52,13 +56,15 @@ const SCENARIOS: Readonly<Record<string, Scenario>> = {
 /** These only read and set no faults, so they may share the server. Paging in fives takes minutes. */
 const ONLY_READS = new Set(["R01", "R02", "R04", "R06", "R07", "R08", "R10", "R12", "R15"]);
 const CONCURRENT_READS = 4;
-const CHANGES_DATA = new Set(["R05", "R09", "W01", "W02", "W03", "W04", "W05", "W08", "W09", "U03"]);
+const CHANGES_DATA = new Set(["R05", "R09", "W01", "W02", "W03", "W04", "W05", "W08", "W09", "W10", "U03"]);
 
 interface ListedScenario {
   readonly id: string;
   readonly tier: string;
   readonly tierOverrides?: readonly { readonly when: Parameters; readonly tier: string }[];
   readonly appliesTo: { readonly sdks: readonly string[]; readonly transports: readonly string[] };
+  /** Combinations that cannot occur. */
+  readonly exceptions?: readonly { readonly when: Parameters }[];
   readonly parameters?: Readonly<Record<string, readonly (string | number)[]>>;
 }
 
@@ -68,10 +74,16 @@ const combinations = (parameters: ListedScenario["parameters"] = {}): Parameters
     [{}],
   );
 
+const matches =
+  (values: Parameters) =>
+  ({ when }: { readonly when: Parameters }): boolean =>
+    Object.entries(when).every(([name, value]) => values[name] === value);
+
+const canOccur = ({ exceptions = [] }: ListedScenario, values: Parameters): boolean =>
+  !exceptions.some(matches(values));
+
 function runsAtTier({ tier, tierOverrides = [] }: ListedScenario, values: Parameters): boolean {
-  const override = tierOverrides.find(({ when }) =>
-    Object.entries(when).every(([name, value]) => values[name] === value),
-  );
+  const override = tierOverrides.find(matches(values));
   return TIERS.indexOf(override?.tier ?? tier) <= TIERS.indexOf(environment.tier);
 }
 
@@ -88,7 +100,10 @@ function listCases(): ScenarioCase[] {
         .filter((transport) => transport in readPaths)
         .flatMap((transport) =>
           combinations(scenario.parameters)
-            .filter((parameters) => runsAtTier(scenario, { ...parameters, transport }))
+            .filter((parameters) => {
+              const values = { ...parameters, transport };
+              return canOccur(scenario, values) && runsAtTier(scenario, values);
+            })
             .filter((parameters) =>
               READ_PATH_PARAMETERS.every(
                 (name) => !(name in parameters) || readPaths[transport].includes(String(parameters[name])),
@@ -165,4 +180,6 @@ const results = [
   )),
 ];
 const suiteVersion = readSuiteFile("scenarios.v1.json").version;
-writeFileSync(resultsPath, JSON.stringify({ sdk: SDK, suiteVersion, results }, null, 2));
+/** Set when the packages came from the registry. */
+const packageVersion = process.env.SDK_CONFORMANCE_PACKAGE_VERSION;
+writeFileSync(resultsPath, JSON.stringify({ sdk: SDK, suiteVersion, packageVersion, results }, null, 2));

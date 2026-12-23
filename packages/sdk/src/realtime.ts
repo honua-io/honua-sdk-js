@@ -75,7 +75,11 @@ export function createFeatureStream<P extends Record<string, unknown> = Record<s
     try {
       const { followStream } = await import("./stream-connection.js");
       const url = transport.resolveUrl(address);
-      await followStream({ url, transport, options, signal, cursor: () => lastCursor, receive, setState });
+      const moveCursor = (cursor: string | undefined) => {
+        lastCursor = cursor;
+      };
+      const cursor = () => lastCursor;
+      await followStream({ url, transport, options, signal, cursor, moveCursor, receive, setState });
       events.end();
       setState({ state: "closed" });
     } catch (cause) {
