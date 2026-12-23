@@ -1,3 +1,4 @@
+import { headersWithinOrigin, sameOrigin } from "./credential-scope.js";
 import {
   HonuaAbortError,
   HonuaAuthError,
@@ -9,6 +10,7 @@ import {
   createFailureReceipt,
   parseRetryAfterMs,
 } from "./errors.js";
+import { fetchWithinScope } from "./redirects.js";
 import type { HonuaFieldFailure, HonuaOptions } from "./types.js";
 
 const RETRYABLE_STATUSES = new Set([408, 429, 502, 503, 504]);
@@ -18,6 +20,8 @@ const DEFAULT_RETRIES = 2;
 export interface HttpRequestOptions {
   readonly method?: string;
   readonly headers?: Readonly<Record<string, string>>;
+  /** Address the headers were set for, when it is not the requested one; only its origin receives them. */
+  readonly headersFor?: string;
   readonly body?: BodyInit | null;
   readonly signal?: AbortSignal;
   readonly timeoutMs?: number;
@@ -27,11 +31,9 @@ export interface HttpRequestOptions {
 export interface HttpTransport {
   readonly defaultLayerProtocol: "grpc" | "geoservices";
   readonly baseUrl?: string;
-  readonly fetchImpl: typeof globalThis.fetch;
   readonly timeoutMs: number;
   readonly retries: number;
   resolveUrl(pathOrUrl: string): string;
-  buildHeaders(extra?: Readonly<Record<string, string>>): Promise<Record<string, string>>;
   request<T = Response>(
     url: string,
     options?: HttpRequestOptions,
@@ -187,11 +189,8 @@ export function createHttpTransport(options: HonuaOptions = {}): HttpTransport {
     return `${baseUrl}/${trimLeadingSlashes(pathOrUrl)}`;
   }
 
-  async function buildHeaders(extra?: Readonly<Record<string, string>>): Promise<Record<string, string>> {
-    const merged: Record<string, string> = {};
-    if (options.headers) {
-      Object.assign(merged, options.headers);
-    }
+  async function signInHeaders(): Promise<Record<string, string>> {
+    const merged: Record<string, string> = { ...options.headers };
     if (options.apiKey) {
       merged["X-API-Key"] = options.apiKey;
     }
@@ -201,10 +200,12 @@ export function createHttpTransport(options: HonuaOptions = {}): HttpTransport {
         merged.Authorization = tokenValue.startsWith("Bearer ") ? tokenValue : `Bearer ${tokenValue}`;
       }
     }
-    if (extra) {
-      Object.assign(merged, extra);
-    }
     return merged;
+  }
+
+  async function buildHeaders(target: string, requested: string, req: HttpRequestOptions) {
+    const signIn = sameOrigin(target, baseUrl ?? "") ? await signInHeaders() : {};
+    return { ...signIn, ...headersWithinOrigin(req.headers, req.headersFor ?? requested, target) };
   }
 
   async function executeRequest<T>(
@@ -212,7 +213,7 @@ export function createHttpTransport(options: HonuaOptions = {}): HttpTransport {
     req: HttpRequestOptions = {},
     consume?: (response: Response) => Promise<T>,
   ): Promise<T> {
-    const url = resolveUrl(urlOrPath);
+    const requestedUrl = resolveUrl(urlOrPath);
     const method = req.method ?? "GET";
     const maxRetries = req.retries ?? retries;
     const effectiveTimeout = req.timeoutMs ?? timeoutMs;
@@ -221,7 +222,8 @@ export function createHttpTransport(options: HonuaOptions = {}): HttpTransport {
       if (req.signal?.aborted) {
         throw new HonuaAbortError();
       }
-      const headers = await buildHeaders(req.headers);
+      let url = requestedUrl;
+      let headers = await buildHeaders(url, requestedUrl, req);
       let timedOut = false;
       let keepSignalConnected = false;
       let timer: ReturnType<typeof setTimeout> | undefined;
@@ -249,11 +251,16 @@ export function createHttpTransport(options: HonuaOptions = {}): HttpTransport {
       }
 
       try {
-        const response = await fetchImpl(url, {
-          method,
+        const response = await fetchWithinScope({
+          url,
           headers,
-          body: req.body,
-          signal: fetchSignal,
+          init: { method, body: req.body, signal: fetchSignal },
+          fetchImpl,
+          headersFor: async (target) => {
+            headers = await buildHeaders(target, requestedUrl, req);
+            url = target;
+            return headers;
+          },
         });
 
         if (response.ok) {
@@ -374,12 +381,15 @@ export function createHttpTransport(options: HonuaOptions = {}): HttpTransport {
   return {
     baseUrl,
     defaultLayerProtocol: options.transport === "grpc-web" ? "grpc" : "geoservices",
-    fetchImpl,
     timeoutMs,
     retries,
     resolveUrl,
-    buildHeaders,
     request: executeRequest,
     json,
   };
+}
+
+/** Transport for helpers that take no client: one attempt, bounded only by the caller's signal. */
+export function createSingleAttemptTransport(options: HonuaOptions = {}): HttpTransport {
+  return createHttpTransport({ ...options, retries: 0, timeoutMs: 0 });
 }

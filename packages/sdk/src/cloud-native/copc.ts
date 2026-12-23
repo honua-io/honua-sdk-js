@@ -1,4 +1,5 @@
-import { HonuaHttpError, HonuaValidationError } from "../errors.js";
+import { HonuaValidationError } from "../errors.js";
+import { createSingleAttemptTransport } from "../http.js";
 import type { CopcHeaderInfo, CopcVlrInfo } from "./types.js";
 
 function readAscii(bytes: Uint8Array, offset: number, length: number): string {
@@ -24,12 +25,10 @@ async function fetchCopcBytes(
   if (options.buffer) {
     return options.buffer instanceof Uint8Array ? options.buffer : new Uint8Array(options.buffer);
   }
-  const fetchImpl = options.fetch ?? globalThis.fetch.bind(globalThis);
-  const res = await fetchImpl(url, {
+  const res = await createSingleAttemptTransport({ fetch: options.fetch }).request(url, {
     headers: { Range: "bytes=0-1023", ...options.headers },
     signal: options.signal,
   });
-  if (!res.ok) throw new HonuaHttpError(res.status, res.statusText || `HTTP ${res.status}`, { url, method: "GET" });
   return new Uint8Array(await res.arrayBuffer());
 }
 

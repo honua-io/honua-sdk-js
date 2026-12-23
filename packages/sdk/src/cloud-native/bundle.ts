@@ -1,12 +1,13 @@
 import { createCogSource } from "../cog-source.js";
+import { headersWithinOrigin } from "../credential-scope.js";
 import { HonuaCapabilityNotSupportedError } from "../errors.js";
 import { createRemoteFeatureSource } from "../feature-source.js";
 import { createGeoParquetSource } from "../geoparquet.js";
-import { CLIENT_TRANSPORTS, type HttpTransport, createHttpTransport } from "../http.js";
+import { CLIENT_TRANSPORTS, type HttpTransport, createHttpTransport, createSingleAttemptTransport } from "../http.js";
 import { createPMTilesSource } from "../pmtiles.js";
 import type { HonuaClient, HonuaOptions, HonuaSource, OpenOptions, SourceMetadata } from "../types.js";
-import { type ZarrStore, openZarrStore } from "../zarr/index.js";
-import { openFlatGeobufSource } from "./flatgeobuf.js";
+import { type ZarrStore, openZarrStoreOver } from "../zarr/store.js";
+import { createFlatGeobufSource } from "./flatgeobuf.js";
 import type {
   ClassifiedCloudNativeAsset,
   CloudNativeAssetKind,
@@ -134,13 +135,11 @@ export function resolveLayerBundle(
 }
 
 export function resolveCloudNativeTransport(
-  client?: HonuaClient | HonuaOptions,
-  options?: { readonly fetch?: typeof globalThis.fetch; readonly headers?: Readonly<Record<string, string>> },
+  client: HonuaClient | HonuaOptions | undefined,
+  fetchImpl?: typeof globalThis.fetch,
 ): HttpTransport {
-  if (client) {
-    return CLIENT_TRANSPORTS.get(client as object) ?? createHttpTransport(client as HonuaOptions);
-  }
-  return createHttpTransport({ fetch: options?.fetch, headers: options?.headers });
+  if (!client) return createSingleAttemptTransport({ fetch: fetchImpl });
+  return CLIENT_TRANSPORTS.get(client as object) ?? createHttpTransport(client as HonuaOptions);
 }
 
 export async function openClassifiedAsset(
@@ -148,7 +147,7 @@ export async function openClassifiedAsset(
   client?: HonuaClient | HonuaOptions,
   options: OpenLayerBundleOptions = {},
 ): Promise<HonuaSource<Record<string, unknown>> | ZarrStore> {
-  const transport = resolveCloudNativeTransport(client, options);
+  const transport = resolveCloudNativeTransport(client, options.fetch);
   const mergedOpts: OpenOptions = { id: options.id ?? asset.key, headers: options.headers, signal: options.signal };
   const driver = options.driver;
   switch (asset.kind) {
@@ -162,21 +161,14 @@ export async function openClassifiedAsset(
         ...mergedOpts,
         driver: options.drivers?.hyparquet ?? driver,
       });
-    case "flatgeobuf": {
-      const authHeaders = await transport.buildHeaders(options.headers);
-      return openFlatGeobufSource(asset.href, {
+    case "flatgeobuf":
+      return createFlatGeobufSource(asset.href, client && transport, {
         ...mergedOpts,
-        headers: Object.keys(authHeaders).length > 0 ? authHeaders : undefined,
-        fetch: options.fetch ?? (client ? transport.fetchImpl : undefined),
+        fetch: options.fetch,
         driver: (options.drivers?.flatgeobuf ?? driver) as FlatGeobufDriverLike | undefined,
       });
-    }
     case "zarr":
-      return openZarrStore(asset.href, {
-        fetch: transport.fetchImpl,
-        headers: await transport.buildHeaders(options.headers),
-        signal: options.signal,
-      });
+      return openZarrStoreOver(transport, asset.href, options);
     case "geojson":
       return createRemoteFeatureSource(asset.href, transport, { ...mergedOpts, protocol: "geojson" });
     default:
@@ -278,24 +270,42 @@ type LayerBundleInput =
     }
   | readonly ClassifiedCloudNativeAsset[];
 
+export type SourceHeaders = OpenLayerBundleOptions["headers"];
+
+export interface LayerBundleAccess {
+  readonly client?: HonuaClient | HonuaOptions;
+  /** Caller headers for one asset address. */
+  headersFor(href: string): SourceHeaders;
+}
+
 /** Open a unified hybrid `CloudNativeLayerBundle` pairing fast tiled visualization with analytical queries. */
 export async function openLayerBundle<P extends Record<string, unknown> = Record<string, unknown>>(
   itemOrAssets: LayerBundleInput,
   client?: HonuaClient | HonuaOptions,
   options: OpenLayerBundleOptions = {},
 ): Promise<CloudNativeLayerBundle<P>> {
+  const documentUrl = options.baseUrl ?? ("url" in itemOrAssets ? itemOrAssets.url : undefined);
+  return openLayerBundleWithAccess<P>(itemOrAssets, options, {
+    client,
+    headersFor: (href) => headersWithinOrigin(options.headers, documentUrl ?? href, href),
+  });
+}
+
+export async function openLayerBundleWithAccess<P extends Record<string, unknown>>(
+  itemOrAssets: LayerBundleInput,
+  options: OpenLayerBundleOptions,
+  { client, headersFor }: LayerBundleAccess,
+): Promise<CloudNativeLayerBundle<P>> {
+  const openAsset = (asset: ClassifiedCloudNativeAsset) =>
+    openClassifiedAsset(asset, client, { ...options, id: asset.key, headers: headersFor(asset.href) });
   const resolved: ResolvedLayerBundle =
     "mode" in itemOrAssets && "visual" in itemOrAssets && "data" in itemOrAssets
       ? itemOrAssets
       : "assets" in itemOrAssets
         ? resolveLayerBundle(itemOrAssets.assets, options.baseUrl)
         : resolveLayerBundle(itemOrAssets, options.baseUrl);
-  const visualSource = resolved.visual
-    ? await openClassifiedAsset(resolved.visual, client, { ...options, id: resolved.visual.key })
-    : null;
-  const dataSource = resolved.data
-    ? ((await openClassifiedAsset(resolved.data, client, { ...options, id: resolved.data.key })) as HonuaSource<P>)
-    : null;
+  const visualSource = resolved.visual ? await openAsset(resolved.visual) : null;
+  const dataSource = resolved.data ? ((await openAsset(resolved.data)) as HonuaSource<P>) : null;
   const primaryHonua =
     dataSource ?? (visualSource && "query" in visualSource ? (visualSource as HonuaSource<P>) : null);
   const id =

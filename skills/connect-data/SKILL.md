@@ -19,7 +19,7 @@ import type { Feature, Polygon } from "geojson";
 interface Parcel { [key: string]: unknown; tmk: string; zone: string; assessed_value: number; }
 interface RawGeoParquet { version: string; primary_column: string; columns: Record<string, { crs?: string }>; }
 export async function screenDatasets(parcels: readonly Feature<Polygon, Parcel>[], rawMeta: RawGeoParquet, maplibregl?: MapLibreProtocolHost): Promise<void> {
-  const honua = createHonua({ baseUrl: "https://demo.honua.io" }); // pass `{ fetch }` for custom transport
+  const honua = createHonua({ baseUrl: "https://demo.honua.io" }); // `apiKey`, `token` and `headers` go only to the `baseUrl` origin; for another host pass `headers` to `open()`
   const stopCog = maplibregl ? await registerCogProtocol(maplibregl, { colormap: "viridis" }) : undefined;
   try {
     const local = await honua.open({ id: "parcels", features: parcels });

@@ -1,6 +1,7 @@
 import type { BBox, Feature, Geometry } from "geojson";
-import { HonuaCapabilityNotSupportedError, HonuaHttpError } from "../errors.js";
+import { HonuaCapabilityNotSupportedError } from "../errors.js";
 import { computeFeaturesBBox, evaluateFilter } from "../filter.js";
+import { type HttpTransport, createSingleAttemptTransport } from "../http.js";
 import type { HonuaQuery, HonuaSource, QueryResult, SourceMetadata } from "../types.js";
 import type { FlatGeobufDriverLike, FlatGeobufOptions } from "./types.js";
 
@@ -14,27 +15,31 @@ async function loadFlatGeobufDriver(id: string, driver?: FlatGeobufDriverLike): 
   return mod;
 }
 
+interface FlatGeobufFile {
+  readonly id: string;
+  readonly url: string;
+  readonly options: FlatGeobufOptions;
+  readonly transport?: HttpTransport;
+}
+
 async function resolveFlatGeobufInput(
-  url: string,
-  options: FlatGeobufOptions,
-  signal?: AbortSignal,
+  { url, options, transport }: FlatGeobufFile,
+  signal = options.signal,
 ): Promise<string | ReadableStream<Uint8Array> | Uint8Array> {
   const hasHeaders = Boolean(options.headers && Object.keys(options.headers).length > 0);
-  const effectiveSignal = signal ?? options.signal;
-  if (!options.fetch && !hasHeaders && !effectiveSignal) return url;
-  const fetchImpl = options.fetch ?? globalThis.fetch.bind(globalThis);
-  const res = await fetchImpl(url, { headers: options.headers, signal: effectiveSignal });
-  if (!res.ok) throw new HonuaHttpError(res.status, res.statusText || `HTTP ${res.status}`, { url, method: "GET" });
+  if (!transport && !options.fetch && !hasHeaders && !signal) return url;
+  const requester = transport ?? createSingleAttemptTransport({ fetch: options.fetch });
+  const res = await requester.request(url, { headers: options.headers, signal });
   return res.body ?? new Uint8Array(await res.arrayBuffer());
 }
 
 async function collectFlatGeobufFeatures<P extends Record<string, unknown>>(
-  source: { readonly id: string; readonly url: string; readonly options: FlatGeobufOptions },
+  source: FlatGeobufFile,
   query: HonuaQuery = {},
   signal?: AbortSignal,
 ): Promise<Feature<Geometry, P>[]> {
   const driver = await loadFlatGeobufDriver(source.id, source.options.driver);
-  const input = await resolveFlatGeobufInput(source.url, source.options, signal);
+  const input = await resolveFlatGeobufInput(source, signal);
   const rect = query.bbox
     ? { minX: query.bbox[0], minY: query.bbox[1], maxX: query.bbox[2], maxY: query.bbox[3] }
     : undefined;
@@ -69,7 +74,7 @@ function buildFlatGeobufMetadata(id: string, url: string): SourceMetadata {
 }
 
 async function queryFlatGeobuf<P extends Record<string, unknown>>(
-  ctx: { readonly id: string; readonly url: string; readonly options: FlatGeobufOptions },
+  ctx: FlatGeobufFile,
   query: HonuaQuery = {},
   signal?: AbortSignal,
 ): Promise<QueryResult<P>> {
@@ -101,6 +106,15 @@ export function openFlatGeobufSource<P extends Record<string, unknown> = Record<
   url: string,
   options: FlatGeobufOptions = {},
 ): HonuaSource<P> {
+  return createFlatGeobufSource<P>(url, undefined, options);
+}
+
+/** Read through `transport`; without one, let the driver make its own range requests when it can. */
+export function createFlatGeobufSource<P extends Record<string, unknown> = Record<string, unknown>>(
+  url: string,
+  transport: HttpTransport | undefined,
+  options: FlatGeobufOptions,
+): HonuaSource<P> {
   const id =
     options.id ??
     (url
@@ -108,7 +122,7 @@ export function openFlatGeobufSource<P extends Record<string, unknown> = Record<
       .pop()
       ?.replace(/\.fgb$/i, "") ||
       "flatgeobuf");
-  const ctx = { id, url, options };
+  const ctx: FlatGeobufFile = { id, url, options, transport };
   return {
     id,
     protocol: "geojson",
