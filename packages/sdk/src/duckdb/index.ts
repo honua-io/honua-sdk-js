@@ -259,12 +259,13 @@ function mapMetricResult(rows: readonly Record<string, unknown>[]): DuckDbAggreg
 const WHOLE_NUMBER_TYPE = /^U?(?:TINY|SMALL|BIG|HUGE)?INT(?:EGER)?$/;
 const FRACTION_TYPE = /^(?:DOUBLE|FLOAT|DECIMAL)/;
 
-const INSTANT_TIME = / ([\d:.]+)(?:([+-]\d\d)(:\d\d)?)?$/;
-
 /** DuckDB writes a space before the time, and leaves out the zone of UTC and the zero minutes of another zone. */
 const readInstant = (text: string): string =>
   utcText(
-    text.replace(INSTANT_TIME, (_match, time, hours, minutes = ":00") => `T${time}${hours ? hours + minutes : "Z"}`),
+    text
+      .replace(/ [\d:.]+$/, "$&Z")
+      .replace(/ .+[+-]\d\d$/, "$&:00")
+      .replace(" ", "T"),
   );
 
 /** The value that a row holds, from its text. A fraction that would lose digits stays a text. */
