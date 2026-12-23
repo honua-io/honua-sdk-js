@@ -20,6 +20,7 @@ import { moreRowsRemain } from "../page-signals.js";
 import { loadOnce } from "../page-tracker.js";
 import { makeQueryResult } from "../protocols-result.js";
 import { buildWhereClause } from "../protocols.js";
+import { requirePageBounds } from "../query/page-bounds.js";
 import type { HonuaQuery, QueryResult } from "../types.js";
 import type { GrpcContext } from "./source.js";
 import { spatialFilter } from "./spatial-filter.js";
@@ -76,12 +77,6 @@ function toFeature<P extends Record<string, unknown>>(wire: WireFeature): Featur
   };
 }
 
-function pageNumber(value = 0) {
-  if (!Number.isSafeInteger(value) || value < 0)
-    throw new HonuaValidationError("Expected a non-negative safe integer for pagination");
-  return BigInt(value);
-}
-
 type Mode = "query" | "count" | "extent";
 
 /** Learn the largest page after the server refused a larger one. */
@@ -124,8 +119,8 @@ async function send(query: HonuaQuery, ctx: GrpcContext, mode: Mode) {
     outFields: [...(query.fields ?? [])],
     outSr: { wkid: requestedEpsg(query) },
     returnGeometry: mode === "query" && query.includeGeometry !== false,
-    resultOffsetLong: pageNumber(query.offset),
-    resultRecordCountLong: pageNumber(query.limit),
+    resultOffsetLong: BigInt(query.offset ?? 0),
+    resultRecordCountLong: BigInt(query.limit ?? 0),
     returnCountOnly: mode === "count",
     returnExtentOnly: mode === "extent",
   });
@@ -139,8 +134,10 @@ async function send(query: HonuaQuery, ctx: GrpcContext, mode: Mode) {
   return fromBinary(QueryFeaturesResponseSchema, response.data);
 }
 
-export const queryFeatures = <P extends Record<string, unknown>>(query: HonuaQuery, ctx: GrpcContext) =>
-  readPartPages<P>(splitLongList(query, "grpc"), (part) => readFeatures<P>(part, ctx));
+export async function queryFeatures<P extends Record<string, unknown>>(query: HonuaQuery, ctx: GrpcContext) {
+  requirePageBounds(query);
+  return readPartPages<P>(splitLongList(query, "grpc"), (part) => readFeatures<P>(part, ctx));
+}
 
 async function readFeatures<P extends Record<string, unknown>>(
   query: HonuaQuery,

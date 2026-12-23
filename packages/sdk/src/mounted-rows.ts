@@ -1,6 +1,7 @@
 import type { BBox, FeatureCollection } from "geojson";
 import { hasGeometry } from "./filter.js";
-import { type LoadOptions, RowLoader, lonLatExtent } from "./query/row-loader.js";
+import { requireDrawable } from "./query/drawable.js";
+import { type LoadOptions, RowLoader, type RowScope, lonLatExtent } from "./query/row-loader.js";
 import type { FilterExpr, HonuaMapLike, HonuaQuery, HonuaSource, LoadedRows } from "./types.js";
 
 const MOVE_SETTLE_MS = 200;
@@ -66,6 +67,7 @@ export class MountedRows {
   /** The app shows its own features now, so a load in flight must not replace them. */
   release(): void {
     clearTimeout(this.#moveTimer);
+    this.#requestNumber += 1;
     this.#loader.cancel();
     this.#latest = this.#loadedRows = null;
   }
@@ -88,13 +90,27 @@ export class MountedRows {
     return southWest && northEast ? [southWest.lng, southWest.lat, northEast.lng, northEast.lat] : null;
   }
 
+  /** The rows for this request, or null when a newer one or the app has replaced it. */
+  async #loadDrawable(scope: RowScope, requestNumber: number) {
+    const { signal } = this.#options;
+    const loaded = await this.#loader.load(scope, signal);
+    const isReplaced = () => requestNumber !== this.#requestNumber;
+    if (!loaded) return null;
+    try {
+      await requireDrawable(this.#source, loaded, signal);
+    } catch (error) {
+      if (!isReplaced()) throw error;
+    }
+    return isReplaced() ? null : loaded;
+  }
+
   async #loadAndShow(): Promise<void> {
     this.#requestNumber += 1;
     const requestNumber = this.#requestNumber;
     this.#requestedArea = this.#visibleArea();
     const scope = { filter: this.#filter, visibleArea: this.#requestedArea };
     const { signal, reportError } = this.#options;
-    const loaded = await this.#loader.load(scope, signal).catch((error) => {
+    const loaded = await this.#loadDrawable(scope, requestNumber).catch((error) => {
       this.#requestedArea = null;
       if (!signal?.aborted) reportError(error);
       throw error;

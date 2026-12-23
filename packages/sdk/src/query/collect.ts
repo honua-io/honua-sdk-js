@@ -3,6 +3,7 @@ import { crsName, requestedEpsg } from "../crs.js";
 import { HonuaValidationError, assertNotAborted } from "../errors.js";
 import { trackPages } from "../page-tracker.js";
 import type { HonuaQuery, HonuaSource, QueryFeature, QueryResult } from "../types.js";
+import { requirePageBounds } from "./page-bounds.js";
 
 export interface CollectedFeatures<P> extends FeatureCollection<Geometry | null, P> {
   /** True when the limit ended the collection and matching rows may remain unread. */
@@ -28,14 +29,8 @@ export async function queryAll<P extends Record<string, unknown>>(
   query: HonuaQuery = {},
   options: { readonly signal?: AbortSignal } = {},
 ): Promise<CollectedFeatures<P>> {
+  requirePageBounds(query);
   const { offset = 0, limit } = query;
-  if (
-    !Number.isSafeInteger(offset) ||
-    offset < 0 ||
-    (limit !== undefined && (!Number.isSafeInteger(limit) || limit < 0))
-  ) {
-    throw new HonuaValidationError("Offset and limit must be non-negative safe integers");
-  }
   const features: QueryFeature<P>[] = [];
   const collection = { type: "FeatureCollection" as const, features };
   assertNotAborted(options.signal);

@@ -197,7 +197,10 @@ export interface HonuaQuery {
   readonly limit?: number;
   readonly offset?: number;
   readonly includeGeometry?: boolean;
-  /** EPSG code of the coordinates to return, as a number, `EPSG:<code>`, or an OGC URN or address. */
+  /**
+   * EPSG code of the coordinates to return, as a number, `EPSG:<code>`, or an OGC URN or address. A GeoParquet or
+   * FlatGeobuf file only gives those of its own system.
+   */
   readonly crs?: number | string;
 }
 
