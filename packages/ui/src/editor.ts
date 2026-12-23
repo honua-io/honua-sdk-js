@@ -215,23 +215,30 @@ export class HonuaEditorElement extends EditorBaseEl {
     const reg = key ? (getRegisteredHonuaSource(key) as Partial<EditorSourceLike> | null) : null;
     return reg && typeof reg.id === "string" && typeof reg.applyEdits === "function" ? (reg as EditorSourceLike) : null;
   }
-  /** Tell the caller and the page how the edit ended. `isCurrent`: the user is still on the feature it changed. */
-  #report(attempt: EditAttempt, submitted: SubmittedEdit, isCurrent: boolean): EditorSaveResult {
+  /** Apply a saved or queued edit to the context and describe how it ended. */
+  #settle(attempt: EditAttempt, submitted: SubmittedEdit): EditorSaveResult {
     const { operation, featureId } = attempt;
     const { outcome, batch, result } = submitted;
     const queued = batch !== undefined;
-    const isUnknown = outcome === "unknown";
     const ok = outcome === "saved" || outcome === "queued";
     const local = ok || queued ? attempt.commit(result) : { featureId };
     const nextStep = queued ? "It is queued and will be sent again." : "Repeat the action to retry the same edit.";
+    const isUnknown = outcome === "unknown";
     const error = isUnknown ? `Edit outcome unknown. ${nextStep} (${submitted.error})` : submitted.error;
-    if (isUnknown && !queued && isCurrent) this.#unresolved = attempt;
+    return { ok, ...local, operation, outcome, queued, result, batch, error };
+  }
+
+  /** Show the error, and keep an edit without an answer for the next save. */
+  #keepOutcome(attempt: EditAttempt, { outcome, queued, error }: EditorSaveResult): void {
+    if (outcome === "unknown" && !queued) this.#unresolved = attempt;
     else if (this.#unresolved === attempt) this.#unresolved = null;
-    if (isCurrent) this.#saveError = error ?? null;
-    const detail = { ...local, operation, outcome, queued, result, batch };
+    this.#saveError = error ?? null;
+  }
+
+  #announce({ ok, error, ...detail }: EditorSaveResult): void {
     if (ok) this.#emit("honua-edit-saved", detail);
-    else this.#emit("honua-edit-error", { ...detail, reason: isUnknown ? "unknown" : "save", error });
-    return { ok, ...detail, error };
+    else
+      this.#emit("honua-edit-error", { ...detail, reason: detail.outcome === "unknown" ? "unknown" : "save", error });
   }
 
   async #submit(snapshot: ExplorationSnapshot, attempt: EditAttempt): Promise<EditorSaveResult> {
@@ -245,7 +252,11 @@ export class HonuaEditorElement extends EditorBaseEl {
       const submitted: SubmittedEdit = source
         ? await submitEdit(attempt, { source, queue: this.#offlineQueue, isRetry })
         : { outcome: isRetry ? "unknown" : "failed", error: "No connected source" };
-      return this.#report(attempt, submitted, draft === this.#draft);
+      const isCurrent = draft === this.#draft;
+      const result = this.#settle(attempt, submitted);
+      if (isCurrent) this.#keepOutcome(attempt, result);
+      this.#announce(result);
+      return result;
     } finally {
       this.#saving = false;
       this.#redraw();

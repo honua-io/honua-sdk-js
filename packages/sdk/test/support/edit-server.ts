@@ -4,12 +4,8 @@ interface WireFeature {
   readonly geometry?: unknown;
 }
 
-/** A GeoServices layer that saves edits, remembers idempotency keys and can lose a reply after saving. */
-export function createEditServer(initial: readonly Attributes[] = []) {
+function createLayer(initial: readonly Attributes[]) {
   const rows = new Map(initial.map((row) => [Number(row.OBJECTID), row]));
-  const receipts = new Map<string, unknown>();
-  const requests: { readonly key: string | null; readonly form: URLSearchParams }[] = [];
-  let lostReplies = 0;
   let nextId = Math.max(0, ...rows.keys()) + 1;
 
   const apply = (form: URLSearchParams) => {
@@ -30,6 +26,15 @@ export function createEditServer(initial: readonly Attributes[] = []) {
     });
     return { addResults, updateResults, deleteResults };
   };
+  return { rows, apply };
+}
+
+/** A GeoServices layer that saves edits, remembers idempotency keys and can lose a reply after saving. */
+export function createEditServer(initial: readonly Attributes[] = []) {
+  const { rows, apply } = createLayer(initial);
+  const receipts = new Map<string, unknown>();
+  const requests: { readonly key: string | null; readonly form: URLSearchParams }[] = [];
+  let lostReplies = 0;
 
   const fetch = async (_input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const form = new URLSearchParams(String(init?.body));
