@@ -1,4 +1,5 @@
 import { HonuaValidationError } from "../errors.js";
+import { firstCount } from "../page-signals.js";
 
 export type ReplicaSyncModel = "perReplica" | "perLayer";
 
@@ -69,6 +70,29 @@ function layerGenerations(value: unknown, layers: readonly number[]): ReplicaLay
     throw new HonuaValidationError("Incomplete replica layerServerGens");
   }
   return rows.map(({ id, row }) => ({ id, serverGen: generation(row.serverGen) }));
+}
+
+const CHANGE_LISTS = [
+  ["adds", "addFeatures"],
+  ["updates", "updateFeatures"],
+  ["deletes", "deleteIds"],
+] as const;
+
+/** Changes of each layer. The server counts them, so a list that lost some of them is noticed. */
+export function readEdits(value: unknown): ResponseBody[] {
+  const edits = optionalRecords(value, "edits");
+  for (const layer of edits) {
+    for (const [count, list] of CHANGE_LISTS) {
+      const announced = firstCount(layer[count]) ?? 0;
+      const rows = layer[list];
+      if (announced <= (Array.isArray(rows) ? rows.length : 0)) continue;
+      throw new HonuaValidationError(
+        `The replica reply is incomplete: ${list} of layer ${layer.id} has fewer than ${announced} entries. The checkpoint did not move; synchronize again.`,
+        { code: "honua.replica.incomplete_reply" },
+      );
+    }
+  }
+  return edits;
 }
 
 /** Honua takes a single replicaServerGen acknowledgment even in perLayer mode. */

@@ -3,8 +3,11 @@ type HeaderMap = Readonly<Record<string, string>>;
 /** Stands in for the page address outside a browser, so that relative addresses only match each other. */
 const RELATIVE_ADDRESS_BASE = "http://relative.invalid/";
 
-/** Headers that describe the request and never identify the caller. */
-const DESCRIPTIVE_HEADERS = new Set(["accept", "content-type", "range", "x-grpc-web"]);
+/**
+ * Headers that describe the request and never identify the caller. A stream's position is one of them: a server that
+ * does not receive it starts at the present, and the events in between are lost.
+ */
+const DESCRIPTIVE_HEADERS = new Set(["accept", "content-type", "last-event-id", "range", "x-grpc-web"]);
 
 function originOf(address: string): string | undefined {
   const base = globalThis.document?.baseURI ?? globalThis.location?.href ?? RELATIVE_ADDRESS_BASE;

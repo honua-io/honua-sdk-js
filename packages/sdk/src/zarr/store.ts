@@ -1,5 +1,6 @@
 import { HonuaHttpError, HonuaValidationError } from "../errors.js";
 import { type HttpTransport, clientTransport, trimSlashes, trimTrailingSlashes } from "../http.js";
+import { readBytes } from "../server-reply.js";
 import type { HonuaClient } from "../types.js";
 
 export interface ZarrOpenOptions {
@@ -124,7 +125,7 @@ async function fetchChunk(
   const key = buildChunkKey(request.coords, sep, prefix);
   const url = cleanPath ? `${base}/${cleanPath}/${key}` : `${base}/${key}`;
   const { headers, signal } = request;
-  return transport.request(url, { headers, signal }, async (response) => new Uint8Array(await response.arrayBuffer()));
+  return transport.request(url, { headers, signal }, async (...reply) => new Uint8Array(await readBytes(...reply)));
 }
 
 function collectV3Arrays(v3: Record<string, unknown>): Record<string, ZarrArrayMetadata> {

@@ -1,7 +1,7 @@
 import type { BBox } from "geojson";
 import { HonuaValidationError } from "../errors.js";
 import { clientTransport, trimTrailingSlashes } from "../http.js";
-import { parseBody, rejectFailure } from "../server-reply.js";
+import { readData } from "../server-reply.js";
 import type { HonuaClient } from "../types.js";
 
 export interface CoverageRequestOptions {
@@ -105,9 +105,7 @@ export async function fetchCoverageSubset(
     { headers: { Accept: accept }, signal: options.signal },
     async (response, request) => {
       const contentType = response.headers.get("content-type") ?? "";
-      const data = await response.arrayBuffer();
-      const body = /json|xml/.test(contentType) ? parseBody(new TextDecoder().decode(data)) : undefined;
-      await rejectFailure(body, request);
+      const { data, body } = await readData(response, request);
       const json = body && typeof body === "object" ? { json: body as Record<string, unknown> } : {};
       return { url: response.url || path, contentType, data, ...json };
     },

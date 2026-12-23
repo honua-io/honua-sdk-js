@@ -1,5 +1,6 @@
 import { HonuaValidationError } from "../errors.js";
 import { clientTransport } from "../http.js";
+import { readBytes } from "../server-reply.js";
 import type { HonuaClient } from "../types.js";
 import type { CopcHeaderInfo, CopcVlrInfo } from "./types.js";
 
@@ -27,7 +28,7 @@ async function fetchCopcBytes(client: HonuaClient, url: string, options: CopcHea
   return clientTransport(client).request(
     url,
     { headers: { Range: "bytes=0-1023" }, signal: options.signal },
-    async (response) => new Uint8Array(await response.arrayBuffer()),
+    async (...reply) => new Uint8Array(await readBytes(...reply)),
   );
 }
 
