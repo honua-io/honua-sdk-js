@@ -1,8 +1,8 @@
 import type { BBox, Geometry } from "geojson";
 import { aggregateMetric, filterFeaturesBySearch } from "../cartography/format.js";
 import { HonuaCapabilityNotSupportedError, isHonuaError } from "../errors.js";
-import { compileFilter, filter } from "../filter.js";
-import { operationUrl, sourceAccess } from "../http.js";
+import { filter } from "../filter.js";
+import { sourceAccess } from "../http.js";
 import { moreRowsRemain } from "../page-signals.js";
 import { trackPages } from "../page-tracker.js";
 import { readRequest } from "../read-request.js";
@@ -13,7 +13,6 @@ const DEFAULT_HISTOGRAM_BINS = 10;
 const DEFAULT_TIMESERIES_BINS = 12;
 const STAT_VALUE = "stat_value";
 const STAT_COUNT = "stat_count";
-const WGS84_SR = { wkid: 4326 } as const;
 
 export type SourceAggregationStat = "count" | "sum" | "avg" | "min" | "max";
 export type SourceAggregationKind = SourceAggregationStat | "groupBy" | "histogram" | "timeseries";
@@ -106,6 +105,13 @@ const readRowAttrs = (rawRow: unknown): Props | null => {
   return attrs && typeof attrs === "object" ? (attrs as Props) : null;
 };
 
+/** The one shape that a query can name. More of them cannot be applied together. */
+function shapeOf({ ignoreFilters, spatialFilters = [] }: FilterScopeRequest): Geometry | undefined {
+  if (ignoreFilters) return undefined;
+  if (spatialFilters.length > 1) throw new HonuaCapabilityNotSupportedError("several spatial filters", "aggregation");
+  return spatialFilters[0];
+}
+
 function buildScopeQuery(request: FilterScopeRequest, search = "", fields?: readonly string[]): ScopeQuery {
   const exprs: FilterExpr[] = request.where ? [request.where] : [];
   if (!request.ignoreFilters) {
@@ -118,7 +124,7 @@ function buildScopeQuery(request: FilterScopeRequest, search = "", fields?: read
     exprs.push(clauses.length === 1 ? clauses[0] : filter.or(...clauses));
   }
   const combined = exprs.length <= 1 ? exprs[0] : filter.and(...exprs);
-  const intersects = request.ignoreFilters ? undefined : request.spatialFilters?.[0];
+  const intersects = shapeOf(request);
   return {
     ...(combined && { filter: combined }),
     ...(request.extent && { bbox: request.extent }),
@@ -126,42 +132,22 @@ function buildScopeQuery(request: FilterScopeRequest, search = "", fields?: read
   };
 }
 
-function serializeSpatial(request: FilterScopeRequest): string | null | undefined {
-  const geom = request.ignoreFilters ? undefined : request.spatialFilters?.[0];
-  const wrap = (body: Props) => JSON.stringify({ ...body, spatialReference: WGS84_SR });
-  if (!geom) {
-    const ext = request.extent;
-    return ext ? wrap({ xmin: ext[0], ymin: ext[1], xmax: ext[2], ymax: ext[3] }) : undefined;
-  }
-  if (geom.type === "Point") {
-    const [x, y, z] = geom.coordinates;
-    return wrap(z !== undefined ? { x, y, z } : { x, y });
-  }
-  if (geom.type === "MultiPoint") return wrap({ points: geom.coordinates });
-  if (geom.type === "LineString") return wrap({ paths: [geom.coordinates] });
-  if (geom.type === "MultiLineString") return wrap({ paths: geom.coordinates });
-  if (geom.type === "Polygon") return wrap({ rings: geom.coordinates });
-  return geom.type === "MultiPolygon" ? wrap({ rings: geom.coordinates.flat(1) }) : null;
-}
-
-function buildStatsUrl(sourceUrl: string, request: AggReq, config: ProviderConfig): string | null {
-  const geometry = serializeSpatial(request);
-  if (geometry === null) return null;
-  const combined = buildScopeQuery(request).filter;
+async function buildStatsUrl(source: HonuaSource<any>, request: AggReq, config: ProviderConfig): Promise<string> {
+  const { buildQueryUrl } = await import("../protocols.js");
+  const { id, protocol, url: base = "" } = source;
+  const rows = buildQueryUrl(buildScopeQuery(request), { id, protocol, base, isStatic: false });
   const fallbackCount = request.kind === "groupBy" || request.kind === "count" ? "*" : (request.field ?? "*");
   const cntField = config.objectIdField ?? config.countField ?? fallbackCount;
   const countDef = { statisticType: "count", onStatisticField: cntField, outStatisticFieldName: STAT_COUNT };
   const stat = request.kind === "groupBy" ? (request.stat ?? "count") : request.kind;
   const target = request.kind === "groupBy" ? request.valueField : request.field;
   const valDef = { statisticType: stat, onStatisticField: target ?? "*", outStatisticFieldName: STAT_VALUE };
-  const url = operationUrl(sourceUrl, "query");
+  const url = new URL(rows.url);
   for (const [key, value] of Object.entries({
     f: "json",
-    where: combined ? compileFilter(combined, "sql") : "1=1",
     returnGeometry: "false",
     outStatistics: JSON.stringify(stat === "count" || !target ? [countDef] : [valDef, countDef]),
     ...(request.kind === "groupBy" && request.field && { groupByFieldsForStatistics: request.field }),
-    ...(geometry && { geometry, inSR: "4326" }),
   }))
     url.searchParams.set(key, value);
   return url.toString();
@@ -202,9 +188,8 @@ async function tryServerStatistics<P extends Props>(
 ): Promise<AggRes | null> {
   const access = sourceAccess(source);
   if (!config.enableServerStatistics || !access || source.protocol !== "geoservices" || !source.url) return null;
-  const url = buildStatsUrl(source.url, request, config);
-  if (!url) return null;
   try {
+    const url = await buildStatsUrl(source, request, config);
     const { headers, transport } = access;
     const { url: address, options } = await readRequest(url, source.protocol);
     const { retries } = transport;

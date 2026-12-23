@@ -1,5 +1,11 @@
-import { HonuaCapabilityNotSupportedError, type HonuaStream, type StreamOptions, createHonua } from "@honua/sdk";
-import { afterEach, expect, it, vi } from "vitest";
+import {
+  HonuaCapabilityNotSupportedError,
+  type HonuaOptions,
+  type HonuaStream,
+  type StreamOptions,
+  createHonua,
+} from "@honua/sdk";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { change, eventReply, streamReply } from "./support/event-stream.js";
 
 const url = "https://stream.example/events";
@@ -241,4 +247,45 @@ it("finishes a waiting reader at once when closed, although the connection is sl
   void stream.close();
   expect(await waiting).toEqual({ value: undefined, done: true });
   expect(await stream[Symbol.asyncIterator]().next()).toEqual({ value: undefined, done: true });
+});
+
+describe("a WebSocket, which cannot carry headers", () => {
+  const server = "https://gis.example";
+  const layer = { id: "fleet", features: [] };
+
+  beforeEach(() => vi.stubGlobal("WebSocket", FakeWebSocket));
+
+  it.each<[string, HonuaOptions, StreamOptions]>([
+    ["an API key", { apiKey: "secret-key" }, {}],
+    ["a token", { token: "secret-token" }, {}],
+    ["a token callback", { token: () => "secret-token" }, {}],
+    ["headers of the client", { headers: { Authorization: "secret-token" } }, {}],
+    ["headers of the stream", {}, { headers: { "X-API-Key": "secret-key" } }],
+  ])("is refused before it opens when the server is to receive %s", async (_name, options, streamOptions) => {
+    for (const address of ["/events", "https://gis.example/events", "wss://gis.example/events"]) {
+      const client = createHonua({ baseUrl: server, ...options });
+      const stream = await client.stream(layer, { url: address, transport: "websocket", ...streamOptions });
+      const { error } = await drain(stream);
+      expect(error).toBeInstanceOf(HonuaCapabilityNotSupportedError);
+      expect(String(error)).toMatch(/sign-in.*"sse"/);
+      expect(String(error)).not.toContain("secret");
+    }
+    expect(FakeWebSocket.last).toBeUndefined();
+  });
+
+  it("opens at another origin without the sign-in of the client", async () => {
+    const client = createHonua({ baseUrl: server, apiKey: "secret-key", token: "secret-token" });
+    await client.stream(layer, { url: "wss://other.example/events" });
+    await vi.waitFor(() => expect(FakeWebSocket.last).toBeDefined());
+    expect(FakeWebSocket.last?.url.href).toBe("wss://other.example/events");
+    await client.dispose();
+  });
+
+  it("opens at the server when there is no sign-in to send", async () => {
+    const client = createHonua({ baseUrl: server });
+    const accept = { headers: { Accept: "application/json" } };
+    await client.stream(layer, { url: "/events", transport: "websocket", ...accept });
+    await vi.waitFor(() => expect(FakeWebSocket.last?.url.href).toBe("wss://gis.example/events"));
+    await client.dispose();
+  });
 });
