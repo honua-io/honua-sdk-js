@@ -65,7 +65,7 @@ export async function planFieldWork(draft: Feature<Point, { siteId: string; note
   const { geometry, distanceMeters, durationSeconds } = await route([origin, [-156.42, 20.91]], { mode: "drive" });
   const places = await createGeocoder({ baseUrl: "https://demo.honua.io" }).forward("Wailuku", { limit: 3 });
   const honua = createHonua({ baseUrl: "https://demo.honua.io" });
-  const queue = createOfflineQueue({ storageKey: "honua:field-queue" }); // localStorage + in-memory fallback
+  const queue = createOfflineQueue({ storageKey: "honua:field-queue" }); // localStorage; full or blocked storage throws HonuaOfflineStorageError; { storage: null } = memory only
   queue.enqueue("inspections", { adds: [draft] }); const pending = queue.pending();
   try { if (pending.length > 0) await queue.flush(() => honua.layer("field", 0)); console.log(mins, geometry.type, distanceMeters, durationSeconds, pending[0]?.id, places.length); }
   finally { await honua.dispose(); }

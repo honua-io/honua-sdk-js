@@ -1,19 +1,22 @@
-import type { Feature, Geometry } from "geojson";
-import { indeterminateEdit, indeterminateEditError, verifyReceipt } from "./edit-receipts.js";
+import { indeterminateEdit, indeterminateEditError, isLostReply, verifyReceipt } from "./edit-receipts.js";
 import { parseFeatureJson } from "./feature-json.js";
 import { type HttpTransport, operationPath } from "./http.js";
 import { toGsGeom } from "./protocols.js";
-import type { EditItemResult, EditOptions, EditResult, FeatureEdits, OpenOptions, SourceProtocol } from "./types.js";
+import type {
+  EditItemResult,
+  EditOptions,
+  EditResult,
+  FeatureEdits,
+  FeatureUpdate,
+  OpenOptions,
+  SourceProtocol,
+} from "./types.js";
 
 const isStr = (v: unknown): v is string => typeof v === "string";
 const isObj = (v: unknown): v is Record<string, unknown> => Boolean(v && typeof v === "object");
 const isId = (v: unknown): v is string | number => isStr(v) || typeof v === "number";
 
-function toGsFeat(
-  f: Feature<Geometry | null, Record<string, unknown>>,
-  id: string,
-  field: string,
-): Record<string, unknown> {
+function toGsFeat(f: FeatureUpdate, id: string, field: string): Record<string, unknown> {
   const attributes: Record<string, unknown> = { ...f.properties };
   if (f.id !== undefined && !Object.keys(attributes).some((key) => key.toLowerCase() === field.toLowerCase())) {
     attributes[field] = f.id;
@@ -117,6 +120,23 @@ async function readEditReceipt(response: Response): Promise<string> {
   }
 }
 
+interface EditRequest {
+  readonly url: string;
+  readonly headers: Record<string, string>;
+  readonly body: string;
+  readonly signal?: AbortSignal;
+}
+
+async function sendEdits(transport: HttpTransport, { url, ...request }: EditRequest): Promise<string> {
+  try {
+    return await transport.request(url, { method: "POST", retries: 0, ...request }, readEditReceipt);
+  } catch (error) {
+    // Only a key makes it safe to send the same edits again.
+    if (isLostReply(error) && !request.headers["Idempotency-Key"]) throw indeterminateEditError(undefined, error);
+    throw error;
+  }
+}
+
 async function postWfs(
   edits: FeatureEdits,
   ctx: EditContext,
@@ -134,8 +154,7 @@ async function postWfs(
     namespaceUri: ctx.options.namespaceUri,
     geometryProperty: ctx.options.geometryProperty,
   });
-  const init = { method: "POST" as const, signal, retries: 0, headers, body };
-  const text = await ctx.transport.request(ctx.base, init, readEditReceipt);
+  const text = await sendEdits(ctx.transport, { url: ctx.base, headers, body, signal });
   return text.trimStart().startsWith("{")
     ? parseJsonEdits(text, edits, { protocol: ctx.protocol, rollbackOnFailure })
     : parseWfsTransactionResponse(text, edits, { rollbackOnFailure });
@@ -154,7 +173,6 @@ export async function postEdits(edits: FeatureEdits, editOpts: EditOptions, ctx:
   headers["Content-Type"] ??= payload.contentType;
   headers.Accept ??= "application/json";
 
-  const init = { method: "POST" as const, signal, retries: 0, headers, body: payload.body };
-  const text = await transport.request(payload.endpoint, init, readEditReceipt);
+  const text = await sendEdits(transport, { url: payload.endpoint, headers, body: payload.body, signal });
   return parseJsonEdits(text, edits, { protocol, rollbackOnFailure });
 }

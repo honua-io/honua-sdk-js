@@ -1,0 +1,205 @@
+// @vitest-environment jsdom
+import { createHonua } from "@honua/sdk";
+import { createOfflineQueue } from "@honua/sdk/offline";
+import type { Feature, Geometry } from "geojson";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { createEditServer } from "../../sdk/test/support/edit-server.js";
+import { createExplorationContext } from "../src/context.js";
+import { type HonuaEditorElement, registerHonuaEditor } from "../src/editor.js";
+
+const layerUrl = "https://services.example.org/rest/services/Maui/FeatureServer/0";
+const point: Geometry = { type: "Point", coordinates: [-156.4, 20.8] };
+const row = { OBJECTID: 7, name: "Pump A", status: "open", capacity: 10 };
+const feature: Feature = { type: "Feature", id: 7, geometry: point, properties: row };
+
+async function openEditor(rows: Parameters<typeof createEditServer>[0] = [row]) {
+  const server = createEditServer(rows);
+  const source = await createHonua({ fetch: server.fetch }).open(layerUrl);
+  const context = createExplorationContext({ features: [feature], sourceId: source.id });
+  context.selectFeature(feature);
+  const editor = document.createElement("honua-editor") as HonuaEditorElement;
+  Object.assign(editor, { source, context });
+  document.body.appendChild(editor);
+  const errors: Record<string, unknown>[] = [];
+  editor.addEventListener("honua-edit-error", (event) => errors.push((event as CustomEvent).detail));
+  const sent = (name: string, index = 0) => JSON.parse(server.requests[index].form.get(name) ?? "[]");
+  const keys = () => server.requests.map(({ key }) => key);
+  return { server, source, context, editor, errors, sent, keys };
+}
+
+beforeEach(() => {
+  registerHonuaEditor();
+  document.body.innerHTML = "";
+});
+afterEach(() => vi.restoreAllMocks());
+
+it("saves only the changed field and keeps a colleague's change to another one", async () => {
+  const { server, editor, sent, keys } = await openEditor();
+  editor.setFieldValue("name", "Pump B");
+  server.rows.set(7, { ...row, status: "closed" });
+  expect(await editor.save()).toMatchObject({ ok: true, outcome: "saved" });
+  expect(sent("updates")).toEqual([{ attributes: { OBJECTID: 7, name: "Pump B" } }]);
+  expect(server.rows.get(7)).toEqual({ ...row, name: "Pump B", status: "closed" });
+  expect(keys()).toEqual([expect.any(String)]);
+});
+
+it("keeps a colleague's change that arrived in the context while the draft was open", async () => {
+  const { context, editor } = await openEditor();
+  editor.setFieldValue("name", "Pump B");
+  context.upsertFeature({ ...feature, properties: { ...row, status: "closed" } });
+  await editor.save();
+  expect(context.getSnapshot().allFeatures[0]).toMatchObject({
+    geometry: point,
+    properties: { name: "Pump B", status: "closed" },
+  });
+  expect(editor.draftProperties).toMatchObject({ name: "Pump B", status: "closed" });
+});
+
+it("sends the shape only when it was edited", async () => {
+  const { editor, sent } = await openEditor();
+  editor.setGeometry({ type: "Point", coordinates: [1, 2] });
+  expect(editor.isDirty).toBe(true);
+  expect(await editor.save()).toMatchObject({ outcome: "saved", feature: { geometry: { coordinates: [1, 2] } } });
+  expect(sent("updates")).toEqual([{ attributes: { OBJECTID: 7 }, geometry: expect.objectContaining({ x: 1, y: 2 }) }]);
+  expect(editor.isDirty).toBe(false);
+});
+
+it("sends nothing when nothing changed", async () => {
+  const { server, editor } = await openEditor();
+  expect(await editor.save()).toMatchObject({ ok: true, outcome: "unchanged", featureId: "7" });
+  expect(server.requests).toHaveLength(0);
+});
+
+it("creates one record when the first reply is lost and the user saves again", async () => {
+  const { server, context, editor, errors, keys } = await openEditor([]);
+  editor.startCreate(point, { name: "Well" });
+  server.loseReplies(1);
+  expect(await editor.save()).toMatchObject({ ok: false, outcome: "unknown", queued: false });
+  expect(errors).toMatchObject([{ reason: "unknown", operation: "create" }]);
+  expect(editor.textContent).toContain("Outcome unknown");
+  expect(context.getSnapshot().allFeatures).toHaveLength(1);
+
+  editor.reset();
+  editor.setFieldValue("name", "Well 2");
+  expect(await editor.save()).toMatchObject({ ok: true, outcome: "saved", featureId: "1" });
+  expect(new Set(keys()).size).toBe(1);
+  expect(server.rows.size).toBe(1);
+  expect(server.rows.get(1)).toMatchObject({ name: "Well" });
+
+  expect(editor).toMatchObject({ isCreating: false, isDirty: true });
+  expect(await editor.save()).toMatchObject({ operation: "update", outcome: "saved" });
+  expect(server.rows.size).toBe(1);
+  expect(server.rows.get(1)).toMatchObject({ name: "Well 2" });
+});
+
+it("replays a queued edit under the key of the lost first attempt", async () => {
+  const { server, source, editor, keys } = await openEditor([]);
+  const queue = createOfflineQueue({ storage: null });
+  editor.offlineQueue = queue;
+  editor.startCreate(point, { name: "Well" });
+  server.loseReplies(1);
+  expect(await editor.save()).toMatchObject({ ok: false, outcome: "unknown", queued: true });
+  await queue.replay(source);
+  expect(server.rows.size).toBe(1);
+  expect(new Set(keys()).size).toBe(1);
+  expect(queue.size()).toBe(0);
+});
+
+it("stays unknown when the server refuses the repeat of an unanswered save", async () => {
+  const { source, editor } = await openEditor();
+  const applyEdits = vi
+    .fn()
+    .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+    .mockRejectedValueOnce(Object.assign(new Error("The first request is still running"), { status: 409 }))
+    .mockImplementation(source.applyEdits.bind(source));
+  editor.source = { id: source.id, applyEdits };
+  editor.setFieldValue("name", "Pump B");
+  expect((await editor.save()).outcome).toBe("unknown");
+  expect((await editor.save()).outcome).toBe("unknown");
+  expect((await editor.save()).outcome).toBe("saved");
+  const [first, ...repeats] = applyEdits.mock.calls;
+  expect(repeats).toEqual([first, first]);
+});
+
+it("repeats an unanswered delete under the same key", async () => {
+  const { server, context, editor, keys } = await openEditor();
+  server.loseReplies(1);
+  expect(await editor.deleteSelected()).toMatchObject({ ok: false, outcome: "unknown" });
+  expect(context.getSnapshot().allFeatures).toHaveLength(1);
+  expect(await editor.deleteSelected()).toMatchObject({ ok: true, outcome: "saved" });
+  expect(new Set(keys()).size).toBe(1);
+  expect(context.getSnapshot().allFeatures).toHaveLength(0);
+});
+
+it("creates one record when save is clicked twice", async () => {
+  const { server, editor } = await openEditor([]);
+  editor.startCreate(point, { name: "Well" });
+  const [first, second] = await Promise.all([editor.save(), editor.save()]);
+  expect(first).toMatchObject({ ok: true, outcome: "saved" });
+  expect(second).toMatchObject({ ok: false, error: "A save is already running" });
+  expect(server.rows.size).toBe(1);
+});
+
+it("keeps what the user typed while the save was running", async () => {
+  const { server, editor } = await openEditor();
+  editor.setFieldValue("name", "Pump B");
+  const saving = editor.save();
+  editor.setFieldValue("status", "closed");
+  await saving;
+  expect(editor.isDirty).toBe(true);
+  expect(editor.draftProperties).toMatchObject({ name: "Pump B", status: "closed" });
+  await editor.save();
+  expect(server.rows.get(7)).toEqual({ ...row, name: "Pump B", status: "closed" });
+});
+
+it("does not disturb the draft of another feature selected while the save was running", async () => {
+  const { source, context, editor } = await openEditor();
+  let answer = () => {};
+  const answered = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  editor.source = {
+    id: source.id,
+    applyEdits: async (...args) => {
+      await answered;
+      return source.applyEdits(...args);
+    },
+  };
+  const other: Feature = { ...feature, id: 8, properties: { ...row, OBJECTID: 8, name: "Pump C" } };
+  context.upsertFeature(other);
+  editor.setFieldValue("name", "Pump B");
+  const saving = editor.save();
+  context.selectFeature(other);
+  await vi.waitFor(() => expect(editor.draftProperties.name).toBe("Pump C"));
+  editor.setFieldValue("status", "closed");
+  answer();
+  await saving;
+  expect(editor.draftProperties).toMatchObject({ name: "Pump C", status: "closed" });
+  expect(context.getSnapshot().selectedFeatureId).toBe("8");
+});
+
+it("reports an error and saves nothing when no source is connected", async () => {
+  const { context, editor, errors } = await openEditor();
+  const queue = createOfflineQueue({ storage: null });
+  Object.assign(editor, { source: null, offlineQueue: queue });
+  editor.setFieldValue("name", "Pump B");
+  expect(await editor.save()).toMatchObject({ ok: false, outcome: "failed", error: "No connected source" });
+  expect(await editor.deleteSelected()).toMatchObject({ ok: false, error: "No connected source" });
+  expect(errors).toHaveLength(2);
+  expect(context.getSnapshot().allFeatures[0].properties).toEqual(row);
+  expect(queue.size()).toBe(0);
+  expect(editor.isDirty).toBe(true);
+});
+
+it("reports a queue that could not store the edit", async () => {
+  const { context, editor } = await openEditor();
+  vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+  const enqueue = () => {
+    throw new Error("Storage is full");
+  };
+  editor.offlineQueue = { enqueue };
+  editor.setFieldValue("name", "Pump B");
+  expect(await editor.save()).toMatchObject({ ok: false, outcome: "failed", error: "Storage is full" });
+  expect(context.getSnapshot().allFeatures[0].properties).toEqual(row);
+  expect(editor.isDirty).toBe(true);
+});

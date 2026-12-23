@@ -104,7 +104,9 @@ function memoryEditor<P extends Props>(store: QueryFeature<P>[]): HonuaSource<P>
     });
     const updates = (edits.updates ?? []).map((item) =>
       mutate(item.id, (i) => {
-        store[i] = { ...item };
+        const { geometry = store[i].geometry, ...update } = item;
+        const properties = { ...store[i].properties, ...item.properties } as P;
+        store[i] = { ...store[i], ...update, geometry, properties };
       }),
     );
     const deletes = (edits.deletes ?? []).map((id) => mutate(id, (i) => store.splice(i, 1)));
