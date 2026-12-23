@@ -80,20 +80,18 @@ const plainFeature = <F extends { readonly id?: string | number; readonly proper
 
 const loadMemoryQuery = () => import("./memory-query.js");
 
+/** Gives a new feature the whole number after the largest one that is an id, or its digits above 2^53. */
 function createIdAllocator(store: readonly QueryFeature[]) {
-  let nextId = 1;
-  const bump = (v: unknown) => {
-    const n = v == null || v === "" ? 0 : +v;
-    if (Number.isInteger(n) && n >= nextId) nextId = n + 1;
+  let nextId = 1n;
+  const skip = (id: unknown) => {
+    const isWhole = typeof id === "string" ? /^\d+$/.test(id) : Number.isInteger(id);
+    const used = isWhole ? BigInt(id as string | number) : 0n;
+    if (used >= nextId) nextId = used + 1n;
   };
-  for (const f of store) bump(f.id);
-  return (id?: number | string) => {
-    if (id !== undefined) {
-      bump(id);
-      return id;
-    }
-    while (store.some((f) => String(f.id) === String(nextId))) nextId += 1;
-    return nextId++;
+  for (const { id } of store) skip(id);
+  return (id: number | string = cellValue(nextId) as number | string) => {
+    skip(id);
+    return id;
   };
 }
 

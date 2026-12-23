@@ -1,0 +1,37 @@
+import { type HonuaSource, createHonua } from "@honua/sdk";
+import type { Feature, Geometry } from "geojson";
+import { describe, expect, it } from "vitest";
+
+type Row = Feature<Geometry | null, Record<string, unknown>>;
+
+const row = (id?: number | string): Row => ({
+  type: "Feature",
+  ...(id !== undefined && { id }),
+  geometry: null,
+  properties: {},
+});
+const openRows = (ids: readonly (number | string)[]): Promise<HonuaSource> =>
+  createHonua().open({ features: ids.map((id) => row(id)) });
+
+describe("ids of features that are added without one", () => {
+  it.each([
+    ["whole numbers", [1, 7], [8, 9]],
+    ["the largest number that is held exactly", [Number.MAX_SAFE_INTEGER], ["9007199254740992", "9007199254740993"]],
+    ["digits above 2^53", ["9007199254740993"], ["9007199254740994", "9007199254740995"]],
+    ["a number above 2^53", [2 ** 60], ["1152921504606846977", "1152921504606846978"]],
+    ["digits below 2^53", ["41"], [42, 43]],
+    ["names", ["harbor", "1.5e3", ""], [1, 2]],
+    ["numbers that are not counted", [-4, 2.5], [1, 2]],
+  ])("follow %s", { timeout: 2_000 }, async (_kind, stored, added) => {
+    const source = await openRows(stored);
+    const { adds } = await source.applyEdits({ adds: [row(), row()] });
+    expect(adds.map(({ id }) => id)).toEqual(added);
+    expect((await source.query()).features.map(({ id }) => id)).toEqual([...stored, ...added]);
+  });
+
+  it("follow an id that the application gave to an earlier addition", async () => {
+    const source = await openRows([1]);
+    const { adds } = await source.applyEdits({ adds: [row("9007199254740993"), row()] });
+    expect(adds.map(({ id }) => id)).toEqual(["9007199254740993", "9007199254740994"]);
+  });
+});
