@@ -16,10 +16,11 @@ import { queryAll } from "@honua/sdk/query";
 import { readZarrChunk } from "@honua/sdk/zarr";
 import { expect, it, vi } from "vitest";
 import { findUnreadHttpErrors } from "../../../scripts/lib/request-path.mjs";
+import { openArchiveTiles } from "../src/archive-tiles.js";
 import { createDuckDbAggregationProvider } from "../src/duckdb/index.js";
 import { clientTransport } from "../src/http.js";
-import { openArchiveTiles } from "../src/pmtiles.js";
 import { ERROR_REPLIES, type ErrorReply, GRPC_ERRORS, grpcReply, replyWith } from "./support/error-replies.js";
+import { archiveWithOneTile, createMapLibrary, rangeServer } from "./support/map-library.js";
 
 const baseUrl = "https://gis.example.org";
 
@@ -252,17 +253,16 @@ it("explains an error that a GeoJSON file address sends with an empty feature li
 it.each([undefined, "exact"])("explains an error sent in place of a map tile (content length: %s)", async (length) => {
   const text = JSON.stringify(bareRefusal);
   const headers = { "Content-Type": "application/json", ...(length ? { "Content-Length": String(text.length) } : {}) };
-  const client = createHonua({ baseUrl, retries: 0, fetch: async () => new Response(text, { headers }) });
-  let load: (request: object, abort: AbortController) => Promise<unknown> = async () => undefined;
-  const maplibre = {
-    addProtocol(_scheme: string, handler: typeof load) {
-      load = handler;
-    },
-  };
-  const { url } = await openArchiveTiles(maplibre as never, `${baseUrl}/a.pmtiles`, {
-    transport: clientTransport(client),
-  });
-  const error = await rejection(load({ url: `${url}/0/0/0`, type: "arrayBuffer" }, new AbortController()));
+  const { serve } = rangeServer({ "/a.pmtiles": archiveWithOneTile(Uint8Array.of(1)) });
+  let isRefused = false;
+  const reply: typeof fetch = async (...request) => (isRefused ? new Response(text, { headers }) : serve(...request));
+  const client = createHonua({ baseUrl, retries: 0, fetch: reply });
+  const library = createMapLibrary();
+  const access = { transport: clientTransport(client) };
+  const { source } = await openArchiveTiles(library as never, `${baseUrl}/a.pmtiles`, access);
+  isRefused = true;
+  const [tiles] = source.tiles as string[];
+  const error = await rejection(library.readTile(tiles.replace("{z}/{x}/{y}", "0/0/0")));
   expect(error).toMatchObject({ message: bareRefusal.error });
 });
 

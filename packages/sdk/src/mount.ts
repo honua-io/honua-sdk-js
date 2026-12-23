@@ -1,6 +1,7 @@
 import type { BBox, Feature, FeatureCollection } from "geojson";
+import type { ArchiveLayer } from "./archive-tiles.js";
 import { basemapReady } from "./basemap-ready.js";
-import { HonuaAbortError, HonuaValidationError } from "./errors.js";
+import { HonuaAbortError, HonuaCapabilityNotSupportedError, HonuaValidationError } from "./errors.js";
 import { type HonuaEventBus, createChildBus } from "./events.js";
 import { computeFeaturesBBox, hasGeometry } from "./filter.js";
 import { type HttpTransport, sourceAccess } from "./http.js";
@@ -205,12 +206,22 @@ function resolvePreset(options: Pick<MountOptions, "style" | "visualization">): 
 type LayerOptions = Omit<MountOptions, "source" | "center" | "zoom" | "basemap" | "maplibre">;
 
 interface MountedSource {
+  readonly source: HonuaSource<any>;
   rows?: MountedRows;
   layerIds: string[];
   layerCleanups: Array<() => void>;
   lastFc?: FeatureCollection;
   preset?: VisualizationPreset;
+  /** The layers of an archive, or an empty list when the tiles are images. */
+  tileLayers?: readonly ArchiveLayer[];
   readonly layerOpts: LayerOptions;
+}
+
+/** Tiles have no rows to group, and images have none to color. */
+function requireDrawable({ source: { protocol, id }, tileLayers }: MountedSource, preset?: VisualizationPreset): void {
+  if (!tileLayers || !preset) return;
+  if (tileLayers.length && preset.kind !== "cluster") return;
+  throw new HonuaCapabilityNotSupportedError(`visualization "${preset.kind}"`, protocol, id);
 }
 
 /** Whether the map is still there. The app can dispose it while a source is being added to it. */
@@ -256,11 +267,6 @@ export async function mountMap(
   const primarySource = isHonuaSource(options.source) ? options.source : await resolveSource(options.source);
   const bus = createChildBus(events);
 
-  if (primarySource.protocol === "pmtiles") {
-    const { ensurePMTilesProtocol } = await import("./pmtiles.js");
-    await ensurePMTilesProtocol(maplibre, sourceAccess(primarySource)?.driver);
-  }
-
   const mapStyle =
     options.style && !isVisualizationPreset(options.style) ? options.style : resolveBasemapStyle(options.basemap);
 
@@ -276,16 +282,29 @@ export async function mountMap(
 
   const attachLayerInteractions = layerInteractions(map, maplibre, bus);
 
-  function addVizLayers(sourceId: string, preset?: VisualizationPreset, features?: readonly Feature[]): string[] {
+  /** Draw the rows of a source, or every layer of its archive. */
+  function addVizLayers(sourceId: string, { preset, tileLayers, lastFc }: MountedSource): string[] {
     const ids: string[] = [];
     if (typeof map.addLayer !== "function") return ids;
     const labelBeforeId = findFirstLabelLayerId(map);
-    for (const spec of buildVisualizationLayers(sourceId, hydratePresetFromFeatures(preset, features))) {
+    const specs = tileLayers
+      ? tileLayers.flatMap(({ tileLayer, features }) =>
+          buildVisualizationLayers(`${sourceId}-${tileLayer}`, hydratePresetFromFeatures(preset, features)).map(
+            (spec) => ({ ...spec, source: sourceId, "source-layer": tileLayer }),
+          ),
+        )
+      : buildVisualizationLayers(sourceId, hydratePresetFromFeatures(preset, lastFc?.features));
+    for (const spec of specs as readonly Record<string, unknown>[]) {
       const below = spec.type === "fill" || spec.type === "line" || spec.type === "heatmap";
       map.addLayer(spec, below ? labelBeforeId : undefined);
       ids.push(String(spec.id));
     }
     return ids;
+  }
+
+  function drawLayers(sourceId: string, entry: MountedSource): void {
+    entry.layerIds = addVizLayers(sourceId, entry);
+    entry.layerCleanups = attachLayerInteractions(sourceId, entry.layerIds, entry.layerOpts);
   }
 
   async function mountSingleSource(source: HonuaSource<any>, layerOpts: LayerOptions): Promise<string> {
@@ -294,7 +313,8 @@ export async function mountMap(
     if (mountedSources.has(sourceId) || map.getSource?.(sourceId)) {
       throw new HonuaValidationError(`Source id "${sourceId}" is already on the map. Open the source with another id`);
     }
-    const entry: MountedSource = { layerIds: [], layerCleanups: [], preset: resolvePreset(layerOpts), layerOpts };
+    const preset = resolvePreset(layerOpts);
+    const entry: MountedSource = { source, layerIds: [], layerCleanups: [], preset, layerOpts };
     mountedSources.set(sourceId, entry);
     try {
       if (source.protocol === "pmtiles" && source.url) await mountArchiveTiles(source, entry);
@@ -310,24 +330,21 @@ export async function mountMap(
     }
   }
 
-  async function mountArchiveTiles(source: HonuaSource<any>, { layerIds }: MountedSource): Promise<void> {
-    const { openArchiveTiles } = await import("./pmtiles.js");
+  async function mountArchiveTiles(source: HonuaSource<any>, entry: MountedSource): Promise<void> {
+    const { openArchiveTiles } = await import("./archive-tiles.js");
     const tiles = await openArchiveTiles(maplibre, source.url!, sourceAccess(source) ?? { transport });
     lifetime.closeWithMap(tiles.close);
-    map.addSource?.(source.id, { type: "vector", url: tiles.url });
-    if (typeof map.addLayer !== "function") return;
-    const id = `${source.id}-vector`;
-    map.addLayer({
-      id,
-      type: "fill",
-      source: source.id,
-      "source-layer": source.id,
-      paint: { "fill-color": "#0ea5e9", "fill-opacity": 0.4 },
-    });
-    layerIds.push(id);
+    entry.tileLayers = tiles.layers ?? [];
+    requireDrawable(entry, entry.preset);
+    if (mustFit(source)) fitTo(tiles.bounds ?? null);
+    if (!tiles.layers) return showImages(source.id, entry, tiles.source);
+    map.addSource?.(source.id, tiles.source);
+    drawLayers(source.id, entry);
   }
 
-  async function mountRasterTiles(source: HonuaSource<any>, { layerIds }: MountedSource): Promise<void> {
+  async function mountRasterTiles(source: HonuaSource<any>, entry: MountedSource): Promise<void> {
+    entry.tileLayers = [];
+    requireDrawable(entry, entry.preset);
     let tileUrl = source.url!;
     if (!/\{[zxy]\}/i.test(tileUrl)) {
       const { openCogTiles } = await import("./cog.js");
@@ -335,12 +352,19 @@ export async function mountMap(
       lifetime.closeWithMap(tiles.close);
       tileUrl = tiles.url;
     }
-    map.addSource?.(source.id, { type: "raster", tiles: [tileUrl], tileSize: 256 });
+    showImages(source.id, entry, { type: "raster", tiles: [tileUrl], tileSize: 256 });
+  }
+
+  function showImages(sourceId: string, { layerIds }: MountedSource, spec: Readonly<Record<string, unknown>>): void {
+    map.addSource?.(sourceId, spec);
     if (typeof map.addLayer !== "function") return;
-    const id = `${source.id}-raster`;
-    map.addLayer({ id, type: "raster", source: source.id });
+    const id = `${sourceId}-raster`;
+    map.addLayer({ id, type: "raster", source: sourceId });
     layerIds.push(id);
   }
+
+  const mustFit = (source: HonuaSource<any>): boolean =>
+    source === primarySource && !options.center && options.zoom === undefined;
 
   async function mountRows(source: HonuaSource<any>, layerOpts: LayerOptions): Promise<void> {
     const sourceId = source.id;
@@ -356,12 +380,12 @@ export async function mountMap(
     });
     const entry = mountedSources.get(sourceId)!;
     entry.rows = rows;
-    const mustFit = source === primarySource && !options.center && options.zoom === undefined;
-    const extent = mustFit ? await rows.extentToVisit() : null;
+    const fits = mustFit(source);
+    const extent = fits ? await rows.extentToVisit() : null;
     if (lifetime.isOver) return;
     if (extent) fitTo(extent);
     await rows.refresh();
-    if (mustFit && !extent && !lifetime.isOver) fitTo(computeFeaturesBBox(entry.lastFc?.features ?? []));
+    if (fits && !extent && !lifetime.isOver) fitTo(computeFeaturesBBox(entry.lastFc?.features ?? []));
   }
 
   function fitTo(bbox: BBox | null): void {
@@ -386,8 +410,7 @@ export async function mountMap(
       return;
     }
     map.addSource?.(sourceId, { type: "geojson", data: drawable, ...clusterOptsFor(entry.preset) });
-    entry.layerIds = addVizLayers(sourceId, entry.preset, drawable.features);
-    entry.layerCleanups = attachLayerInteractions(sourceId, entry.layerIds, entry.layerOpts);
+    drawLayers(sourceId, entry);
   }
 
   const ready = basemapReady(map, options).then(async () => {
@@ -431,22 +454,22 @@ export async function mountMap(
     setVisualization(preset: VisualizationPreset | null, targetSourceId = primarySource.id) {
       const entry = mountedSources.get(targetSourceId);
       if (!entry) return;
+      const nextPreset = preset ?? undefined;
+      requireDrawable(entry, nextPreset);
+      if (entry.tileLayers?.length === 0) return;
 
       entry.layerCleanups = runCleanups(entry.layerCleanups);
       for (const lid of entry.layerIds) {
         if (map.getLayer?.(lid)) map.removeLayer?.(lid);
       }
 
-      const nextPreset = preset ?? undefined;
       if ((entry.preset?.kind === "cluster") !== (nextPreset?.kind === "cluster") && entry.lastFc) {
         if (map.getSource?.(targetSourceId)) map.removeSource?.(targetSourceId);
         map.addSource?.(targetSourceId, { type: "geojson", data: entry.lastFc, ...clusterOptsFor(nextPreset) });
       }
 
-      const nextLayerIds = addVizLayers(targetSourceId, nextPreset, entry.lastFc?.features);
       entry.preset = nextPreset;
-      entry.layerIds = nextLayerIds;
-      entry.layerCleanups = attachLayerInteractions(targetSourceId, nextLayerIds, entry.layerOpts);
+      drawLayers(targetSourceId, entry);
     },
 
     fitBounds(bbox: BBox, fitOpts) {

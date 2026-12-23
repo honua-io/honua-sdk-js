@@ -1,73 +1,8 @@
-import { type HonuaClient, createHonua } from "@honua/sdk";
+import { createHonua } from "@honua/sdk";
 import { registerCogProtocol } from "@honua/sdk/cog";
-import { writeArrayBuffer } from "geotiff";
+import { fromCustomClient, writeArrayBuffer } from "geotiff";
 import { expect, it, vi } from "vitest";
-
-type TileHandler = (request: { url: string; type?: string }, abort: AbortController) => Promise<{ data: unknown }>;
-
-/** The parts of a map library that mounting raster and vector tile sources touches. */
-function createMapLibrary() {
-  const handlers = new Map<string, TileHandler>();
-  const sources = new Map<string, Record<string, unknown>>();
-  class Map_ {
-    addSource = (id: string, source: Record<string, unknown>) => sources.set(id, source);
-    getSource = (id: string) => sources.get(id);
-    addLayer() {}
-    loaded = () => true;
-    isStyleLoaded = () => true;
-    on() {}
-    off() {}
-    once(_event: string, ready: () => void) {
-      ready();
-    }
-    remove() {}
-  }
-  return {
-    Map: Map_,
-    handlers,
-    sources,
-    addProtocol: (scheme: string, handler: TileHandler) => handlers.set(scheme, handler),
-    removeProtocol: (scheme: string) => handlers.delete(scheme),
-    readTile(url: string) {
-      return handlers.get(url.split("://")[0])!({ url, type: "arrayBuffer" }, new AbortController());
-    },
-  };
-}
-
-function rangeServer(files: Readonly<Record<string, ArrayBuffer>>) {
-  const requests: { path: string; key: string | null; range: string | null }[] = [];
-  const serve: typeof fetch = async (address, init) => {
-    const headers = new Headers(init?.headers);
-    const range = headers.get("range");
-    const path = new URL(String(address)).pathname;
-    requests.push({ path, key: headers.get("x-api-key"), range });
-    const [, start, end] = /bytes=(\d+)-(\d+)/.exec(range ?? "") ?? [];
-    const file = files[path];
-    const bytes = file.slice(Number(start), Number(end) + 1);
-    const contentRange = `bytes ${start}-${Number(start) + bytes.byteLength - 1}/${file.byteLength}`;
-    return new Response(bytes, { status: 206, headers: { "Content-Range": contentRange, ETag: '"v1"' } });
-  };
-  return { requests, serve };
-}
-
-/** One uncompressed vector tile at zoom 0. */
-function archiveWithOneTile(tile: Uint8Array): ArrayBuffer {
-  const directory = Uint8Array.from([1, 0, 1, tile.length, 1]);
-  const bytes = new Uint8Array(127 + directory.length + tile.length);
-  bytes.set(new TextEncoder().encode("PMTiles"));
-  const view = new DataView(bytes.buffer);
-  view.setUint8(7, 3);
-  view.setBigUint64(8, 127n, true);
-  view.setBigUint64(16, BigInt(directory.length), true);
-  view.setBigUint64(56, BigInt(127 + directory.length), true);
-  view.setBigUint64(64, BigInt(tile.length), true);
-  view.setUint8(97, 1);
-  view.setUint8(98, 1);
-  view.setUint8(99, 1);
-  bytes.set(directory, 127);
-  bytes.set(tile, 127 + directory.length);
-  return bytes.buffer;
-}
+import { archiveWithOneTile, createMapLibrary, mountOn, rangeServer } from "./support/map-library.js";
 
 async function elevation(): Promise<ArrayBuffer> {
   return (await writeArrayBuffer(new Uint8Array(256 * 256).fill(7), {
@@ -80,13 +15,11 @@ async function elevation(): Promise<ArrayBuffer> {
   })) as ArrayBuffer;
 }
 
-const mountOn = (client: HonuaClient, library: unknown, source: string) =>
-  client.mount({} as HTMLElement, { source: { url: source, id: `layer-${Math.random()}` }, maplibre: library });
-
 const TILE = Uint8Array.from([9, 8, 7]);
+const tileOf = (source: any): string => source.tiles[0].replace("{z}/{x}/{y}", "0/0/0");
 const FORMATS = [
-  { file: "/parcels.pmtiles", build: async () => archiveWithOneTile(TILE), address: (s: any) => `${s.url}/0/0/0` },
-  { file: "/dem.tif", build: elevation, address: (s: any) => s.tiles[0].replace("{z}/{x}/{y}", "0/0/0") },
+  { file: "/parcels.pmtiles", build: async () => archiveWithOneTile(TILE) },
+  { file: "/dem.tif", build: elevation },
 ];
 
 it.each(FORMATS)("reads $file tiles for each mounted map as the client that opened it", async (format) => {
@@ -101,7 +34,7 @@ it.each(FORMATS)("reads $file tiles for each mounted map as the client that open
 
   for (const [index, source] of [...library.sources.values()].entries()) {
     requests.length = 0;
-    const { data } = await library.readTile(format.address(source));
+    const { data } = await library.readTile(tileOf(source));
     expect((data as Uint8Array).byteLength).toBeGreaterThan(0);
     expect(requests.length).toBeGreaterThan(0);
     expect(requests.every(({ range }) => range?.startsWith("bytes="))).toBe(true);
@@ -119,7 +52,7 @@ it("stops serving a disposed map's tiles and gives a later map the current clien
     const map = await mountOn(client, library, "https://gis.example.org/dem.tif");
     requests.length = 0;
     const [source] = [...library.sources.values()].slice(-1) as { tiles: string[] }[];
-    await library.readTile(source.tiles[0].replace("{z}/{x}/{y}", "0/0/0"));
+    await library.readTile(tileOf(source));
     expect(new Set(requests.map(({ key }) => key))).toEqual(new Set([apiKey]));
     await map.dispose();
     expect(library.handlers.size).toBe(0);
@@ -145,7 +78,7 @@ it.each(FORMATS)("stops serving $file when the map is disposed as soon as its ti
   const later = await mountOn(client, library, url);
   const [source] = [...library.sources.values()].slice(-1);
   // An archive that is still open keeps its address, and the next one gets a number.
-  expect(format.address(source)).not.toContain("#2");
+  expect(tileOf(source)).not.toContain("#2");
   await later.dispose();
 });
 
@@ -167,6 +100,18 @@ it("keeps imagery an app registered itself apart from a mounted source", async (
   expect(library.handlers.size).toBe(0);
 });
 
+it("reads an image with the driver of the caller", async () => {
+  const { serve } = rangeServer({ "/dem.tif": await elevation() });
+  const library = createMapLibrary();
+  const driver = { fromCustomClient: vi.fn(fromCustomClient) };
+  const honua = createHonua({ fetch: serve });
+  const source = await honua.open("https://gis.example.org/dem.tif", { driver });
+  const map = await honua.mount({} as HTMLElement, { source, maplibre: library });
+  await library.readTile(tileOf(library.sources.get("dem")));
+  expect(driver.fromCustomClient).toHaveBeenCalled();
+  await map.dispose();
+});
+
 it("reads an archive again when it changed on the server", async () => {
   const { serve } = rangeServer({ "/parcels.pmtiles": archiveWithOneTile(TILE) });
   let version = 1;
@@ -179,9 +124,9 @@ it("reads an archive again when it changed on the server", async () => {
   const client = createHonua({ baseUrl: "https://gis.example.org", fetch: changing });
   const map = await mountOn(client, library, "https://gis.example.org/parcels.pmtiles");
   const [source] = library.sources.values();
-  await library.readTile(`${source.url}/0/0/0`);
+  await library.readTile(tileOf(source));
   version = 2;
-  const { data } = await library.readTile(`${source.url}/0/0/0`);
+  const { data } = await library.readTile(tileOf(source));
   expect([...(data as Uint8Array)]).toEqual([...TILE]);
   await map.dispose();
 });
