@@ -25,9 +25,9 @@ export async function queryAll<P extends Record<string, unknown>>(
     throw new HonuaValidationError("Offset and limit must be non-negative safe integers");
   }
   const features: QueryFeature<P>[] = [];
-  const collect = (truncated: boolean) => ({ type: "FeatureCollection" as const, features, truncated });
+  const collection = { type: "FeatureCollection" as const, features };
   assertNotAborted(options.signal);
-  if (limit === 0) return collect(true);
+  if (limit === 0) return { ...collection, truncated: true };
   const track = trackPages(offset);
   let page = await source.query(query, options);
   for (;;) {
@@ -35,8 +35,10 @@ export async function queryAll<P extends Record<string, unknown>>(
     track(page);
     const wanted = page.features.slice(0, limit === undefined ? undefined : limit - features.length);
     for (const feature of wanted) features.push(feature);
-    if (features.length === limit) return collect(page.truncated || wanted.length < page.features.length);
-    if (!page.truncated) return collect(false);
+    if (features.length === limit) {
+      return { ...collection, truncated: page.truncated || wanted.length < page.features.length };
+    }
+    if (!page.truncated) return { ...collection, truncated: false };
     if (!page.nextPage) throw new HonuaValidationError("Truncated query result has no continuation");
     page = await page.nextPage();
   }

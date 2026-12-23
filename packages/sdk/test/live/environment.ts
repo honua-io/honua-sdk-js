@@ -27,7 +27,7 @@ export const LAYERS = {
 } as const;
 export type LayerName = keyof typeof LAYERS;
 export const SERVICE = "sdk_conformance";
-const SERVICE_PATH = `rest/services/${SERVICE}/FeatureServer`;
+export const SERVICE_PATH = `rest/services/${SERVICE}/FeatureServer`;
 
 const readJson = (path: string) => JSON.parse(readFileSync(path, "utf8"));
 
@@ -53,7 +53,7 @@ export function editOnServer(): void {
 export const layerUrl = (layer: LayerName, base = environment.proxyUrl) => `${base}/${SERVICE_PATH}/${LAYERS[layer]}`;
 
 /** Whole numbers that a JavaScript number cannot hold stay text. */
-const keepWholeNumbers = (_key: string, value: unknown, { source }: { source: string }) =>
+const keepWholeNumbers = (_key: string, value: unknown, { source = "" }: { source?: string } = {}) =>
   typeof value === "number" && !Number.isSafeInteger(value) && /^-?\d+$/.test(source) ? source : value;
 
 /** Read stored rows with plain HTTP, past the SDK and the proxy, to judge what an edit really did. */

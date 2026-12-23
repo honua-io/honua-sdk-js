@@ -1,5 +1,5 @@
 import type { HonuaSource } from "@honua/sdk";
-import { openFlatGeobufSource } from "@honua/sdk/cloud-native";
+import { type FlatGeobufDriverLike, openFlatGeobufSource } from "@honua/sdk/cloud-native";
 import * as flatgeobuf from "flatgeobuf/lib/mjs/geojson.js";
 import * as hyparquet from "hyparquet";
 import { type LayerName, layerUrl } from "../environment.js";
@@ -12,7 +12,7 @@ const exportUrl = (layer: LayerName, format: string) =>
 export async function openExport(run: ScenarioRun, layer: LayerName): Promise<HonuaSource> {
   const client = run.connect();
   if (run.parameters.source === "flatgeobuf-file") {
-    return openFlatGeobufSource(client, exportUrl(layer, "fgb"), { driver: flatgeobuf });
+    return openFlatGeobufSource(client, exportUrl(layer, "fgb"), { driver: flatgeobuf as FlatGeobufDriverLike });
   }
   return client.geoparquet(exportUrl(layer, "parquet"), { driver: hyparquet });
 }

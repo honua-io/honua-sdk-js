@@ -1,13 +1,13 @@
-import type { HonuaQuery, HonuaSource, QueryResult } from "@honua/sdk";
+import type { HonuaQuery, HonuaSource, QueryResult, SourceLocator } from "@honua/sdk";
 import { isHonuaError } from "@honua/sdk";
 import { createSourceAggregationProvider } from "@honua/sdk/analytics";
 import { createReplica } from "@honua/sdk/offline";
 import { type QueryFeature, queryAll } from "@honua/sdk/query";
 import { createExplorationContext } from "@honua/ui";
-import { LAYERS, SERVICE, environment, expected } from "../environment.js";
+import { LAYERS, SERVICE, SERVICE_PATH, environment, expected } from "../environment.js";
 import { armFault, proxyRequests } from "../fault-proxy.js";
 import { idsHash, objectIdField, objectIdOf, openLayer } from "../sources.js";
-import type { Scenario, ScenarioRun } from "./scenario-run.js";
+import { type Scenario, type ScenarioRun, describeError } from "./scenario-run.js";
 
 type Row = QueryFeature<Record<string, unknown>>;
 
@@ -78,43 +78,31 @@ export const changePageSize: Scenario = async (run) => {
   run.observe({ rowCount: rows.length, idsSha256: idsHash(rows) });
 };
 
-interface LargeRead {
-  readonly rows: readonly Row[];
-  readonly reportedPartial: boolean;
+type Page = Pick<QueryResult, "features" | "truncated">;
+
+async function openSlowly(run: ScenarioRun, pageRows = DEFAULT_PAGE_ROWS): Promise<HonuaSource> {
+  const pages = expected.layers.points_100k.count / pageRows;
+  await armFault({
+    kind: "delay",
+    milliseconds: Math.ceil(SLOW_STREAM_TOTAL_DELAY_MS / pages),
+    times: "until-cleared",
+  });
+  return run.open("points_100k", run.connect({ timeoutMs: SLOW_STREAM_TIMEOUT_MS }));
 }
 
-async function readPages(source: HonuaSource, query: HonuaQuery, received: Row[], cap = Number.POSITIVE_INFINITY) {
-  let reportedPartial = false;
-  for await (const page of pagesOf(source, query)) {
-    received.push(...page.features);
-    reportedPartial = page.truncated;
-    if (received.length >= cap) break;
-  }
-  return { rows: received, reportedPartial };
-}
-
-async function readHundredPages(run: ScenarioRun, received: Row[]): Promise<LargeRead> {
+/** What the caller receives, page by page. A whole-layer read arrives in one piece. */
+async function* readHundredPages(run: ScenarioRun): AsyncGenerator<Page> {
   const { mode, pageSize } = run.parameters;
   const pageLimit = pageSize === "default" ? {} : { limit: Number(pageSize) };
+  const order = mode === "caller-cap" ? { orderBy: [{ field: objectIdField(run.transport) }] } : {};
   if (mode === "slow-stream") {
-    const pages = expected.layers.points_100k.count / (pageLimit.limit ?? DEFAULT_PAGE_ROWS);
-    await armFault({
-      kind: "delay",
-      milliseconds: Math.ceil(SLOW_STREAM_TOTAL_DELAY_MS / pages),
-      times: "until-cleared",
-    });
-    const source = await run.open("points_100k", run.connect({ timeoutMs: SLOW_STREAM_TIMEOUT_MS }));
-    return readPages(source, pageLimit, received);
+    yield* pagesOf(await openSlowly(run, pageLimit.limit), pageLimit);
+  } else if (pageLimit.limit) {
+    yield* pagesOf(await run.open("points_100k"), { ...order, ...pageLimit });
+  } else {
+    const cap = mode === "caller-cap" ? { limit: CALLER_CAP } : {};
+    yield await queryAll(await run.open("points_100k"), { ...order, ...cap });
   }
-  const source = await run.open("points_100k");
-  const isCapped = mode === "caller-cap";
-  const order = isCapped ? { orderBy: [{ field: objectIdField(run.transport) }] } : {};
-  if (pageSize !== "default") {
-    return readPages(source, { ...order, ...pageLimit }, received, isCapped ? CALLER_CAP : undefined);
-  }
-  const { features, truncated } = await queryAll(source, { ...order, ...(isCapped ? { limit: CALLER_CAP } : {}) });
-  received.push(...features);
-  return { rows: features, reportedPartial: truncated };
 }
 
 function countInvalid(rows: readonly Row[]): number {
@@ -129,25 +117,27 @@ function countInvalid(rows: readonly Row[]): number {
 }
 
 export const passHundredPages: Scenario = async (run) => {
-  const received: Row[] = [];
-  let finished: LargeRead = { rows: [], reportedPartial: false };
+  const rowLimit = run.parameters.mode === "caller-cap" ? CALLER_CAP : Number.POSITIVE_INFINITY;
+  const rows: Row[] = [];
+  let reportedPartial = false;
   let errorKind = "none";
-  await run.step("read", async () => {
-    try {
-      finished = await readHundredPages(run, received);
-    } catch (error) {
-      errorKind = "other";
-      throw error;
+  try {
+    for await (const page of readHundredPages(run)) {
+      rows.push(...page.features);
+      reportedPartial = page.truncated;
+      if (rows.length >= rowLimit) break;
     }
-    return undefined;
-  });
+  } catch (error) {
+    errorKind = "other";
+    run.problems.push(`read: ${describeError(error)}`);
+  }
   run.observe({
-    rowCount: finished.rows.length,
-    distinctIdCount: new Set(finished.rows.map(objectIdOf)).size,
-    idsSha256: idsHash(finished.rows),
-    invalidRowCount: countInvalid(received),
+    rowCount: rows.length,
+    distinctIdCount: new Set(rows.map(objectIdOf)).size,
+    idsSha256: idsHash(rows),
+    invalidRowCount: countInvalid(rows),
     errorKind,
-    reportedPartial: finished.reportedPartial,
+    reportedPartial,
   });
 };
 
@@ -164,25 +154,21 @@ export const readUnderPrefix: Scenario = async (run) => {
   run.observe({ rowCount: features.length, idsSha256: idsHash(features), outsidePrefixCount: outside.length });
 };
 
+const MISSING_LAYER_ADDRESSES: Readonly<Record<string, SourceLocator>> = {
+  "geoservices-rest": { url: `${environment.proxyUrl}/${SERVICE_PATH}/no_such_layer`, protocol: "geoservices" },
+  grpc: { url: `${environment.proxyUrl}/${SERVICE_PATH}/no_such_layer`, protocol: "grpc" },
+  odata: { url: `${environment.proxyUrl}/odata/no_such_layer`, protocol: "odata" },
+  "ogc-features": { url: `${environment.proxyUrl}/ogc/features/collections/no_such_layer`, protocol: "ogc" },
+};
+
 export const discoverLayers: Scenario = async (run) => {
   const client = run.connect({ apiKey: undefined });
   run.problems.push("list the layers: the SDK has no call that lists the layers of a service without admin rights");
-  await run.step("open a missing layer", async () => {
-    try {
-      const source =
-        run.transport === "geoservices-rest" || run.transport === "grpc"
-          ? client.layer(SERVICE, "no_such_layer", {
-              protocol: run.transport === "grpc" ? "grpc" : "geoservices",
-            })
-          : await client.open(
-              run.transport === "odata"
-                ? { url: `${environment.proxyUrl}/odata/no_such_layer`, protocol: "odata" }
-                : { url: `${environment.proxyUrl}/ogc/features/collections/no_such_layer`, protocol: "ogc" },
-            );
-      await source.query({ limit: 1 });
-      return { missingLayerTypedError: false };
-    } catch (error) {
-      return { missingLayerTypedError: isHonuaError(error) };
-    }
-  });
+  try {
+    await (await client.open(MISSING_LAYER_ADDRESSES[run.transport])).query({ limit: 1 });
+    run.observe({ missingLayerTypedError: false });
+  } catch (error) {
+    run.notes.push(describeError(error));
+    run.observe({ missingLayerTypedError: isHonuaError(error) });
+  }
 };

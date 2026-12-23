@@ -1,4 +1,4 @@
-import { isHonuaError } from "@honua/sdk";
+import { type HonuaClient, type HonuaSource, isHonuaError } from "@honua/sdk";
 import { filter } from "@honua/sdk";
 import { queryAll } from "@honua/sdk/query";
 import { environment } from "../environment.js";
@@ -83,10 +83,7 @@ export const explainFailures: Scenario = async (run) => {
 
 const carriesCredential = ({ credentialIn }: LoggedRequest) => credentialIn.length > 0;
 
-async function leadAway(run: ScenarioRun): Promise<void> {
-  const client = run.connect();
-  const source = await run.open("points_50k", client);
-  await source.query({ limit: 1 });
+async function leadAway(run: ScenarioRun, client: HonuaClient, source: HonuaSource): Promise<void> {
   if (run.parameters.route === "opened-address") {
     const base = environment.secondOriginUrl;
     await (await openLayer({ transport: run.transport, layer: "points_50k", client, base })).query({ limit: 1 });
@@ -102,8 +99,11 @@ async function leadAway(run: ScenarioRun): Promise<void> {
 }
 
 export const keepCredentials: Scenario = async (run) => {
+  const client = run.connect();
+  const source = await run.open("points_50k", client);
+  await source.query({ limit: 1 });
   let failure: unknown;
-  await leadAway(run).catch((error: unknown) => {
+  await leadAway(run, client, source).catch((error: unknown) => {
     failure = error;
     run.notes.push(describeError(error));
   });

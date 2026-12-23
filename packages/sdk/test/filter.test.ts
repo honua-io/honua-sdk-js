@@ -1,5 +1,5 @@
 import { DatabaseSync } from "node:sqlite";
-import { type FilterExpr, type FilterValue, compileFilter, evaluateFilter, filter } from "@honua/sdk";
+import { type FilterExpr, compileFilter, evaluateFilter, filter } from "@honua/sdk";
 import { compileODataFilter } from "@honua/sdk/odata";
 import { afterAll, beforeAll, expect, it } from "vitest";
 
@@ -203,7 +203,7 @@ function generateFilter(random: Random, depth = MAX_DEPTH): FilterExpr {
   }
 }
 
-interface Row extends Record<string, FilterValue> {
+interface Row extends Record<string, string | number | null> {
   readonly id: number;
 }
 
