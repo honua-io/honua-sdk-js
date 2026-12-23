@@ -312,3 +312,37 @@ it("stops asking for the total of an area or a filter that a newer one replaces"
   await settle();
   expect(signals.map((signal) => signal?.aborted)).toEqual([true, true, true, false]);
 });
+
+it.each<[string, (map: HTMLElement & { context: ExplorationContext }, context: ExplorationContext) => unknown]>([
+  [
+    "before it is on the page",
+    (map, context) => {
+      map.context = context;
+      document.body.append(map);
+    },
+  ],
+  [
+    "after it is on the page",
+    async (map, context) => {
+      document.body.append(map);
+      await settle();
+      map.context = context;
+    },
+  ],
+  [
+    "instead of another one",
+    async (map, context) => {
+      map.context = new ExplorationContext();
+      document.body.append(map);
+      await settle();
+      map.context = context;
+    },
+  ],
+])("loads the rows of a large layer for a map that gets its context %s", async (_name, connect) => {
+  const context = new ExplorationContext();
+  await connect(document.createElement("honua-map") as HTMLElement & { context: ExplorationContext }, context);
+  await settle();
+  await context.attachSource(openPointLayer(LARGE).source);
+  await vi.waitFor(() => expect(context.getSnapshot().features.length).toBeGreaterThan(0));
+  expect(context.getSnapshot().refreshing).toBe(false);
+});

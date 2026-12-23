@@ -398,6 +398,7 @@ export class HonuaMapElement extends HonuaBaseElement {
       this.context = localCtx;
       void this.#lSolo(localCtx, src);
     }
+    if (this.canPublish("extent")) this.#giveNoArea = this.cx?.expectVisibleArea() ?? null;
     void this.#initR();
   }
 
@@ -411,8 +412,6 @@ export class HonuaMapElement extends HonuaBaseElement {
     const bm = this.ga("basemap");
     if (bm && this.canPublish("basemap") && cx.getSnapshot().basemap === "daylight") cx.setBasemap(bm, this.ao);
     this.#attrP();
-    this.#giveNoArea?.();
-    this.#giveNoArea = this.canPublish("extent") ? cx.expectVisibleArea() : null;
   }
 
   protected override onDisconnected(): void {
