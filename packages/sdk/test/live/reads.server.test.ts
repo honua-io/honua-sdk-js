@@ -107,7 +107,7 @@ each("returns only the selected fields", [], async (transport) => {
 });
 
 const REFUSED_IN_VIEW: readonly Transport[] = ["stac"];
-each("selects rows in a view exactly or says that it cannot", ["wfs"], async (transport) => {
+each("selects rows in a view exactly or says that it cannot", [], async (transport) => {
   const inView = queryAll(await open(transport), { filter: GROUP_3, bbox: group3InView.bbox });
   if (REFUSED_IN_VIEW.includes(transport)) {
     await expect(inView).rejects.toMatchObject(UNSUPPORTED);

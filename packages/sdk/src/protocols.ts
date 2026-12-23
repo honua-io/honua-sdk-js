@@ -81,7 +81,8 @@ function setFilters(query: HonuaQuery, { protocol, geometryProperty }: QueryCont
   else if (gs) set(fKey, "*");
   if (query.limit !== undefined) set(lKey, String(query.limit), "limit");
   if (query.offset !== undefined) set(oKey, String(query.offset), "offset");
-  if (protocol === "wfs" && query.bbox) set("bbox", query.bbox.join(","), "bbox");
+  // Without a coordinate system a WFS reads the box in the axis order of the layer.
+  if (protocol === "wfs" && query.bbox) set("bbox", [...query.bbox, "urn:ogc:def:crs:OGC:1.3:CRS84"].join(","), "bbox");
 }
 
 function setOrder(query: HonuaQuery, protocol: SourceProtocol, set: SetParam): void {
