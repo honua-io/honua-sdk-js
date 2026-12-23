@@ -5,7 +5,8 @@ import type { QueryFeature } from "@honua/sdk/query";
 
 export type EditorOperation = "create" | "update" | "delete";
 export type EditorSourceLike = Pick<HonuaSource<Record<string, unknown>>, "id" | "applyEdits">;
-export type EditorOfflineQueueLike = Pick<OfflineEditQueue, "enqueue" | "followCreates">;
+export type EditorOfflineQueueLike = Pick<OfflineEditQueue, "enqueue"> &
+  Partial<Pick<OfflineEditQueue, "followCreates">>;
 
 /** `unknown`: the server may have applied the edit. Only the same key may send it again. */
 export type EditorOutcome = "saved" | "queued" | "unknown" | "failed" | "unchanged";
@@ -108,40 +109,41 @@ function classifyError(attempt: EditAttempt, destination: Destination, error: un
   return { outcome: "unknown", error: message, ...queued };
 }
 
-interface PreparedEdits {
-  readonly edits: FeatureEdits<Record<string, unknown>>;
-  readonly waitsForCreate: boolean;
-}
-
 /** Name the changed feature as the server does. */
-function prepare({ edits }: EditAttempt, { source, queue }: Destination): PreparedEdits {
-  const prepared = queue?.followCreates(source.id, edits) ?? { edits, waitsForCreate: false };
-  const { updates = [], deletes = [] } = prepared.edits;
+function followCreate(attempt: EditAttempt, { source, queue }: Destination) {
+  const { edits, waitsForCreate } = queue?.followCreates?.(source.id, attempt.edits) ?? {
+    edits: attempt.edits,
+    waitsForCreate: false,
+  };
+  const { updates = [], deletes = [] } = edits;
   const hasTemporaryId = [...updates.map(({ id }) => id), ...deletes].some((id) => TEMPORARY_ID.test(String(id)));
-  if (hasTemporaryId && !prepared.waitsForCreate)
+  if (hasTemporaryId && !waitsForCreate)
     throw new Error("The id that the source gave this new record is not known. Load the record again to change it.");
-  return prepared;
+  return { attempt: { ...attempt, edits }, waitsForCreate };
 }
 
 export async function submitEdit(attempt: EditAttempt, destination: Destination): Promise<SubmittedEdit> {
-  const { operation, idempotencyKey } = attempt;
   if (destination.needsReconciliation) {
     return { outcome: "unknown", error: "The edit was not sent again", needsReconciliation: true };
   }
+  try {
+    const followed = followCreate(attempt, destination);
+    if (followed.waitsForCreate) return queueUnsent(followed.attempt, destination, "The new record is not saved yet");
+    return await send(followed.attempt, destination);
+  } catch (error) {
+    return { outcome: destination.isRetry ? "unknown" : "failed", error: messageOf(error) };
+  }
+}
+
+async function send(attempt: EditAttempt, destination: Destination): Promise<SubmittedEdit> {
+  const { operation, edits, idempotencyKey } = attempt;
   if (isOffline()) {
     const reason = "Offline; no offlineQueue";
     if (!destination.isRetry) return queueUnsent(attempt, destination, reason);
     return { outcome: "unknown", error: reason, ...enqueue(attempt, destination) };
   }
-  let prepared: PreparedEdits;
   try {
-    prepared = prepare(attempt, destination);
-  } catch (error) {
-    return { outcome: destination.isRetry ? "unknown" : "failed", error: messageOf(error) };
-  }
-  if (prepared.waitsForCreate) return queueUnsent(attempt, destination, "The new record is not saved yet");
-  try {
-    const result = await destination.source.applyEdits(prepared.edits, { idempotencyKey });
+    const result = await destination.source.applyEdits(edits, { idempotencyKey });
     if (result.committed) return { outcome: "saved", result };
     const failedRow = result[RESULT_ROWS[operation]].find((row) => !row.success);
     return { outcome: "failed", error: failedRow?.error ?? "Edit not committed", result };

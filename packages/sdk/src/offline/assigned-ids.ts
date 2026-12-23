@@ -100,6 +100,9 @@ export function releaseReusedIds({ sourceId, edits }: QueuedEditBatch, { assigne
 
 /** Whether the edits change a feature that is still waiting to be created. */
 export function waitsForCreate(sourceId: string, { updates = [], deletes = [] }: FeatureEdits, records: BatchRecords) {
-  const changed = new Set([...updates.map(({ id }) => String(id)), ...deletes.map(String)]);
+  const changed = new Set([
+    ...updates.flatMap(({ id }) => (id === undefined ? [] : [String(id)])),
+    ...deletes.map(String),
+  ]);
   return records.list(sourceId).some(({ batch }) => batch.edits.adds?.some(({ id }) => changed.has(String(id))));
 }

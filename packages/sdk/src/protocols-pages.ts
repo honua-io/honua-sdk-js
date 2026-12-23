@@ -89,7 +89,7 @@ async function fetchPage(url: string, ctx: PageContext, state: PageState) {
     payload,
     url: effectiveUrl,
     contentCrs,
-  } = await ctx.getJson(target.href, ctx.signal, state.countOnly ? parseCount : undefined);
+  } = await ctx.getJson(target.href, ctx.signal, state.countOnly && ctx.protocol === "wfs" ? parseCount : undefined);
   if (effectiveUrl !== target.href && seen.has(effectiveUrl))
     throw new HonuaValidationError("Repeated pagination link");
   return { payload, effectiveUrl, contentCrs, seen, requested: target.href };
@@ -221,13 +221,14 @@ async function askExtent(query: HonuaQuery, ctx: PageContext): Promise<BBox | nu
   if (payload.count === 0) return null;
   const { xmin, ymin, xmax, ymax } = (payload.extent ?? {}) as Readonly<Record<string, unknown>>;
   const bbox = [xmin, ymin, xmax, ymax];
-  const isUsable = bbox.every(Number.isFinite) && (declaredCrs(payload.extent) ?? CRS84) === requestedCrs(query);
+  const crs = declaredCrs(payload.extent) ?? declaredCrs(payload) ?? CRS84;
+  const isUsable = bbox.every(Number.isFinite) && crs === requestedCrs(query);
   return isUsable ? (bbox as BBox) : undefined;
 }
 
 async function extentOfRows(query: HonuaQuery, ctx: PageContext): Promise<BBox | null> {
   let bbox: BBox | null = null;
-  let page = await readQuery({ ...query, orderBy: undefined, offset: undefined }, ctx);
+  let page = await readQuery({ ...query, orderBy: undefined, offset: undefined, limit: undefined }, ctx);
   for (;;) {
     bbox = unionBBox(bbox, computeFeaturesBBox(page.features));
     if (!page.nextPage) return bbox;

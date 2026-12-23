@@ -49,6 +49,10 @@ describe("the extent of a feature layer", () => {
   it.each([
     ["answers with rows", { features: rows }],
     ["answers in another coordinate system", { extent: { ...box, spatialReference: { wkid: 3857 } } }],
+    [
+      "names another coordinate system beside the extent",
+      { extent: { ...box, spatialReference: undefined }, spatialReference: { wkid: 3857 } },
+    ],
     ["answers with a count alone", { count: 2 }],
   ])("comes from the rows when the server %s", async (_kind, answer) => {
     const { client } = extentServer(answer);

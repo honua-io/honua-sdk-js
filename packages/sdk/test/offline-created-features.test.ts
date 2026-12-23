@@ -306,3 +306,10 @@ describe("a batch that also changes the feature it creates", () => {
     expect(queue.size()).toBe(0);
   });
 });
+
+it("lets an edit of a stored feature go ahead while an unnamed create waits", async () => {
+  const { source, queue } = await setUp();
+  queue.enqueue(source.id, { adds: [{ type: "Feature", geometry: null, properties: { name: "first" } }] });
+  const edits = { updates: [{ type: "Feature" as const, properties: { OBJECTID: 40, name: "renamed" } }] };
+  expect(queue.followCreates(source.id, edits)).toEqual({ edits, waitsForCreate: false });
+});

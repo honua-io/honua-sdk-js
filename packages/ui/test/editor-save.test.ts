@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { createHonua } from "@honua/sdk";
+import { HonuaNetworkError, createHonua } from "@honua/sdk";
 import { createOfflineQueue } from "@honua/sdk/offline";
 import type { Feature, Geometry } from "geojson";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -263,6 +263,32 @@ describe("a feature that was created offline", () => {
     expect(sent("updates", 1)).toEqual([{ attributes: { OBJECTID: 1, name: "Well 2" } }]);
     expect(server.rows.get(1)).toMatchObject({ name: "Well 2" });
   });
+
+  it.each(["online", "offline"])(
+    "repeats a change under its first key from the queue, saved again %s",
+    async (network) => {
+      const { source, editor, queue } = await createOffline();
+      await queue.replay(source);
+      const keys: (string | undefined)[] = [];
+      const applyEdits = vi.fn(async (_edits: unknown, options?: { idempotencyKey?: string }) => {
+        keys.push(options?.idempotencyKey);
+        throw new HonuaNetworkError("The reply was lost");
+      });
+      editor.source = { ...source, applyEdits };
+      editor.setFieldValue("name", "Well 2");
+      if (network === "offline") {
+        vi.spyOn(queue, "enqueue").mockImplementationOnce(() => {
+          throw new Error("Storage is full");
+        });
+        await editor.save();
+        vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+      }
+      await editor.save();
+      const [{ id, idempotencyKey = id, edits }] = queue.pending();
+      expect(idempotencyKey).toBe(keys[0]);
+      expect(edits.updates).toMatchObject([{ id: 1 }]);
+    },
+  );
 
   it("is deleted online under the id that the server gave it", async () => {
     const { server, source, editor, queue } = await createOffline();
