@@ -481,6 +481,12 @@ export async function mountMap(
       for (const [layerId, name, value] of entry.changedPaint()) map.setPaintProperty?.(layerId, name, value);
       return;
     }
+    if (map.getStyle && !map.getStyle()) {
+      // The app has set another map style. The map itself reports it when that style fails.
+      const drawLatest = () => showFeatures(sourceId, entry.lastFc ?? drawable);
+      basemapReady(map, {}).then(drawLatest, () => {});
+      return;
+    }
     map.addSource?.(sourceId, { type: "geojson", data: drawable, ...clusterOptsFor(entry.preset) });
     entry.draw(map, attachLayerInteractions);
   }

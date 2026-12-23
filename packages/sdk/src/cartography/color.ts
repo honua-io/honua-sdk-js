@@ -361,7 +361,7 @@ function resolveChoroplethOrExtrusionFill(
   const palette = resolvePalette(viz.palette, "blues");
   return resolveChoroplethColor(
     extractNumericValue(feature, f, norm),
-    resolveChoroplethBreaks(viz, allFeatures, palette.length),
+    viz.breaks ?? resolveChoroplethBreaks(viz, allFeatures, palette.length),
     {
       palette,
       nullColor: resolveNullColor(viz.nullColor, theme),

@@ -2,6 +2,7 @@ import { createHonua } from "@honua/sdk";
 import type { MountedMap, VisualizationPreset } from "@honua/sdk";
 import type { Feature, Point } from "geojson";
 import { describe, expect, it, vi } from "vitest";
+import { fitPresetToRows, resolveFeatureFillColor } from "../src/cartography/color.js";
 import {
   DEFAULT_NULL_COLOR,
   DEFAULT_OTHER_COLOR,
@@ -14,6 +15,7 @@ import {
   resolveMutedBasemapPalette,
   resolvePalette,
 } from "../src/style.js";
+import type { QueryFeature } from "../src/types.js";
 
 const SAMPLE_POINTS: Feature<Point>[] = [
   {
@@ -504,4 +506,39 @@ describe("handlers of a mounted map", () => {
     await mounted.dispose();
     expect(counts()).toEqual([]);
   });
+
+  it("draws the latest rows once the style that the app has set is ready", async () => {
+    const mock = createMockMapLibre();
+    let style: object | undefined = { layers: [] };
+    class RestylingMap extends mock.Map {
+      getStyle = () => style;
+      loaded = () => Boolean(style);
+      isStyleLoaded = () => Boolean(style);
+    }
+    await using honua = createHonua();
+    const source = { id: "gauges", features: SAMPLE_POINTS };
+    const mounted = await honua.mount({} as HTMLElement, { source, maplibre: { Map: RestylingMap } });
+    mock.sources.clear();
+    mock.layers.clear();
+    style = undefined;
+    mounted.setFeatures(SAMPLE_POINTS);
+    mounted.setFeatures(SAMPLE_POINTS.slice(1));
+    expect(mock.sources.size).toBe(0);
+    style = { layers: [] };
+    for (const ready of mock.handlers.get("style.load")!) ready();
+    await vi.waitFor(() => expect(mock.layers.size).toBeGreaterThan(0));
+    expect(mock.sources.get("gauges").data.features).toHaveLength(1);
+    await mounted.dispose();
+  });
+});
+
+it("reads each row a fixed number of times when the field of a choropleth has no numbers", () => {
+  const read = vi.fn(() => null);
+  const rows = Array.from({ length: 200 }, (_, id): QueryFeature => {
+    const properties = Object.defineProperty({}, "v", { get: read });
+    return { type: "Feature", id, geometry: null, properties };
+  });
+  const viz = fitPresetToRows({ kind: "choropleth", field: "v" } as const, rows);
+  for (const row of rows) resolveFeatureFillColor(row, rows, { viz });
+  expect(read.mock.calls.length).toBeLessThan(rows.length * 5);
 });
