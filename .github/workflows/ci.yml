@@ -97,6 +97,28 @@ jobs:
       - name: Read every format with its real driver
         run: npm run test:formats
 
+  planted-bugs:
+    name: Planted bugs
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install dependencies
+        run: |
+          npm ci
+          npx playwright install --with-deps --only-shell chromium
+
+      - name: Plant each known bug and require its test to fail
+        run: npm run test:planted-bugs
+
   live:
     name: Real server
     runs-on: ubuntu-latest
@@ -180,6 +202,7 @@ jobs:
       - verify
       - browser
       - formats
+      - planted-bugs
       - live
     if: always()
     runs-on: ${{ vars.HONUA_LIGHT_RUNNER && (!github.event.pull_request || github.event.pull_request.head.repo.full_name == github.repository) && (!github.event.workflow_run || github.event.workflow_run.head_repository.full_name == github.repository) && fromJSON(vars.HONUA_LIGHT_RUNNER) || 'ubuntu-latest' }}

@@ -40,6 +40,12 @@ it.each<[LoadMode | undefined, number]>([
   expect(loadedRows).toEqual({ rowsLoaded, rowsTotal: 12_000, partialReason: load === "all" ? null : "page" });
 });
 
+it("says that a limit of the caller ended the load of every row", async () => {
+  const { source } = openPointLayer(3_000);
+  const { loadedRows } = await loadFeatures(source, { load: "all", limit: 1_500 });
+  expect(loadedRows).toEqual({ rowsLoaded: 1_500, rowsTotal: 3_000, partialReason: "limit" });
+});
+
 it("counts the rows of the whole Layer that match the filter", async () => {
   const { layer, source } = openPointLayer(25_001);
   const { loadedRows } = await loadFeatures(source, { load: "viewport", bbox: AREA, filter: filter.eq("rank", 3) });

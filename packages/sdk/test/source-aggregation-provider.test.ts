@@ -193,6 +193,18 @@ it("pushes GeoServices groupBy statistics via groupByFieldsForStatistics and sor
   });
 });
 
+it("adds up every row when the server shortened its list of groups", async () => {
+  const shortened: typeof globalThis.fetch = async () =>
+    makeJsonResponse({
+      features: [{ attributes: { zone: "North", stat_value: 10, stat_count: 1 } }],
+      exceededTransferLimit: true,
+    });
+  const provider = createSourceAggregationProvider(createSpySource({ fetch: shortened }).source);
+  const result = await provider.aggregate({ kind: "groupBy", field: "zone", stat: "sum", valueField: "value" });
+  expect(result?.totalCount).toBe(5);
+  expect(result?.groups?.reduce((sum, { value }) => sum + value, 0)).toBe(150);
+});
+
 it("falls back cleanly to source.query with projected fields when GeoServices statistics fail", async () => {
   const failingFetch: typeof globalThis.fetch = async () =>
     makeJsonResponse({ error: { code: 400, message: "unsupported" } });
