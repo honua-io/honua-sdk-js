@@ -1,3 +1,4 @@
+import { cellValue, comparableCell } from "../cell-value.js";
 import { filter } from "../filter.js";
 import type { FilterExpr, QueryFeature } from "../types.js";
 import { aggregateMetric } from "./format.js";
@@ -28,17 +29,17 @@ const isMissing = (value: StoredValue): boolean => value === null || value === "
 export const isUnknownGroup = ({ storedValues }: Pick<StoredValueGroup, "storedValues">): boolean =>
   storedValues.length > 0 && storedValues.every(isMissing);
 
-/** Put what has the same stored value together. A number and its text differ; no value and an empty text do not. */
+/** Put together what a filter finds together. A number and its text differ; no value and an empty text do not. */
 export function groupByStoredValue<Item>(
   items: readonly Item[],
   read: (item: Item) => unknown,
 ): (StoredValueGroup & { readonly items: Item[] })[] {
-  const groups = new Map<StoredValue, { category: string; storedValues: StoredValue[]; items: Item[] }>();
+  const groups = new Map<unknown, { category: string; storedValues: StoredValue[]; items: Item[] }>();
   for (const item of items) {
-    const raw = read(item) ?? null;
+    const raw = cellValue(read(item)) ?? null;
     const stored = typeof raw === "object" && raw ? String(raw) : (raw as StoredValue);
-    const key = isMissing(stored) ? null : stored;
-    const group = groups.get(key) ?? { category: key === null ? "Unknown" : `${key}`, storedValues: [], items: [] };
+    const key = isMissing(stored) ? null : comparableCell(stored);
+    const group = groups.get(key) ?? { category: key === null ? "Unknown" : `${stored}`, storedValues: [], items: [] };
     groups.set(key, group);
     if (!group.storedValues.includes(stored)) group.storedValues.push(stored);
     group.items.push(item);

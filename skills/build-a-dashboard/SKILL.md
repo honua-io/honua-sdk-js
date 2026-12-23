@@ -24,7 +24,7 @@ Replace every word in capitals. `endpoint` and `source` load public data; for a 
   <honua-map basemap="paper" preset="categorical" field="CATEGORY_FIELD" popup-title="{NAME_FIELD}" popup-fields="CATEGORY_FIELD,NUMBER_FIELD"></honua-map>
   <div>
     <honua-indicator stat="count" label="Rows"></honua-indicator>
-    <honua-indicator stat="sum" field="NUMBER_FIELD" label="Total"></honua-indicator>
+    <honua-indicator stat="sum" field="NUMBER_FIELD" format="number" label="Total"></honua-indicator>
     <honua-chart group-by="CATEGORY_FIELD" stat="sum" value-field="NUMBER_FIELD" cross-filter="true" label="Total by category"></honua-chart>
     <honua-filter-builder fields="CATEGORY_FIELD,NUMBER_FIELD"></honua-filter-builder>
     <honua-feature-table fields="NAME_FIELD,CATEGORY_FIELD,NUMBER_FIELD" sort-by="NUMBER_FIELD" sort-dir="desc"></honua-feature-table>
@@ -36,6 +36,7 @@ Replace every word in capitals. `endpoint` and `source` load public data; for a 
 
 - Layouts: `workbench` (map and a panel that scrolls), `split`, `grid`, and `canvas` (map over the full page). Only `canvas` places panels by `slot`: `top`, `left`, `right` or `bottom`.
 - `follow-extent` on an indicator, chart or table limits it to the visible area. `stat` is `count`, `sum`, `avg`, `min` or `max`.
+- A number shows every digit and no separators until `format` says `number`, `decimal`, `compact`, `percent` or `currency`.
 
 ## 3. Connect a signed-in client and check the numbers
 
