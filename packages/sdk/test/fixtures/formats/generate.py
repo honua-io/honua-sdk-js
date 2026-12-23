@@ -68,6 +68,19 @@ def write_visits():
     }, encoding="WKB", geometry_types=["Point"])
 
 
+def write_covered_places():
+    """Rows with their boxes in a column of their own, as writers add it for spatial filters."""
+    points = [place[4] for place in PLACES if place[4]]
+    boxes = [{"xmin": x, "ymin": y, "xmax": x, "ymax": y} for x, y in points]
+    corners = {corner: ["bbox", corner] for corner in ("xmin", "ymin", "xmax", "ymax")}
+    write_geoparquet("covered.parquet", {
+        "name": pa.array([place[1] for place in PLACES if place[4]]),
+        "opened": pa.array([datetime(2026, month, 1, tzinfo=timezone.utc) for month in (1, 2, 3)], pa.timestamp("us", tz="UTC")),
+        "bbox": pa.array(boxes),
+        "geometry": pa.array([shapely.to_wkb(shapely.Point(point)) for point in points], pa.binary()),
+    }, encoding="WKB", geometry_types=["Point"], covering={"bbox": corners})
+
+
 LINE = [(-157, 21), (-156, 20.5), (-155, 20)]
 RING = [(-157, 20), (-155, 20), (-155, 22), (-157, 20)]
 HOLE = [(-156, 20.5), (-155.5, 20.5), (-155.5, 21), (-156, 20.5)]
@@ -179,6 +192,7 @@ POINT = pa.struct([("x", pa.float64()), ("y", pa.float64())])
 write_geoparquet_places("places-point.parquet",
                  pa.array([place[4] and dict(zip("xy", place[4])) for place in PLACES], POINT), "point")
 write_visits()
+write_covered_places()
 write_native_shapes()
 write_flatgeobuf_visits()
 write_flatgeobuf_shapes()

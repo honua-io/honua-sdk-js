@@ -20,6 +20,8 @@ export interface GeometryColumn {
   /** Whether the file says that the column holds shapes. */
   readonly isDeclared: boolean;
   readonly encoding?: string;
+  /** Columns with the box of each shape, which serve spatial filters and are no values of the row. */
+  readonly boxColumns: readonly string[];
 }
 
 const isNative = (encoding = ""): encoding is NativeEncoding => Object.hasOwn(NATIVE_TYPES, encoding);

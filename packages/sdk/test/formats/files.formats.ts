@@ -116,6 +116,18 @@ const byName = <Place extends { readonly name: string }>(places: readonly Place[
   [...places].sort((a, b) => a.name.localeCompare(b.name));
 const MAPPED_BY_NAME = byName(MAPPED_PLACES.map(({ name, position }) => ({ name, position })));
 
+it("GeoParquet: does not return the boxes that the file holds for spatial filters", async () => {
+  const source = await honua.geoparquet(addressOf("covered.parquet"));
+  const { features } = await source.query({ bbox: [-156, 19, -155, 20] });
+  expect(features.map(({ properties }) => properties)).toEqual([{ name: "Museum", opened: "2026-03-01T00:00:00Z" }]);
+  expect((await source.inspect()).fields).toEqual([
+    { name: "name", type: "string" },
+    { name: "opened", type: "date" },
+  ]);
+  const { features: named } = await source.query({ fields: ["name"], limit: 1 });
+  expect(named.map(({ properties }) => properties)).toEqual([{ name: "Harbor" }]);
+});
+
 it("FlatGeobuf: reads the values and places of every row", async () => {
   const source = openFlatGeobufSource(honua, addressOf("places.fgb"));
   expect(byName((await source.query()).features.map(mappedPlaceOf))).toEqual(MAPPED_BY_NAME);

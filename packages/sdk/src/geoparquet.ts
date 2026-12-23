@@ -41,6 +41,12 @@ function extractCoveringKeys(covering: unknown): CoveringKeys | undefined {
     : undefined;
 }
 
+/** The columns that hold the box of each shape, which can also be the shape itself. */
+function boxColumnsOf(covering: unknown, geometryName: string): string[] {
+  const paths = Object.values(getCoveringBBox(covering) ?? {}).map(asStringPath);
+  return [...new Set(paths.flatMap((path) => path?.slice(0, 1) ?? []))].filter((name) => name !== geometryName);
+}
+
 const CONTENT_RANGE_TOTAL_RE = /^bytes\s+\d+-\d+\/(\d+)$/i;
 
 function rowToFeature<P extends Record<string, unknown>>(
@@ -51,6 +57,7 @@ function rowToFeature<P extends Record<string, unknown>>(
   const { [column.name]: shape, ...others } = row;
   const geometry = readGeometry(shape, column);
   const props = cellValues(geometry === undefined ? row : others);
+  for (const name of column.boxColumns) delete props[name];
   const id = typeof props.id === "string" || typeof props.id === "number" ? props.id : index;
   return { type: "Feature", id, geometry: geometry ?? null, properties: props as P };
 }
@@ -93,6 +100,7 @@ interface ParquetFileMeta {
     readonly name?: string;
     readonly type?: string;
     readonly logical_type?: { readonly type?: string };
+    readonly num_children?: number;
   }[];
   readonly key_value_metadata?: readonly { readonly key: string; readonly value?: string }[];
   readonly row_groups?: readonly ParquetRowGroupMeta[];
@@ -328,6 +336,23 @@ function mapParquetFieldType(type: string): SourceField["type"] {
   return /DATE|TIME/i.test(type) ? "date" : "string";
 }
 
+interface SchemaElement extends ParquetColumnSchema {
+  readonly children?: number;
+}
+
+/** A file lists its schema depth first: the root, then each column followed by its parts. */
+function topLevelColumns(schema: readonly SchemaElement[]): SchemaElement[] {
+  const columns: SchemaElement[] = [];
+  const endOf = (index: number): number => {
+    let end = index + 1;
+    for (let child = 0; child < (schema[index]?.children ?? 0); child++) end = endOf(end);
+    return end;
+  };
+  for (let index = schema[0]?.children ? 1 : 0; index < schema.length; index = endOf(index))
+    columns.push(schema[index]);
+  return columns;
+}
+
 function buildGeoParquetHeaderMeta(
   id: string,
   url: string,
@@ -339,18 +364,16 @@ function buildGeoParquetHeaderMeta(
   readonly metadata: SourceMetadata;
 } {
   const kv = (fileMeta.key_value_metadata ?? []).find((m) => m.key === "geo");
-  const schemaCols: ParquetColumnSchema[] = (fileMeta.schema ?? [])
-    .filter(
-      (s): s is { readonly name: string; readonly type?: string; readonly logical_type?: { readonly type?: string } } =>
-        Boolean(s.name),
-    )
-    .map((s) => ({ name: s.name, type: s.logical_type?.type ?? s.type ?? "UNKNOWN" }));
+  const schemaCols: SchemaElement[] = (fileMeta.schema ?? [])
+    .filter((s): s is typeof s & { readonly name: string } => Boolean(s.name))
+    .map((s) => ({ name: s.name, type: s.logical_type?.type ?? s.type ?? "UNKNOWN", children: s.num_children }));
   const geoMeta = kv?.value ? parseGeoParquetMetadata(kv.value, schemaCols) : undefined;
   const geomCol = geoMeta?.primaryColumn ?? "geometry";
   const hasIdColumn = schemaCols.some((c) => c.name === "id");
   const coveringKeys = geoMeta ? extractCoveringKeys(geoMeta.columns[geomCol]?.covering) : undefined;
-  const fields: SourceField[] = schemaCols
-    .filter((c) => c.name !== geomCol)
+  const boxColumns = boxColumnsOf(geoMeta?.columns[geomCol]?.covering, geomCol);
+  const fields: SourceField[] = topLevelColumns(schemaCols)
+    .filter(({ name }) => name !== geomCol && !boxColumns.includes(name))
     .map((c) => ({ name: c.name, type: mapParquetFieldType(c.type) }));
   const metadata: SourceMetadata = {
     id,
@@ -363,7 +386,7 @@ function buildGeoParquetHeaderMeta(
     geoparquet: geoMeta,
     capabilities: { ...GEOPARQUET_CAPS },
   };
-  const geometryColumn = { name: geomCol, isDeclared: Boolean(geoMeta), encoding: geoMeta?.encoding };
+  const geometryColumn = { name: geomCol, isDeclared: Boolean(geoMeta), encoding: geoMeta?.encoding, boxColumns };
   requireReadableEncoding(geometryColumn, id);
   return { geometryColumn, hasIdColumn, coveringKeys, metadata };
 }
