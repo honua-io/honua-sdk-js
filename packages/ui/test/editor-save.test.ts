@@ -2,7 +2,7 @@
 import { createHonua } from "@honua/sdk";
 import { createOfflineQueue } from "@honua/sdk/offline";
 import type { Feature, Geometry } from "geojson";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createEditServer } from "../../sdk/test/support/edit-server.js";
 import { createExplorationContext } from "../src/context.js";
 import { type HonuaEditorElement, registerHonuaEditor } from "../src/editor.js";
@@ -241,4 +241,52 @@ it("reports a queue that could not store the edit", async () => {
   expect(await editor.save()).toMatchObject({ ok: false, outcome: "failed", error: "Storage is full" });
   expect(context.getSnapshot().allFeatures[0].properties).toEqual(row);
   expect(editor.isDirty).toBe(true);
+});
+
+describe("a feature that was created offline", () => {
+  async function createOffline() {
+    const setup = await openEditor([]);
+    const queue = createOfflineQueue({ storage: null });
+    setup.editor.offlineQueue = queue;
+    const connection = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    setup.editor.startCreate(point, { name: "Well" });
+    expect(await setup.editor.save()).toMatchObject({ outcome: "queued", operation: "create" });
+    connection.mockReturnValue(true);
+    return { ...setup, queue };
+  }
+
+  it("is changed online under the id that the server gave it", async () => {
+    const { server, source, editor, queue, sent } = await createOffline();
+    await queue.replay(source);
+    editor.setFieldValue("name", "Well 2");
+    expect(await editor.save()).toMatchObject({ ok: true, outcome: "saved", operation: "update" });
+    expect(sent("updates", 1)).toEqual([{ attributes: { OBJECTID: 1, name: "Well 2" } }]);
+    expect(server.rows.get(1)).toMatchObject({ name: "Well 2" });
+  });
+
+  it("is deleted online under the id that the server gave it", async () => {
+    const { server, source, editor, queue } = await createOffline();
+    await queue.replay(source);
+    expect(await editor.deleteSelected()).toMatchObject({ ok: true, outcome: "saved", operation: "delete" });
+    expect(server.rows.size).toBe(0);
+  });
+
+  it("has a change wait in the queue while its create waits there", async () => {
+    const { server, source, editor, queue } = await createOffline();
+    editor.setFieldValue("name", "Well 2");
+    expect(await editor.save()).toMatchObject({ ok: true, outcome: "queued", operation: "update" });
+    expect(server.requests).toHaveLength(0);
+    await queue.replay(source);
+    expect(server.rows.get(1)).toMatchObject({ name: "Well 2" });
+  });
+
+  it("is not changed online when nothing knows the id that the server gave it", async () => {
+    const { server, source, editor, queue } = await createOffline();
+    await queue.replay(source);
+    queue.clear();
+    editor.setFieldValue("name", "Well 2");
+    expect(await editor.save()).toMatchObject({ ok: false, outcome: "failed", error: expect.stringContaining("id") });
+    expect(server.requests).toHaveLength(1);
+    expect(editor.isDirty).toBe(true);
+  });
 });

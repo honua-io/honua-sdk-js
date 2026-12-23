@@ -1,3 +1,4 @@
+import { LOOKS_LIKE_SERVER_ID } from "../edit-batches.js";
 import type { EditResult, FeatureEdits, FeatureUpdate } from "../types.js";
 import {
   type AssignedId,
@@ -9,9 +10,6 @@ import {
 
 /** Server IDs by the temporary ID, as text, that a feature was created with. */
 type AssignedIds = ReadonlyMap<string, AssignedId>;
-
-/** A copied feature can carry an ID like this of another row, so later edits with it may mean that row. */
-const LOOKS_LIKE_SERVER_ID = /(?:^|\.)\d+$/;
 
 function readAssignedIds({ adds = [] }: FeatureEdits, result: EditResult, idField: string): AssignedIds {
   const ids = new Map<string, AssignedId>();
@@ -79,7 +77,7 @@ export function linkCreatedFeatures(
   return assigned;
 }
 
-/** Edits queued after a created feature was sent may still carry its temporary ID. */
+/** Edits made after a created feature was sent may still carry its temporary ID. */
 export function followEarlierCreates(batch: QueuedEditBatch, { assignedIds }: BatchRecords): QueuedEditBatch {
   const { updates = [], deletes = [] } = batch.edits;
   const candidates = [
@@ -98,4 +96,10 @@ export function followEarlierCreates(batch: QueuedEditBatch, { assignedIds }: Ba
 /** A temporary ID that is used again names the newer feature from now on. */
 export function releaseReusedIds({ sourceId, edits }: QueuedEditBatch, { assignedIds }: BatchRecords): void {
   for (const { id } of edits.adds ?? []) if (id !== undefined) assignedIds.forget(sourceId, String(id));
+}
+
+/** Whether the edits change a feature that is still waiting to be created. */
+export function waitsForCreate(sourceId: string, { updates = [], deletes = [] }: FeatureEdits, records: BatchRecords) {
+  const changed = new Set([...updates.map(({ id }) => String(id)), ...deletes.map(String)]);
+  return records.list(sourceId).some(({ batch }) => batch.edits.adds?.some(({ id }) => changed.has(String(id))));
 }

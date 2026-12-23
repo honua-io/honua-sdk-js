@@ -1,6 +1,6 @@
 import { type HonuaSource, createHonua } from "@honua/sdk";
 import { createOfflineQueue } from "@honua/sdk/offline";
-import { expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createEditServer } from "./support/edit-server.js";
 import { webStorage } from "./support/web-storage.js";
 
@@ -200,8 +200,7 @@ it("follows a create that was accepted while another row of its batch was refuse
   const missing = { type: "Feature" as const, id: 99, properties: { name: "missing" } };
   queue.enqueue(source.id, { ...create("first"), updates: [...update("second").updates, missing] });
   await queue.flush(source, { rollbackOnFailure: false });
-  expect(queue.pending()[0].edits.updates).toMatchObject([{ id: 41 }, { id: 99 }]);
-  await queue.flush(source, { rollbackOnFailure: false });
+  expect(queue.pending()).toMatchObject([{ edits: { adds: [], updates: [{ id: 99 }] } }]);
   expect(names()).toEqual({ 40: "existing", 41: "second" });
 });
 
@@ -221,4 +220,89 @@ it("keeps edits on a temporary ID that a refused create of the same batch still 
   queue.enqueue(source.id, update("two changed"));
   await queue.flush(oneOfTwo, { rollbackOnFailure: false });
   expect(queue.pending().at(-1)?.edits.updates).toMatchObject([{ id: TEMPORARY_ID }]);
+});
+
+describe("a batch that also changes the feature it creates", () => {
+  const add = create("first").adds[0];
+  const change = { ...update("second").updates[0], geometry: { type: "Point" as const, coordinates: [1, 2] } };
+
+  it("creates the feature as changed, and names no temporary id in an update", async () => {
+    const { server, source, names } = await setUp();
+    const result = await source.applyEdits({ adds: [add], updates: [change, update("renamed", 40).updates[0]] });
+    expect(names()).toEqual({ 40: "renamed", 41: "second" });
+    expect(result).toMatchObject({
+      committed: true,
+      adds: [{ id: 41, success: true }],
+      updates: [
+        { id: TEMPORARY_ID, success: true },
+        { id: 40, success: true },
+      ],
+    });
+    expect(server.requests[0].form.get("updates")).not.toContain(TEMPORARY_ID);
+    expect(JSON.parse(server.requests[0].form.get("adds") ?? "")).toMatchObject([{ geometry: { x: 1, y: 2 } }]);
+  });
+
+  it("finds the feature by the id attribute of the update", async () => {
+    const { source, names } = await setUp();
+    const byAttribute = { type: "Feature" as const, properties: { OBJECTID: TEMPORARY_ID, name: "second" } };
+    await source.applyEdits({ adds: [add], updates: [byAttribute] });
+    expect(names()).toEqual({ 40: "existing", 41: "second" });
+  });
+
+  it("sends nothing for a feature that it also deletes", async () => {
+    const { server, source, names } = await setUp();
+    const other = create("other", "offline-2").adds[0];
+    const result = await source.applyEdits({ adds: [add, other], updates: [change], deletes: [TEMPORARY_ID, 40] });
+    expect(names()).toEqual({ 41: "other" });
+    expect(server.requests[0].form.get("deletes")).toBe("40");
+    expect(result).toMatchObject({
+      adds: [{ success: true }, { id: 41, success: true }],
+      updates: [{ id: TEMPORARY_ID, success: true }],
+      deletes: [
+        { id: TEMPORARY_ID, success: true },
+        { id: 40, success: true },
+      ],
+    });
+  });
+
+  it("leaves a stored row alone that has the id of a copied feature", async () => {
+    const { source, names } = await setUp();
+    await source.applyEdits({ ...create("copy", 40), ...update("renamed", 40) });
+    expect(names()).toEqual({ 40: "renamed", 41: "copy" });
+  });
+
+  it("reports the change as failed when the create failed", async () => {
+    const refusal = { addResults: [{ success: false, error: { code: 1000, description: "Full" } }] };
+    const source = await createHonua({ fetch: async () => Response.json(refusal) }).open(layerUrl);
+    expect(await source.applyEdits({ adds: [add], updates: [change] })).toMatchObject({
+      committed: false,
+      updates: [{ id: TEMPORARY_ID, success: false, error: "Full" }],
+    });
+  });
+
+  it("creates the changed feature in a WFS transaction", async () => {
+    const reply =
+      '<wfs:TransactionResponse xmlns:wfs="http://www.opengis.net/wfs/2.0" xmlns:fes="http://www.opengis.net/fes/2.0"><wfs:TransactionSummary><wfs:totalInserted>1</wfs:totalInserted></wfs:TransactionSummary><wfs:InsertResults><wfs:Feature><fes:ResourceId rid="roads.41"/></wfs:Feature></wfs:InsertResults></wfs:TransactionResponse>';
+    const bodies: string[] = [];
+    const client = createHonua({
+      fetch: async (_input, init) => {
+        bodies.push(String(init?.body));
+        return new Response(reply);
+      },
+    });
+    const source = await client.open("https://services.example.org/wfs", { protocol: "wfs", typeName: "roads" });
+    const result = await source.applyEdits({ adds: [add], updates: [change] });
+    expect(result).toMatchObject({ committed: true, updates: [{ id: TEMPORARY_ID, success: true }] });
+    expect(bodies[0]).toContain("second");
+    expect(bodies[0]).not.toContain("Update");
+  });
+
+  it("leaves the queue after its replay", async () => {
+    const { source, queue, names } = await setUp();
+    queue.enqueue(source.id, { adds: [add], updates: [change] });
+    queue.enqueue(source.id, update("third"));
+    await queue.flush(source);
+    expect(names()).toEqual({ 40: "existing", 41: "third" });
+    expect(queue.size()).toBe(0);
+  });
 });
