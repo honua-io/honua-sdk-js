@@ -704,15 +704,21 @@ export class ExplorationContext implements Disposable {
   #resetAggregation(mode?: "clear"): void {
     this.#aggregation[1] += 1;
     for (const entry of this.#aggregation[2].values()) entry[3]?.abort();
-    if (mode === "clear") this.#aggregation[2].clear();
+    if (mode !== "clear") return;
+    this.#aggregation[2].clear();
+    this.#dropProviderAlert();
   }
 
   /** The warning about a failed answer goes away once no widget waits for one that failed. */
   #showAnswer(): void {
     const [, version, readings] = this.#aggregation;
     const hasFailed = [...readings.values()].some((entry) => entry[0] === version && entry[4] !== undefined);
-    if (!hasFailed) this.#alerts = this.#alerts.filter(({ id }) => id !== PROVIDER_ALERT);
+    if (!hasFailed) this.#dropProviderAlert();
     this.#commitKeepingAggregation();
+  }
+
+  #dropProviderAlert(): void {
+    this.#alerts = this.#alerts.filter(({ id }) => id !== PROVIDER_ALERT);
   }
 
   #notifyAggregationError(detail: string): void {

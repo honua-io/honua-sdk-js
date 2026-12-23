@@ -1,7 +1,7 @@
 import { filter } from "@honua/sdk";
 import { type LoadMode, RowLoader, VISIBLE_AREA_ROW_LIMIT, loadFeatures, queryAll } from "@honua/sdk/query";
 import type { BBox } from "geojson";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { openPointLayer, rowRequests } from "./support/point-layer.js";
 
 const AREA: BBox = [-150, -40, -140, -30];
@@ -90,4 +90,24 @@ it("does not let an overtaken load take the count away from the newer one", asyn
   const second = await loader.load({ filter: filter.eq("rank", 2) });
   expect(await first).toBeNull();
   expect(second?.loadedRows.rowsTotal).toBe(layer.select(({ rank }) => rank === 2).length);
+});
+
+it("keeps the visible area when the query has an area of its own", async () => {
+  const { source } = openPointLayer(3_000);
+  const query = vi.spyOn(source, "query");
+  const area = {
+    type: "Polygon" as const,
+    coordinates: [
+      [
+        [-180, -90],
+        [180, -90],
+        [180, 90],
+        [-180, -90],
+      ],
+    ],
+  };
+  const bbox = [-150, -40, -140, -30] as const;
+  await loadFeatures(source, { load: "viewport", bbox: [...bbox], intersects: area }).catch(() => {});
+  expect(query.mock.calls.every(([request]) => request?.bbox?.join() === bbox.join())).toBe(true);
+  expect(query).toHaveBeenCalled();
 });

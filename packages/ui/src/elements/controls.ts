@@ -397,7 +397,7 @@ export class HonuaLayerListElement extends HonuaBaseElement {
     this.#sh(this.ga("label") ?? "Layers");
     const ce = this.querySelector("[data-toc-count]");
     const hasLayers = snapshot.layers.length > 0;
-    const loadBody = hasLayers && !snapshot.error ? "" : this.loadBody(snapshot);
+    const loadBody = this.rowsBody(snapshot);
     const partialPill = renderPartialPill(snapshot.loadedRows);
     const visibleCount = snapshot.layers.filter((l) => l.visible).length;
     if (ce) ce.textContent = loadBody && !hasLayers ? "" : `${visibleCount}/${snapshot.layers.length}`;

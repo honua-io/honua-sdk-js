@@ -164,6 +164,7 @@ export class LayerFeed {
   /** The data changed, so totals that were read before no longer hold. */
   forgetTotals(): void {
     this.#unfiltered.clear();
+    this.#loader.forgetCount();
   }
 
   stop(): void {
@@ -203,12 +204,12 @@ export class LayerFeed {
     );
   }
 
-  /** The signal is left out on purpose: an answer is small, and one that comes late is dropped by its reader. */
+  /** Runs until the source is left. An answer to an earlier filter is small, and its reader drops it. */
   async #summarize(aggregate: Aggregate, request: WidgetAggregationRequest): Promise<SourceAggregationResult | null> {
     const { kind, field, valueField, stat, where, extent, spatialFilters = [], searchText = "" } = request;
     this.#refuseTwoAreas(spatialFilters.length, extent);
     const expr = allOf([request.filter, searchedBy(searchText, this.#fields)]);
-    const question = { kind, field, valueField, stat, where };
+    const question = { kind, field, valueField, stat, where, signal: this.#signal };
     const askWhole = () => this.#summarizeUnfiltered(aggregate, question);
     const isNarrowed = Boolean(expr || extent || spatialFilters.length);
     const askScope = () => aggregate({ ...question, filter: expr, extent, spatialFilters });

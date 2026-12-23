@@ -309,3 +309,43 @@ it("drops the rows of the filter before when they arrive while the newer load is
   await vi.waitFor(() => expect(ranks()).toEqual(new Set([2])));
   settleMode.mockRestore();
 });
+
+it("takes the warning about a failed total away with the provider that failed", async () => {
+  const aggregate = async () => {
+    throw new Error("offline");
+  };
+  const { context } = show(NUMBERS, { aggregate });
+  await settle();
+  expect(context.getSnapshot().alerts).toHaveLength(1);
+  context.setAggregationProvider(null);
+  expect(context.getSnapshot().alerts).toEqual([]);
+});
+
+it("shows the layer list as loading while the next source loads", async () => {
+  const { context } = show("<honua-layer-list></honua-layer-list>");
+  await context.attachSource(openPointLayer(420).source);
+  expect(document.querySelector("honua-layer-list .honua-skeleton")).toBeNull();
+  const { source } = openPointLayer(LARGE);
+  vi.spyOn(source, "inspect").mockReturnValue(new Promise(() => {}));
+  void context.attachSource(source);
+  await settle();
+  expect(document.querySelector("honua-layer-list .honua-skeleton")).not.toBeNull();
+});
+
+it("stops asking for the totals of a source that was left", async () => {
+  const { source } = openPointLayer(LARGE);
+  const { context } = show("<honua-indicator></honua-indicator>");
+  await context.attachSource(source);
+  await settle();
+  const signals: (AbortSignal | undefined)[] = [];
+  vi.spyOn(source, "count").mockImplementation((_query, options) => {
+    signals.push(options?.signal);
+    return new Promise(() => {});
+  });
+  context.setFilter("rank", filter.eq("rank", 1));
+  await settle();
+  context.setFeatures([]);
+  expect(signals.length).toBeGreaterThan(1);
+  expect(signals.map((signal) => signal?.aborted)).not.toContain(false);
+  expect(signals).not.toContain(undefined);
+});

@@ -137,6 +137,11 @@ export class RowLoader<P extends Record<string, unknown> = Record<string, unknow
   cancel(): void {
     this.#current?.abort();
     this.#current = null;
+    this.forgetCount();
+  }
+
+  /** The rows of the Layer changed, so the next load counts them again. */
+  forgetCount(): void {
     this.#counted?.stop.abort();
     this.#counted = null;
   }
@@ -216,7 +221,9 @@ export async function loadFeatures<P extends Record<string, unknown>>(
   if (query.load === "viewport" && !bbox) {
     throw new HonuaValidationError('Loading by visible area needs the area. Set `bbox`, or use load: "page"');
   }
-  const loader = new RowLoader(source, query.load === "viewport" ? rest : query);
+  // A source is asked for the area of the query and the visible area together, or says that it cannot.
+  const isWindow = query.load === "viewport" && !hasGeometryFilter(rest);
+  const loader = new RowLoader(source, isWindow ? rest : query);
   const loaded = await loader.load({ visibleArea: bbox }, options.signal);
   return loaded!;
 }
