@@ -73,8 +73,11 @@ export const emptyHtml = (text: string): string => `<div class="honua-empty">${t
 export const swatchHtml = (color: string, cls = ""): string =>
   `<span class="honua-swatch${cls ? ` ${cls}` : ""}" style="background:${escapeHtml(color)}"></span>`;
 
+/** A page without drawing and without downloads, as a unit test has it. */
+export const isSimulatedPage = typeof navigator !== "undefined" && /jsdom/i.test(navigator.userAgent);
+
 export function downloadHref(href: string, name: string): void {
-  if (typeof navigator !== "undefined" && /jsdom/i.test(navigator.userAgent)) return;
+  if (isSimulatedPage) return;
   try {
     Object.assign(document.createElement("a"), { href, download: name }).click();
   } catch {}

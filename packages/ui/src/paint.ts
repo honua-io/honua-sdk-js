@@ -1,7 +1,7 @@
-/** What tells an element from its siblings: its tag and its data attributes. */
+/** What tells an element from its siblings: its tag, its data attributes and the value of a choice. */
 const keyOf = (node: Node): string =>
   [...((node as Element).attributes ?? [])]
-    .filter(({ name }) => name.startsWith("data-"))
+    .filter(({ name }) => name.startsWith("data-") || (name === "value" && node.nodeName === "OPTION"))
     .map(({ name, value }) => ` ${name}=${value}`)
     .join("")
     .concat(node.nodeName);

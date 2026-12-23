@@ -27,10 +27,8 @@ export class HonuaFeatureInspectionElement extends HonuaBaseElement {
     const onKeyDown = (ev: KeyboardEvent) => {
       if (ev.key === "Escape" && this.cx?.getSnapshot().drawerOpen) this.cx.closeDrawer({ actorId: this.actorId });
     };
-    if (typeof window !== "undefined") {
-      window.addEventListener("keydown", onKeyDown);
-      this.addCleanup(() => window.removeEventListener("keydown", onKeyDown));
-    }
+    window.addEventListener("keydown", onKeyDown);
+    this.addCleanup(() => window.removeEventListener("keydown", onKeyDown));
   }
 
   protected override render(snapshot: ExplorationSnapshot): void {

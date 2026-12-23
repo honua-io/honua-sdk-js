@@ -73,6 +73,20 @@ it("keeps the digits of a small number on an axis", () => {
   expect([1987, 0.4326, 12_500, 3_400_000].map(formatTick)).toEqual(["1987", "0.4326", "12.5K", "3.4M"]);
 });
 
+it("keeps the column of the table filter when a column is added before it", async () => {
+  const { context } = await show("<honua-feature-table filterable></honua-feature-table>", [
+    { name: "price", type: "number" },
+    { name: "rate", type: "number" },
+  ]);
+  const column = document.querySelector<HTMLSelectElement>(".honua-table-filterbar select")!;
+  column.value = "rate";
+  context.setFeatures(context.getSnapshot().allFeatures, {
+    fields: ["lat", "price", "rate"].map((name) => ({ name, type: "number" as const })),
+  });
+  await vi.waitFor(() => expect(column.options).toHaveLength(4));
+  expect(column.value).toBe("rate");
+});
+
 it("tells rows without an id apart and shows nothing special for their status", async () => {
   document.body.innerHTML = "<honua-exploration><honua-feature-table></honua-feature-table></honua-exploration>";
   const { context } = document.querySelector<HonuaExplorationElement>("honua-exploration")!;

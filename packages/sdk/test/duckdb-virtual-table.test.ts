@@ -243,12 +243,15 @@ it.each([
   ["7", "VARCHAR", "7"],
   ["2026-01-05", "DATE", "2026-01-05"],
   ["1 day", "INTERVAL", "1 day"],
+  ["1.500", "DECIMAL(18,3)", 1.5],
+  ["0.30000000000000004", "DOUBLE", 0.30000000000000004],
+  ["123456789012345.123", "DECIMAL(18,3)", "123456789012345.123"],
   ["Infinity", "DOUBLE", "Infinity"],
 ])("reads the stored value %s of the type %s", async (stored, type, expected) => {
   const { connection } = createMockConnection(() => asArrowTable([{ stored, type, value: 1, count: 1n }]));
   const provider = createDuckDbAggregationProvider({ connection, tableName: "parcels" });
   const grouped = await provider.aggregate({ kind: "groupBy", field: "zoning" });
-  expect(grouped?.groups).toEqual([{ category: stored, storedValues: [expected], value: 1, count: 1 }]);
+  expect(grouped?.groups).toEqual([{ category: String(expected), storedValues: [expected], value: 1, count: 1 }]);
 });
 
 it("executes histogram and timeseries aggregations", async () => {

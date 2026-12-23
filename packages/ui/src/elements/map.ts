@@ -38,6 +38,7 @@ import {
   fieldText,
   formatLabel,
   interpolateFeatureTemplate,
+  isSimulatedPage,
   parseCsvList,
   partialText,
 } from "../format.js";
@@ -139,8 +140,7 @@ export function applyMapCamera(map: HonuaMapLike, cam: CameraState, options?: bo
 }
 
 function detectWebGLSupport(): boolean {
-  if (typeof document === "undefined" || (typeof navigator !== "undefined" && /jsdom/i.test(navigator.userAgent)))
-    return false;
+  if (isSimulatedPage) return false;
   try {
     const c = document.createElement("canvas");
     return Boolean(c.getContext("webgl2") ?? c.getContext("webgl"));
@@ -149,7 +149,7 @@ function detectWebGLSupport(): boolean {
   }
 }
 
-if (typeof navigator !== "undefined" && /jsdom/i.test(navigator.userAgent)) {
+if (isSimulatedPage) {
   void import("./map-gl.js").then((m) => {
     glMod = m;
   });
@@ -412,8 +412,7 @@ export class HonuaMapElement extends HonuaBaseElement {
   protected override onDisconnected(): void {
     this.#giveNoArea?.();
     this.clearExtCam();
-    if (this.#pRf && typeof cancelAnimationFrame === "function") cancelAnimationFrame(this.#pRf);
-    this.#pRf = 0;
+    cancelAnimationFrame(this.#pRf);
     this.#lPp = null;
     this.#g()?.dispose();
     this.scCtrl = null;
@@ -979,11 +978,8 @@ export class HonuaMapElement extends HonuaBaseElement {
       const dock = el.getAttribute("slot") ?? el.getAttribute("data-dock");
       if (!dock && !el.classList.contains("honua-widget-bar") && !this.contains(el)) continue;
       if (dock && hideDock && dock !== "top") continue;
-      const cs = typeof getComputedStyle === "function" ? getComputedStyle(el) : null;
-      if (
-        cs &&
-        (cs.display === "none" || cs.visibility === "hidden" || cs.opacity === "0" || cs.pointerEvents === "none")
-      )
+      const cs = getComputedStyle(el);
+      if (cs.display === "none" || cs.visibility === "hidden" || cs.opacity === "0" || cs.pointerEvents === "none")
         continue;
       const r = el.getBoundingClientRect();
       if (r.width <= 0 || r.height <= 0) continue;

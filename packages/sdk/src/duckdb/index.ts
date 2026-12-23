@@ -245,7 +245,8 @@ function readStoredValue(text: unknown, type: string): unknown {
   if (typeof text !== "string") return null;
   if (type === "BOOLEAN") return text === "true";
   const number = NUMERIC_TYPE.test(type) ? Number(text) : Number.NaN;
-  return Number.isSafeInteger(number) || (Number.isFinite(number) && !Number.isInteger(number)) ? number : text;
+  const isExact = String(number) === text || text.replace(/\D/g, "").length <= 15;
+  return Number.isFinite(number) && isExact ? number : text;
 }
 
 function mapAggregationRows(
