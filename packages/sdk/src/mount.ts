@@ -103,7 +103,10 @@ function prefersReducedMotion(): boolean {
 
 type CategoryColors = Readonly<Record<string, string>>;
 
-/** The colors of the categories, the largest first. A category that has a color keeps it when the rows change. */
+/**
+ * The colors of the categories, the largest first. A category that has a color keeps it when the rows change, until
+ * another one needs the color and no row has the category.
+ */
 function buildTopCategories(
   counts: Map<string, number>,
   {
@@ -115,12 +118,15 @@ function buildTopCategories(
   const pal = resolvePalette(palette, "okabe-ito");
   const sorted = [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   const categories: Record<string, string> = { ...earlier };
-  let count = Object.keys(earlier).length;
   for (const [category] of sorted) {
-    if (count >= Math.max(1, maxCategories)) break;
     if (Object.hasOwn(categories, category)) continue;
-    categories[category] = pal[count % pal.length];
-    count += 1;
+    const listed = Object.keys(categories);
+    const isFull = listed.length >= Math.max(1, maxCategories);
+    const departed = isFull ? listed.find((name) => !counts.has(name)) : undefined;
+    if (isFull && departed === undefined) break;
+    const color = departed === undefined ? pal[listed.length % pal.length] : categories[departed];
+    if (departed !== undefined) delete categories[departed];
+    categories[category] = color;
   }
   return categories;
 }

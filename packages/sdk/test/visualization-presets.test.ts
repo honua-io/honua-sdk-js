@@ -467,6 +467,10 @@ describe("style of a mounted map", () => {
     mounted.setFeatures([]);
     mounted.setFeatures(rowsOf("CCCBB"));
     expect(color()).toContain('"B","#222","C","#333"');
+    mounted.setVisualization({ kind: "categorical", field: "zone", palette: ["#111", "#222"], maxCategories: 2 });
+    expect(color()).toContain('"C","#111","B","#222"');
+    mounted.setFeatures(rowsOf("DDDBB"));
+    expect(color()).toContain('"B","#222","D","#111"');
     await mounted.dispose();
   });
 });
