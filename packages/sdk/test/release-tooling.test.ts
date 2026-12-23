@@ -9,7 +9,7 @@ const ROOT = resolve(import.meta.dirname, "../../..");
 const readText = (path: string) => readFileSync(join(ROOT, path), "utf8");
 const readJson = (path: string) => JSON.parse(readText(path));
 const workflow = readText(".github/workflows/release-please.yml");
-const { packages } = readJson("release-please-config.json");
+const { packages, plugins = [] } = readJson("release-please-config.json");
 const released = readJson(".release-please-manifest.json");
 const TAG = `js-sdk-v${released["."]}`;
 
@@ -69,6 +69,19 @@ it("moves both published packages to the version of the release", () => {
       "packages/ui/package.json $.dependencies['@honua/sdk']",
     ]),
   );
+});
+
+it("moves the lockfile with the packages, which the workspace plugin would undo", () => {
+  const lockTargets = Object.values<{ "extra-files": { path: string; jsonpath?: string }[] }>(packages)
+    .flatMap((settings) => settings["extra-files"])
+    .filter(({ path }) => path.endsWith("package-lock.json"))
+    .map(({ jsonpath }) => jsonpath);
+  const versioned = Object.entries<{ version?: string }>(readJson("package-lock.json").packages)
+    .filter(([path, { version }]) => path.startsWith("packages/") && !path.includes("node_modules") && version)
+    .map(([path]) => `$.packages['${path}'].version`);
+  expect(versioned).not.toHaveLength(0);
+  expect(lockTargets).toEqual(expect.arrayContaining(versioned));
+  expect(plugins).toEqual([]);
 });
 
 it("runs only scripts that exist", () => {
