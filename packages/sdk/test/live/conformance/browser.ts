@@ -1,4 +1,4 @@
-import type { HonuaClient, HonuaSource } from "@honua/sdk";
+import type { HonuaClient, HonuaSource, SourceLocator } from "@honua/sdk";
 import type { HonuaExplorationElement, HonuaMapElement } from "@honua/ui";
 import type { HonuaEditorElement } from "@honua/ui/editor";
 import { type Page, type Response, chromium } from "@playwright/test";
@@ -6,9 +6,9 @@ import type { GeoJSONSource, Map as MapLibreMap } from "maplibre-gl";
 import { openPage, trafficSettles } from "../../../../ui/test/browser/open-page.js";
 import type {} from "../../../../ui/test/browser/page.js";
 import { LOST_REPLY, rowNamed } from "../edit-cases.js";
-import { type LayerName, environment, expected, layerUrl, storedCount, storedRows } from "../environment.js";
+import { type LayerName, environment, expected, storedCount, storedIds, storedRows } from "../environment.js";
 import { EDIT_REQUESTS, type Fault, armFault, clearFaults, editRequests } from "../fault-proxy.js";
-import { idsHash } from "../sources.js";
+import { idsHash, objectIdOf, sourceAddress } from "../sources.js";
 import type { Scenario, ScenarioRun } from "./scenario-run.js";
 
 type MapElement = Omit<HonuaMapElement, "map"> & { readonly map: MapLibreMap };
@@ -49,25 +49,28 @@ const inPage =
     }
   };
 
-/** Put the elements on the page around one layer. The page keeps every load failure that it is told about. */
-async function showLayer(page: Page, layer: LayerName, html: string): Promise<void> {
+/** Put the elements on the page around one source. The page keeps every load failure that it is told about. */
+async function showSource(page: Page, address: SourceLocator, html: string): Promise<void> {
   await page.evaluate(
-    async ([baseUrl, apiKey, url, content]) => {
+    async ([baseUrl, apiKey, locator, content]) => {
       document.body.innerHTML = `<honua-exploration>${content}</honua-exploration>`;
       const { context } = document.querySelector<HonuaExplorationElement>("honua-exploration")!;
       const client = honua.createHonua({ baseUrl, apiKey });
       const failures: string[] = [];
-      globalThis.app = { client, source: await client.open({ url, protocol: "geoservices" }), failures };
+      globalThis.app = { client, source: await client.open(locator), failures };
       let shown: string | null = null;
       context.subscribe(({ error }) => {
         if (error && error !== shown) failures.push(error);
         shown = error;
       });
     },
-    [environment.proxyUrl, environment.apiKey, layerUrl(layer), html] as const,
+    [environment.proxyUrl, environment.apiKey, address, html] as const,
   );
   await loadLayer(page);
 }
+
+const showLayer = (page: Page, layer: LayerName, html: string) =>
+  showSource(page, sourceAddress("geoservices-rest", layer, environment.proxyUrl), html);
 
 const loadLayer = (page: Page) =>
   page
@@ -184,10 +187,35 @@ async function overtakeFilter(page: Page) {
 
 const failNextLoad = (page: Page) => withFault(FAILED_QUERY, () => loadLayer(page));
 
+const TOTALS = `<honua-indicator stat="count"></honua-indicator>
+  <honua-indicator stat="sum" field="amount"></honua-indicator>`;
+
+/** The collection may hold a window of the layer, so its rows are compared with what the server stores. */
+export const readDashboard = inPage(async (run, page) => {
+  const address = sourceAddress(run.transport, "points_50k", environment.proxyUrl);
+  await trafficSettles(page, () => showSource(page, address, TOTALS));
+  const { held, isPartial } = await page.locator("honua-exploration").evaluate((element) => {
+    const { allFeatures, loadedRows } = (element as HonuaExplorationElement).context.getSnapshot();
+    return {
+      held: allFeatures.map(({ id, properties }) => ({ id, properties })),
+      isPartial: Boolean(loadedRows?.partialReason),
+    };
+  });
+  const heldIds = new Set(held.map(objectIdOf));
+  const layerIds = new Set((await storedIds("points_50k")).map(String));
+  run.observe({
+    rowCount: held.length,
+    distinctIdCount: heldIds.size,
+    strayIdCount: heldIds.difference(layerIds).size,
+    saysPartial: isPartial,
+  });
+  await run.step("count", async () => ({ shownCount: await readTotal(page, "count") }));
+  await run.step("sum", async () => ({ shownAmountSum: await readTotal(page, "sum") }));
+});
+
 export const buildDashboard = inPage(async (run, page) => {
   const charts = ["rank", "enabled", "condition"].map((field) => `<honua-chart group-by="${field}"></honua-chart>`);
-  const html = `<honua-indicator stat="count"></honua-indicator>
-    <honua-indicator stat="sum" field="amount"></honua-indicator>${charts.join("")}`;
+  const html = `${TOTALS}${charts.join("")}`;
   await run.step("load", async () => {
     const queries = await queriesDuring(page, () => showLayer(page, "points_50k", html));
     const { count, sum } = await readTotals(page);
