@@ -91,9 +91,12 @@ function createSpySource(
 ) {
   const protocol = config.protocol ?? "geoservices";
   const features = config.features ?? SAMPLE_FEATURES;
-  const query = vi.fn(async (_q?: HonuaQuery, _opts?: { readonly signal?: AbortSignal }) =>
-    makeQueryResult(features, protocol),
-  );
+  const query = vi.fn(async (request: HonuaQuery = {}, _opts?: { readonly signal?: AbortSignal }) => {
+    const { offset = 0, limit = features.length } = request;
+    const nextOffset = offset + limit;
+    const more = nextOffset < features.length ? { truncated: true, nextOffset } : {};
+    return makeQueryResult(features.slice(offset, nextOffset), protocol, more);
+  });
   const count = vi.fn(
     async (_q?: HonuaQuery, _opts?: { readonly signal?: AbortSignal }) => config.countValue ?? features.length,
   );
@@ -111,6 +114,7 @@ it("createSourceAggregationProvider is structurally assignable to @honua/ui Widg
   expect(typeof uiProvider.aggregate).toBe("function");
   expect(typeof uiProvider.queryPage).toBe("function");
   const page = await uiProvider.queryPage?.({ offset: 0, limit: 2, filters: filter.eq("zone", "North"), extent: null });
+  expect(page?.features).toHaveLength(2);
   expect(page?.totalCount).toBe(3);
 });
 
@@ -199,6 +203,18 @@ it("groups a date of a server by the text that its rows have", async () => {
   expect(result?.groups).toEqual([
     { category: "2026-01-05T00:00:00Z", storedValues: ["2026-01-05T00:00:00Z"], value: 2, count: 2 },
   ]);
+});
+
+it("adds up every row when the server shortened its list of groups", async () => {
+  const shortened: typeof globalThis.fetch = async () =>
+    makeJsonResponse({
+      features: [{ attributes: { zone: "North", stat_value: 10, stat_count: 1 } }],
+      exceededTransferLimit: true,
+    });
+  const provider = createSourceAggregationProvider(createSpySource({ fetch: shortened }).source);
+  const result = await provider.aggregate({ kind: "groupBy", field: "zone", stat: "sum", valueField: "value" });
+  expect(result?.totalCount).toBe(5);
+  expect(result?.groups?.reduce((sum, { value }) => sum + value, 0)).toBe(150);
 });
 
 it("falls back cleanly to source.query with projected fields when GeoServices statistics fail", async () => {

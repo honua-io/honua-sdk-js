@@ -2,9 +2,11 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const ROOT = join(import.meta.dirname, "../../..");
+/** Each test starts the test runner once more. */
+vi.setConfig({ testTimeout: 60_000 });
 const PASSES = 'it("runs", () => {});';
 
 let directory: string;

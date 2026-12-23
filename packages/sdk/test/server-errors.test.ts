@@ -128,9 +128,8 @@ it("reads any XML quoting and numbered entities, also in a hostile report", asyn
   const report =
     "<ExceptionReport><Exception exceptionCode='MissingParameterValue'>Say &#39;f&#x27; &constructor;</Exception>";
   expect(await send(report)).toMatchObject({ serverCode: "MissingParameterValue", message: "Say 'f' &constructor;" });
-  const start = performance.now();
-  await send(`<ExceptionReport><Exception>${"<![CDATA[".repeat(1_000)}</Exception>${"<Exception>".repeat(10_000)}`);
-  expect(performance.now() - start).toBeLessThan(500);
+  // Searching again from each of these openings takes longer than a test may run.
+  await send(`<ExceptionReport><Exception>${"<![CDATA[".repeat(1_000)}</Exception>${"<Exception>".repeat(100_000)}`);
 });
 
 it("explains a refused health check and catalogue sent with 200", async () => {

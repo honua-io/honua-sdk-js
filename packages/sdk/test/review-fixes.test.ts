@@ -1,4 +1,4 @@
-import { HonuaAbortError, HonuaTimeoutError, HonuaValidationError, createHonua } from "@honua/sdk";
+import { HonuaTimeoutError, HonuaValidationError, createHonua } from "@honua/sdk";
 import { createOfflineQueue } from "@honua/sdk/offline";
 import type { Feature, Polygon } from "geojson";
 import { describe, expect, it, vi } from "vitest";
@@ -20,16 +20,17 @@ function square(minX: number, minY: number, maxX: number, maxY: number): Polygon
   };
 }
 
+/** Backtracking over this many characters takes longer than a test may run. */
+const LONG_RUN_OF_SLASHES = "/".repeat(200_000);
+
 describe("SDK review and security fixes", () => {
   it("trims trailing slashes in baseUrl in linear time without backtracking", () => {
-    const start = performance.now();
     const transport = createHttpTransport({
-      baseUrl: `https://example.test/api${"/".repeat(50_000)}`,
+      baseUrl: `https://example.test/${LONG_RUN_OF_SLASHES}api///`,
       fetch: vi.fn() as unknown as typeof fetch,
     });
-    expect(transport.baseUrl).toBe("https://example.test/api");
-    expect(transport.resolveUrl("///layers/0")).toBe("https://example.test/api/layers/0");
-    expect(performance.now() - start).toBeLessThan(200);
+    expect(transport.baseUrl).toBe(`https://example.test/${LONG_RUN_OF_SLASHES}api`);
+    expect(transport.resolveUrl("///layers/0")).toBe(`${transport.baseUrl}/layers/0`);
   });
 
   it("allocates unique monotonic IDs in memory sources after deletes", async () => {
@@ -186,10 +187,12 @@ describe("SDK review and security fixes", () => {
 
     // JSON body read honors caller abort even after headers arrive
     const abortController = new AbortController();
+    let isReadingBody = false;
     const slowJsonFetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
       const response = new Response("", { status: 200, headers: { "Content-Type": "application/json" } });
       response.text = () =>
         new Promise((_resolve, reject) => {
+          isReadingBody = true;
           init?.signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")), {
             once: true,
           });
@@ -201,10 +204,10 @@ describe("SDK review and security fixes", () => {
       fetch: slowJsonFetch as unknown as typeof fetch,
       retries: 0,
     });
-    const pending = transport.json("/slow", { signal: abortController.signal, timeoutMs: 5_000 });
-    await new Promise((r) => setTimeout(r, 10));
+    const pending = transport.json("/slow", { signal: abortController.signal, timeoutMs: 0 });
+    await vi.waitFor(() => expect(isReadingBody).toBe(true));
     abortController.abort();
-    await expect(pending).rejects.toThrow(HonuaAbortError);
+    await expect(pending).rejects.toMatchObject({ kind: "aborted", retryable: false });
 
     // JSON body read also enforces timeoutMs during body consumption
     const timeoutTransport = createHttpTransport({

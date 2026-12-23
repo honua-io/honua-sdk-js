@@ -97,7 +97,7 @@ it.each([
   ["depth", "-5", -5],
   ["depth", "1e2", 100],
   ["opened", "01152026", "2026-01-15"],
-])("keeps a value of %s that is not complete while the data refreshes", async (name, keys, saved) => {
+])("keeps %s with %s half typed while the data refreshes", async (name, keys, saved) => {
   await field(name).focus();
   for (const [index, key] of [...keys].entries()) {
     await page.keyboard.type(key);

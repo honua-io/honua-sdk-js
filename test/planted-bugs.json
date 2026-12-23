@@ -1,0 +1,702 @@
+[
+  {
+    "name": "The first page counts as the whole result when the server flags more rows",
+    "file": "packages/sdk/src/page-signals.ts",
+    "search": "payload.exceededTransferLimit, nested]",
+    "replacement": "nested]",
+    "test": {
+      "file": "packages/sdk/test/page-signals.test.ts",
+      "name": "reads every 'geoservices' row when the server reports more through: 'top-level transfer limit'"
+    }
+  },
+  {
+    "name": "The server's link to the next page is not used",
+    "file": "packages/sdk/src/page-signals.ts",
+    "search": "linkHrefs(payload, \"next\")[0]",
+    "replacement": "undefined",
+    "test": {
+      "file": "packages/sdk/test/ogc-standard-server.test.ts",
+      "name": "a server that has only the core of OGC API Features answers a query for every row"
+    }
+  },
+  {
+    "name": "A full page counts as the whole result when the server says nothing",
+    "file": "packages/sdk/src/page-signals.ts",
+    "search": "return flags.length === 0 && received > 0 && limit !== undefined && received >= limit;",
+    "replacement": "return false;",
+    "test": {
+      "file": "packages/sdk/test/page-signals.test.ts",
+      "name": "treats a full geoservices page without any signal as unfinished and a short one as the last"
+    }
+  },
+  {
+    "name": "A row that two pages repeat is accepted",
+    "file": "packages/sdk/src/page-tracker.ts",
+    "search": "if (seenIds.has(id)) throw new HonuaValidationError(\"Repeated feature IDs during pagination\");",
+    "replacement": "",
+    "test": {
+      "file": "packages/sdk/test/remote-page-continuations.test.ts",
+      "name": "rejects overlapping OGC pages in manual continuations, counts, extents and analytics"
+    }
+  },
+  {
+    "name": "A read that its limit ended is reported as complete",
+    "file": "packages/sdk/src/query/collect.ts",
+    "search": "truncated: page.truncated || wanted.length < page.features.length",
+    "replacement": "truncated: false",
+    "test": {
+      "file": "packages/sdk/test/sdk-contract.test.ts",
+      "name": "collects capped pages with offset 1 and limit 3"
+    }
+  },
+  {
+    "name": "A load that its limit ended is reported as complete",
+    "file": "packages/sdk/src/query/row-loader.ts",
+    "search": "isPartial ? \"limit\" : null",
+    "replacement": "null",
+    "test": {
+      "file": "packages/sdk/test/load-modes.test.ts",
+      "name": "says that a limit of the caller ended the load of every row"
+    }
+  },
+  {
+    "name": "The rows of the visible area are reported as the whole Layer",
+    "file": "packages/sdk/src/query/row-loader.ts",
+    "search": "isWhole ? null : rows.truncated ? \"limit\" : \"viewport\"",
+    "replacement": "null",
+    "test": {
+      "file": "packages/sdk/test/load-modes.test.ts",
+      "name": "loads only the visible area of a larger Layer, and says how many rows there are"
+    }
+  },
+  {
+    "name": "A dashboard shows a part of the rows without saying so",
+    "file": "packages/ui/src/format.ts",
+    "search": "if (!loaded?.partialReason) return \"\";",
+    "replacement": "return \"\";",
+    "test": {
+      "file": "packages/ui/test/provider-answers.test.ts",
+      "name": "says that a histogram of loaded rows is partial, also with a provider that has none to give"
+    }
+  },
+  {
+    "name": "An export of a part of the rows has the name of a whole one",
+    "file": "packages/ui/src/format.ts",
+    "search": "loaded?.partialReason ? name.replace(/(\\.[^.]*)?$/, \"-partial$1\") : name",
+    "replacement": "name",
+    "test": {
+      "file": "packages/ui/test/browser/dashboard-totals.browser.ts",
+      "name": "says how much of the layer is loaded wherever rows are listed or leave the page"
+    }
+  },
+  {
+    "name": "A dashboard total is computed from the loaded rows of a larger Layer",
+    "file": "packages/ui/src/context.ts",
+    "search": "status === \"ready\" && answer == null && this.readsStatistics ? \"failed\" : status",
+    "replacement": "status",
+    "test": {
+      "file": "packages/ui/test/provider-answers.test.ts",
+      "name": "shows an error, not the total of the loaded rows, when nothing gives the total of a larger layer"
+    }
+  },
+  {
+    "name": "The dashboard does not ask the server for its totals",
+    "file": "packages/ui/src/followed-source.ts",
+    "search": "this.#window && this.#feed ? this.#feed.complete(own) : own",
+    "replacement": "own",
+    "test": {
+      "file": "packages/ui/test/provider-answers.test.ts",
+      "name": "takes the server statistics where the provider of the app has no answer"
+    }
+  },
+  {
+    "name": "A dashboard total is computed from a shortened list of groups",
+    "file": "packages/sdk/src/analytics/provider.ts",
+    "search": " && !moreRowsRemain(body)",
+    "replacement": "",
+    "test": {
+      "file": "packages/sdk/test/source-aggregation-provider.test.ts",
+      "name": "adds up every row when the server shortened its list of groups"
+    }
+  },
+  {
+    "name": "The sign-in of the client is sent to another origin",
+    "file": "packages/sdk/src/http.ts",
+    "search": "baseUrl ? sameOrigin(target, baseUrl) : withinPageOrigin(target)",
+    "replacement": "true",
+    "test": {
+      "file": "packages/sdk/test/credential-scope.test.ts",
+      "name": "sign-in details stay off geojson opened on another host"
+    }
+  },
+  {
+    "name": "The headers of a source are sent to another origin",
+    "file": "packages/sdk/src/credential-scope.ts",
+    "search": "if (sameOrigin(setFor, target)) return headers ?? {};",
+    "replacement": "return headers ?? {};",
+    "test": {
+      "file": "packages/sdk/test/credential-scope.test.ts",
+      "name": "headers set on one source stay off a redirect of geojson to another host"
+    }
+  },
+  {
+    "name": "A header with an API key is written into error receipts",
+    "file": "packages/sdk/src/redaction.ts",
+    "search": "  if (REDACTED_HEADERS.has(lower)) return true;",
+    "replacement": "  if (lower === \"x-api-key\") return false;\n  if (REDACTED_HEADERS.has(lower)) return true;",
+    "test": {
+      "file": "packages/sdk/test/sdk-core.test.ts",
+      "name": "@honua/sdk core redacts all 6 canonical sensitive headers and URL credentials in failure receipts"
+    }
+  },
+  {
+    "name": "An edit is sent again after a failure",
+    "file": "packages/sdk/src/protocols-edits.ts",
+    "search": "method: \"POST\", retries: 0, ...request",
+    "replacement": "method: \"POST\", retries: 2, ...request",
+    "test": {
+      "file": "packages/sdk/test/http-reliability.test.ts",
+      "name": "sends an edit once when the server is busy"
+    }
+  },
+  {
+    "name": "An edit whose reply was lost is reported as a plain failure",
+    "file": "packages/sdk/src/protocols-edits.ts",
+    "search": "if (isLostReply(error) && !isRepeatable) throw indeterminateEditError(undefined, error);",
+    "replacement": "",
+    "test": {
+      "file": "packages/ui/test/editor-save.test.ts",
+      "name": "does not send a new record again when the source cannot recognise a repeat"
+    }
+  },
+  {
+    "name": "An edit is sent without its idempotency key",
+    "file": "packages/sdk/src/protocols-edits.ts",
+    "search": "...(editOpts.idempotencyKey ? { \"Idempotency-Key\": editOpts.idempotencyKey } : {}),",
+    "replacement": "",
+    "test": {
+      "file": "packages/sdk/test/offline-edit-integrity.test.ts",
+      "name": "reuses the idempotency key on retry and generates a new key after a drained queue reload"
+    }
+  },
+  {
+    "name": "A receipt that leaves out some of the edits is accepted",
+    "file": "packages/sdk/src/edit-receipts.ts",
+    "search": "|| rows.length !== (edits[op]?.length ?? 0)",
+    "replacement": "",
+    "test": {
+      "file": "packages/sdk/test/offline-edit-integrity.test.ts",
+      "name": "holds a batch for reconciliation after 'short receipt', including across reloads"
+    }
+  },
+  {
+    "name": "A partly refused edit is reported as an edit with an unknown outcome",
+    "file": "packages/sdk/src/protocols-edits.ts",
+    "search": "raw.committed ?? (!rollbackOnFailure || !failed)",
+    "replacement": "raw.committed ?? true",
+    "test": {
+      "file": "packages/sdk/test/wire-protocols.test.ts",
+      "name": "sends form-urlencoded applyEdits with GeoServices JSON features and parses FeatureServer and Honua responses"
+    }
+  },
+  {
+    "name": "A queued edit stays queued after it was saved",
+    "file": "packages/sdk/src/offline/replay.ts",
+    "search": "if (!remaining) records.remove(key);",
+    "replacement": "if (!remaining) return { result, remaining };",
+    "test": {
+      "file": "packages/sdk/test/offline-created-features.test.ts",
+      "name": "applies edits queued before the create was sent to the feature the server created"
+    }
+  },
+  {
+    "name": "A queued edit is sent with a new idempotency key each time",
+    "file": "packages/sdk/src/offline/replay.ts",
+    "search": "batch.idempotencyKey ?? batch.id",
+    "replacement": "createIdempotencyKey()",
+    "test": {
+      "file": "packages/sdk/test/offline-edit-integrity.test.ts",
+      "name": "reuses the idempotency key on retry and generates a new key after a drained queue reload"
+    }
+  },
+  {
+    "name": "Refused rows leave the queue with the saved ones",
+    "file": "packages/sdk/src/offline/replay.ts",
+    "search": "if (rows.every((row) => row.success)) return;",
+    "replacement": "if (rows.some((row) => row.success)) return;",
+    "test": {
+      "file": "packages/sdk/test/offline-edit-integrity.test.ts",
+      "name": "keeps only rejected operations under a new key after a partial commit"
+    }
+  },
+  {
+    "name": "An edit made without a connection is not queued",
+    "file": "packages/ui/src/editor-submit.ts",
+    "search": "isConnectionError(error) ? enqueue(attempt, destination) : {}",
+    "replacement": "{}",
+    "test": {
+      "file": "packages/ui/test/editor.test.ts",
+      "name": "<honua-editor> queues an edit whose reply was lost, and reports its outcome as unknown"
+    }
+  },
+  {
+    "name": "An edit that the server refused is queued",
+    "file": "packages/ui/src/editor-submit.ts",
+    "search": "if (wasRefused(error)) return { outcome: \"failed\", error: message };",
+    "replacement": "if (wasRefused(error)) return queueUnsent(attempt, destination, message);",
+    "test": {
+      "file": "packages/ui/test/editor.test.ts",
+      "name": "<honua-editor> rejects permanent server errors without queueing into OfflineEditQueue"
+    }
+  },
+  {
+    "name": "A replica checkpoint moves before its download is applied",
+    "file": "packages/sdk/src/offline/replica.ts",
+    "search": "  await options.onDownload?.(result);\n  const pendingUpload = options.store?.get(result.replicaId)?.pendingUpload;\n  options.store?.save({ ...advanced, pendingUpload });",
+    "replacement": "  const pendingUpload = options.store?.get(result.replicaId)?.pendingUpload;\n  options.store?.save({ ...advanced, pendingUpload });\n  await options.onDownload?.(result);",
+    "test": {
+      "file": "packages/sdk/test/replica-downloads.test.ts",
+      "name": "retains the last applied generation through a failed download and a subsequent upload"
+    }
+  },
+  {
+    "name": "Cancelling a request does nothing",
+    "file": "packages/sdk/src/call-limit.ts",
+    "search": "else caller?.addEventListener(\"abort\", cancel, { once: true });",
+    "replacement": "",
+    "test": {
+      "file": "packages/sdk/test/http-reliability.test.ts",
+      "name": "stops at once when cancelled while waiting for the reply"
+    }
+  },
+  {
+    "name": "Cancelling does not end the wait before a retry",
+    "file": "packages/sdk/src/call-limit.ts",
+    "search": "await race(elapsed).finally",
+    "replacement": "await elapsed.finally",
+    "test": {
+      "file": "packages/sdk/test/http-reliability.test.ts",
+      "name": "stops at once when cancelled between two attempts"
+    }
+  },
+  {
+    "name": "A request is not repeated after status 503",
+    "file": "packages/sdk/src/errors.ts",
+    "search": "[408, 429, 502, 503, 504]",
+    "replacement": "[408, 429, 502, 504]",
+    "test": {
+      "file": "packages/sdk/test/http-reliability.test.ts",
+      "name": "tries again after a busy server, then reports it"
+    }
+  },
+  {
+    "name": "A request is not repeated after status 429",
+    "file": "packages/sdk/src/errors.ts",
+    "search": "\"honua.http.rate_limit\",\n      retryable: true",
+    "replacement": "\"honua.http.rate_limit\",\n      retryable: false",
+    "test": {
+      "file": "packages/sdk/test/http-reliability.test.ts",
+      "name": "waits as long as the server asks before it tries again"
+    }
+  },
+  {
+    "name": "The wait that a server asks for is ignored",
+    "file": "packages/sdk/src/http.ts",
+    "search": "error.retryAfterMs ?? Math.min(",
+    "replacement": "Math.min(",
+    "test": {
+      "file": "packages/sdk/test/http-reliability.test.ts",
+      "name": "waits as long as the server asks before it tries again"
+    }
+  },
+  {
+    "name": "A request is not repeated after a lost connection",
+    "file": "packages/sdk/src/errors.ts",
+    "search": "\"honua.network\",\n      retryable: true",
+    "replacement": "\"honua.network\",\n      retryable: false",
+    "test": {
+      "file": "packages/sdk/test/http-reliability.test.ts",
+      "name": "tries again after a dropped connection, then reports it"
+    }
+  },
+  {
+    "name": "Status 403 is not a sign-in failure",
+    "file": "packages/sdk/src/errors.ts",
+    "search": "status === 401 || status === 403 ||",
+    "replacement": "status === 401 ||",
+    "test": {
+      "file": "packages/sdk/test/http-reliability.test.ts",
+      "name": "does not send the request again when the user may not do this"
+    }
+  },
+  {
+    "name": "The error code of the server is dropped",
+    "file": "packages/sdk/src/server-error.ts",
+    "search": "    serverCode,\n    code: Number",
+    "replacement": "    code: Number",
+    "test": {
+      "file": "packages/sdk/test/server-errors.test.ts",
+      "name": "explains a GeoServices REST refusal sent with 200"
+    }
+  },
+  {
+    "name": "The field errors of the server are dropped",
+    "file": "packages/sdk/src/server-error.ts",
+    "search": "    fieldErrors,\n    requestId,",
+    "replacement": "    requestId,",
+    "test": {
+      "file": "packages/sdk/test/server-errors.test.ts",
+      "name": "keeps every field of a Honua failure receipt"
+    }
+  },
+  {
+    "name": "The token callback is not asked",
+    "file": "packages/sdk/src/http.ts",
+    "search": "return await token(...refused);",
+    "replacement": "return undefined;",
+    "test": {
+      "file": "packages/sdk/test/credential-scope.test.ts",
+      "name": "sign-in details sign in geojson on the configured server"
+    }
+  },
+  {
+    "name": "The token is sent without its scheme",
+    "file": "packages/sdk/src/http.ts",
+    "search": "(token.startsWith(\"Bearer \") ? token : `Bearer ${token}`)",
+    "replacement": "token",
+    "test": {
+      "file": "packages/sdk/test/credential-scope.test.ts",
+      "name": "sign-in details sign in geojson on the configured server"
+    }
+  },
+  {
+    "name": "A quote in a filter value ends the value",
+    "file": "packages/sdk/src/filter.ts",
+    "search": "value.replaceAll(\"'\", \"''\")",
+    "replacement": "value",
+    "test": {
+      "file": "packages/sdk/test/filter.test.ts",
+      "name": "compiles 'quotes in a value' for each protocol"
+    }
+  },
+  {
+    "name": "Alternatives in a filter lose their parentheses",
+    "file": "packages/sdk/src/filter.ts",
+    "search": "`(${expr.exprs.map((e) => compileFilter(e, dialect)).join(\" OR \")})`",
+    "replacement": "expr.exprs.map((e) => compileFilter(e, dialect)).join(\" OR \")",
+    "test": {
+      "file": "packages/sdk/test/filter.test.ts",
+      "name": "compiles 'an OR group inside AND' for each protocol"
+    }
+  },
+  {
+    "name": "A negated filter loses its negation",
+    "file": "packages/sdk/src/filter.ts",
+    "search": "return `(NOT (${compileFilter(expr.expr, dialect)}))`;",
+    "replacement": "return compileFilter(expr.expr, dialect);",
+    "test": {
+      "file": "packages/sdk/test/filter.test.ts",
+      "name": "compiles 'NOT over an OR group' for each protocol"
+    }
+  },
+  {
+    "name": "The bounds of a range filter are exchanged",
+    "file": "packages/sdk/src/filter.ts",
+    "search": "${sqlLiteral(expr.min)} AND ${sqlLiteral(expr.max)}",
+    "replacement": "${sqlLiteral(expr.max)} AND ${sqlLiteral(expr.min)}",
+    "test": {
+      "file": "packages/sdk/test/filter.test.ts",
+      "name": "compiles 'between numbers' for each protocol"
+    }
+  },
+  {
+    "name": "Only the first of several dashboard filters applies",
+    "file": "packages/ui/src/context-aggregation.ts",
+    "search": "exprs.length > 1 ? filter.and(...exprs) : (exprs[0] ?? null)",
+    "replacement": "exprs[0] ?? null",
+    "test": {
+      "file": "packages/ui/test/exploration-context.test.ts",
+      "name": "@honua/ui ExplorationContext composes keyed ownerId filter clauses non-destructively via AND"
+    }
+  },
+  {
+    "name": "A stream does not say where it resumes",
+    "file": "packages/sdk/src/stream-connection.ts",
+    "search": "...(resumeFrom && { \"Last-Event-ID\": resumeFrom }),",
+    "replacement": "",
+    "test": {
+      "file": "packages/sdk/test/realtime-recovery.test.ts",
+      "name": "a lost connection resumes after the last change and delivers a repeated one once"
+    }
+  },
+  {
+    "name": "A stream never connects again",
+    "file": "packages/sdk/src/stream-connection.ts",
+    "search": "if (!reconnect || progress.attempt >= maxReconnectAttempts ||",
+    "replacement": "if (progress.attempt >= 0 ||",
+    "test": {
+      "file": "packages/sdk/test/realtime-recovery.test.ts",
+      "name": "a lost connection is replaced, and the app sees each step until it closes the stream"
+    }
+  },
+  {
+    "name": "The messages of a WebSocket are dropped",
+    "file": "packages/sdk/src/stream-connection.ts",
+    "search": "socket.addEventListener(\"message\", ({ data }) => hear(() => listener.message({ data: String(data) })));",
+    "replacement": "",
+    "test": {
+      "file": "packages/sdk/test/stream-end.test.ts",
+      "name": "ends the iterator when a WebSocket loses its connection"
+    }
+  },
+  {
+    "name": "A deleted feature stays in the stream's view",
+    "file": "packages/sdk/src/stream-messages.ts",
+    "search": "if (operation === \"delete\") return { eventId: eventId as string, delta: { kind: \"delete\", operation, id } as const };",
+    "replacement": "if (operation === \"delete\") return { eventId: eventId as string, delta: { kind: \"upsert\", operation: \"update\", id } as const };",
+    "test": {
+      "file": "packages/sdk/test/realtime-recovery.test.ts",
+      "name": "the messages of the server become the features that were created, updated and deleted"
+    }
+  },
+  {
+    "name": "Leaving a zone is reported as entering it",
+    "file": "packages/sdk/src/geofences.ts",
+    "search": "const transition = isInside ? \"enter\" : \"exit\";",
+    "replacement": "const transition = \"enter\";",
+    "test": {
+      "file": "packages/sdk/test/mount-and-events.test.ts",
+      "name": "honua.mount() and realtime geofence streams streams SSE deltas and fires onZoneEnter / onZoneExit spatial geofence triggers"
+    }
+  },
+  {
+    "name": "A map loads its rows without the visible area",
+    "file": "packages/sdk/src/query/row-loader.ts",
+    "search": ", ...(bbox && { bbox }) };",
+    "replacement": " };",
+    "test": {
+      "file": "packages/sdk/test/load-modes.test.ts",
+      "name": "reads the full width when the visible area reaches over the edge of the world"
+    }
+  },
+  {
+    "name": "A disposed map stays in the page",
+    "file": "packages/sdk/src/mount.ts",
+    "search": "      map.remove?.();\n",
+    "replacement": "",
+    "test": {
+      "file": "packages/sdk/test/mount-and-events.test.ts",
+      "name": "honua.mount() source handling removes the map when its initial source fails to load"
+    }
+  },
+  {
+    "name": "A map ignores the query it was mounted with",
+    "file": "packages/sdk/src/mount.ts",
+    "search": "query: { ...query, ...(limit",
+    "replacement": "query: { ...(limit",
+    "test": {
+      "file": "packages/sdk/test/mount-and-events.test.ts",
+      "name": "a mounted source narrows the filter of the mount options and returns to it"
+    }
+  },
+  {
+    "name": "A popup shows a value as markup",
+    "file": "packages/sdk/src/mount-interactions.ts",
+    "search": "<dd>${escapeHtml(val ?? \"\")}</dd>",
+    "replacement": "<dd>${String(val ?? \"\")}</dd>",
+    "test": {
+      "file": "packages/ui/test/browser/popup.browser.ts",
+      "name": "shows field names, values and the title of a mounted map's popup as plain text"
+    }
+  },
+  {
+    "name": "The dashboard does not follow the map",
+    "file": "packages/ui/src/elements/map-gl.ts",
+    "search": "    on(\"move\", () => host.isConnected && host.ready && host.pubCam());\n    on(\"moveend\", () => this.#handleMoveEnd());\n",
+    "replacement": "    on(\"moved\", () => this.#handleMoveEnd());\n",
+    "test": {
+      "file": "packages/ui/test/browser/map.browser.ts",
+      "name": "tells the page which part is in view after a drag"
+    }
+  },
+  {
+    "name": "A map without its basemap stays empty",
+    "file": "packages/ui/src/elements/map-gl.ts",
+    "search": "    on(\"error\", () => this.#handleMapError(map));\n",
+    "replacement": "    on(\"failure\", () => this.#handleMapError(map));\n",
+    "test": {
+      "file": "packages/ui/test/browser/map.browser.ts",
+      "name": "keeps the features when its basemap cannot be loaded"
+    }
+  },
+  {
+    "name": "A click on the map does nothing",
+    "file": "packages/ui/src/elements/map-gl.ts",
+    "search": "      host.glBridge.onPt([Number(event.lngLat.lng), Number(event.lngLat.lat)], point);\n",
+    "replacement": "      void point;\n",
+    "test": {
+      "file": "packages/ui/test/browser/map.browser.ts",
+      "name": "tells the page where it was clicked"
+    }
+  },
+  {
+    "name": "A GeoParquet read skips the rows it was asked for",
+    "file": "packages/sdk/src/geoparquet.ts",
+    "search": "!bboxesIntersect(bbox, rgBBox)",
+    "replacement": "bboxesIntersect(bbox, rgBBox)",
+    "test": {
+      "file": "packages/sdk/test/geoparquet-range.test.ts",
+      "name": "fetches only HTTP Range slices and prunes non-intersecting row groups using GeoParquet 1.1 covering stats"
+    }
+  },
+  {
+    "name": "A long id loses its last digits",
+    "file": "packages/sdk/src/feature-json.ts",
+    "search": "|| Number.isSafeInteger(value)) return value;",
+    "replacement": "|| true) return value;",
+    "test": {
+      "file": "packages/sdk/test/sdk-contract.test.ts",
+      "name": "preserves unquoted Int64 IDs in geojson reads"
+    }
+  },
+  {
+    "name": "A quote in a CSV cell ends the cell",
+    "file": "packages/sdk/src/cartography/format.ts",
+    "search": "text.replace(/\"/g, '\"\"')",
+    "replacement": "text",
+    "test": {
+      "file": "packages/sdk/test/output-escaping.test.ts",
+      "name": "reads a quote in a CSV cell back unchanged"
+    }
+  },
+  {
+    "name": "A place is looked up with latitude first",
+    "file": "packages/sdk/src/geocoding/index.ts",
+    "search": "coordinates.join(\",\")",
+    "replacement": "[...coordinates].reverse().join(\",\")",
+    "test": {
+      "file": "packages/sdk/test/geocoding.test.ts",
+      "name": "finds the address at a position"
+    }
+  },
+  {
+    "name": "A CSV cell that begins with a symbol gets a character in front",
+    "file": "packages/sdk/src/cartography/format.ts",
+    "search": "value === undefined ? \"\" : String(value);",
+    "replacement": "value === undefined ? \"\" : String(value).replace(/^[=+\\-@]/, \"'$&\");",
+    "test": {
+      "file": "packages/sdk/test/output-escaping.test.ts",
+      "name": "writes the cell \"=1+1\" as it is stored, without a character in front"
+    }
+  },
+  {
+    "name": "A popup template writes a value as markup",
+    "file": "packages/sdk/src/mount-interactions.ts",
+    "search": "return escapeHtml(raw ?? \"\");",
+    "replacement": "return String(raw ?? \"\");",
+    "test": {
+      "file": "packages/ui/test/browser/popup.browser.ts",
+      "name": "shows values as plain text in a popup template and in a tooltip"
+    }
+  },
+  {
+    "name": "A dashboard popup shows a value as markup",
+    "file": "packages/ui/src/elements/map.ts",
+    "search": "<dd>${escapeHtml(fieldText(props, f, snapshot.fields))}</dd>",
+    "replacement": "<dd>${fieldText(props, f, snapshot.fields)}</dd>",
+    "test": {
+      "file": "packages/ui/test/browser/popup.browser.ts",
+      "name": "shows the values and the title of a dashboard map's popup as plain text"
+    }
+  },
+  {
+    "name": "New data replaces a control that the user is using",
+    "file": "packages/ui/src/paint.ts",
+    "search": "const shown = reusable.get(keyOf(child))?.shift();",
+    "replacement": "const shown = undefined as ChildNode | undefined;",
+    "test": {
+      "file": "packages/ui/test/browser/editor.browser.ts",
+      "name": "saves with the first click on Save after typing"
+    }
+  },
+  {
+    "name": "New data clears a negative number of which only the sign is typed",
+    "file": "packages/ui/src/paint.ts",
+    "search": "control.validity.badInput || ",
+    "replacement": "",
+    "test": {
+      "file": "packages/ui/test/browser/editor.browser.ts",
+      "name": "keeps depth with -5 half typed while the data refreshes"
+    }
+  },
+  {
+    "name": "Only one text of an instant has a color",
+    "file": "packages/sdk/src/cartography/color.ts",
+    "search": "for (const value of group.storedValues) colorMap[`${value}`] = color;",
+    "replacement": "colorMap[key] = color;",
+    "test": {
+      "file": "packages/sdk/test/stored-values.test.ts",
+      "name": "gives every text of one instant the color of its legend entry"
+    }
+  },
+  {
+    "name": "A rule filters by the label of a category",
+    "file": "packages/sdk/src/cartography/interactions.ts",
+    "search": "CHOSEN_CATEGORY.test(`${value}`) ? payload.storedValues : undefined",
+    "replacement": "undefined as readonly StoredValue[] | undefined",
+    "test": {
+      "file": "packages/sdk/test/stored-values.test.ts",
+      "name": "leaves the rows of Unknown out with a rule for all others"
+    }
+  },
+  {
+    "name": "A mounted map keeps the classes of its first rows",
+    "file": "packages/sdk/src/mount.ts",
+    "search": "for (const [layerId, name, value] of entry.changedPaint()) map.setPaintProperty?.(layerId, name, value);",
+    "replacement": "",
+    "test": {
+      "file": "packages/sdk/test/visualization-presets.test.ts",
+      "name": "rows of a mounted map works out the classes and sizes of a mounted map again when it gets other rows"
+    }
+  },
+  {
+    "name": "Each style of the app adds the click handlers of a mounted map again",
+    "file": "packages/sdk/src/mount.ts",
+    "search": "    this.releaseLayers();\n    this.layerIds",
+    "replacement": "    this.layerIds",
+    "test": {
+      "file": "packages/sdk/test/visualization-presets.test.ts",
+      "name": "handlers of a mounted map handles a click once after the app has changed the style five times, with features of the app"
+    }
+  },
+  {
+    "name": "A map ignores its attributes when its context arrives later",
+    "file": "packages/ui/src/elements/map.ts",
+    "search": "if (isNew) this.#setUp(this.cx!);",
+    "replacement": "",
+    "test": {
+      "file": "packages/ui/test/group-choice.test.ts",
+      "name": "applies the attributes of a map that stands before its exploration"
+    }
+  },
+  {
+    "name": "A scatter chart shows both values in the format of one field",
+    "file": "packages/ui/src/elements/chart.ts",
+    "search": "this.#formatOf(snap, c.xf)",
+    "replacement": "this.#formatOf(snap, c.yf)",
+    "test": {
+      "file": "packages/ui/test/field-formats.test.ts",
+      "name": "shows each value of a scatter chart in the format of its own field"
+    }
+  },
+  {
+    "name": "The editor sends an id that the page made up",
+    "file": "packages/ui/src/context.ts",
+    "search": "return id !== \"\" && !this.#rowsWithoutId.has(id);",
+    "replacement": "return true;",
+    "test": {
+      "file": "packages/ui/test/editor-save.test.ts",
+      "name": "sends no change of a record of the context without an id"
+    }
+  }
+]
