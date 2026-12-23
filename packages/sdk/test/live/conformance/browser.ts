@@ -194,13 +194,15 @@ const TOTALS = `<honua-indicator stat="count"></honua-indicator>
 export const readDashboard = inPage(async (run, page) => {
   const address = sourceAddress(run.transport, "points_50k", environment.proxyUrl);
   await trafficSettles(page, () => showSource(page, address, TOTALS));
-  const { held, isPartial } = await page.locator("honua-exploration").evaluate((element) => {
-    const { allFeatures, loadedRows } = (element as HonuaExplorationElement).context.getSnapshot();
+  const { held, isPartial, error } = await page.locator("honua-exploration").evaluate((element) => {
+    const { allFeatures, loadedRows, error } = (element as HonuaExplorationElement).context.getSnapshot();
     return {
       held: allFeatures.map(({ id, properties }) => ({ id, properties })),
       isPartial: Boolean(loadedRows?.partialReason),
+      error,
     };
   });
+  if (error) throw new Error(`The dashboard shows an error: ${error}`);
   const heldIds = new Set(held.map(objectIdOf));
   const layerIds = new Set((await storedIds("points_50k")).map(String));
   run.observe({
