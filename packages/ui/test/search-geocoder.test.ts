@@ -105,7 +105,7 @@ describe("<honua-search> remote vs local-only filtering", () => {
   });
 });
 
-const place = { label: "Honolulu, HI", coordinates: [-157.858, 21.307] };
+const place = { address: "Honolulu, HI", location: { x: -157.858, y: 21.307 }, score: 100 };
 
 async function mountSearch(fetch: typeof globalThis.fetch) {
   document.body.innerHTML = `<honua-exploration source="search-src"><honua-search id="s"></honua-search></honua-exploration>`;
@@ -117,11 +117,13 @@ async function mountSearch(fetch: typeof globalThis.fetch) {
 
 describe("<honua-search> client property", () => {
   it("looks places up on the client's server, signed in, and zooms to the result on Enter", async () => {
-    const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json({ results: [place] }));
+    const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json({ candidates: [place] }));
     const { search, exploration } = await mountSearch(fetch);
     const input = typeQuery(search, "Honolulu");
     await vi.waitFor(() => expect(search.querySelectorAll(".honua-search-result")).toHaveLength(1));
-    expect(fetch.mock.calls[0][0]).toBe("https://gis.example/api/v1/geocode?q=Honolulu&limit=6");
+    expect(fetch.mock.calls[0][0]).toBe(
+      "https://gis.example/rest/services/GeocodeServer/findAddressCandidates?singleLine=Honolulu&maxLocations=6&outSR=4326&outFields=*&f=json",
+    );
     expect(new Headers(fetch.mock.calls[0][1]?.headers).get("x-api-key")).toBe("secret-key");
 
     input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
@@ -133,8 +135,8 @@ describe("<honua-search> client property", () => {
     const signals: (AbortSignal | null | undefined)[] = [];
     const { search } = await mountSearch(async (url, init) => {
       signals.push(init?.signal);
-      if (String(url).includes("q=Hono&")) return new Promise(() => {});
-      return Response.json({ results: [place] });
+      if (String(url).includes("singleLine=Hono&")) return new Promise(() => {});
+      return Response.json({ candidates: [place] });
     });
     typeQuery(search, "Hono");
     await vi.waitFor(() => expect(signals).toHaveLength(1));

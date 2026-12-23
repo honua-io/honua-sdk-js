@@ -173,7 +173,12 @@ describe("redirects", () => {
   it("keep a stream's resume cursor on the origin that issued it", async () => {
     await using client = createHonua({ baseUrl: configured.origin });
     const url = `${configured.origin}/moved/events`;
-    const stream = await client.stream(url, { url, transport: "sse", cursor: "resume-7", reconnect: false });
+    const stream = await client.stream(client.layer("places", 0), {
+      url,
+      transport: "sse",
+      cursor: "resume-7",
+      reconnect: false,
+    });
     await stream[Symbol.asyncIterator]().next();
     expect(configured.requests.map(({ headers }) => headers["last-event-id"])).toEqual(["resume-7"]);
     expect(other.requests.map(({ headers }) => headers["last-event-id"])).toEqual([undefined]);

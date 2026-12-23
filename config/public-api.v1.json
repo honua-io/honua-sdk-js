@@ -20,7 +20,7 @@
     "HonuaHttpError": "372cc63a560f2126ba471ce4fa64e66577f1cd5c155012cfa4b1320b243db2c7",
     "HonuaNetworkError": "dcc964e3b433563be4e2c98ef4d36678cd0a4a2c185a666f47970b679f24cdd8",
     "HonuaOptions": "db8b4f2d0a995684d4c117f841579a1ddcabc8e2fb7599d846523a86900f5610",
-    "HonuaQuery": "da50f91c2221194737e78adb1d7df18427a2c3a418ce94e327c46c9deb223f2e",
+    "HonuaQuery": "5140dbefd93faeada3130d0bc9a440bc729e02ffe6d21a7ea147030952c6a266",
     "HonuaRateLimitError": "21481a3cd610f5af56d0015f793965380ca4f16403d1109a3ea561adeb211630",
     "HonuaSource": "ca6f33419728be4afa45bdd970602d17e1ea03956196dba336622d3d4f54ddb5",
     "HonuaStream": "d3819894193af916f4bc391e982d061386df3385aef955e2ba63f737e8b70181",
@@ -30,7 +30,7 @@
     "MountOptions": "b4c26e073939b6e7a23073a0993689ed4f5ecacae6a0fcf422734f9939874a64",
     "MountedMap": "40e90f34649ec9472e3a6272a57a511ba961d8cdd9f529be2cbd758c4a87bb52",
     "PopupConfig": "162a4e03e16655815fa381680eeb5e7b7a33e274dda2e253af7e1ca597ac85c6",
-    "QueryResult": "dce18cb3777778624086a742f01dbb31465c25cb6544b7cc783eb823c0d72d75",
+    "QueryResult": "c4a9ba6d5ba16668e8cdf27d9630cf55eea979c50591108ad1b5250ae73536e5",
     "REDACTED_HEADERS": "4a995e8c9d413ce3e1fe99ece6f7ce07ec3937785b50cb15c6df62bc0babe063",
     "SourceCapabilities": "b1c41420ed377973231b6794ca63ad07ebe84a7652c1f2bf825eee06d18fff49",
     "SourceField": "956d6d33c8539fab80de92388147859ec6a7a2c6688e31f7e83117da1315cda1",
@@ -44,7 +44,7 @@
     "createSubscription": "990cf2ab9cd31991d9fc11424180e985f8e5ee0bc8519a518c811b8c86a773c0",
     "escapeHtml": "53afef4e28432fcd2e5822cb9cc10398ba85451851c3d449031f30801862d328",
     "evaluateFilter": "4f4a964b7bc70fe039bea86689abb5be82d3d3825cd812ec1c7de3231c149c68",
-    "filter": "c15cdb6c318a84e3f70823d72095409c2b89ef80deb67afdf94bec316a6b9647",
+    "filter": "3995223e3d7f26b82d8104de9ebd43b0c0f861af1686f7b176a3104b49c3e17e",
     "isHonuaError": "054b06ed8367079486dcd7ba0fe9759c77490d0954112fc2b514ad42b1c23b9a",
     "parseGeoParquetMetadata": "8c49b49ea5c8ce24fbbf73d1721d93e4f5a2524302386223c365601800ff1b80",
     "parseParameterizedGeometryType": "d12ab883e9e059be9ddd3e1388ab4330c502aa4a2a3207575e8f3b8a28cfbf07",
@@ -52,7 +52,7 @@
     "redactUrl": "da2b062bf240f2e8bf5aaf6a7fc05ed5b3e604993e6687ac94174cf6fd56771e"
   },
   "@honua/sdk/query": {
-    "CollectedFeatures": "f26092ee4b2edc47762993ac2519b3c62f9e950b06fd963bcd63b1e2df13f79c",
+    "CollectedFeatures": "44b079fa61dccc524d9b3fc82a77770ba301ed2d09a1bfb09b5724309dc43e0d",
     "QueryFeature": "f949d091b0319d1680333e50600c0f5cbdb2e26b681745fda76fe0d751be307d",
     "queryAll": "dd40e5a78411464270b30af9b002bc6eb1ba64c25a73487df871828c5c4da1f3"
   },
@@ -265,14 +265,19 @@
     "createAdminClient": "25356ee2a68ec9fe77375643989d58891de947adcd3f86b4301a7bf7589d5643"
   },
   "@honua/sdk/geocoding": {
-    "GeocodeResult": "013b9c6f408ce56ab8cf89601505b50d198a414118acf46b312199f99307d6d4",
-    "HonuaGeocoder": "a57038f47b88687f1395b945f17169bc0fbf3ca70282c8436b43a6809e7e9902",
-    "createGeocoder": "ede7582f4f0b3c5e49b6deb09b4732e54b11c71b5ad71da2aaf38ab74477ba46"
+    "GeocodeOptions": "b8f02755c52c8a77a07446e54db1e53d658c8e428cef246f53f47ec82d612726",
+    "GeocodeResult": "ecb96d6d5683991b2350a76619da02c08b0c4924249fe0cb84b263a69eb3ba44",
+    "GeocodeSuggestion": "10ad7d17852e0fbfc3eb62ae7fca8eac514356558e891d24fb1a1ebea8543baa",
+    "GeocoderOptions": "d729d32ec12b954b53284f1c9738f573463f586d2dff2e10baacf4fbf894d2a6",
+    "HonuaGeocoder": "b41a2eecbe6f2d35bb93b55db7e12f70583f2d04bf75b98766d53769eac9a3ab",
+    "PlaceSearchOptions": "776cba32dd0bd1ef3f6e5fa8ded0695127c3f56ce4047f68a4ec4b206a5722bb",
+    "createGeocoder": "5c4ec3e1034de8ae11ed5f5fac9ffd2fd82ff62ba8798655054fcc77dcab0fa1"
   },
   "@honua/sdk/routing": {
-    "HonuaRouter": "7c53b5dc9e5e7de4b3fe26decf20da0ff44c31da278c9193e1ab1d68362a166c",
-    "RouteProfile": "56dce0ae56b39bcd29e4cb9256a40bdb813493ba5601a25c7654591c1ee12228",
-    "RouteResult": "1a59a967d0ac5dbb0309846c10ed9410973cd63d3dd5d79d03ad66d788d321f7",
+    "HonuaRouter": "92da50f52e71cf24b33e65c85761c6c3a9f3f3f369730b38563f34f0dbfcbf9f",
+    "TravelArea": "b9d5e93e13504b10add421185d62f3fefb3e7b27abd40b95656e9c3e43123a98",
+    "TravelAreas": "e0d8ae29ca5d06305625df7b88f5e2073ce186a3bd5edb40300e0a2905e04f24",
+    "TravelAreasRequest": "741f7443c2a0022964e620e356afc7eb91a3c6c1ed77e37e9c79a409e5c12471",
     "createRouter": "49cbc3b2ff7f730ee86a80c516a3e82f5a8a8c95ec25f0a32998ff8984250d5a"
   },
   "@honua/sdk/deck": {
@@ -400,7 +405,7 @@
     "NaturalLanguageCamera": "c1fb7baee6875a141abe68353959d43307125d0ec72d28fd6b271e532e2233a8",
     "NaturalLanguageResult": "605bbe3941052c7f65b3c87d5048eaa7db882763d1ec707ec2afc1124035f71a",
     "NlContextLike": "8ccf0acd76056c0ae25178664da9e98e7d3ede624c64ec771b6b788c184c8537",
-    "TranslateNaturalLanguageOptions": "dfba4190063f295ab187a182946d2da248763a552e6812bdf4f9e0f1e2e2b6a1",
+    "TranslateNaturalLanguageOptions": "aa1a5090d48280f1cc0164e653166667e1cf766d9395a8fffd20182d836cbaf7",
     "applyNaturalLanguageResult": "54501f169098578ba5cb2973b3015897b76c81a1799a45d2bbb46f4f15e631f2",
     "translateNaturalLanguageQuery": "e77dab4bfaff87e8f1024fa4d0fa1599806428be9a6854d8a165ae37133cdb19"
   },
@@ -423,7 +428,7 @@
   },
   "@honua/sdk/odata": {
     "ODataQueryOptions": "b3004b081b4b7e46e429db1857e8cc357b37ad6682a12e14ebf8c48178a6e009",
-    "ODataQueryResult": "77120dab14d979ff1659799fac080e59fad624282b46b43d10c9c92d594ee949",
+    "ODataQueryResult": "f3e2094f6dd4392ab4642f53527409c3890008b7bf6ca86a748ae373533bf829",
     "compileODataFilter": "c8bb741e783dcf2d1a27cadaf204d5bf3ab6d2041826632c12f29a824730eaa2",
     "queryODataCollection": "11eae3c8b9c158de56b7164e55ce4b81464ff91ba7a38a7c534b13d26048463e"
   },

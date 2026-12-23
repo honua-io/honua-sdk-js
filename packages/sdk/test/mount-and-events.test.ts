@@ -252,7 +252,7 @@ describe("honua.mount() and realtime geofence streams", () => {
     const exited: string[] = [];
 
     await using honua = createHonua({ baseUrl: "https://ops.honua.io", fetch: mockFetch as typeof fetch });
-    const fleet = honua.layer<{ unitId: string }>("fleet", "vehicles", { protocol: "honua" });
+    const fleet = honua.layer<{ unitId: string }>("fleet", 0);
     const stream = await honua.stream(fleet, { reconnect: false });
 
     const enterSub = stream.onZoneEnter(restrictedZone, (e) => {

@@ -22,7 +22,6 @@ const baseUrl = "https://gis.example.org";
 
 const READERS: Readonly<Record<ErrorReply["from"], (client: HonuaClient) => Promise<unknown>>> = {
   geoservices: (client) => client.layer("parks", 0).query(),
-  honua: (client) => client.layer("parks", 0, { protocol: "honua" }).query(),
   ogc: async (client) => (await client.open(`${baseUrl}/ogc/features/collections/parks/items`)).query(),
   wfs: async (client) => (await client.open({ url: `${baseUrl}/wfs?typeNames=parks`, protocol: "wfs" })).query(),
   odata: (client) => queryODataCollection(client, "Parks"),

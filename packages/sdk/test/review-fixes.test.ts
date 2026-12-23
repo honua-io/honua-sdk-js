@@ -253,7 +253,7 @@ describe("SDK review and security fixes", () => {
     // Case 1: paginated server without total count field
     const pagedFetch = vi.fn(async (input: RequestInfo | URL) => {
       const url = new URL(String(input));
-      const offset = Number(url.searchParams.get("offset") ?? "0");
+      const offset = Number(url.searchParams.get("resultOffset") ?? "0");
       if (offset === 0) {
         return new Response(
           JSON.stringify({
@@ -293,9 +293,10 @@ describe("SDK review and security fixes", () => {
     });
 
     const pagedClient = createHonua({ baseUrl: "https://api.test", fetch: pagedFetch as unknown as typeof fetch });
-    const pagedSrc = pagedClient.layer("parcels", 0, { protocol: "honua" });
+    const pagedSrc = pagedClient.layer("parcels", 0);
     expect(await pagedSrc.count()).toBe(5);
-    expect(pagedFetch).toHaveBeenCalledTimes(3);
+    // The count request came first, and this server ignored it.
+    expect(pagedFetch).toHaveBeenCalledTimes(4);
 
     // Case 2: server reports numberMatched on the first page
     const matchedFetch = vi.fn(async () => {

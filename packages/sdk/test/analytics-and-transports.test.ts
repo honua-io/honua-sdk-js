@@ -93,7 +93,11 @@ it("translates natural-language prompts and applies results to an ExplorationCon
       selectedFeatureId: "p-1",
     });
   const honua = createHonua({ baseUrl: "https://api.honua.io", fetch: mockFetch });
-  const res = await translateNaturalLanguageQuery(honua, "Show high-value R-1 parcels", { collectionId: "parcels" });
+  const res = await translateNaturalLanguageQuery(honua, "Show high-value R-1 parcels", {
+    endpoint: "/translate",
+    collectionId: "parcels",
+  });
+  await expect(translateNaturalLanguageQuery(honua, "Show parcels")).rejects.toMatchObject({ kind: "capability" });
   const f1: Feature = {
     type: "Feature",
     id: "p-1",

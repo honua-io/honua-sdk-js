@@ -48,11 +48,11 @@ function geoServicesCapabilities(supported: SourceCapabilities, value: string) {
 /** A server may narrow the adapter's capabilities. Never enable an operation with no adapter. */
 export function remoteCapabilities(protocol: SourceProtocol, base: string, id: string) {
   const gs = protocol === "geoservices";
-  const writable = protocol === "honua" || protocol === "wfs" || (gs && !/\/MapServer\//i.test(base));
+  const writable = protocol === "wfs" || (gs && !/\/MapServer\//i.test(base));
   const supported = {
     ...DEFAULT_CAPS,
     edit: writable,
-    stream: protocol === "honua",
+    stream: gs,
   };
   let state = { caps: supported, allows: (_action: string) => true };
   return {

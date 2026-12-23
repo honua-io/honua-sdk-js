@@ -67,7 +67,7 @@ it("keeps one client's settings apart from another's", async () => {
   const seen: unknown[] = [];
   const reply: typeof fetch = async (_url, init) => {
     seen.push(new Headers(init?.headers).get("x-api-key"));
-    return Response.json({ results: [] });
+    return Response.json({ candidates: [] });
   };
   const clients = ["first", "second"].map((apiKey) => createHonua({ baseUrl: ROOT, apiKey, fetch: reply }));
   for (const client of clients) await createGeocoder(client).forward("park");

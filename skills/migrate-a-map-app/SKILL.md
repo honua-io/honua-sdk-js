@@ -12,7 +12,7 @@ Do **not** translate imperative third-party SDK calls line-by-line or introduce 
 ## 1. Requirements-First Audit (Before Writing Code)
 
 Capture these six concrete requirements from the legacy app:
-1. **Data sources:** Service URLs — Honua REST, native GeoServices REST (`protocol: "geoservices"` / `/featureserver/{layer}` query + form-encoded `applyEdits`), OGC API Features & WFS 2.0 / lazy WFS-T 2.0 XML (`protocol: "wfs"`), static STAC catalogs, PMTiles/COG/GeoParquet bundles (all native with zero compatibility shims) — plus refresh cadence and auth headers.
+1. **Data sources:** Service URLs — GeoServices REST (`protocol: "geoservices"` / `/featureserver/{layer}` query + form-encoded `applyEdits`), OGC API Features & WFS 2.0 / lazy WFS-T 2.0 XML (`protocol: "wfs"`), static STAC catalogs, PMTiles/COG/GeoParquet bundles (all native with zero compatibility shims) — plus refresh cadence and auth headers.
 2. **Symbology & palettes:** Thematic encoding (choropleth, categorical, proportional symbol, 3D extrusion, heatmap, cluster, or GPU arcs/hexagons) and domain palette (`ink-vermilion`, `parchment-ochre`, `marine-phosphor`, `alpine-slate`, `blue-neutral-rust`).
 3. **Filters & queries:** Attribute filters (`filter.and`, `filter.in`, `filter.gte`/`lte`), numeric range brushes, spatial intersections, and viewport scoping (`follow-extent`).
 4. **Interactions & editing:** Feature click/hover inspection, popups, tooltips, draw/measure, `terrain`/`sky` + `registerCustomLayers()`, place search (`<honua-search>` with its `client` property), `type="timeseries"` / `source-mode="raster"` widgets, `<honua-swipe>`, or opt-in `@honua/ui/editor` (`registerHonuaEditor`, `VertexEditSession`).

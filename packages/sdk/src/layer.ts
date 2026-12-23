@@ -23,15 +23,6 @@ export function resolveLayer(locator: LayerLocator, transport: HttpTransport, ov
   const selected = locator.protocol ?? override;
   const protocol = selected && selected !== "auto" ? selected : transport.defaultLayerProtocol;
   const name = encodeURIComponent(service);
-  if (protocol === "honua") {
-    if (!String(layer).trim() || layer === "." || layer === "..")
-      throw new HonuaValidationError("Expected a layer name");
-    return {
-      url: transport.resolveUrl(`layers/${name}/${encodeURIComponent(String(layer))}`),
-      protocol,
-      id: `${service}:${layer}`,
-    };
-  }
   if (protocol !== "grpc" && protocol !== "geoservices") {
     throw new HonuaValidationError(`Use a URL locator for protocol '${protocol}'`);
   }
@@ -45,12 +36,10 @@ export function resolveLayer(locator: LayerLocator, transport: HttpTransport, ov
 
 export function layerAddress(url: string) {
   const parsed = new URL(url, "https://local.invalid");
-  const match = /\/(?:rest\/services\/([^/]+)\/(?:FeatureServer|MapServer)|layers\/([^/]+))\/(\d+)\/?$/i.exec(
-    parsed.pathname,
-  );
+  const match = /\/rest\/services\/([^/]+)\/(?:FeatureServer|MapServer)\/(\d+)\/?$/i.exec(parsed.pathname);
   if (!match) return;
-  const serviceId = decodeURIComponent(match[1] ?? match[2]);
-  const layerId = serviceLayerIndex(match[3]);
+  const serviceId = decodeURIComponent(match[1]);
+  const layerId = serviceLayerIndex(match[2]);
   return {
     serviceId,
     layerId,

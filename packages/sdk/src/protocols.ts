@@ -45,10 +45,8 @@ function requireSupportedQuery(query: HonuaQuery, { protocol, id }: QueryContext
   }
   if (query.within) reject("within");
   if (query.contains) reject("contains");
-  if (protocol === "odata" || protocol === "wfs") {
-    if (query.intersects && protocol === "wfs") reject("intersects");
-    if (query.time) reject("time");
-  } else if (query.orderBy?.length) reject("orderBy");
+  if (query.intersects && protocol === "wfs") reject("intersects");
+  if (query.time) reject("time");
 }
 
 /** OData writes shapes as geography literals, in longitude and latitude. */
@@ -72,9 +70,7 @@ function setFilters(query: HonuaQuery, { protocol, geometryProperty }: QueryCont
       ? ["$filter", "$select", "$top", "$skip"]
       : protocol === "wfs"
         ? ["cql_filter", "propertyName", "count", "startIndex"]
-        : gs
-          ? ["where", "outFields", "resultRecordCount", "resultOffset"]
-          : ["where", "fields", "limit", "offset"];
+        : ["where", "outFields", "resultRecordCount", "resultOffset"];
   if (where) set(wKey, where, "filter");
   else if (gs) set(wKey, "1=1");
   if (fields) set(fKey, fields, "fields");
@@ -122,23 +118,11 @@ function setGeoServicesSpatial(query: HonuaQuery, id: string, set: SetParam): vo
   set("spatialRel", `esriSpatialRel${relation}`);
 }
 
-function setGeoJson(query: HonuaQuery, { protocol, id }: QueryContext, set: SetParam): void {
-  const gs = protocol === "geoservices";
+function setGeoServices(query: HonuaQuery, id: string, set: SetParam): void {
   set("f", "geojson");
-  if (query.includeGeometry === false) set(gs ? "returnGeometry" : "includeGeometry", "false");
-  if (query.time) {
-    set(
-      gs ? "time" : "datetime",
-      query.time.map((v) => (gs ? toEpochMs(v) : v instanceof Date ? v.toISOString() : v)).join(gs ? "," : "/"),
-      "time",
-    );
-  }
-  if (gs) {
-    setGeoServicesSpatial(query, id, set);
-    return;
-  }
-  if (query.crs !== undefined) set("crs", String(query.crs), "crs");
-  if (query.intersects) set("intersects", JSON.stringify(query.intersects), "intersects");
+  if (query.includeGeometry === false) set("returnGeometry", "false");
+  if (query.time) set("time", query.time.map(toEpochMs).join(","), "time");
+  setGeoServicesSpatial(query, id, set);
 }
 
 export function buildQueryUrl(
@@ -148,7 +132,7 @@ export function buildQueryUrl(
   const { protocol, base, wfsTypeName, isStatic } = context;
   if (isStatic) return { url: base, pushdown: [] };
   requireSupportedQuery(query, context);
-  const suffix = protocol === "honua" || protocol === "geoservices" ? "query" : "";
+  const suffix = protocol === "geoservices" ? "query" : "";
   const parsed = operationUrl(base, suffix);
   const pushdown: string[] = [];
   const set: SetParam = (k, v, tag) => {
@@ -160,8 +144,8 @@ export function buildQueryUrl(
   if (protocol === "wfs") {
     parsed.searchParams.delete("typeName");
     setWfs(query, wfsTypeName, set);
-  } else if (protocol !== "odata") {
-    setGeoJson(query, context, set);
+  } else if (protocol === "geoservices") {
+    setGeoServices(query, context.id, set);
   }
   return { url: parsed.toString(), pushdown };
 }

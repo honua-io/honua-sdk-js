@@ -161,7 +161,7 @@ export const REQUEST_KINDS = {
     live: true,
     run: async ({ client, root, headers, signal }) => {
       const url = `${root}/events`;
-      const stream = await client.stream(`${root}/places`, {
+      const stream = await client.stream(`${root}/rest/services/places/FeatureServer/0`, {
         url,
         headers,
         signal,
@@ -197,14 +197,7 @@ export const REQUEST_KINDS = {
   routing: {
     target: "service",
     writes: true,
-    run: ({ client, signal }) =>
-      createRouter(client).route(
-        [
-          [0, 0],
-          [1, 1],
-        ],
-        { signal },
-      ),
+    run: ({ client, signal }) => createRouter(client).travelAreas({ origin: [0, 0], minutes: [5], signal }),
   },
   administration: {
     target: "service",
@@ -230,7 +223,7 @@ export const REQUEST_KINDS = {
   "language translation": {
     target: "service",
     writes: true,
-    run: ({ client, signal }) => translateNaturalLanguageQuery(client, "parks", { signal }),
+    run: ({ client, signal }) => translateNaturalLanguageQuery(client, "parks", { endpoint: "/translate", signal }),
   },
   "gRPC-Web call": {
     target: "service",

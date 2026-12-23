@@ -71,35 +71,13 @@ function parseJsonEdits(
   return verifyReceipt(edits, { rollbackOnFailure, committed, adds, updates, deletes });
 }
 
-function buildRemoteEditPayload<P extends Record<string, unknown>>(
-  protocol: SourceProtocol,
-  edits: FeatureEdits<P>,
-  ctx: { readonly base: string; readonly field: string; readonly id: string; readonly rollbackOnFailure: boolean },
-): { readonly endpoint: string; readonly contentType: string; readonly body: string } {
-  const { base, id, rollbackOnFailure } = ctx;
-  if (protocol === "geoservices") {
-    const form = new URLSearchParams({ f: "json", rollbackOnFailure: String(rollbackOnFailure) });
-    for (const k of ["adds", "updates"] as const) {
-      if (edits[k]?.length) form.set(k, JSON.stringify(edits[k].map((f) => toGsFeat(f, id, ctx.field))));
-    }
-    if (edits.deletes?.length) form.set("deletes", edits.deletes.join(","));
-    return {
-      endpoint: operationPath(base, "applyEdits"),
-      contentType: "application/x-www-form-urlencoded",
-      body: form.toString(),
-    };
+function buildEditForm(edits: FeatureEdits, { id, field }: EditContext, rollbackOnFailure: boolean): string {
+  const form = new URLSearchParams({ f: "json", rollbackOnFailure: String(rollbackOnFailure) });
+  for (const k of ["adds", "updates"] as const) {
+    if (edits[k]?.length) form.set(k, JSON.stringify(edits[k].map((f) => toGsFeat(f, id, field))));
   }
-  const shared = {
-    rollbackOnFailure,
-    adds: edits.adds ?? [],
-    updates: (edits.updates ?? []).map(({ geometry, ...update }) => (geometry ? { ...update, geometry } : update)),
-    deletes: edits.deletes ?? [],
-  };
-  return {
-    endpoint: operationPath(base, "edits"),
-    contentType: "application/json",
-    body: JSON.stringify(shared),
-  };
+  if (edits.deletes?.length) form.set("deletes", edits.deletes.join(","));
+  return form.toString();
 }
 
 interface EditContext {
@@ -163,7 +141,7 @@ async function postWfs(
 }
 
 export async function postEdits(edits: FeatureEdits, editOpts: EditOptions, ctx: EditContext): Promise<EditResult> {
-  const { base, id, protocol, field, transport, options } = ctx;
+  const { base, protocol, transport, options } = ctx;
   const rollbackOnFailure = editOpts.rollbackOnFailure ?? true;
   const signal = editOpts.signal ?? options.signal;
   assertNotAborted(signal);
@@ -175,14 +153,13 @@ export async function postEdits(edits: FeatureEdits, editOpts: EditOptions, ctx:
     ...(editOpts.idempotencyKey ? { "Idempotency-Key": editOpts.idempotencyKey } : {}),
   };
   if (protocol === "wfs") return postWfs(edits, ctx, { rollbackOnFailure, signal, headers });
-  const payload = buildRemoteEditPayload(protocol, edits, { base, id, rollbackOnFailure, field });
-  headers["Content-Type"] ??= payload.contentType;
+  headers["Content-Type"] ??= "application/x-www-form-urlencoded";
   headers.Accept ??= "application/json";
 
   const text = await sendEdits(transport, {
-    url: payload.endpoint,
+    url: operationPath(base, "applyEdits"),
     headers,
-    body: payload.body,
+    body: buildEditForm(edits, ctx, rollbackOnFailure),
     signal,
     isRepeatable: Boolean(headers["Idempotency-Key"]),
   });

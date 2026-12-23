@@ -2,7 +2,7 @@ import type { BBox, FeatureCollection, Geometry } from "geojson";
 import { CRS84 } from "./crs.js";
 import { HonuaValidationError } from "./errors.js";
 import { applyQueryInMemory, computeFeaturesBBox } from "./filter.js";
-import { type HttpTransport, operationPath, withSourceAccess } from "./http.js";
+import { type HttpTransport, withSourceAccess } from "./http.js";
 import { extractFeatures, makeQueryResult } from "./protocols-result.js";
 import { createFeatureStream } from "./realtime.js";
 import type {
@@ -385,7 +385,7 @@ export function createRemoteFeatureSource<P extends Props = Props>(
       requireCap("stream", ctx);
       return createFeatureStream<P>(id, transport, {
         ...streamOpts,
-        url: streamOpts?.url ?? (protocol === "honua" ? operationPath(base, "stream") : base),
+        url: streamOpts?.url ?? base,
       });
     },
     async applyEdits(input, editOpts = {}) {

@@ -40,7 +40,6 @@ export interface HonuaFailureReceipt {
 export type SourceProtocol =
   | "auto"
   | "grpc"
-  | "honua"
   | "ogc"
   | "wfs"
   | "odata"
