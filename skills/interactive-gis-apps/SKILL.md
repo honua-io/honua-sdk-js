@@ -11,7 +11,7 @@ description: Add story maps, live changes, alerts for zones, a React selection p
 npm install @honua/sdk @honua/ui maplibre-gl
 ```
 
-Create one client with `createHonua({ baseUrl, apiKey })`; in a web page prefer a `token` callback, because everyone can read a key in it. Read Layer numbers from `<server>/rest/services/<service>/FeatureServer?f=json`. `await client.layer(service, layerId).inspect()` gives the field names and says in `capabilities` whether the Layer has `stream` and `edit`. Never guess a name.
+Create one client with `createHonua({ baseUrl, apiKey })`; in a web page prefer a `token` callback, because everyone can read a key in it. Read Layer numbers from `<server>/rest/services/<service>/FeatureServer?f=json`. `await client.layer(service, layerId).inspect()` gives the field names, and `capabilities.edit` says whether the Layer can be edited. A server can turn live changes off. The stream then closes with an error. Never guess a name.
 
 ## 2. Tell a story on a map
 

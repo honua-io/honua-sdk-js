@@ -25,7 +25,7 @@ const FORBIDDEN_PATTERNS: readonly { readonly name: string; readonly re: RegExp 
 const MISLEADING_PATTERNS: readonly { readonly name: string; readonly re: RegExp }[] = [
   { name: "a fixed layer number", re: /\.layer\(\s*["'`][^,)]*,\s*\d+|source="[^"]*\/\d+"|\blayer(?:Id)?:\s*\d+/ },
   { name: "an address of a server or a file", re: /https?:\/\/(?!localhost)[a-z0-9]/i },
-  { name: "an event handler that is removed as soon as it is added", re: /\.on\([^\n]*\)\(\)|\}\)\(\);/ },
+  { name: "an event handler that is removed as soon as it is added", re: /\)\(\);/ },
   { name: "a registration order that the elements do not need", re: /defineHonuaElements/ },
   { name: "one page of a fixed size", re: /\.query\(\{[^}]*\blimit:\s*\d+/ },
   { name: "a claim about the effect of the skill", re: /\b(?:verified|proven|faster|improves)\b/i },

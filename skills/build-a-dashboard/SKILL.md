@@ -22,19 +22,19 @@ Replace every word in capitals. `endpoint` and `source` load public data; for a 
 ```html
 <honua-exploration endpoint="HONUA_URL" source="SERVICE/LAYER_ID" layout="workbench" color-field="CATEGORY_FIELD" sync-url>
   <honua-map basemap="paper" preset="categorical" field="CATEGORY_FIELD" popup-title="{NAME_FIELD}" popup-fields="CATEGORY_FIELD,NUMBER_FIELD"></honua-map>
-  <div slot="right">
+  <div>
     <honua-indicator stat="count" label="Rows"></honua-indicator>
     <honua-indicator stat="sum" field="NUMBER_FIELD" label="Total"></honua-indicator>
     <honua-chart group-by="CATEGORY_FIELD" stat="sum" value-field="NUMBER_FIELD" cross-filter="true" label="Total by category"></honua-chart>
     <honua-filter-builder fields="CATEGORY_FIELD,NUMBER_FIELD"></honua-filter-builder>
-    <honua-feature-table fields="NAME_FIELD,CATEGORY_FIELD,NUMBER_FIELD" sort-by="NUMBER_FIELD" sort-dir="desc" page-size="8"></honua-feature-table>
+    <honua-feature-table fields="NAME_FIELD,CATEGORY_FIELD,NUMBER_FIELD" sort-by="NUMBER_FIELD" sort-dir="desc"></honua-feature-table>
     <honua-export formats="csv,geojson" title="Export"></honua-export>
   </div>
   <honua-feature-inspection title="{NAME_FIELD}" fields="CATEGORY_FIELD,NUMBER_FIELD"></honua-feature-inspection>
 </honua-exploration>
 ```
 
-- Layouts: `canvas` (map over the full page), `workbench`, `split`, `grid`. `slot` takes `top`, `left`, `right` and `bottom`.
+- Layouts: `workbench` (map and a panel that scrolls), `split`, `grid`, and `canvas` (map over the full page). Only `canvas` places panels by `slot`: `top`, `left`, `right` or `bottom`.
 - `follow-extent` on an indicator, chart or table limits it to the visible area. `stat` is `count`, `sum`, `avg`, `min` or `max`.
 
 ## 3. Connect a signed-in client and check the numbers

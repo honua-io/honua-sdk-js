@@ -3,7 +3,7 @@ import type { HonuaClient, MountedMap } from "@honua/sdk";
 import type { ExplorationContext, HonuaExplorationElement } from "@honua/ui";
 import type { HonuaEditorElement } from "@honua/ui/editor";
 import type { Page } from "@playwright/test";
-import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it, onTestFinished } from "vitest";
 import {
   LAYERS,
   SERVICE,
@@ -41,7 +41,6 @@ const PLACEHOLDERS: Record<string, string> = {
   NAME_FIELD: "name",
   NUMBER: String(HIGH_AMOUNT),
 };
-const MAP_SIZE = "<style>honua-map { display: block; width: 800px; height: 400px }</style>";
 const thousands = (value: number) => value.toLocaleString("en-US");
 
 let pages: SkillPages;
@@ -69,7 +68,7 @@ function htmlOf(skill: string): string {
 const show = (html: string) =>
   page.evaluate((body) => {
     document.body.innerHTML = body;
-  }, MAP_SIZE + html);
+  }, html);
 const textOf = (selector: string) => page.locator(selector).first();
 const indicator = (label: string) => page.locator(`honua-indicator[label="${label}"] .honua-kpi-value`).first();
 const elementsReport = () =>
@@ -155,6 +154,7 @@ it("connect-data: inspects, reads every row and totals the whole Layer", async (
 });
 
 it("connect-data: saves edits, reports a refused one and sends kept ones", async () => {
+  onTestFinished(resetData);
   const id = expected.layers.editable.firstRow.id;
   const result = await page.evaluate(
     async ([service, layerId, id]) => {
@@ -178,7 +178,6 @@ it("connect-data: saves edits, reports a refused one and sends kept ones", async
   expect(result.kept).toMatch(/my-app:edits.*kept/);
   const rows = await storedRows("editable", `objectid IN (${id}, ${id + 1})`);
   expect(rows.map(({ attributes }) => attributes.status)).toEqual(["closed", "kept"]);
-  resetData();
 });
 
 it("connect-data: says that this server has no places and no road network", async () => {
@@ -257,6 +256,8 @@ it("build-a-dashboard: the elements show whole-Layer totals", async () => {
   await expect.poll(() => indicator("Total").innerText()).toMatch(/^25[.,]1/);
   await expect.poll(() => textOf("honua-chart").innerText()).toContain("group-3");
   await expect.poll(() => textOf("honua-feature-table").innerText()).toMatch(/point \d+[\s\S]*999/);
+  const controls = page.locator("honua-exploration > div", { has: page.locator("honua-export") });
+  expect(await controls.evaluate((panel) => getComputedStyle(panel).overflowY)).toBe("auto");
   expect(await elementsReport()).toEqual([]);
 });
 
@@ -306,6 +307,7 @@ it("interactive-gis-apps: the story filters each step", async () => {
 });
 
 it("interactive-gis-apps: follows live changes and reports an entry into a zone", async () => {
+  onTestFinished(resetData);
   const { id, epsg4326: corners } = expected.layers.zones_utm.samples[0];
   const middle = [0, 1].map((axis) => corners.reduce((sum: number, corner: number[]) => sum + corner[axis], 0) / 4);
   await show("<honua-exploration></honua-exploration>");
@@ -340,10 +342,10 @@ it("interactive-gis-apps: follows live changes and reports an entry into a zone"
     .poll(state, { timeout: 30_000 })
     .toEqual({ rows: expected.layers.editable.count - 1, lastAlert: `${moved.name} entered zone ${id}` });
   await page.evaluate(() => stop.abort());
-  resetData();
 });
 
 it("interactive-gis-apps: shows the selection in React and saves an edit", async () => {
+  onTestFinished(resetData);
   await show('<honua-exploration><honua-editor></honua-editor></honua-exploration><div id="react"></div>');
   const { id, name } = expected.layers.editable.firstRow;
   const readOnly = await page.evaluate(
@@ -377,7 +379,6 @@ it("interactive-gis-apps: shows the selection in React and saves an edit", async
   await expect.poll(() => page.locator("#react button").innerText()).toBe(name);
   await page.locator("#react button").click();
   await expect.poll(() => page.locator("#react").innerText()).toBe("Select a feature.");
-  resetData();
 });
 
 it("migrate-a-map-app: opens the old address and compares it with the new Layer", async () => {
