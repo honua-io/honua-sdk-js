@@ -593,6 +593,11 @@ export interface MountedMap extends AsyncDisposable {
   setFilter(expr: FilterExpr | null, sourceId?: string): Promise<void>;
   /** How much of a mounted source the map holds, or null for tiles and for features set by the app. */
   loadedRows(sourceId?: string): LoadedRows | null;
+  /**
+   * Draw a source another way. Throws `HonuaCapabilityNotSupportedError` for clusters of tiles and for images. While the
+   * source is loading, the call that adds it rejects instead. An archive can list only the first values of a number: the
+   * classes then divide its range evenly, whatever `classification` says.
+   */
   setVisualization(preset: VisualizationPreset | null, sourceId?: string): void;
   fitBounds(bbox: BBox, options?: { readonly padding?: number; readonly maxZoom?: number }): void;
   on<K extends keyof HonuaEventMap>(

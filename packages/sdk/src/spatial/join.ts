@@ -1,12 +1,7 @@
 import type { BBox, Feature, FeatureCollection, GeoJsonProperties, Geometry, Position } from "geojson";
 import { cellValue, comparableCell, compareCells } from "../cell-value.js";
-import { bboxesIntersect, geometryWithin } from "../filter.js";
-import {
-  computeGeometryBBox,
-  computeGeometryCentroid,
-  geometryIntersects,
-  haversineDistanceMeters,
-} from "../geometry/index.js";
+import { bboxesIntersect, computeGeometryBBox, geometryIntersects, geometryWithin } from "../filter.js";
+import { computeGeometryCentroid, haversineDistanceMeters } from "../geometry/points.js";
 import type { SpatialJoinAggregation, SpatialJoinLocalOptions } from "./types.js";
 
 interface IndexedJoinFeature {

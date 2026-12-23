@@ -1,0 +1,280 @@
+import { buffer, geodesicAreaSqMeters, haversineDistanceMeters, pointInPolygon } from "@honua/sdk/geometry";
+import { createSpatialEngine, loadTurfSpatialEngine } from "@honua/sdk/spatial";
+import type { Geometry, LineString, MultiPolygon, Polygon, Position } from "geojson";
+import { afterEach, expect, it, vi } from "vitest";
+
+const RADIUS = 1000;
+
+const elbow = (west: number, south: number, [long, wide]: readonly [number, number]): Polygon => ({
+  type: "Polygon",
+  coordinates: [
+    [
+      [west, south],
+      [west + long, south],
+      [west + long, south + wide],
+      [west + wide, south + wide],
+      [west + wide, south + long],
+      [west, south + long],
+      [west, south],
+    ],
+  ],
+});
+
+const square = (west: number, south: number, size: number): Position[] => [
+  [west, south],
+  [west + size, south],
+  [west + size, south + size],
+  [west, south + size],
+  [west, south],
+];
+
+const ringsOf = (shape: Polygon | MultiPolygon): Position[][] =>
+  shape.type === "Polygon" ? shape.coordinates : shape.coordinates.flat();
+
+const toVector = ([longitude, latitude]: Position) => {
+  const [lambda, phi] = [longitude, latitude].map((degrees) => (degrees * Math.PI) / 180);
+  return [Math.cos(phi) * Math.cos(lambda), Math.cos(phi) * Math.sin(lambda), Math.sin(phi)];
+};
+
+/** Places on the shortest line between two positions, at most so many metres apart. */
+function placesAlong(from: Position, to: Position, spacing: number): Position[] {
+  const [a, b] = [toVector(from), toVector(to)];
+  const steps = Math.ceil(haversineDistanceMeters(from, to) / spacing);
+  return Array.from({ length: steps + 1 }, (_, step) => {
+    const [x, y, z] = a.map((value, axis) => value + ((b[axis] - value) * step) / steps);
+    return [(Math.atan2(y, x) * 180) / Math.PI, (Math.atan2(z, Math.hypot(x, y)) * 180) / Math.PI];
+  });
+}
+
+const placesOn = (line: readonly Position[], spacing: number) =>
+  line.slice(1).flatMap((to, index) => placesAlong(line[index], to, spacing));
+
+function expectAtDistance(result: Polygon | MultiPolygon, line: readonly Position[], radius: number): void {
+  const inputPlaces = placesOn(line, 40);
+  for (const place of ringsOf(result).flatMap((ring) => placesOn(ring, 500))) {
+    const distance = Math.min(...inputPlaces.map((input) => haversineDistanceMeters(input, place)));
+    expect(distance).toBeLessThan(radius * 1.01);
+    expect(distance).toBeGreaterThan(radius * 0.99);
+  }
+}
+
+/** Numbers between 0 and 1 that are the same in every run. */
+function randomNumbers(seed: number): () => number {
+  let state = seed;
+  return () => {
+    state = (state * 1_103_515_245 + 12_345) % 2 ** 31;
+    return state / 2 ** 31;
+  };
+}
+
+afterEach(() => {
+  vi.doUnmock("@turf/turf");
+  vi.resetModules();
+});
+
+it("keeps the whole edge of the buffer of random elbows at the distance", async () => {
+  const random = randomNumbers(1);
+  for (let round = 0; round < 25; round += 1) {
+    const size = [0.03 + random() * 0.05, 0.002 + random() * 0.02] as const;
+    const shape = elbow(random() * 300 - 150, random() * 120 - 60, size);
+    const radius = 100 + random() * 1500;
+    expectAtDistance(await buffer(shape, radius), shape.coordinates[0], radius);
+  }
+});
+
+it("keeps the whole edge of the buffer of random bent lines at the distance", async () => {
+  const random = randomNumbers(2);
+  for (let round = 0; round < 25; round += 1) {
+    const [west, south] = [random() * 300 - 150, random() * 120 - 60];
+    const coordinates = Array.from({ length: 5 }, () => [west + random() * 0.08, south + random() * 0.08]);
+    const radius = 100 + random() * 1500;
+    expectAtDistance(await buffer({ type: "LineString", coordinates }, radius), coordinates, radius);
+  }
+});
+
+const shapesAt = (latitude: number): Record<string, Geometry> => ({
+  elbow: elbow(-157, latitude, [0.1, 0.02]),
+  ring: {
+    type: "Polygon",
+    coordinates: [square(-157, latitude, 0.1), square(-156.98, latitude + 0.02, 0.06)],
+  },
+  path: {
+    type: "LineString",
+    coordinates: [
+      [-157, latitude],
+      [-156.9, latitude],
+      [-156.95, latitude + 0.08],
+    ],
+  },
+  islands: {
+    type: "MultiPolygon",
+    coordinates: [
+      [square(-157, latitude, 0.05)],
+      [
+        [
+          [-156.94, latitude],
+          [-156.9, latitude],
+          [-156.9, latitude + 0.05],
+          [-156.94, latitude + 0.05],
+          [-156.94, latitude],
+        ],
+      ],
+    ],
+  },
+});
+
+/** Square metres of `ST_Area(ST_Buffer(shape::geography, 1000))` in PostGIS 3.4. */
+const REFERENCE_AREAS = [
+  { latitude: 0, elbow: 91_581_286, ring: 148_888_538, path: 45_525_145, islands: 97_849_858 },
+  { latitude: 21, elbow: 87_258_460, ring: 141_447_914, path: 43_745_085, islands: 92_419_591 },
+  { latitude: 60, elbow: 58_704_512, ring: 92_342_908, path: 32_537_612, islands: 56_463_656 },
+];
+
+it.each(REFERENCE_AREAS)("covers the area that the database computes at latitude $latitude", async (row) => {
+  const { latitude, ...areas } = row;
+  const shapes = shapesAt(latitude);
+  for (const [name, expected] of Object.entries(areas)) {
+    const area = geodesicAreaSqMeters(await buffer(shapes[name], RADIUS));
+    expect(Math.abs(area / expected - 1), name).toBeLessThan(0.01);
+  }
+});
+
+it("keeps the hole of a ring and the gap between far parts", async () => {
+  const { ring } = shapesAt(21);
+  const around = await buffer(ring, RADIUS);
+  expect(around.type).toBe("Polygon");
+  expect(around.coordinates).toHaveLength(2);
+  expect(pointInPolygon([-156.95, 21.05], around.coordinates as Position[][])).toBe(false);
+
+  const points: Geometry = {
+    type: "MultiPoint",
+    coordinates: [
+      [-157, 21],
+      [-156.9, 21],
+    ],
+  };
+  const circles = await buffer(points, RADIUS);
+  expect(circles.type).toBe("MultiPolygon");
+  expect(circles.coordinates).toHaveLength(2);
+});
+
+it("joins the buffers of the parts of a collection", async () => {
+  const line: LineString = {
+    type: "LineString",
+    coordinates: [
+      [-157, 21],
+      [-156.99, 21],
+    ],
+  };
+  const collection: Geometry = {
+    type: "GeometryCollection",
+    geometries: [line, { type: "Point", coordinates: [-156.99, 21] }],
+  };
+  const engine = await loadTurfSpatialEngine();
+  const input = { type: "Feature", geometry: collection, properties: { name: "pier" } } as const;
+  const joined = engine.buffer(input, { radiusMeters: RADIUS });
+  expect(joined).toMatchObject({ type: "Feature", properties: { name: "pier" }, geometry: { type: "Polygon" } });
+  const alone = geodesicAreaSqMeters(await buffer(line, RADIUS));
+  expect(geodesicAreaSqMeters(joined.geometry) / alone).toBeCloseTo(1, 2);
+});
+
+it("ignores the empty members of a collection", async () => {
+  const point: Geometry = { type: "Point", coordinates: [-157, 21] };
+  const empty: Geometry = { type: "LineString", coordinates: [] };
+  const mixed: Geometry = { type: "GeometryCollection", geometries: [empty, point] };
+  const area = geodesicAreaSqMeters(await buffer(mixed, RADIUS));
+  expect(area / geodesicAreaSqMeters(await buffer(point, RADIUS))).toBeCloseTo(1, 2);
+});
+
+it("gives an empty polygon when nothing is left", async () => {
+  const inward = await buffer(elbow(-157, 21, [0.01, 0.001]), -RADIUS);
+  expect(inward).toEqual({ type: "Polygon", coordinates: [] });
+  expect(await buffer({ type: "LineString", coordinates: [] }, RADIUS)).toEqual(inward);
+  expect(await buffer({ type: "Point", coordinates: [] }, RADIUS)).toEqual(inward);
+  expect(await buffer({ type: "Point", coordinates: [-157, 21] }, -RADIUS)).toEqual(inward);
+});
+
+it("gives a circle of the number of steps with and without the package", async () => {
+  const point: Geometry = { type: "Point", coordinates: [-157, 21] };
+  const options = { radiusMeters: RADIUS, steps: 24 };
+  for (const engine of [createSpatialEngine(), await loadTurfSpatialEngine()]) {
+    expect(engine.buffer(point, options).geometry.coordinates[0]).toHaveLength(25);
+  }
+  const pair: Geometry = { type: "MultiPoint", coordinates: [point.coordinates, [-156, 21]] };
+  expect(ringsOf(await buffer(pair, RADIUS, 24)).map((ring) => ring.length)).toEqual([25, 25]);
+});
+
+it.each([
+  ["reaches the date line", 179.98, 0.015],
+  ["crosses the date line", 179.9, 0.2],
+  ["reaches the date line from the east", -179.995, 0.015],
+])("measures a shape that %s like the same shape elsewhere", async (_what, west, size) => {
+  const shapeAt = (longitude: number): Polygon => ({ type: "Polygon", coordinates: [square(longitude, -17, size)] });
+  const there = await buffer(shapeAt(west), 2 * RADIUS);
+  const here = await buffer(shapeAt(10), 2 * RADIUS);
+  expect(geodesicAreaSqMeters(there) / geodesicAreaSqMeters(here)).toBeCloseTo(1, 6);
+  expect(pointInPolygon([0, -17 + size / 2], there.coordinates as Position[][])).toBe(false);
+});
+
+it.each([
+  ["on both sides of the date line", [-179, 86], [179, 86.1]],
+  ["next to a pole", [10, 89.99], [11, 89.995]],
+])("refuses a shape %s, which has no outline on a flat map", async (_what, from, to) => {
+  const line: Geometry = { type: "LineString", coordinates: [from, to] };
+  await expect(buffer(line, 2 * RADIUS)).rejects.toMatchObject({ code: "honua.capability.unsupported" });
+});
+
+it("ignores the empty parts of a shape", async () => {
+  const path = [
+    [-157, 21],
+    [-156.9, 21],
+  ];
+  const area = [square(-157, 21, 0.1)];
+  const alone = {
+    lines: { type: "MultiLineString", coordinates: [path] },
+    areas: { type: "MultiPolygon", coordinates: [area] },
+  };
+  const mixed = {
+    lines: { type: "MultiLineString", coordinates: [[], path] },
+    areas: { type: "MultiPolygon", coordinates: [[], [[]], area] },
+  };
+  for (const kind of ["lines", "areas"] as const) {
+    expect(await buffer(mixed[kind] as Geometry, RADIUS)).toEqual(await buffer(alone[kind] as Geometry, RADIUS));
+  }
+});
+
+it("names the package to install when it is missing, and still buffers a point", async () => {
+  vi.doMock("@turf/turf", () => Promise.reject(new Error("The optional package is not installed")));
+  const shape = elbow(-157, 21, [0.1, 0.02]);
+  await expect(buffer(shape, RADIUS)).rejects.toMatchObject({
+    code: "honua.capability.unsupported",
+    message: expect.stringContaining("npm install @turf/turf"),
+  });
+  expect(() => createSpatialEngine().buffer(shape, { radiusMeters: RADIUS })).toThrow("@turf/turf");
+  expect((await buffer({ type: "Point", coordinates: [-157, 21] }, RADIUS)).type).toBe("Polygon");
+});
+
+it("refuses a shape too large to measure in one projection, and a distance that is no number", async () => {
+  const acrossTheOcean: Geometry = {
+    type: "LineString",
+    coordinates: [
+      [-157, 21],
+      [-118, 34],
+    ],
+  };
+  const acrossTheDateLine: Geometry = {
+    type: "LineString",
+    coordinates: [
+      [179.9, 0],
+      [-179.9, 0],
+    ],
+  };
+  for (const shape of [acrossTheOcean, acrossTheDateLine]) {
+    await expect(buffer(shape, RADIUS)).rejects.toMatchObject({ code: "honua.capability.unsupported" });
+  }
+  await expect(buffer(elbow(-160, 0, [40, 30]), -RADIUS * 1000)).rejects.toMatchObject({
+    code: "honua.capability.unsupported",
+  });
+  await expect(buffer({ type: "Point", coordinates: [-157, 21] }, Number.NaN)).rejects.toThrow("radiusMeters");
+  await expect(buffer(acrossTheOcean, Number.NaN)).rejects.toThrow("radiusMeters");
+});
