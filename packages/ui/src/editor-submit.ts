@@ -1,0 +1,125 @@
+import { isHonuaError } from "@honua/sdk";
+import type { EditResult, FeatureEdits, HonuaSource } from "@honua/sdk";
+import type { OfflineEditQueue, QueuedEditBatch } from "@honua/sdk/offline";
+import type { QueryFeature } from "@honua/sdk/query";
+
+export type EditorOperation = "create" | "update" | "delete";
+export type EditorSourceLike = Pick<HonuaSource<Record<string, unknown>>, "id" | "applyEdits">;
+export type EditorOfflineQueueLike = Pick<OfflineEditQueue, "enqueue">;
+
+/** `unknown`: the server may have applied the edit. Only the same key may send it again. */
+export type EditorOutcome = "saved" | "queued" | "unknown" | "failed" | "unchanged";
+
+export interface EditorSaveResult {
+  /** True once the edit is saved, or queued without having been sent. False while its outcome is unknown. */
+  readonly ok: boolean;
+  readonly outcome: EditorOutcome;
+  readonly queued: boolean;
+  readonly operation?: EditorOperation;
+  readonly feature?: QueryFeature;
+  readonly featureId?: string;
+  readonly result?: EditResult;
+  readonly batch?: QueuedEditBatch<Record<string, unknown>>;
+  readonly errors?: Readonly<Record<string, string>>;
+  /** The source may hold the new record already. Check it and cancel the new feature before adding it again. */
+  readonly needsReconciliation?: boolean;
+  readonly error?: string;
+}
+
+export interface EditAttempt {
+  readonly operation: EditorOperation;
+  readonly featureId: string;
+  readonly edits: FeatureEdits<Record<string, unknown>>;
+  readonly idempotencyKey: string;
+  /** Apply the edit to the local context once it is saved or queued. */
+  readonly commit: (result?: EditResult) => { readonly feature: QueryFeature; readonly featureId: string };
+}
+
+export interface SubmittedEdit {
+  readonly outcome: Exclude<EditorOutcome, "unchanged">;
+  readonly result?: EditResult;
+  readonly batch?: QueuedEditBatch<Record<string, unknown>>;
+  readonly error?: string;
+  readonly needsReconciliation?: boolean;
+}
+
+export const notSubmitted = (error: string, operation?: EditorOperation): EditorSaveResult => ({
+  ok: false,
+  outcome: "failed",
+  queued: false,
+  operation,
+  error,
+});
+
+interface Destination {
+  readonly source: EditorSourceLike;
+  readonly queue: EditorOfflineQueueLike | null;
+  /** An earlier send of the same attempt got no answer. */
+  readonly isRetry: boolean;
+  /** Sending the attempt again could add a second record. */
+  readonly needsReconciliation?: boolean;
+}
+
+const INDETERMINATE_EDIT = "honua.edit.indeterminate";
+const OFFLINE_ERROR_RE = /offline|network|failed to fetch|econnrefused/i;
+const RESULT_ROWS = { create: "adds", update: "updates", delete: "deletes" } as const;
+const isOffline = () => typeof navigator !== "undefined" && navigator.onLine === false;
+const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+function isConnectionError(error: unknown): boolean {
+  if (isHonuaError(error)) return error.retryable;
+  return isOffline() || OFFLINE_ERROR_RE.test(messageOf(error));
+}
+
+function wasRefused(error: unknown): boolean {
+  if (!isHonuaError(error) || error.code === INDETERMINATE_EDIT) return false;
+  return !error.retryable && (error.status ?? 0) < 500 && error.kind !== "aborted";
+}
+
+function enqueue(attempt: EditAttempt, { source, queue }: Destination): Pick<SubmittedEdit, "batch" | "error"> {
+  const { edits, idempotencyKey } = attempt;
+  try {
+    return { batch: queue?.enqueue(source.id, edits, { idempotencyKey }) };
+  } catch (error) {
+    return { error: messageOf(error) };
+  }
+}
+
+/** Queue an edit the server has certainly not applied. */
+function queueUnsent(attempt: EditAttempt, destination: Destination, reason: string): SubmittedEdit {
+  const { batch, error = reason } = enqueue(attempt, destination);
+  return batch ? { outcome: "queued", batch } : { outcome: "failed", error };
+}
+
+function classifyError(attempt: EditAttempt, destination: Destination, error: unknown): SubmittedEdit {
+  const message = messageOf(error);
+  if (!destination.isRetry) {
+    if (wasRefused(error)) return { outcome: "failed", error: message };
+    if (isHonuaError(error) && error.kind === "rate_limit") return queueUnsent(attempt, destination, message);
+  }
+  if (attempt.operation === "create" && isHonuaError(error) && error.code === INDETERMINATE_EDIT) {
+    return { outcome: "unknown", error: message, needsReconciliation: true };
+  }
+  const queued = isConnectionError(error) ? enqueue(attempt, destination) : {};
+  return { outcome: "unknown", error: message, ...queued };
+}
+
+export async function submitEdit(attempt: EditAttempt, destination: Destination): Promise<SubmittedEdit> {
+  const { operation, edits, idempotencyKey } = attempt;
+  if (destination.needsReconciliation) {
+    return { outcome: "unknown", error: "The edit was not sent again", needsReconciliation: true };
+  }
+  if (isOffline()) {
+    const reason = "Offline; no offlineQueue";
+    if (!destination.isRetry) return queueUnsent(attempt, destination, reason);
+    return { outcome: "unknown", error: reason, ...enqueue(attempt, destination) };
+  }
+  try {
+    const result = await destination.source.applyEdits(edits, { idempotencyKey });
+    if (result.committed) return { outcome: "saved", result };
+    const failedRow = result[RESULT_ROWS[operation]].find((row) => !row.success);
+    return { outcome: "failed", error: failedRow?.error ?? "Edit not committed", result };
+  } catch (error) {
+    return classifyError(attempt, destination, error);
+  }
+}

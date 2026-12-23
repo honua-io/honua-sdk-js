@@ -1,5 +1,5 @@
 import type { BBox, FeatureCollection, Geometry } from "geojson";
-import { HonuaHttpError, HonuaValidationError } from "./errors.js";
+import { HonuaValidationError, rejectServiceError } from "./errors.js";
 import { applyQueryInMemory, computeFeaturesBBox } from "./filter.js";
 import { type HttpTransport, operationPath } from "./http.js";
 import { extractFeatures, makeQueryResult } from "./protocols-result.js";
@@ -104,7 +104,9 @@ function memoryEditor<P extends Props>(store: QueryFeature<P>[]): HonuaSource<P>
     });
     const updates = (edits.updates ?? []).map((item) =>
       mutate(item.id, (i) => {
-        store[i] = { ...item };
+        const geometry = item.geometry ?? store[i].geometry;
+        const properties = { ...store[i].properties, ...item.properties } as P;
+        store[i] = { ...store[i], ...item, geometry, properties };
       }),
     );
     const deletes = (edits.deletes ?? []).map((id) => mutate(id, (i) => store.splice(i, 1)));
@@ -233,13 +235,7 @@ function remoteReader(base: string, transport: HttpTransport, options: RemoteOpt
         url: response.url || u,
       }),
     );
-    // GeoServices can return a failure envelope with HTTP 200.
-    if (isGs && p.error != null) {
-      const error = isObj(p.error) ? p.error : {};
-      const status = typeof error.code === "number" ? error.code : 502;
-      const message = isStr(error.message) ? error.message : "GeoServices request failed";
-      throw new HonuaHttpError(status, message, { method: "GET", url, body: p });
-    }
+    if (isGs) rejectServiceError(p, { method: "GET", url });
     const field = p.objectIdFieldName ?? p.objectIdField;
     if (isGs && !options.objectIdField && isStr(field) && field) objectIdField = field;
     const payload = isGs && Array.isArray(p.features) ? { ...p, objectIdFieldName: objectIdField } : p;

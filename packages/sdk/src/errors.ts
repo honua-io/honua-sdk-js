@@ -150,6 +150,20 @@ export class HonuaHttpError extends HonuaError {
   }
 }
 
+/** GeoServices REST can return a failure envelope with HTTP 200. */
+export function rejectServiceError(
+  body: Readonly<Record<string, unknown>>,
+  request: { readonly method: string; readonly url?: string },
+): void {
+  if (body.error == null) return;
+  const { code, message } = Object(body.error) as { readonly code?: unknown; readonly message?: unknown };
+  const status = typeof code === "number" ? code : 502;
+  throw new HonuaHttpError(status, typeof message === "string" ? message : "GeoServices request failed", {
+    ...request,
+    body,
+  });
+}
+
 export class HonuaAuthError extends HonuaHttpError {
   constructor(message: string, options: Omit<HonuaHttpErrorOptions, "kind"> & { readonly status?: number } = {}) {
     super(options.status ?? 401, message, {

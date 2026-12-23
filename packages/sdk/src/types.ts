@@ -9,7 +9,8 @@ export type FailureKind =
   | "http"
   | "validation"
   | "conflict"
-  | "aborted";
+  | "aborted"
+  | "storage";
 
 export interface HonuaFieldFailure {
   readonly code?: string;
@@ -218,15 +219,28 @@ export interface QueryResult<P extends Record<string, unknown> = Record<string, 
   readonly receipt: ExecutionReceipt;
 }
 
+/**
+ * Properties that are left out keep their stored values. So does a geometry that is left out or null, because features
+ * queried with `includeGeometry: false` have a null geometry.
+ */
+export interface FeatureUpdate<P extends Record<string, unknown> = Record<string, unknown>>
+  extends Omit<Feature<Geometry | null, Partial<P>>, "geometry"> {
+  readonly geometry?: Geometry | null;
+}
+
 export interface FeatureEdits<P extends Record<string, unknown> = Record<string, unknown>> {
   readonly adds?: readonly Feature<Geometry | null, P>[];
-  readonly updates?: readonly Feature<Geometry | null, P>[];
+  readonly updates?: readonly FeatureUpdate<P>[];
   readonly deletes?: readonly (string | number)[];
 }
 
 export interface EditOptions {
   /** Atomicity default: `true`. When `true`, all edits roll back if any item fails. */
   readonly rollbackOnFailure?: boolean;
+  /**
+   * Lets the server recognise a repeat. Without one, and always over WFS, which has no such key, a lost reply is reported
+   * as an unknown outcome.
+   */
   readonly idempotencyKey?: string;
   readonly signal?: AbortSignal;
 }

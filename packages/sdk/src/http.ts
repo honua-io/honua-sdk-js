@@ -139,6 +139,12 @@ async function readErrorBody(response: Response): Promise<unknown> {
   }
 }
 
+function serverMessage(body: unknown): string | undefined {
+  const { message, error } = Object(body) as { readonly message?: unknown; readonly error?: unknown };
+  if (typeof message === "string") return message;
+  return error ? serverMessage(error) : undefined;
+}
+
 export function trimTrailingSlashes(value: string): string {
   let end = value.length;
   while (end > 0 && value.charCodeAt(end - 1) === 47) {
@@ -282,10 +288,7 @@ export function createHttpTransport(options: HonuaOptions = {}): HttpTransport {
 
         const body = await readErrorBody(response);
         const structured = extractStructuredErrorBody(body);
-        const msg =
-          typeof body === "object" && body !== null && "message" in body && typeof (body as any).message === "string"
-            ? (body as any).message
-            : response.statusText || `HTTP ${response.status}`;
+        const msg = serverMessage(body) ?? (response.statusText || `HTTP ${response.status}`);
 
         const combinedHeaders: Record<string, string> = { ...headers };
         response.headers.forEach((v, k) => {

@@ -1,12 +1,12 @@
 import { createHonua, parseGeoParquetMetadata } from "@honua/sdk";
 import type { VisualizationPreset } from "@honua/sdk";
 import { haversineDistanceMeters, pointInPolygon } from "@honua/sdk/geometry";
-import { createOfflineQueue } from "@honua/sdk/offline";
-import type { OfflineStorageLike } from "@honua/sdk/offline";
+import { HonuaOfflineStorageError, createOfflineQueue } from "@honua/sdk/offline";
 import { isochrone, route } from "@honua/sdk/routing";
 import type { Feature, Point } from "geojson";
 import { describe, expect, it, vi } from "vitest";
 import { buildVisualizationPreset, classifyBreaks } from "../src/style.js";
+import { webStorage } from "./support/web-storage.js";
 
 describe("Round 6A SDK subpaths, STAC discovery & diverging breaks", () => {
   it("generates deterministic, strictly nested isochrone polygons across walk/bike/drive modes", () => {
@@ -85,17 +85,9 @@ describe("Round 6A SDK subpaths, STAC discovery & diverging breaks", () => {
     expect(remote.durationSeconds).toBe(780);
   });
 
-  it("persists browser-safe offline edit queues in storage and falls back gracefully to memory", async () => {
+  it("persists offline edit queues in storage and reports storage that cannot be used", async () => {
     const backing = new Map<string, string>();
-    const storage: OfflineStorageLike = {
-      getItem: (k) => backing.get(k) ?? null,
-      setItem: (k, v) => {
-        backing.set(k, v);
-      },
-      removeItem: (k) => {
-        backing.delete(k);
-      },
-    };
+    const storage = webStorage(backing);
 
     const draft: Feature<Point, { siteId: string; status: string }> = {
       type: "Feature",
@@ -124,27 +116,22 @@ describe("Round 6A SDK subpaths, STAC discovery & diverging breaks", () => {
     expect(results).toHaveLength(1);
     expect(results[0].batchId).toBe(b1.id);
     expect(q2.pending()).toHaveLength(0);
-    expect(backing.has("test:field-edits")).toBe(false);
+    expect(backing.size).toBe(0);
     expect((await target.query()).features).toHaveLength(1);
     await honua.dispose();
 
-    // Throwing storage falls back silently to in-memory mode
-    const brokenStorage: OfflineStorageLike = {
-      getItem: () => {
-        throw new Error("QuotaExceededError");
-      },
-      setItem: () => {
-        throw new Error("QuotaExceededError");
-      },
-      removeItem: () => {
-        throw new Error("QuotaExceededError");
-      },
+    const fail = () => {
+      throw new Error("SecurityError");
     };
-    const memQueue = createOfflineQueue({ storageKey: "broken", storage: brokenStorage });
-    memQueue.enqueue("inspections", { adds: [draft] });
-    expect(memQueue.size()).toBe(1);
-    memQueue.clear();
-    expect(memQueue.size()).toBe(0);
+    const blocked = { length: 0, key: fail, getItem: fail, setItem: fail, removeItem: fail };
+    const blockedQueue = createOfflineQueue({ storageKey: "broken", storage: blocked });
+    expect(() => blockedQueue.enqueue("inspections", { adds: [draft] })).toThrow(HonuaOfflineStorageError);
+
+    const memoryQueue = createOfflineQueue({ storage: null });
+    memoryQueue.enqueue("inspections", { adds: [draft] });
+    expect(memoryQueue.size()).toBe(1);
+    memoryQueue.clear();
+    expect(memoryQueue.size()).toBe(0);
   });
 
   it("auto-detects STAC v1.1 catalog.json URLs via honua.open()", async () => {

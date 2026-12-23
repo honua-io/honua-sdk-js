@@ -1,16 +1,20 @@
-import { HonuaValidationError } from "./errors.js";
+import { HonuaValidationError, isHonuaError } from "./errors.js";
 import type { EditResult, FeatureEdits } from "./types.js";
 
 export const INDETERMINATE_EDIT = "honua.edit.indeterminate";
 
-export function indeterminateEditError(hint?: string): HonuaValidationError {
+export function indeterminateEditError(hint?: string, cause?: unknown): HonuaValidationError {
   const message = "Edit outcome unknown. Reconcile with the source before replay.";
-  return new HonuaValidationError(hint ? `${hint} ${message}` : message, { code: INDETERMINATE_EDIT });
+  return new HonuaValidationError(hint ? `${hint} ${message}` : message, { code: INDETERMINATE_EDIT, cause });
 }
 
 export function indeterminateEdit(): never {
   throw indeterminateEditError();
 }
+
+/** The server may have applied the edits although no answer arrived. */
+export const isLostReply = (error: unknown): boolean =>
+  isHonuaError(error) && error.retryable && error.kind !== "rate_limit";
 
 /** A commit flag alone cannot confirm the disposition of each submitted row. */
 export function verifyReceipt(edits: FeatureEdits, result: EditResult): EditResult {

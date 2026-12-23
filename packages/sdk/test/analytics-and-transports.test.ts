@@ -20,6 +20,7 @@ import { createReplica, createReplicaStore, syncReplica, unregisterReplica } fro
 import { openZarrStore, readZarrChunk } from "@honua/sdk/zarr";
 import type { Feature } from "geojson";
 import { expect, it, vi } from "vitest";
+import { webStorage } from "./support/web-storage.js";
 
 function jsonRes(body: unknown, status = 200, headers: Record<string, string> = {}): Response {
   return new Response(JSON.stringify(body), {
@@ -119,15 +120,7 @@ it("creates, synchronizes, persists checkpoints, and unregisters offline replica
       return jsonRes({ success: true, serverGen: 9, edits: [{ id: 0 }], conflicts: [] });
     return jsonRes({ success: true });
   };
-  const backing = new Map<string, string>();
-  const store = createReplicaStore({
-    storageKey: "test:replicas",
-    storage: {
-      getItem: (k) => backing.get(k) ?? null,
-      setItem: (k, v) => backing.set(k, v),
-      removeItem: (k) => backing.delete(k),
-    },
-  });
+  const store = createReplicaStore({ storageKey: "test:replicas", storage: webStorage() });
   const honua = createHonua({ baseUrl: "https://api.honua.io", fetch: mockFetch });
   const cp = await createReplica(honua, "field-ops", { replicaName: "crew-1", layers: [0, 1], store });
   expect(cp.replicaId).toBe("rep-42");
