@@ -36,6 +36,15 @@ export async function readPartPages<P extends Record<string, unknown>>(
   return withRest(result);
 }
 
+/** The rows to count, without what only shapes a page of them. */
+export const countedRows = (query: HonuaQuery): HonuaQuery => ({
+  ...query,
+  fields: undefined,
+  orderBy: undefined,
+  limit: undefined,
+  includeGeometry: false,
+});
+
 export async function sumParts(parts: readonly HonuaQuery[], count: (part: HonuaQuery) => Promise<number>) {
   let total = 0;
   for (const part of parts) total += await count(part);

@@ -6,6 +6,7 @@ import {
   HonuaValidationError,
 } from "./errors.js";
 import type { HttpTransport } from "./http.js";
+import { serverError } from "./server-error.js";
 import { type RequestContext, parseBody, rejectFailure } from "./server-reply.js";
 import { type StreamChange, type StreamMessage, createMessageReader } from "./stream-messages.js";
 import type { StreamOptions, StreamStateChange } from "./types.js";
@@ -17,6 +18,7 @@ export interface StreamTarget {
   readonly signal: AbortSignal;
   /** Where a new connection resumes. */
   readonly cursor: () => string | undefined;
+  readonly moveCursor: (cursor: string | undefined) => void;
   readonly receive: (change: StreamChange) => void;
   readonly setState: (change: StreamStateChange) => void;
 }
@@ -26,8 +28,13 @@ interface Listener {
   readonly opened: () => void;
   readonly message: (message: StreamMessage) => void;
   readonly retryAfter: (delayMs: number) => void;
+  /** The server passed changes that it did not send. */
+  readonly passed: (cursor: string | undefined) => void;
 }
 
+/** How a WebSocket says that a sign-in ended. It has no HTTP status to say so. */
+const POLICY_VIOLATION = 1008;
+const SIGN_IN_ENDED = "The server ended the sign-in of the stream";
 const LONGEST_WAIT_MS = 30_000;
 const LONGEST_TIMER_MS = 2 ** 31 - 1;
 
@@ -75,6 +82,7 @@ function readBlock(block: string, listener: Listener): void {
   }
   if (/^\d+$/.test(fields.retry)) listener.retryAfter(Number(fields.retry));
   if (fields.data) listener.message({ type: fields.event, data: fields.data, id: fields.id });
+  else if (fields.id !== undefined) listener.passed(fields.id || undefined);
 }
 
 async function refuseOtherReply(response: Response, request: RequestContext): Promise<void> {
@@ -109,25 +117,28 @@ function listenToSocket({ url, signal, cursor }: StreamTarget, listener: Listene
     const socket = new WebSocket(address);
     const disconnect = () => socket.close();
     signal.addEventListener("abort", disconnect, { once: true });
-    const fail = (reason: string) => reject(new HonuaNetworkError(reason, { url }));
     let hasFailed = false;
+    const fail = (error: unknown) => {
+      hasFailed = true;
+      reject(error);
+      socket.close();
+    };
     const hear = (action: () => void) => {
       if (signal.aborted || hasFailed) return;
       try {
         action();
       } catch (error) {
-        hasFailed = true;
-        reject(error);
-        socket.close();
+        fail(error);
       }
     };
     socket.addEventListener("open", () => hear(listener.opened));
     socket.addEventListener("message", ({ data }) => hear(() => listener.message({ data: String(data) })));
-    socket.addEventListener("error", () => fail("WebSocket stream error"));
+    socket.addEventListener("error", () => fail(new HonuaNetworkError("WebSocket stream error", { url })));
     socket.addEventListener("close", ({ code, wasClean }) => {
       signal.removeEventListener("abort", disconnect);
-      if (wasClean) resolve();
-      else fail(`WebSocket stream closed with code ${code}`);
+      if (code === POLICY_VIOLATION) fail(serverError({ status: 401, body: SIGN_IN_ENDED }, { url }));
+      else if (wasClean) resolve();
+      else fail(new HonuaNetworkError(`WebSocket stream closed with code ${code}`, { url }));
     });
   });
 }
@@ -177,6 +188,10 @@ function connect(target: StreamTarget, progress: Progress): Promise<void> {
       if (!change) return;
       progress.attempt = 0;
       if (change !== "alive") deliver(() => target.receive(change));
+    },
+    passed: (cursor) => {
+      progress.attempt = 0;
+      target.moveCursor(cursor);
     },
     retryAfter: (delayMs) => {
       progress.serverDelayMs = delayMs;

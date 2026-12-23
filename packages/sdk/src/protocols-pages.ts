@@ -2,7 +2,7 @@ import type { BBox, Feature, Geometry } from "geojson";
 import { crsName, declaredCrs, requestedEpsg, resultCrs } from "./crs.js";
 import { HonuaValidationError } from "./errors.js";
 import { computeFeaturesBBox } from "./filter.js";
-import { readPartPages, splitLongList, sumParts, unionBBox } from "./list-parts.js";
+import { countedRows, readPartPages, splitLongList, sumParts, unionBBox } from "./list-parts.js";
 import { applyQueryInMemory } from "./memory-query.js";
 import { splitObjectIds } from "./object-id-list.js";
 import { rowToFeature } from "./odata/codec.js";
@@ -187,7 +187,7 @@ export const readCount = (query: HonuaQuery, ctx: PageContext): Promise<number> 
   sumParts(splitLongList(query, ctx.protocol), (part) => countRows(part, ctx));
 
 async function countRows(query: HonuaQuery, ctx: PageContext): Promise<number> {
-  const counted = { ...query, fields: undefined, orderBy: undefined, limit: undefined, includeGeometry: false };
+  const counted = countedRows(query);
   const { result, total } = await readPage(counted, ctx, { countOnly: true });
   if (total !== undefined) return total;
   const isProbe = !ctx.isStatic && ctx.protocol in COUNT_PARAMS;

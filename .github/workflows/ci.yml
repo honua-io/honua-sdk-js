@@ -117,7 +117,7 @@ jobs:
       - name: Start Honua Server with its data
         id: server
         timeout-minutes: 5
-        uses: honua-io/honua-server/.github/actions/sdk-conformance@2b56669a969661d03dccab047530be37d4ee76a3
+        uses: honua-io/honua-server/.github/actions/sdk-conformance@3db5a41aba1e67a76e60e493b26b2095a81db730
 
       # The source of the server image that the step above starts.
       - name: Get the server's list of endpoints
@@ -155,58 +155,24 @@ jobs:
   # Red until the gaps it reports are fixed, so "SDK verified" does not wait for it yet.
   conformance:
     name: SDK conformance
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
+    uses: ./.github/workflows/conformance.yml
+    with:
+      tier: pr
+
+  # Red until a nightly run has succeeded, so "SDK verified" does not wait for it yet.
+  nightly:
+    name: Last nightly conformance
+    if: github.event_name == 'pull_request'
+    runs-on: ${{ vars.HONUA_LIGHT_RUNNER && (!github.event.pull_request || github.event.pull_request.head.repo.full_name == github.repository) && (!github.event.workflow_run || github.event.workflow_run.head_repository.full_name == github.repository) && fromJSON(vars.HONUA_LIGHT_RUNNER) || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-
-      - name: Setup Node.js
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+      - name: Require a recent green nightly run
+        uses: honua-io/honua-server/.github/actions/sdk-conformance/nightly-gate@3db5a41aba1e67a76e60e493b26b2095a81db730
         with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: npm
-          cache-dependency-path: package-lock.json
-
-      - name: Install dependencies
-        run: |
-          npm ci
-          npx playwright install --with-deps --only-shell chromium
-
-      - name: Start Honua Server with its data
-        id: server
-        timeout-minutes: 5
-        uses: honua-io/honua-server/.github/actions/sdk-conformance@2b56669a969661d03dccab047530be37d4ee76a3
-
-      - name: Run every scenario on the packed packages
-        run: |
-          npm run build
-          node scripts/run-conformance.mjs "$ENVIRONMENT" "$RUNNER_TEMP/results.json"
-        env:
-          ENVIRONMENT: ${{ steps.server.outputs.environment-path }}
-
-      - name: Save the server log
-        if: always() && steps.server.outcome == 'success'
-        run: |
-          jq -r '.containers[]' "$RUNNER_TEMP/sdk-conformance/resources.json" | while read -r container; do
-            docker logs "$container" > "$RUNNER_TEMP/$container.log" 2>&1
-          done
-
-      - name: Upload the server log
-        if: always() && steps.server.outcome == 'success'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: conformance-server-log
-          path: ${{ runner.temp }}/sdk-conformance-*.log
-          if-no-files-found: error
-
-      - name: Check the results
-        if: always()
-        uses: honua-io/honua-server/.github/actions/sdk-conformance/verify@2b56669a969661d03dccab047530be37d4ee76a3
-        with:
-          sdk: js
-          tier: ${{ steps.server.outputs.tier }}
-          results-path: ${{ runner.temp }}/results.json
-          expected-path: ${{ steps.server.outputs.expected-path }}
+          workflow: conformance.yml
 
   verified:
     name: SDK verified

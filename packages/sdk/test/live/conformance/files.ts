@@ -1,16 +1,27 @@
-import type { HonuaSource } from "@honua/sdk";
+import type { HonuaQuery, HonuaSource } from "@honua/sdk";
 import { openFlatGeobufSource } from "@honua/sdk/cloud-native";
+import { queryAll } from "@honua/sdk/query";
 import { type LayerName, layerUrl } from "../environment.js";
 import type { ScenarioRun } from "./scenario-run.js";
 
 const exportUrl = (layer: LayerName, format: string) =>
   `${layerUrl(layer)}/query?${new URLSearchParams({ where: "1=1", outFields: "*", f: format })}`;
 
-/** Open the layer's file export. */
-export async function openExport(run: ScenarioRun, layer: LayerName): Promise<HonuaSource> {
+const isLive = ({ parameters }: ScenarioRun) => parameters.source === "live";
+
+/** Open the layer, or its file export. */
+export async function openLayerOrFile(run: ScenarioRun, layer: LayerName): Promise<HonuaSource> {
+  if (isLive(run)) return run.open(layer);
   const client = run.connect();
   if (run.parameters.source === "flatgeobuf-file") {
     return openFlatGeobufSource(client, exportUrl(layer, "fgb"));
   }
   return client.geoparquet(exportUrl(layer, "parquet"));
+}
+
+/** Every row with its object id. A file names no id column, so its rows are numbered and the object id is a property. */
+export async function readIdentified(run: ScenarioRun, source: HonuaSource, query?: HonuaQuery) {
+  const { features } = await queryAll(source, query);
+  if (isLive(run)) return features;
+  return features.map((row) => ({ ...row, id: String(row.properties.objectid) }));
 }
