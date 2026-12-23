@@ -21,26 +21,35 @@ const QUIET_MS = 500;
 /** Longer than the fault proxy holds a reply. */
 const TRAFFIC_DEADLINE_MS = 45_000;
 
+/** Give the page time of its own for its timers and for the next frames of its map. A busy page takes longer. */
+const letPageRun = (page: Page) =>
+  page.evaluate(async (duration) => {
+    await new Promise((done) => setTimeout(done, duration));
+    for (let frame = 0; frame < 3; frame += 1) await new Promise(requestAnimationFrame);
+  }, QUIET_MS);
+
 /** Wait until the page has had no request under way for a while. Its load state says nothing about later requests. */
 export async function trafficSettles(page: Page, action: () => Promise<void>): Promise<void> {
   const underWay = new Set<Request>();
-  let lastChange = Date.now();
+  let changes = 0;
   const start = (request: Request) => {
     underWay.add(request);
-    lastChange = Date.now();
+    changes += 1;
   };
   const end = (request: Request) => {
     underWay.delete(request);
-    lastChange = Date.now();
+    changes += 1;
   };
   page.on("request", start).on("requestfinished", end).on("requestfailed", end);
   try {
     await action();
-    lastChange = Date.now();
-    const deadline = lastChange + TRAFFIC_DEADLINE_MS;
-    const isBusy = () => underWay.size > 0 || Date.now() - lastChange < QUIET_MS;
-    while (isBusy() && Date.now() < deadline) await page.waitForTimeout(50);
-    if (isBusy()) throw new Error(`The page still waits for ${[...underWay].map((request) => request.url())}`);
+    const deadline = Date.now() + TRAFFIC_DEADLINE_MS;
+    let seen: number;
+    do {
+      if (Date.now() > deadline) throw new Error(`The page still waits for ${[...underWay].map((r) => r.url())}`);
+      seen = changes;
+      await letPageRun(page);
+    } while (underWay.size > 0 || changes !== seen);
   } finally {
     page.off("request", start).off("requestfinished", end).off("requestfailed", end);
   }

@@ -8,6 +8,8 @@ import {
   openStaticCatalog,
   resolveLayerBundle,
 } from "@honua/sdk/cloud-native";
+import * as flatgeobuf from "flatgeobuf/generic";
+import { serialize } from "flatgeobuf/geojson";
 import type { Feature } from "geojson";
 import { expect, it, vi } from "vitest";
 
@@ -233,31 +235,24 @@ it("opens authenticated Honua exports following current.json redirect", async ()
 });
 
 it("queries FlatGeobuf by bbox through the client with the source's own headers", async () => {
-  const feature = (id: string, lng: number): Feature => ({
+  const road = (name: string, lng: number): Feature => ({
     type: "Feature",
-    id,
     geometry: { type: "Point", coordinates: [lng, 20.82] },
-    properties: { class: "primary" },
+    properties: { name },
   });
+  const file = serialize({ type: "FeatureCollection", features: [road("inside", -156.45), road("outside", -150)] });
   const seenHeaders: unknown[] = [];
   const client = createHonua({
     fetch: async (_url, init) => {
       seenHeaders.push(new Headers(init?.headers).get("x-api-key"));
-      return new Response(new Uint8Array([1, 2, 3]));
+      return new Response(file.slice());
     },
   });
-  const driver = {
-    async *deserialize(input: Uint8Array) {
-      expect([...input]).toEqual([1, 2, 3]);
-      yield* [feature("inside", -156.45), feature("outside", -150)];
-    },
-  };
   const headers = { "X-API-Key": "fgb-secret" };
-  const roads = openFlatGeobufSource(client, "https://cdn.honua.io/roads.fgb", { headers, driver });
-  const inMaui = { bbox: [-156.7, 20.6, -156.0, 21.0] } as const;
+  const roads = openFlatGeobufSource(client, "https://cdn.honua.io/roads.fgb", { headers, driver: flatgeobuf });
 
-  const { features, receipt } = await roads.query({ ...inMaui, bbox: [...inMaui.bbox] });
-  expect(features.map(({ id }) => id)).toEqual(["inside"]);
+  const { features, receipt } = await roads.query({ bbox: [-156.7, 20.6, -156.0, 21.0] });
+  expect(features).toMatchObject([road("inside", -156.45)]);
   expect(receipt.pushdown).toEqual([]);
   expect(await roads.count()).toBe(2);
   expect(await roads.extent({ limit: 1 })).toEqual([-156.45, 20.82, -150, 20.82]);

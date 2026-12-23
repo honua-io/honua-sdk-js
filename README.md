@@ -134,6 +134,11 @@ Register `honua.on("map.ready", handler)` before mounting. The client receives e
 - Reads follow redirects. Writes do not: any `POST` that is redirected fails with `honua.http.redirect_refused`, so set `baseUrl` to the final address.
 - Browsers hide redirect addresses from scripts. A redirected read that carries an API key or custom headers is followed only when the page and the server share an origin and the redirect stays there; otherwise it fails with the same code. Bearer tokens are not affected, because the browser removes them when a redirect leaves the origin. `openHonuaExport` avoids the redirect when you pass `version`.
 
+### Popups and CSV exports
+
+- A popup or tooltip made from a template, a title or a list of fields shows names and values as plain text. Markup in a value is visible and never runs. A `popup` or `tooltip` function returns HTML that is used as it is, so pass each value in it through `escapeHtml` from `@honua/sdk`.
+- A CSV export (`<honua-export formats="csv">` and `exportFeaturesCsv`) holds the stored values. A cell with a comma, a quote or a line break is quoted, and a quote in it is doubled. A cell that begins with a symbol such as `=`, `+`, `-` or `@` is written unchanged, without a character in front, so that another program reads the same value back. A spreadsheet may take such a cell for a formula: when people outside your organisation can write the values, import the file with these columns set to text.
+
 ### Errors
 
 Every failed call rejects with a `HonuaError`, whatever protocol the server answered in. A failure sent with a 200 status rejects too, also when it arrives in place of a file, a tile or a stream. For an edit, see `honua.edit.indeterminate` below: the server's explanation is its `cause`.

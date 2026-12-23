@@ -59,8 +59,10 @@ import { queryAll } from "@honua/sdk/query";
 const honua = createHonua({baseUrl:"https://demo.honua.io",fetch:async (url)=>{
   const target=new URL(String(url));
   if(target.pathname!=="/rest/services/maui-parcels/FeatureServer/0/query")throw Error(target.pathname);
-  if(!target.searchParams.get("where")?.includes("assessed_value"))throw Error("missing filter");
-  return Response.json({features:[{attributes:{OBJECTID:1}}]});
+  const {f,where,outSR,returnGeometry}=Object.fromEntries(target.searchParams);
+  if(f!=="geojson"||outSR!=="4326"||where!=='"assessed_value" >= 500000')throw Error("wrong request: "+target.search);
+  const geometry=returnGeometry==="false"?null:{type:"Point",coordinates:[-156.5,20.8]};
+  return Response.json({type:"FeatureCollection",features:[{type:"Feature",id:1,geometry,properties:{OBJECTID:1}}]});
 }});
 try{
   const source=honua.layer("maui-parcels",0);
@@ -69,8 +71,8 @@ try{
   const omitted:(typeof page.features)[number]["geometry"]=null;
   if(page.features[0]?.geometry!==omitted)throw Error("expected omitted geometry");
   const result=await queryAll(source,{filter:where,limit:200});
-  const missing:(typeof result.features)[number]["geometry"]=null;
-  if(result.features[0]?.id!==1||result.features[0].geometry!==missing)throw Error("invalid feature");
+  const place:(typeof result.features)[number]["geometry"]=result.features[0]?.geometry??null;
+  if(result.features[0]?.id!==1||place?.type!=="Point")throw Error("invalid feature");
 }finally{
   await honua.dispose();
 }`;
@@ -88,15 +90,21 @@ const container=document.createElement("honua-exploration") as import("@honua/ui
 container.setAttribute("endpoint","https://demo.honua.io");
 container.setAttribute("source","maui-parcels/0");
 globalThis.fetch=async url=>{
-  const {pathname}=new URL(String(url));
-  if(pathname==="/rest/services/maui-parcels/FeatureServer/0")return Response.json({capabilities:"Query"});
-  if(pathname.endsWith("/FeatureServer/0/query"))return Response.json({features:[{attributes:{OBJECTID:9}}]});
-  throw Error(pathname);
+  const {pathname,searchParams}=new URL(String(url));
+  const layer="/rest/services/maui-parcels/FeatureServer/0";
+  const format=searchParams.get("f");
+  if(pathname===layer&&format==="json")return Response.json({capabilities:"Query",objectIdField:"FID"});
+  if(pathname!==layer+"/query")throw Error(pathname);
+  if(searchParams.get("returnCountOnly")==="true"&&format==="json")return Response.json({count:1});
+  if(format!=="geojson")throw Error("wrong format: "+url);
+  const geometry={type:"Point",coordinates:[-156.5,20.8]};
+  return Response.json({type:"FeatureCollection",features:[{type:"Feature",id:9,geometry,properties:{FID:9}}]});
 };
 document.body.append(container);
 for(let i=0;i<100 && !container.context.getSnapshot().features.length;i++)await new Promise(resolve=>setTimeout(resolve,20));
 const snapshot=container.context.getSnapshot();
-if(snapshot.sourceId!=="maui-parcels:0" || snapshot.features[0]?.id!==9)throw Error("Failed to hydrate installed exploration: "+snapshot.error);
+const isDrawable=snapshot.features[0]?.geometry?.type==="Point";
+if(snapshot.sourceId!=="maui-parcels:0" || snapshot.features[0]?.id!==9 || !isDrawable)throw Error("Failed to hydrate installed exploration: "+snapshot.error);
 container.remove();
 dom.close();
 `;

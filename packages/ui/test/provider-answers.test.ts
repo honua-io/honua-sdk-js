@@ -50,6 +50,18 @@ it("takes the server statistics where the provider of the app has no answer", as
   expect(textOf("honua-indicator .honua-kpi-value")).toBe("77");
 });
 
+it("shows an error, not the total of the loaded rows, when nothing gives the total of a larger layer", async () => {
+  const dashboard = show(NUMBERS, { aggregate: () => ({}) });
+  await dashboard.context.attachSource(openPointLayer(LARGE).source);
+  await settle();
+  expect(dashboard.context.getSnapshot().loadedRows).toMatchObject({ rowsLoaded: 1_000, rowsTotal: LARGE });
+  expect(document.querySelector("honua-indicator .honua-error")).not.toBeNull();
+  expect(document.querySelector("honua-chart[group-by] .honua-error")).not.toBeNull();
+  expect(textOf("honua-indicator .honua-kpi-value")).not.toMatch(/\d/);
+  expect(dashboard.context.computeMetric("count").value).toBeNaN();
+  expect(textOf("honua-chart")).not.toContain("250");
+});
+
 it.each([
   ["at once", (answer: () => WidgetAggregationResult) => answer()],
   ["later", async (answer: () => WidgetAggregationResult) => answer()],
