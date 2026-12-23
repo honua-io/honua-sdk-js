@@ -1,24 +1,25 @@
-# Honua JS SDK v1.0 Skills
+# Honua JS SDK skills
 
-Slim, compile-gated agent skills verified against built `@honua/sdk` and `@honua/ui` types and custom-element `observedAttributes`.
+Short instructions for a coding agent that builds an app with `@honua/sdk` and `@honua/ui`.
 
-| Skill | Purpose | Lines | Status |
-| --- | --- | ---: | --- |
-| [`build-a-map-app`](./build-a-map-app/SKILL.md) | `honua.mount()`, live `setVisualization()`, `<honua-map>` overlays & click events, local/remote sources | <= 100 | `verified-offline` |
-| [`build-a-dashboard`](./build-a-dashboard/SKILL.md) | Linked `<honua-exploration>` dashboards, vanilla TS `ExplorationContext`, pinned filters, alerts, React hooks | <= 100 | `verified-offline` |
-| [`connect-data`](./connect-data/SKILL.md) | Local & remote sources, `@honua/sdk/geometry` & `/routing`, GeoParquet 2.0, atomic `applyEdits` & 409 receipts | <= 100 | `verified-offline` |
-| [`interactive-gis-apps`](./interactive-gis-apps/SKILL.md) | Live/offline `stream.push()` + dual-zone geofencing, spatial screening, draft-preserving editable inspectors | <= 100 | `verified-offline` |
-| [`migrate-a-map-app`](./migrate-a-map-app/SKILL.md) | Requirements-first modernization of imperative web-mapping apps to declarative `@honua/sdk` + `@honua/ui` | <= 100 | `verified-offline` |
+| Skill | What it teaches |
+| --- | --- |
+| [`connect-data`](./connect-data/SKILL.md) | Find a Layer and its fields, sign in, read every row, ask the server for totals, edit and check the result |
+| [`build-a-map-app`](./build-a-map-app/SKILL.md) | Mount a map or use `<honua-map>`, react to clicks, restyle, filter and say when only a part is shown |
+| [`build-a-dashboard`](./build-a-dashboard/SKILL.md) | Linked totals, charts, a table and filters in one `<honua-exploration>`, from HTML, TypeScript or React |
+| [`interactive-gis-apps`](./interactive-gis-apps/SKILL.md) | Story maps, live changes, alerts for zones, a selection panel and `<honua-editor>` |
+| [`migrate-a-map-app`](./migrate-a-map-app/SKILL.md) | Rebuild an older web map app from its requirements and compare the rows and totals |
 
-Every skill is enforced in CI by `packages/ui/test/skills-compile-gate.test.ts`:
-- `<= 100` lines per skill
-- `0` `doc-test=skip` escapes, `0` `as any`, `0` legacy wire terms
-- 100% of fenced `ts`/`tsx` snippets compile strictly via `ts.createProgram`
-- 100% of `<honua-*>` tags and attributes validate against `HONUA_ELEMENT_ATTRIBUTES`
+Each skill works on its own and has at most 100 lines. No skill names a server, a Layer number or a field: the reader takes them from their own server.
+
+## Checks
+
+- `packages/ui/test/skills-compile-gate.test.ts` compiles every snippet against the source, checks every element and attribute, and requires each skill to say how to install, sign in, inspect, read every row and check the result.
+- `packages/ui/test/live/skills.server.test.ts` takes the skills out of the packed SDK, compiles them against the packed packages and runs every snippet and command against a seeded server. It compares the answers with values computed in the database. A snippet that no test runs is a failure.
+
+These checks show that the instructions are correct. They do not measure how much a skill helps an agent.
 
 ## CLI (`honua-skills`)
-
-`@honua/sdk` ships a zero-MCP `honua-skills` CLI:
 
 ```bash
 npx --package @honua/sdk honua-skills list  # list bundled skills and descriptions

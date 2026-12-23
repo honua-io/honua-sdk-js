@@ -1,19 +1,16 @@
-import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { HONUA_ELEMENT_ATTRIBUTES } from "@honua/ui";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
+import { readSkills } from "../../../scripts/lib/skill-snippets.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 
-const REQUIRED_SKILLS = [
-  "skills/build-a-map-app/SKILL.md",
-  "skills/build-a-dashboard/SKILL.md",
-  "skills/connect-data/SKILL.md",
-  "skills/interactive-gis-apps/SKILL.md",
-  "skills/migrate-a-map-app/SKILL.md",
-] as const;
+const SKILLS = readSkills(resolve(ROOT, "skills"));
+
+/** The one server address that lists the Layers of a service. It has to be written the way the server spells it. */
+const LAYER_LIST_ADDRESS = /FeatureServer\?f=json/g;
 
 const FORBIDDEN_PATTERNS: readonly { readonly name: string; readonly re: RegExp }[] = [
   { name: "doc-test=skip", re: /doc-test\s*=\s*skip/i },
@@ -24,44 +21,27 @@ const FORBIDDEN_PATTERNS: readonly { readonly name: string; readonly re: RegExp 
   },
 ];
 
+/** What a reader copies into an app and what then fails or misleads on their own server. */
+const MISLEADING_PATTERNS: readonly { readonly name: string; readonly re: RegExp }[] = [
+  { name: "a fixed layer number", re: /\.layer\(\s*["'`][^,)]*,\s*\d+|source="[^"]*\/\d+"|\blayer(?:Id)?:\s*\d+/ },
+  { name: "an address of a server or a file", re: /https?:\/\/(?!localhost)[a-z0-9]/i },
+  { name: "an event handler that is removed as soon as it is added", re: /\.on\([^\n]*\)\(\)|\}\)\(\);/ },
+  { name: "a registration order that the elements do not need", re: /defineHonuaElements/ },
+  { name: "one page of a fixed size", re: /\.query\(\{[^}]*\blimit:\s*\d+/ },
+  { name: "a claim about the effect of the skill", re: /\b(?:verified|proven|faster|improves)\b/i },
+];
+
+/** Every skill has to say how to do each of these, because it can be used without the others. */
+const REQUIRED_GUIDANCE: readonly { readonly name: string; readonly re: RegExp }[] = [
+  { name: "how to install", re: /npm install [^\n]*@honua\/sdk/ },
+  { name: "how to sign in", re: /apiKey[\s\S]*token/ },
+  { name: "where the Layer numbers come from", re: /FeatureServer\?f=json/ },
+  { name: "where the field names come from", re: /\.inspect\(\)/ },
+  { name: "how to read every row", re: /queryAll/ },
+  { name: "how to check the result", re: /\.count\(/ },
+];
+
 const STANDARD_HTML_ATTRS = new Set(["id", "class", "style", "title", "slot", "hidden", "tabindex", "role"]);
-
-interface CodeBlock {
-  readonly lang: string;
-  readonly info: string;
-  readonly code: string;
-  readonly line: number;
-}
-
-function extractFencedBlocks(markdown: string): CodeBlock[] {
-  const blocks: CodeBlock[] = [];
-  const lines = markdown.split(/\r?\n/);
-  let inBlock = false;
-  let lang = "";
-  let info = "";
-  let startLine = 0;
-  let buf: string[] = [];
-
-  for (let i = 0; i < lines.length; i += 1) {
-    const line = lines[i];
-    if (!inBlock) {
-      const m = line.match(/^```([A-Za-z0-9_-]*)(.*)$/);
-      if (m) {
-        inBlock = true;
-        lang = m[1].toLowerCase();
-        info = m[2].trim();
-        startLine = i + 2;
-        buf = [];
-      }
-    } else if (/^```\s*$/.test(line)) {
-      blocks.push({ lang, info, code: buf.join("\n"), line: startLine });
-      inBlock = false;
-    } else {
-      buf.push(line);
-    }
-  }
-  return blocks;
-}
 
 function typecheckVirtualSnippets(snippets: readonly { readonly filename: string; readonly code: string }[]): string[] {
   const compilerOptions: ts.CompilerOptions = {
@@ -80,6 +60,7 @@ function typecheckVirtualSnippets(snippets: readonly { readonly filename: string
       "@honua/sdk/*": ["packages/sdk/src/*/index.ts"],
       "@honua/ui": ["packages/ui/src/index.ts"],
       "@honua/ui/react": ["packages/ui/src/react/index.ts"],
+      "@honua/ui/editor": ["packages/ui/src/editor.ts"],
     },
   };
 
@@ -156,62 +137,55 @@ function validateHonuaHtmlBlocks(html: string): string[] {
 }
 
 describe("Skill compile gate & HTML attribute validation", () => {
-  it("enforces <= 100 lines, 0 doc-test=skip, 0 as any, 0 Esri wire leaks, and safety checklist across all skills", () => {
-    for (const rel of REQUIRED_SKILLS) {
-      const text = readFileSync(resolve(ROOT, rel), "utf8");
-      const lineCount = text.split(/\r?\n/).length;
-      expect(lineCount, `${rel} must be <= 100 lines (got ${lineCount})`).toBeLessThanOrEqual(100);
-
-      for (const rule of FORBIDDEN_PATTERNS) {
-        expect(text, `${rel} violated forbidden pattern: ${rule.name}`).not.toMatch(rule.re);
-      }
-
-      // Mandatory safety & disposal guidance
-      expect(text.toLowerCase(), `${rel} must document disposal`).toMatch(/dispose|await using/);
-      expect(text.toLowerCase(), `${rel} must document XSS safety`).toMatch(/xss|escapehtml|auto-escaped/);
-      expect(text.toLowerCase(), `${rel} must document error/receipt handling`).toMatch(/receipt|honuaerror/);
-    }
+  it("covers all five skills", () => {
+    expect(SKILLS.map(({ name }) => name).sort()).toEqual([
+      "build-a-dashboard",
+      "build-a-map-app",
+      "connect-data",
+      "interactive-gis-apps",
+      "migrate-a-map-app",
+    ]);
   });
 
-  it("compiles every TS/TSX snippet in skills/*/SKILL.md strictly with ts.createProgram", () => {
-    const snippets: Array<{ filename: string; code: string }> = [];
-    for (const rel of REQUIRED_SKILLS) {
-      const text = readFileSync(resolve(ROOT, rel), "utf8");
-      const blocks = extractFencedBlocks(text);
-      let idx = 0;
-      for (const block of blocks) {
-        if (block.lang === "ts" || block.lang === "typescript" || block.lang === "tsx") {
-          idx += 1;
-          const ext = block.lang === "tsx" ? "tsx" : "ts";
-          snippets.push({
-            filename: `__virtual_skill_${rel.replace(/[^a-z0-9]/gi, "_")}_${idx}.${ext}`,
-            code: block.code,
-          });
-        }
-      }
-    }
+  describe.each(SKILLS)("$name", ({ text }) => {
+    it("is short, has no escape hatch and documents clean-up, escaping and errors", () => {
+      expect(text.split("\n").length).toBeLessThanOrEqual(100);
+      const withoutListAddress = text.replace(LAYER_LIST_ADDRESS, "");
+      const violated = FORBIDDEN_PATTERNS.filter(({ re }) => re.test(withoutListAddress)).map(({ name }) => name);
+      expect(violated).toEqual([]);
+      expect(text).toMatch(/dispose|await using/);
+      expect(text).toMatch(/xss|escapehtml|auto-escaped/i);
+      expect(text).toMatch(/receipt|honuaerror/i);
+    });
+
+    it("has nothing that is only true on one server or not true at all", () => {
+      expect(MISLEADING_PATTERNS.filter(({ re }) => re.test(text)).map(({ name }) => name)).toEqual([]);
+    });
+
+    it("says how to start, how to read every row and how to check the result", () => {
+      expect(REQUIRED_GUIDANCE.filter(({ re }) => !re.test(text)).map(({ name }) => name)).toEqual([]);
+    });
+  });
+
+  it("compiles every TS/TSX snippet strictly with ts.createProgram", () => {
+    const snippets = SKILLS.flatMap(({ name, blocks }) =>
+      blocks
+        .filter(({ lang }) => lang === "ts" || lang === "tsx")
+        .map(({ lang, code, line }) => ({ filename: `__virtual_skill_${name}_${line}.${lang}`, code })),
+    );
     expect(snippets.length).toBeGreaterThanOrEqual(4);
     const errors = typecheckVirtualSnippets(snippets);
     expect(errors, `Skill TypeScript compile errors:\n${errors.join("\n")}`).toEqual([]);
   }, 90_000);
 
-  it("validates every <honua-*> tag and attribute in skills/*/SKILL.md against real observedAttributes", () => {
-    const allErrors: string[] = [];
-    let checkedTags = 0;
-
-    for (const rel of REQUIRED_SKILLS) {
-      const text = readFileSync(resolve(ROOT, rel), "utf8");
-      const blocks = extractFencedBlocks(text).filter((b) => b.lang === "html");
-      for (const block of blocks) {
-        const matches = block.code.match(/<honua-[a-z0-9-]+/gi) ?? [];
-        checkedTags += matches.length;
-        for (const err of validateHonuaHtmlBlocks(block.code)) {
-          allErrors.push(`${rel}:${block.line}: ${err}`);
-        }
-      }
-    }
-
-    expect(checkedTags).toBeGreaterThanOrEqual(10);
-    expect(allErrors, `Skill HTML attribute errors:\n${allErrors.join("\n")}`).toEqual([]);
+  it("uses only elements and attributes that exist", () => {
+    const html = SKILLS.flatMap(({ name, blocks }) =>
+      blocks.filter(({ lang }) => lang === "html").map((block) => ({ ...block, name })),
+    );
+    expect(html.flatMap(({ code }) => code.match(/<honua-[a-z0-9-]+/gi) ?? []).length).toBeGreaterThanOrEqual(10);
+    const errors = html.flatMap(({ name, line, code }) =>
+      validateHonuaHtmlBlocks(code).map((error) => `${name}:${line}: ${error}`),
+    );
+    expect(errors, `Skill HTML attribute errors:\n${errors.join("\n")}`).toEqual([]);
   });
 });

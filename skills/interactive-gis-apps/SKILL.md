@@ -1,95 +1,94 @@
 ---
 name: interactive-gis-apps
-description: Patterns for declarative <honua-story> story maps, live geofenced fleet streams (onZoneEnter/onZoneExit), React 19 hooks & JSX custom elements, and opt-in @honua/ui/editor spatial editing.
-status: verified-offline
-sdk: "@honua/sdk@1.0.0-alpha.0"
+description: Add story maps, live changes, alerts for zones, a React selection panel and feature editing to a @honua/ui app. Covers missed changes, edit outcomes and clean-up.
 ---
 
-# Interactive GIS Apps: Story Maps, Streaming, React 19 & Editing
-Use these verified patterns for declarative story maps, live geofenced dispatch (`onZoneEnter` / `onZoneExit`), React 19 hooks + built-in `<honua-*>` JSX types, and opt-in `@honua/ui/editor` editing.
+# Stories, live changes and editing with @honua/ui
 
-## 1. Declarative story map (`<honua-story>` + `<honua-story-step>` + `<honua-swipe>`)
-`<honua-story>` ships a built-in sticky **Prev / Next & chapter-pill pager** (do not duplicate Prev/Next buttons). Each step transitions camera, `preset` + `field`, keyed `filter`, `layers`, `basemap`, `highlight`, and `swipe-before`/`swipe-after`.
+## 1. Install, sign in and inspect
+
+```bash
+npm install @honua/sdk @honua/ui maplibre-gl
+```
+
+Create one client with `createHonua({ baseUrl, apiKey })`; in a web page prefer a `token` callback, because everyone can read a key in it. Read Layer numbers from `<server>/rest/services/<service>/FeatureServer?f=json`. `await client.layer(service, layerId).inspect()` gives the field names and says in `capabilities` whether the Layer has `stream` and `edit`. Never guess a name.
+
+## 2. Tell a story on a map
+
+Replace every word in capitals. Each step moves the map and can set a filter, a style, a basemap and a highlighted feature. The story has its own Prev and Next buttons.
 
 ```html
-<honua-exploration source="maui-watershed" layout="split" surface="editorial" theme="light" color-field="zone">
-  <honua-story label="Maui Watershed Story">
-    <honua-story-step title="1. Overview" center="-156.45,20.82" zoom="10" basemap="paper" preset="categorical" field="zone"><p>All sites.</p></honua-story-step>
-    <honua-story-step title="2. Flood Risk" center="-156.63,20.90" zoom="12" preset="choropleth" field="risk_score" palette="ink-vermilion" filter="risk_score>=60" highlight="site-1"><p>West Maui.</p></honua-story-step>
-    <honua-story-step title="3. Reef Change" center="-156.55,20.84" zoom="11" layers="reef-2015,reef-2025" swipe-before="reef-2015" swipe-after="reef-2025"><p>2015 vs 2025.</p></honua-story-step>
+<honua-exploration endpoint="HONUA_URL" source="SERVICE/LAYER_ID" layout="split" surface="editorial">
+  <honua-story label="Story" mode="manual">
+    <honua-story-step title="Everything" preset="categorical" field="CATEGORY_FIELD"><p>All rows.</p></honua-story-step>
+    <honua-story-step title="High values" filter="NUMBER_FIELD>=NUMBER" preset="choropleth" field="NUMBER_FIELD" palette="ink-vermilion"><p>Only the high values.</p></honua-story-step>
   </honua-story>
-  <honua-map basemap="paper" scale-unit="metric" draw-mode="both" popup-title="{name}" popup-fields="zone,risk_score"><honua-basemap-switcher position="top-left" compact presets="paper,daylight,dark,terrain,satellite"></honua-basemap-switcher></honua-map>
-  <honua-swipe before="reef-2015" after="reef-2025" position="50"></honua-swipe><honua-time-slider field="year" speeds="1,4,10" label="Timeline"></honua-time-slider>
-  <honua-indicator stat="count" field="risk_score" follow-extent label="Sites in View"></honua-indicator><honua-legend interactive follow-extent></honua-legend>
-  <honua-export formats="csv,geojson,png" title="Maui Watershed"></honua-export><honua-feature-inspection title="{name}" fields="zone,risk_score,rainfall_mm"></honua-feature-inspection>
+  <honua-map basemap="paper" popup-title="{NAME_FIELD}" popup-fields="CATEGORY_FIELD,NUMBER_FIELD"></honua-map>
+  <honua-indicator stat="count" label="Rows in this step"></honua-indicator>
 </honua-exploration>
 ```
 
-## 2. Live geofence stream (`onZoneEnter`/`onZoneExit`) & atomic edits
+## 3. Follow live changes and watch zones
+
+With `snapshot: true` the stream sends every row first and then each change, so nothing falls in between. Use it for a Layer that fits in the page. `reset` means that changes were missed: read the rows again. The stream reconnects on its own and ends when `signal` aborts.
+
 ```ts
-import { createHonua, isHonuaError } from "@honua/sdk";
-import type { HonuaSource } from "@honua/sdk";
-import { haversineDistanceMeters } from "@honua/sdk/geometry";
-import { createExplorationContext } from "@honua/ui";
+import type { HonuaSource, HonuaStream } from "@honua/sdk";
+import { type QueryFeature, queryAll } from "@honua/sdk/query";
 import type { ExplorationContext } from "@honua/ui";
-import type { Feature, Geometry, Point, Polygon } from "geojson";
-interface Unit { [key: string]: unknown; unitId: string; status: string; distance_km?: number; }
-export async function runDispatchStream(units: readonly Feature<Point, Unit>[], zone: Feature<Polygon, { name: string }>, signal: AbortSignal): Promise<void> {
-  const honua = createHonua(); const ctx = createExplorationContext({ sourceId: "fleet", features: units, colorField: "status" });
-  ctx.setFeatures(units.map((u) => ({ ...u, properties: { ...u.properties, distance_km: haversineDistanceMeters(u.geometry.coordinates, [-156.45, 20.88]) / 1000 } })));
-  ctx.registerLayer({ id: "zone-1", label: "Restricted", visible: true, kind: "zone", color: "#f2555a", features: [zone], showInLegend: false });
-  const stream = await honua.stream(await honua.open({ id: "fleet", features: units }), { signal });
-  stream.on("delta", ({ data }) => { if (data.kind === "upsert" && data.feature) ctx.upsertFeature(data.feature); }, { signal });
-  stream.onZoneEnter(zone, ({ data }) => { ctx.notify({ severity: "critical", title: `Breach · ${data.feature.properties.unitId}`, detail: String(data.zone.properties.name) }); }, { signal });
-  stream.onZoneExit(zone, ({ data }) => { ctx.notify({ severity: "info", title: `Cleared · ${data.feature.properties.unitId}` }); }, { signal });
-  stream.push({ kind: "upsert", feature: units[0] }); ctx.selectFeature(units[0], { openDrawer: true }); ctx.selectFeature(null);
-  await stream.close(); ctx.dispose(); await honua.dispose();
+
+export function followLayer(layer: HonuaSource, context: ExplorationContext, signal: AbortSignal): HonuaStream {
+  const show = (rows: readonly QueryFeature[]) => context.setFeatures(rows, { sourceId: layer.id });
+  const fail = (error: Error) => context.notify({ severity: "error", title: "Live changes stopped", detail: error.message });
+  const stream = layer.stream({ snapshot: true, signal });
+  stream.on("snapshot", ({ data }) => show(data.features));
+  stream.on("reset", () => void queryAll(layer, {}, { signal }).then(({ features }) => show(features), fail));
+  stream.on("delta", ({ data }) => (data.kind === "delete" ? context.deleteFeature(data.id) : context.upsertFeature(data.feature)));
+  stream.on("state", ({ data }) => data.state === "closed" && data.error && fail(data.error));
+  return stream;
 }
-export async function commitDraft(ctx: ExplorationContext, layer: HonuaSource<Record<string, unknown>>, draft: Feature<Geometry, Record<string, unknown>>, signal: AbortSignal): Promise<boolean> {
-  try { await layer.applyEdits({ updates: [draft] }, { rollbackOnFailure: true, signal }); ctx.upsertFeature(draft); return true; }
-  catch (err) {
-    if (isHonuaError(err) && err.kind === "conflict") { ctx.notify({ severity: "high", title: "409 Conflict", detail: `${err.code} (${err.receipt.requestId ?? "n/a"})` }); return false; }
-    throw err;
-  }
+
+/** `zones` can be a Layer of polygons. The first position of a feature inside a zone counts as an entry. */
+export function alertOnEntry(stream: HonuaStream, zones: HonuaSource, context: ExplorationContext, nameField: string): void {
+  stream.onZoneEnter(zones, ({ data }) => {
+    context.notify({ severity: "critical", title: `${data.feature.properties[nameField]} entered zone ${data.zoneId}` });
+  });
 }
 ```
 
-## 3. React 19 hooks & zero-boilerplate `<honua-*>` JSX
-Importing `@honua/ui/react` augments React `JSX.IntrinsicElements` for all 18 `<honua-*>` elements. `useExploration()` returns `[snap, ctx]`.
+## 4. Show the selected feature in React
+
 ```tsx
-import { filter } from "@honua/sdk";
-import type { ExplorationContext, ExplorationSnapshot, FilterClause } from "@honua/ui";
-import { ExplorationProvider, useExploration, useFilters, useSelection } from "@honua/ui/react";
-export function DispatchConsole({ context }: { context: ExplorationContext }) {
-  const [snap, ctx]: readonly [ExplorationSnapshot, ExplorationContext] = useExploration(context);
-  const { featureId, select } = useSelection(context); const { clauses, setFilter, clearFilter, clearFilters } = useFilters(context);
-  const list: readonly FilterClause[] = Object.values(clauses);
-  return (
-    <ExplorationProvider context={context}>
-      <honua-exploration source="fleet" theme="dark" sync-url><honua-map draw-mode="polygon" filter-mode="dim" scale-unit="nautical" center="-157.86,21.30" zoom={11} /></honua-exploration>
-      <button type="button" onClick={() => setFilter("status", filter.in("status", ["Alert", "Priority"]))}>Alerts ({list.length} · {snap.basemap} · z{snap.camera?.zoom ?? 0})</button>
-      <button type="button" onClick={() => { clearFilter("status"); ctx.setBasemap("paper"); }}>Paper</button>
-      <button type="button" onClick={() => (snap.features[0] ? select(snap.features[0], { openDrawer: true }) : ctx.selectFeature(null))}>Focus ({featureId ?? "none"})</button>
-      <button type="button" onClick={() => clearFilters()}>Reset</button>
-    </ExplorationProvider>
-  );
+import { useSelection } from "@honua/ui/react";
+import type { ExplorationContext } from "@honua/ui";
+
+export function SelectedName({ context, nameField }: { context: ExplorationContext; nameField: string }) {
+  const { feature, clear } = useSelection(context);
+  if (!feature) return <p>Select a feature.</p>;
+  return <button type="button" onClick={clear}>{String(feature.properties?.[nameField])}</button>;
 }
 ```
 
-## 4. Opt-in `@honua/ui/editor` (`<honua-editor>`, `VertexEditSession`, snapping) & safety
+## 5. Edit features
+
+Put `<honua-editor></honua-editor>` inside the `<honua-exploration>`. It edits the selected feature and sends only the changed fields.
+
 ```ts
 import type { HonuaSource } from "@honua/sdk";
 import { createOfflineQueue } from "@honua/sdk/offline";
-import { VertexEditSession, registerHonuaEditor, snapCoordinate } from "@honua/ui/editor";
-import type { EditableGeometry, HonuaEditorElement } from "@honua/ui/editor";
-import type { Polygon } from "geojson";
-export function wireEditor(editorEl: HonuaEditorElement, source: HonuaSource<Record<string, unknown>>, poly: Polygon): EditableGeometry {
-  registerHonuaEditor(); // opt-in subpath; tree-shaken out of @honua/ui root
-  editorEl.schema = [{ name: "status", type: "select", required: true, options: ["Open", "Verified"] }, { name: "notes", type: "string" }];
-  editorEl.source = source; editorEl.offlineQueue = createOfflineQueue({ storageKey: "honua:edits" }); // save() → outcome "saved" | "queued" | "unknown" (lost reply, same key is resent; if needsReconciliation, check the source and cancelCreate()) | "failed" | "unchanged"
-  const snapped = snapCoordinate([-156.4501, 20.8801], [[-156.45, 20.88]], 0.001);
-  const session = new VertexEditSession(poly, { snapTargets: [[-156.45, 20.88]], snapToleranceDeg: 0.001 });
-  return session.moveVertex(0, snapped.coordinate); // maintains polygon ring closure + undo()/redo()
+import { type HonuaEditorElement, registerHonuaEditor } from "@honua/ui/editor";
+
+export async function connectEditor(editor: HonuaEditorElement, layer: HonuaSource): Promise<void> {
+  if (!(await layer.inspect()).capabilities.edit) throw new Error(`${layer.id} is read-only`);
+  registerHonuaEditor();
+  editor.source = layer;
+  editor.offlineQueue = createOfflineQueue({ storageKey: "my-app:edits" }); // later: queue.flush(layer)
 }
 ```
-- **Teardown, XSS & receipts:** Pass `AbortSignal` to `honua.stream()`/`ctx.subscribe()`; call `stream.close()`, `ctx.dispose()`, `honua.dispose()`; `escapeHtml` is in `@honua/sdk` & `@honua/ui`; catch `HonuaError` (`err.kind`, `err.receipt`).
+
+`save()` resolves to `{ outcome, error }`: `saved`, `queued` (sent by the next `flush`), `unchanged`, `failed`, or `unknown` when the reply was lost. After `unknown` save again; with `needsReconciliation` look for the record first, then call `cancelCreate()`. Never report `failed` or `unknown` as saved.
+
+## 6. Before you finish
+
+- Check it: read the row with `layer.query({ filter })` after a save, and compare the rows on screen with `await layer.count()`. For every row use `queryAll`.
+- Abort the signal and `await client.dispose()` when the page closes. Show each `HonuaError` with its `kind` and `receipt`. Use `escapeHtml` in your own HTML (XSS).
