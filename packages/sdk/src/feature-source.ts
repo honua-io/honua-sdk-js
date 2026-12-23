@@ -246,7 +246,7 @@ function remoteReader(base: string, transport: HttpTransport, options: RemoteOpt
   const isItems = options.protocol === "ogc" || options.protocol === "stac";
   const accept = isItems ? "application/geo+json, application/json;q=0.9" : "application/json";
   let objectIdField = options.objectIdField ?? "OBJECTID";
-  const getJson = async (u: string, signal?: AbortSignal) => {
+  const getJson = async (u: string, signal?: AbortSignal, parse: (text: string) => unknown = parseFeatureJson) => {
     const read: ReadRequest = isFile ? { url: u, options: {} } : await readRequest(u, options.protocol);
     const { payload: p, ...reply } = await transport.request(
       read.url,
@@ -260,7 +260,7 @@ function remoteReader(base: string, transport: HttpTransport, options: RemoteOpt
       async (response, request) => {
         const body = isFile
           ? await readFile(response, request)
-          : await readReply<Record<string, unknown>>(response, request, parseFeatureJson);
+          : await readReply<Record<string, unknown>>(response, request, parse);
         const payload = read.unwrap ? await read.unwrap(body, request) : body;
         const url = read.url === u && response.url ? response.url : u;
         return { payload, url, contentCrs: response.headers.get("Content-Crs") };

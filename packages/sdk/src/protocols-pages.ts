@@ -1,6 +1,7 @@
 import type { BBox, Feature, Geometry } from "geojson";
-import { crsName, declaredCrs, requestedEpsg, resultCrs } from "./crs.js";
+import { CRS84, crsName, declaredCrs, requestedEpsg, resultCrs } from "./crs.js";
 import { HonuaValidationError } from "./errors.js";
+import { parseFeatureJson } from "./feature-json.js";
 import { applyQueryInMemory, computeFeaturesBBox } from "./filter.js";
 import { readPartPages, splitLongList, splitMatches, sumParts, unionBBox } from "./list-parts.js";
 import { splitObjectIds } from "./object-id-list.js";
@@ -22,7 +23,7 @@ interface Reply {
 interface PageContext extends QueryContext {
   readonly objectIdField?: string;
   readonly readObjectIdField: () => Promise<string | undefined>;
-  readonly getJson: (url: string, signal?: AbortSignal) => Promise<Reply>;
+  readonly getJson: (url: string, signal?: AbortSignal, parse?: (text: string) => unknown) => Promise<Reply>;
   readonly signal?: AbortSignal;
 }
 
@@ -60,7 +61,14 @@ const COUNT_PARAMS: Partial<Record<SourceProtocol, Readonly<Record<string, strin
   odata: { $count: "true", $top: "0" },
   ogc: { limit: "1" },
   stac: { limit: "1" },
+  wfs: { resultType: "hits" },
 };
+
+/** Read a number of matches, which a WFS may give in XML whatever format was asked for. */
+function parseCount(text: string): unknown {
+  if (!text.trimStart().startsWith("<")) return parseFeatureJson(text);
+  return { numberMatched: /\snumber(?:Matched|OfFeatures)="(\d+)"/.exec(text)?.[1] };
+}
 
 function pageTarget(url: string, ctx: PageContext, state: PageState) {
   const target = new URL(state.link ?? url);
@@ -77,7 +85,11 @@ async function fetchPage(url: string, ctx: PageContext, state: PageState) {
     return { payload, effectiveUrl, contentCrs: null, seen: undefined, requested: url };
   }
   const { target, seen } = pageTarget(url, ctx, state);
-  const { payload, url: effectiveUrl, contentCrs } = await ctx.getJson(target.href, ctx.signal);
+  const {
+    payload,
+    url: effectiveUrl,
+    contentCrs,
+  } = await ctx.getJson(target.href, ctx.signal, state.countOnly ? parseCount : undefined);
   if (effectiveUrl !== target.href && seen.has(effectiveUrl))
     throw new HonuaValidationError("Repeated pagination link");
   return { payload, effectiveUrl, contentCrs, seen, requested: target.href };
@@ -198,7 +210,22 @@ async function countRows(query: HonuaQuery, ctx: PageContext): Promise<number> {
   }
 }
 
-export async function readExtent(query: HonuaQuery, ctx: PageContext): Promise<BBox | null> {
+/** Ask a feature layer for the extent of its matching rows. Undefined when the server does not say. */
+async function askExtent(query: HonuaQuery, ctx: PageContext): Promise<BBox | null | undefined> {
+  const { url } = await buildLayerRequest({ ...query, includeGeometry: undefined }, ctx);
+  const target = new URL(url);
+  target.searchParams.set("returnExtentOnly", "true");
+  target.searchParams.set("f", "json");
+  const { payload } = await ctx.getJson(target.href, ctx.signal);
+  if (Array.isArray(payload.features)) return undefined;
+  if (payload.count === 0) return null;
+  const { xmin, ymin, xmax, ymax } = (payload.extent ?? {}) as Readonly<Record<string, unknown>>;
+  const bbox = [xmin, ymin, xmax, ymax];
+  const isUsable = bbox.every(Number.isFinite) && (declaredCrs(payload.extent) ?? CRS84) === requestedCrs(query);
+  return isUsable ? (bbox as BBox) : undefined;
+}
+
+async function extentOfRows(query: HonuaQuery, ctx: PageContext): Promise<BBox | null> {
   let bbox: BBox | null = null;
   let page = await readQuery({ ...query, orderBy: undefined, offset: undefined }, ctx);
   for (;;) {
@@ -206,4 +233,10 @@ export async function readExtent(query: HonuaQuery, ctx: PageContext): Promise<B
     if (!page.nextPage) return bbox;
     page = await page.nextPage();
   }
+}
+
+export async function readExtent(query: HonuaQuery, ctx: PageContext): Promise<BBox | null> {
+  const [matches] = splitMatches(query, ctx.protocol);
+  const answer = ctx.protocol === "geoservices" ? await askExtent(matches, ctx) : undefined;
+  return answer === undefined ? extentOfRows(query, ctx) : answer;
 }
