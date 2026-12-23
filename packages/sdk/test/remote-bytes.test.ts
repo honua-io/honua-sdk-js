@@ -1,7 +1,7 @@
 import { createHonua } from "@honua/sdk";
 import { expect, it } from "vitest";
 import { clientTransport } from "../src/http.js";
-import { openRemoteBytes, readAll, readSpans } from "../src/remote-bytes.js";
+import { openRemoteBytes, readSpans } from "../src/remote-bytes.js";
 
 const CONTENT = Uint8Array.from({ length: 100_000 }, (_, i) => i % 251);
 type Reply = (first: number, end: number) => Response;
@@ -13,12 +13,12 @@ const partOf: Reply = (first, end) =>
   });
 
 async function openWith(reply: Reply) {
-  const ranges: string[] = [];
+  const ranges: (string | null)[] = [];
   const honua = createHonua({
     fetch: async (_url, init) => {
-      const range = new Headers(init?.headers).get("range")!;
+      const range = new Headers(init?.headers).get("range");
       ranges.push(range);
-      const [, first, last] = /^bytes=(\d+)-(\d*)$/.exec(range)!;
+      const [, first, last] = /^bytes=(\d+)-(\d*)$/.exec(range ?? "bytes=0-")!;
       return reply(Number(first), last ? Number(last) + 1 : CONTENT.length);
     },
   });
@@ -34,16 +34,27 @@ it("reads spans that are close together with one request, in the order that was 
   expect(ranges).toEqual(["bytes=0-16383", "bytes=40000-41009", "bytes=90000-99999"]);
 });
 
-it("reads the rest of a file once, also when the server hides its size", async () => {
-  const { file, ranges } = await openWith((first, end) => new Response(CONTENT.slice(first, end), { status: 206 }));
-  expect(await readAll(file)).toEqual(CONTENT);
-  expect(ranges).toEqual(["bytes=0-16383", "bytes=16384-"]);
+it("reads the rest of a file once", async () => {
+  const { file, ranges } = await openWith(partOf);
+  expect(await file.readAll()).toEqual(CONTENT);
+  expect(ranges).toEqual(["bytes=0-16383", "bytes=16384-99999"]);
+});
+
+it.each([4000, 16_384])("asks for the whole file when the server hides its size and sends %i bytes", async (sent) => {
+  const { file, ranges } = await openWith((first, end) =>
+    end - first === CONTENT.length
+      ? new Response(CONTENT)
+      : new Response(CONTENT.slice(first, Math.min(end, first + sent)), { status: 206 }),
+  );
+  expect(await file.read({ start: 20_000, end: 25_000 })).toEqual(CONTENT.slice(20_000, 25_000));
+  expect(await file.readAll()).toEqual(CONTENT);
+  expect(ranges.at(-1)).toBeNull();
 });
 
 it("uses the whole file when the server sends it", async () => {
   const { file, ranges } = await openWith(() => new Response(CONTENT));
   expect(await file.read({ start: 50_000, end: 50_010 })).toEqual(CONTENT.slice(50_000, 50_010));
-  expect(await readAll(file)).toEqual(CONTENT);
+  expect(await file.readAll()).toEqual(CONTENT);
   expect(ranges).toHaveLength(1);
 });
 
@@ -51,7 +62,7 @@ it("reads on when the server sends less than it was asked for", async () => {
   const { file, ranges } = await openWith((first, end) => partOf(first, Math.min(end, first + 4000)));
   expect(file.isWhole).toBe(false);
   expect(await file.read({ start: 20_000, end: 25_000 })).toEqual(CONTENT.slice(20_000, 25_000));
-  expect(await readAll(file)).toEqual(CONTENT);
+  expect(await file.readAll()).toEqual(CONTENT);
   expect(ranges.slice(0, 3)).toEqual(["bytes=0-16383", "bytes=20000-24999", "bytes=24000-24999"]);
 });
 
@@ -62,9 +73,7 @@ it("refuses a part that is longer than the one it asked for, or empty", async ()
   await expect(silent.read({ start: 20_000, end: 20_010 })).rejects.toThrow("sent 0 bytes");
 });
 
-it("reads a file that ends with the first part, when the server hides its size", async () => {
-  const { file } = await openWith((first, end) =>
-    first ? new Response(null, { status: 416 }) : new Response(CONTENT.slice(first, end), { status: 206 }),
-  );
-  expect(await readAll(file)).toEqual(CONTENT.slice(0, 16_384));
+it("refuses a part from another place in the file", async () => {
+  const { file } = await openWith((first, end) => partOf(first ? 0 : first, first ? end - first : end));
+  await expect(file.read({ start: 20_000, end: 20_010 })).rejects.toThrow("from 0, not from 20000");
 });

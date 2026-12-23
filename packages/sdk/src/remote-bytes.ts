@@ -1,4 +1,4 @@
-import { HonuaHttpError, HonuaValidationError } from "./errors.js";
+import { HonuaValidationError } from "./errors.js";
 import type { SourceAccess } from "./http.js";
 import { readBytes } from "./server-reply.js";
 
@@ -20,6 +20,7 @@ export interface RemoteBytes {
   readonly head: Uint8Array;
   readonly isWhole: boolean;
   read(span: ByteSpan): Promise<Uint8Array>;
+  readAll(): Promise<Uint8Array>;
 }
 
 export interface RemoteFile extends SourceAccess {
@@ -29,11 +30,13 @@ export interface RemoteFile extends SourceAccess {
 
 function readPart({ url, transport, headers, signal }: RemoteFile, { start, end }: ByteSpan) {
   const range = `bytes=${start}-${end === undefined ? "" : end - 1}`;
-  return transport.request(url, { headers: { ...headers, Range: range }, signal }, async (response, request) => ({
-    isPart: response.status === 206,
-    size: Number(/\/(\d+)$/.exec(response.headers.get("content-range") ?? "")?.[1] ?? Number.NaN),
-    bytes: new Uint8Array(await readBytes(response, request)),
-  }));
+  return transport.request(url, { headers: { ...headers, Range: range }, signal }, async (response, request) => {
+    const isPart = response.status === 206;
+    const [, first, size] = /^bytes (\d+)-\d+\/(\d+|\*)$/.exec(response.headers.get("content-range") ?? "") ?? [];
+    if (isPart && first !== undefined && Number(first) !== start)
+      throw new HonuaValidationError(`The server sent a part from ${first}, not from ${start}`);
+    return { isPart, size: Number(size), bytes: new Uint8Array(await readBytes(response, request)) };
+  });
 }
 
 /** Read a part, asking for the rest of it when the server sends less at a time. */
@@ -51,9 +54,12 @@ async function readUntil(file: RemoteFile, { start, end }: ByteSpan): Promise<Ui
   return parts.length === 1 ? parts[0] : joinBytes(parts);
 }
 
+const readWhole = async ({ url, transport, headers, signal }: RemoteFile): Promise<Uint8Array> =>
+  new Uint8Array(await transport.request(url, { headers, signal }, readBytes));
+
 export async function openRemoteBytes(file: RemoteFile): Promise<RemoteBytes> {
   const { bytes: head, isPart, size } = await readPart(file, { start: 0, end: HEAD_BYTES });
-  const isWhole = !isPart || head.length >= size || (Number.isNaN(size) && head.length < HEAD_BYTES);
+  const isWhole = !isPart || head.length >= size;
   const fileEnd = Number.isNaN(size) ? undefined : size;
   return {
     head,
@@ -62,19 +68,13 @@ export async function openRemoteBytes(file: RemoteFile): Promise<RemoteBytes> {
       if (isWhole || (end !== undefined && end <= head.length)) return head.subarray(start, end);
       return readUntil(file, { start, end });
     },
+    async readAll() {
+      if (isWhole) return head;
+      // Without a size, a short part does not tell the end of the file from the limit of the server.
+      if (fileEnd === undefined) return readWhole(file);
+      return joinBytes([head, await readUntil(file, { start: head.length, end: fileEnd })]);
+    },
   };
-}
-
-const PAST_THE_END = 416;
-
-export async function readAll(file: RemoteBytes): Promise<Uint8Array> {
-  if (file.isWhole) return file.head;
-  try {
-    return joinBytes([file.head, await file.read({ start: file.head.length })]);
-  } catch (error) {
-    if (error instanceof HonuaHttpError && error.status === PAST_THE_END) return file.head;
-    throw error;
-  }
 }
 
 export function joinBytes(parts: readonly Uint8Array[]): Uint8Array {

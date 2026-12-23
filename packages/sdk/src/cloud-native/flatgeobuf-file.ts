@@ -1,6 +1,6 @@
 import type { BBox } from "geojson";
 import { HonuaValidationError } from "../errors.js";
-import { type RemoteBytes, joinBytes, readAll, readSpans } from "../remote-bytes.js";
+import { type RemoteBytes, joinBytes, readSpans } from "../remote-bytes.js";
 import type { QueryFeature } from "../types.js";
 import { type FeatureIndex, type StoredRow, findRows, hasIndex, indexLength, rowsBetween } from "./flatgeobuf-index.js";
 import { type StoredFeature, readRow } from "./flatgeobuf-row.js";
@@ -98,7 +98,7 @@ function headerOfOne(bytes: Uint8Array): Uint8Array {
 export async function openFlatGeobufFile(driver: FlatGeobufDriverLike, bytes: RemoteBytes): Promise<FlatGeobufFile> {
   const headerBytes = await readHeaderBytes(bytes);
   const header = headerBytes && (await decodeHeader(driver, headerBytes));
-  const readEveryRow = async () => (await decode(driver, await readAll(bytes))).rows;
+  const readEveryRow = async () => (await decode(driver, await bytes.readAll())).rows;
   if (!headerBytes || !header || bytes.isWhole || !hasIndex(header)) {
     return { header, readsParts: false, readRows: readEveryRow };
   }
