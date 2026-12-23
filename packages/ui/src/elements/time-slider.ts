@@ -26,14 +26,16 @@ function readDomain(cx: ExplorationContext, field: string, step: number | null):
   const each = type === "date" ? null : cx.readGroups(field, "count", undefined, undefined, everyRow);
   if (each && each.status !== "failed") {
     const names = each.groups.map(({ category }) => category).filter((name) => name !== "Unknown");
-    const values = type === "number" ? names.map(Number) : names;
+    const areNumbers = type !== "string" && names.every((name) => name !== "" && Number.isFinite(Number(name)));
+    const values = areNumbers ? names.map(Number) : names;
     return { status: each.status, values: sortValues(values) };
   }
   if (type === "string") return { status: "failed", values: [] };
   const [first, last] = (["min", "max"] as const).map((stat) => cx.computeMetric(stat, field, everyRow));
   const statuses = [first.status, last.status];
   const status = statuses.find((one) => one === "failed") ?? statuses.find((one) => one === "loading") ?? "ready";
-  return { status, values: status === "ready" ? spreadTicks(first.value, last.value, step) : [] };
+  const ticks = status === "ready" ? spreadTicks(first.value, last.value, step) : [];
+  return { status, values: type === "date" ? ticks.map((tick) => new Date(tick).toISOString()) : ticks };
 }
 
 const sortValues = (values: readonly DomainValue[]): DomainValue[] =>

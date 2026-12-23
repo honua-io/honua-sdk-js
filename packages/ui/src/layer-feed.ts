@@ -1,7 +1,14 @@
 import { HonuaCapabilityNotSupportedError, filter } from "@honua/sdk";
 import type { FilterExpr, HonuaSource, SourceField, SourceMetadata } from "@honua/sdk";
 import { type SourceAggregationResult, createSourceAggregationProvider } from "@honua/sdk/analytics";
-import { type LoadMode, type LoadedRows, type QueryFeature, RowLoader, lonLatExtent } from "@honua/sdk/query";
+import {
+  type LoadMode,
+  type LoadedRows,
+  type QueryFeature,
+  RowLoader,
+  type RowScope,
+  lonLatExtent,
+} from "@honua/sdk/query";
 import type { BBox, Geometry } from "geojson";
 import type { WidgetAggregationProvider, WidgetAggregationRequest } from "./context-aggregation.js";
 
@@ -69,6 +76,7 @@ export class LayerFeed {
   readonly #loader: RowLoader<any>;
   readonly #signal: AbortSignal | undefined;
   readonly #unfiltered = new Map<string, Promise<SourceAggregationResult | null>>();
+  #completed: { readonly own: WidgetAggregationProvider; readonly provider: WidgetAggregationProvider } | null = null;
   #metadata: SourceMetadata | null = null;
   #described: Promise<SourceMetadata | null> | null = null;
 
@@ -92,6 +100,11 @@ export class LayerFeed {
   /** The provider of the app, with the server statistics where it has no answer. */
   complete(own: WidgetAggregationProvider | null): WidgetAggregationProvider {
     if (!own) return this.statistics;
+    if (this.#completed?.own !== own) this.#completed = { own, provider: this.#fillGaps(own) };
+    return this.#completed.provider;
+  }
+
+  #fillGaps(own: WidgetAggregationProvider): WidgetAggregationProvider {
     const { aggregate, queryPage } = this.statistics;
     return {
       aggregate: async (request) => {
@@ -147,10 +160,16 @@ export class LayerFeed {
     return this.#metadata;
   }
 
-  #toRowScope({ filter: expr, geometries, searchText, visibleArea }: FeedScope) {
-    this.#refuseTwoAreas(geometries.length, null);
-    const search = searchedBy(searchText, this.#fields);
-    return { filter: allOf([expr, search]), intersects: geometries[0] ?? null, visibleArea };
+  /** A scope that cannot be asked for still puts the load before it out of date. */
+  #toRowScope({ filter: expr, geometries, searchText, visibleArea }: FeedScope): RowScope {
+    try {
+      this.#refuseTwoAreas(geometries.length, null);
+      const search = searchedBy(searchText, this.#fields);
+      return { filter: allOf([expr, search]), intersects: geometries[0] ?? null, visibleArea };
+    } catch (error) {
+      this.#loader.cancel();
+      throw error;
+    }
   }
 
   #refuseTwoAreas(geometryCount: number, extent: BBox | null | undefined): void {

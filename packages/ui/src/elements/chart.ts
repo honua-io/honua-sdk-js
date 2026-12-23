@@ -159,7 +159,8 @@ export class HonuaChartElement extends HonuaBaseElement {
   /** Draw a chart of single rows or their distribution, from the provider or from the loaded rows. */
   #rRows(snap: ExplorationSnapshot, c: Cfg): void {
     const query = this.#distributionQuery(c);
-    const answer = query && this.cx ? this.cx.aggregateWidget(query) : null;
+    const reply = query && this.cx ? this.cx.aggregateWidget(query) : null;
+    const answer = reply?.bins || reply?.points ? reply : null;
     const status = query && !answer ? this.cx?.aggregationStatus(query) : "ready";
     const body =
       status === "failed" ? errorHtml(UNREADABLE) : this.#rowsOrProviderBody(snap, status === "loading", answer);

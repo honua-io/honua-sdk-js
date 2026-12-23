@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { HonuaNetworkError, type HonuaSource } from "@honua/sdk";
+import { HonuaNetworkError, type HonuaSource, filter } from "@honua/sdk";
 import {
   ExplorationContext,
   type HonuaExplorationElement,
@@ -135,4 +135,71 @@ it("reads the layer again for the next filter after a first load that failed", a
   context.setSearch("Mill");
   await vi.waitFor(() => expect(context.getSnapshot().features.length).toBeGreaterThan(0));
   expect(context.getSnapshot().error).toBeNull();
+});
+
+it("keeps the error of a filter that cannot be asked for, whatever arrives later", async () => {
+  const { source } = openPointLayer(LARGE);
+  const context = new ExplorationContext();
+  await context.attachSource(source);
+  const area = {
+    type: "Polygon" as const,
+    coordinates: [
+      [
+        [0, 0],
+        [1, 0],
+        [1, 1],
+        [0, 0],
+      ],
+    ],
+  };
+  const query = source.query.bind(source);
+  let answer = () => {};
+  const isAnswered = new Promise<void>((done) => {
+    answer = done;
+  });
+  vi.spyOn(source, "query").mockImplementation(async (request) => {
+    const page = await query(request);
+    await isAnswered;
+    return page;
+  });
+  context.setFilter("rank", filter.eq("rank", 3));
+  await settle();
+  context.setSpatialFilter("first", area);
+  context.setSpatialFilter("second", area);
+  await settle();
+  answer();
+  await settle();
+  expect(context.getSnapshot().error).toContain("two areas at once");
+});
+
+it("takes the warning about a failed total away after the next answer", async () => {
+  let isOffline = true;
+  const { context } = show(NUMBERS, {
+    aggregate: async () => {
+      if (isOffline) throw new Error("offline");
+      return { value: 5, groups: [], bins: [] };
+    },
+  });
+  await settle();
+  expect(context.getSnapshot().alerts).toHaveLength(1);
+  isOffline = false;
+  context.setSearch("Mill");
+  await settle();
+  expect(context.getSnapshot().alerts).toEqual([]);
+});
+
+it("keeps the provider while the rows of the visible area change, so a table keeps its place", async () => {
+  const context = new ExplorationContext({ aggregationProvider: { aggregate: () => null } });
+  await context.attachSource(openPointLayer(LARGE).source);
+  const provider = context.aggregationProvider;
+  context.setExtent([-150, -40, -140, -30]);
+  await vi.waitFor(() => expect(context.getSnapshot().loadedRows?.partialReason).toBe("viewport"));
+  expect(context.aggregationProvider).toBe(provider);
+});
+
+it("offers the dates of the whole layer as dates in the time slider", async () => {
+  const dashboard = show('<honua-time-slider field="observed"></honua-time-slider>');
+  await dashboard.context.attachSource(openPointLayer(LARGE).source);
+  await vi.waitFor(() => expect(textOf("honua-time-slider")).toContain("2026-01-01T00:00:00.000Z"));
+  expect(textOf("honua-time-slider")).toContain("2026-01-30T00:00:00.000Z");
 });

@@ -125,6 +125,8 @@ export interface ExplorationContextOptions {
   readonly rasterStats?: RasterBandStats | null;
 }
 
+const PROVIDER_ALERT = "agg";
+
 export class ExplorationContext implements Disposable {
   readonly #subscribers = new Set<SubscriberEntry>();
   readonly #propertyCache: BoundedPropertyCache;
@@ -175,7 +177,7 @@ export class ExplorationContext implements Disposable {
       this.#ownProvider,
       0,
       new Map(),
-      () => this.#commitKeepingAggregation(),
+      () => this.#showAnswer(),
       (d) => this.#notifyAggregationError(d),
       (followExtent) => ((followExtent ?? this.#viewportFilter) ? JSON.stringify(this.#extent) : ""),
     ];
@@ -701,8 +703,16 @@ export class ExplorationContext implements Disposable {
     if (mode === "clear") this.#aggregation[2].clear();
   }
 
+  /** The warning about a failed answer goes away once no widget waits for one that failed. */
+  #showAnswer(): void {
+    const [, version, readings] = this.#aggregation;
+    const hasFailed = [...readings.values()].some((entry) => entry[0] === version && entry[4] !== undefined);
+    if (!hasFailed) this.#alerts = this.#alerts.filter(({ id }) => id !== PROVIDER_ALERT);
+    this.#commitKeepingAggregation();
+  }
+
   #notifyAggregationError(detail: string): void {
-    this.notify({ id: "agg", severity: "warning", title: "Aggregation provider error", detail });
+    this.notify({ id: PROVIDER_ALERT, severity: "warning", title: "Aggregation provider error", detail });
   }
 
   #aggScope(opts: {

@@ -332,6 +332,7 @@ export async function mountMap(
     entry.rows = rows;
     const mustFit = source === primarySource && !options.center && options.zoom === undefined;
     const extent = mustFit ? await rows.extentToVisit() : null;
+    if (disposed) return;
     if (extent) fitTo(extent);
     await rows.refresh();
     if (mustFit && !extent) fitTo(computeFeaturesBBox(entry.lastFc?.features ?? []));
