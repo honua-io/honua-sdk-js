@@ -93,14 +93,21 @@ export function quoteIdent(name: string): string {
   return `"${name.replaceAll('"', '""')}"`;
 }
 
+const hasDigits = (value: number, most: number): boolean => Number(value.toPrecision(most)) === value;
+
+/**
+ * Whether a plain literal, a decimal to DuckDB, finds this fraction. It finds what a person typed, also in a column of
+ * 32-bit numbers. A number that such a column or a DOUBLE holds has more digits, and only a DOUBLE is equal to it.
+ */
+const isTypedFraction = (value: number): boolean => hasDigits(value, Math.fround(value) === value ? 9 : 15);
+
 /** Escape a scalar filter value into a safe DuckDB SQL literal. */
 export function quoteSqlLiteral(value: FilterValue): string {
   if (value === null) return "NULL";
   if (typeof value === "boolean") return value ? "TRUE" : "FALSE";
   if (typeof value === "number") {
     if (!Number.isFinite(value)) throw new HonuaValidationError("DuckDB SQL numeric literal must be finite");
-    // DuckDB reads a fraction without an exponent as a decimal, which can miss the number that a row holds.
-    return /^-?\d+$|e/.test(`${value}`) ? `${value}` : `${value}e0`;
+    return Number.isInteger(value) || isTypedFraction(value) || /e/.test(`${value}`) ? `${value}` : `${value}e0`;
   }
   if (typeof value === "string") {
     if (value.includes("\u0000")) throw new HonuaValidationError("DuckDB SQL string literal cannot contain NUL");

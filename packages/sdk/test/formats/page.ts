@@ -7,6 +7,7 @@ import { type MapLibreProtocolHost, registerCogProtocol } from "../../src/cog.js
 import { createDuckDbAggregationProvider, createDuckDbVirtualTable } from "../../src/duckdb/index.js";
 import { clientTransport } from "../../src/http.js";
 import { createHonua, evaluateFilter, filter } from "../../src/index.js";
+import type { FilterExpr } from "../../src/types.js";
 import { VISIT_CASES } from "./visits.js";
 import "maplibre-gl/dist/maplibre-gl.css";
 
@@ -25,13 +26,13 @@ async function openTable(root: string, url: string) {
   return Object.assign(table, { connection });
 }
 
-/** The groups of 400 numbers of a type that do not hold the rows which their filter finds, in SQL or in the rows. */
-async function readMissedGroups(root: string, url: string, type: string) {
+/** The groups of 4000 numbers of a type that do not hold the rows which their filter finds, in SQL or in the rows. */
+async function readMissedGroups(root: string, url: string, [type, step]: readonly [string, string]) {
   const { connection } = await openTable(root, url);
-  const numbers = `SELECT CAST(i * 0.1 AS ${type}) AS v FROM range(-100, 300) t(i)`;
+  const numbers = `SELECT CAST(i * ${step} AS ${type}) AS v FROM range(-1000, 3000) t(i)`;
   await connection.query(`CREATE TABLE measured AS ${numbers} UNION ALL ${numbers}`);
   const provider = createDuckDbAggregationProvider({ connection, tableName: "measured" });
-  const { features: rows } = await provider.queryPage({ limit: 1000 });
+  const { features: rows } = await provider.queryPage({ limit: 10_000 });
   const { groups = [] } = (await provider.aggregate({ kind: "groupBy", field: "v" })) ?? {};
   const missed: unknown[] = [];
   for (const { storedValues, count } of groups) {
@@ -41,6 +42,16 @@ async function readMissedGroups(root: string, url: string, type: string) {
     if (totalCount !== count || held !== count) missed.push({ storedValues, count, totalCount, held });
   }
   return { groups: groups.length, missed };
+}
+
+/** The rows that a filter finds in a column of 32-bit numbers. */
+async function findDepths(root: string, url: string, where: FilterExpr) {
+  const { connection } = await openTable(root, url);
+  await connection.query(
+    "CREATE TABLE wells AS SELECT CAST(d AS FLOAT) AS depth FROM (VALUES (4.7), (0.1), (9.5)) t(d)",
+  );
+  const provider = createDuckDbAggregationProvider({ connection, tableName: "wells" });
+  return (await provider.queryPage({ where })).totalCount;
 }
 
 /** The rows that the engine gives a widget for each case. */
@@ -102,6 +113,7 @@ const imports = {
   TileHost,
   createHonua,
   filter,
+  findDepths,
   geotiff,
   maplibre,
   middleColor,

@@ -4,6 +4,7 @@ import { join, resolve } from "node:path";
 import { type Browser, type Page, chromium } from "@playwright/test";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from "vitest";
 import { bundlePage } from "../../../../scripts/lib/page-bundle.mjs";
+import { filter } from "../../src/index.js";
 import { prepareExtensions } from "./duckdb-extension.js";
 import { type FileServer, startFileServer } from "./file-server.js";
 import type {} from "./page.js";
@@ -112,13 +113,33 @@ it.each([
   expect(new Set(stored)).toEqual(new Set(held.map((row) => (row as Record<string, unknown>)[field])));
 });
 
-it.each(["FLOAT", "DOUBLE", "DECIMAL(9,2)"])("the SQL engine finds each group of a %s again", async (type) => {
-  const found = await page.evaluate(([root, url, name]) => formats.readMissedGroups(root, url, name), [
+it.each([
+  ["FLOAT", "0.1"],
+  ["DOUBLE", "0.1"],
+  ["DECIMAL(9,2)", "0.1"],
+  ["DECIMAL(38,18)", "0.0070123456789"],
+])("the SQL engine finds each group of a %s again, in steps of %s", async (...column) => {
+  const found = await page.evaluate(([root, url, numbers]) => formats.readMissedGroups(root, url, numbers), [
     server.origin,
     addressOf("visits.parquet"),
-    type,
+    column,
   ] as const);
-  expect(found).toEqual({ groups: 400, missed: [] });
+  expect(found).toEqual({ groups: 4000, missed: [] });
+});
+
+it.each([
+  [filter.eq("depth", 4.7), 1],
+  [filter.gte("depth", 4.7), 2],
+  [filter.gt("depth", 0.1), 2],
+  [filter.neq("depth", 4.7), 2],
+  [filter.in("depth", [4.7, 0.1]), 2],
+])("the SQL engine compares 32-bit numbers with what a person typed, for %j", async (where, count) => {
+  const found = await page.evaluate(([root, url, expr]) => formats.findDepths(root, url, expr), [
+    server.origin,
+    addressOf("visits.parquet"),
+    where,
+  ] as const);
+  expect(found).toBe(count);
 });
 
 it("the SQL engine answers a widget with pages and totals", async () => {
