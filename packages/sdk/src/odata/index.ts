@@ -1,6 +1,7 @@
 import type { FeatureCollection, Geometry } from "geojson";
 import { HonuaValidationError } from "../errors.js";
 import { clientTransport, trimTrailingSlashes } from "../http.js";
+import { moreRowsRemain } from "../page-signals.js";
 import { readReply } from "../server-reply.js";
 import type { FilterExpr, HonuaClient } from "../types.js";
 
@@ -25,6 +26,8 @@ export interface ODataQueryResult<P extends Record<string, unknown> = Record<str
   extends FeatureCollection<Geometry | null, P> {
   readonly count?: number;
   readonly nextLink?: string;
+  /** More matching rows remain on the server. */
+  readonly truncated: boolean;
   readonly raw: Record<string, unknown>;
 }
 
@@ -68,6 +71,7 @@ export async function queryODataCollection<P extends Record<string, unknown> = R
     features,
     ...(count !== undefined ? { count } : {}),
     ...(nextLink ? { nextLink } : {}),
+    truncated: moreRowsRemain(raw, { offset: options.skip, received: features.length, limit: options.top }),
     raw,
   };
 }

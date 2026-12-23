@@ -1,16 +1,11 @@
 import { HonuaValidationError, createHonua } from "@honua/sdk";
 import { createOfflineQueue } from "@honua/sdk/offline";
 import { expect, it, vi } from "vitest";
+import { webStorage } from "./support/web-storage.js";
 
 const layerUrl = "https://services.example.org/rest/services/Maui/FeatureServer/0";
 
-function queueFactory() {
-  const map = new Map<string, string>();
-  const storage = {
-    getItem: (key: string) => map.get(key) ?? null,
-    setItem: (key: string, value: string) => map.set(key, value),
-    removeItem: (key: string) => map.delete(key),
-  };
+function queueFactory(storage = webStorage()) {
   return () => createOfflineQueue({ storage });
 }
 
@@ -304,7 +299,7 @@ it("correlates partial receipts against the private enqueue snapshot even when c
   expect(load().size()).toBe(0);
 });
 
-it("stops a direct flush at the first unmatched source and preserves that batch for the resolver", async () => {
+it("skips batches for another source in a direct flush and preserves them for the resolver", async () => {
   const sent: string[] = [];
   const fetch = vi.fn(async (url: RequestInfo | URL) => {
     sent.push(String(url));

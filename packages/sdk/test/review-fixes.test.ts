@@ -3,6 +3,7 @@ import { createOfflineQueue } from "@honua/sdk/offline";
 import type { Feature, Polygon } from "geojson";
 import { describe, expect, it, vi } from "vitest";
 import { createHttpTransport } from "../src/http.js";
+import { webStorage } from "./support/web-storage.js";
 
 function square(minX: number, minY: number, maxX: number, maxY: number): Polygon {
   return {
@@ -216,17 +217,9 @@ describe("SDK review and security fixes", () => {
     await expect(timeoutTransport.json("/slow", { timeoutMs: 25 })).rejects.toThrow(HonuaTimeoutError);
   });
 
-  it("retains offline batches in queue and storage when applyEdits returns committed: false", async () => {
+  it("keeps a rejected offline batch without blocking an independent one", async () => {
     const store = new Map<string, string>();
-    const storage = {
-      getItem: (k: string) => store.get(k) ?? null,
-      setItem: (k: string, v: string) => {
-        store.set(k, v);
-      },
-      removeItem: (k: string) => {
-        store.delete(k);
-      },
-    };
+    const storage = webStorage(store);
 
     const client = createHonua({ fetch: vi.fn() as unknown as typeof fetch });
     const src = await client.open({
@@ -243,23 +236,17 @@ describe("SDK review and security fixes", () => {
       adds: [{ type: "Feature", id: 2, geometry: { type: "Point", coordinates: [2, 2] }, properties: {} }],
     });
 
-    const replayResults = await queue.replay(src);
-    expect(replayResults).toHaveLength(1);
-    expect(replayResults[0].batchId).toBe(failingBatch.id);
-    expect(replayResults[0].result.committed).toBe(false);
+    const replayed = await queue.replay(src);
+    expect(replayed.map(({ batchId, result }) => [batchId, result.committed])).toEqual([
+      [failingBatch.id, false],
+      [secondBatch.id, true],
+    ]);
+    expect(queue.pending()).toEqual([failingBatch]);
+    expect(store.size).toBe(1);
 
-    // Both batches must remain persisted in memory and storage
-    expect(queue.size()).toBe(2);
-    expect(queue.pending().map((b) => b.id)).toEqual([failingBatch.id, secondBatch.id]);
-    expect(JSON.parse(store.get("test:queue") ?? "[]")).toHaveLength(2);
-
-    // Removing the broken batch allows the second batch to replay cleanly
     expect(queue.remove(failingBatch.id)).toBe(true);
-    const secondReplay = await queue.replay(src);
-    expect(secondReplay).toHaveLength(1);
-    expect(secondReplay[0].result.committed).toBe(true);
     expect(queue.size()).toBe(0);
-    expect(store.has("test:queue")).toBe(false);
+    expect(store.size).toBe(0);
   });
 
   it("counts all matching remote features across paginated pages and server total counts", async () => {

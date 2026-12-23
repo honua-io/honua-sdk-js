@@ -10,6 +10,7 @@ import type {
 } from "@honua/geospatial-grpc/geospatial/v1/spatial_types_pb.js";
 import type { BBox, Feature, Geometry } from "geojson";
 import { HonuaCapabilityNotSupportedError, HonuaValidationError } from "../errors.js";
+import { moreRowsRemain } from "../page-signals.js";
 import { loadOnce } from "../page-tracker.js";
 import { makeQueryResult } from "../protocols-result.js";
 import { buildWhereClause } from "../protocols.js";
@@ -118,7 +119,7 @@ export async function queryFeatures<P extends Record<string, unknown>>(
   if (query.limit === 0) return makeQueryResult<P>(meta, { features: [], truncated: false });
   const response = await execute(query, ctx, "query");
   const features = response.features.map(toFeature<P>);
-  const truncated = response.exceededTransferLimit;
+  const truncated = moreRowsRemain({ exceededTransferLimit: response.exceededTransferLimit });
   if (truncated && !features.length) throw new HonuaValidationError("Pagination did not advance");
   const nextOffset = truncated ? (query.offset ?? 0) + features.length : undefined;
   const page = makeQueryResult(meta, { features, truncated, nextOffset });

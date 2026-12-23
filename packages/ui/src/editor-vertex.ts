@@ -70,6 +70,13 @@ export const propsEqual = (a: Readonly<Record<string, unknown>>, b: Readonly<Rec
   return true;
 };
 
+export function changedProps(
+  from: Readonly<Record<string, unknown>>,
+  to: Readonly<Record<string, unknown>>,
+): Record<string, unknown> {
+  return safeProps(Object.fromEntries(Object.entries(to).filter(([key, value]) => from[key] !== value)));
+}
+
 const parseDateMs = (r: unknown): number =>
   typeof r === "number"
     ? Number.isFinite(r)

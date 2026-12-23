@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { type EditResult, HonuaError, HonuaNetworkError, HonuaValidationError } from "@honua/sdk";
-import { createOfflineEditQueue } from "@honua/sdk/offline";
+import { createOfflineQueue } from "@honua/sdk/offline";
 import type { Feature, LineString, Point, Polygon } from "geojson";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { type ExplorationContext, createExplorationContext } from "../src/context.js";
@@ -246,7 +246,7 @@ it("<honua-editor> creates via startCreate (adds) and deletes via deleteSelected
 
   const deleted = await editor.deleteSelected();
   expect(deleted).toMatchObject({ ok: true, operation: "delete", featureId: "asset-99" });
-  expect(applyEdits).toHaveBeenNthCalledWith(2, { deletes: ["asset-99"] });
+  expect(applyEdits).toHaveBeenNthCalledWith(2, { deletes: ["asset-99"] }, { idempotencyKey: expect.any(String) });
   expect(ctx.getSnapshot().allFeatures).toHaveLength(1);
   expect(ctx.getSnapshot().selectedFeature).toBeNull();
   ctx.dispose();
@@ -254,8 +254,10 @@ it("<honua-editor> creates via startCreate (adds) and deletes via deleteSelected
 
 it("<honua-editor> assigns a replayable ID before enqueueing offline creates so updates and deletes target the same ID", async () => {
   const ctx = createExplorationContext({ features: [SAMPLE_FEATURE], sourceId: "assets" });
-  const queue = createOfflineEditQueue();
-  const editor = await mountEditor(ctx, { source: null });
+  const queue = createOfflineQueue({ storage: null });
+  vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+  const applyEdits = vi.fn<EditorSourceLike["applyEdits"]>();
+  const editor = await mountEditor(ctx, { source: { id: "assets", applyEdits } });
   editor.offlineQueue = queue;
 
   editor.startCreate(
@@ -264,7 +266,7 @@ it("<honua-editor> assigns a replayable ID before enqueueing offline creates so 
   );
   const created = await editor.save();
   const queuedAdd = queue.list("assets")[0].edits.adds?.[0];
-  expect(created).toMatchObject({ ok: true, queued: true, operation: "create" });
+  expect(created).toMatchObject({ ok: true, outcome: "queued", queued: true, operation: "create" });
   expect(queuedAdd?.id).toBeTruthy();
   expect(String(queuedAdd?.id)).toBe(created.featureId);
   expect(ctx.getSnapshot().selectedFeatureId).toBe(created.featureId);
@@ -277,6 +279,7 @@ it("<honua-editor> assigns a replayable ID before enqueueing offline creates so 
   const deleted = await editor.deleteSelected();
   expect(deleted.queued).toBe(true);
   expect(String(queue.list("assets")[2].edits.deletes?.[0])).toBe(created.featureId);
+  expect(applyEdits).not.toHaveBeenCalled();
   ctx.dispose();
 });
 
@@ -321,31 +324,35 @@ it("<honua-editor> normalizes epoch-ms and ISO datetime source values for date i
   ctx.dispose();
 });
 
-it("<honua-editor> falls back to OfflineEditQueue when applyEdits throws a network error", async () => {
+it("<honua-editor> queues an edit whose reply was lost, and reports its outcome as unknown", async () => {
   const ctx = createExplorationContext({ features: [SAMPLE_FEATURE], sourceId: "assets" });
   ctx.selectFeature(SAMPLE_FEATURE);
-  const queue = createOfflineEditQueue();
+  const queue = createOfflineQueue({ storage: null });
   const editor = await mountEditor(ctx, {
     source: { id: "assets", applyEdits: vi.fn().mockRejectedValue(new Error("Network offline")) },
   });
   editor.offlineQueue = queue;
 
-  const saved: CustomEvent[] = [];
-  editor.addEventListener("honua-edit-saved", (ev) => saved.push(ev as CustomEvent));
+  const saved = vi.fn();
+  const errors: CustomEvent[] = [];
+  editor.addEventListener("honua-edit-saved", saved);
+  editor.addEventListener("honua-edit-error", (ev) => errors.push(ev as CustomEvent));
   editor.setFieldValue("status", "maintenance");
   const res = await editor.save();
 
-  expect(res).toMatchObject({ ok: true, queued: true });
+  expect(res).toMatchObject({ ok: false, outcome: "unknown", queued: true });
   expect(queue.size("assets")).toBe(1);
   expect(queue.list("assets")[0].edits.updates?.[0].properties?.status).toBe("maintenance");
-  expect(saved[0].detail.queued).toBe(true);
+  expect(saved).not.toHaveBeenCalled();
+  expect(errors[0].detail).toMatchObject({ reason: "unknown", queued: true });
+  expect(editor.textContent).toContain("outcome unknown");
   ctx.dispose();
 });
 
 it("<honua-editor> rejects permanent server errors without queueing into OfflineEditQueue", async () => {
   const ctx = createExplorationContext({ features: [SAMPLE_FEATURE], sourceId: "assets" });
   ctx.selectFeature(SAMPLE_FEATURE);
-  const queue = createOfflineEditQueue();
+  const queue = createOfflineQueue({ storage: null });
   const applyEdits = vi
     .fn<EditorSourceLike["applyEdits"]>()
     .mockRejectedValueOnce(new HonuaValidationError("Invalid network_id constraint"))
@@ -370,7 +377,7 @@ it("<honua-editor> rejects permanent server errors without queueing into Offline
   expect(errorEvents).toHaveLength(2);
 
   const networkQueued = await editor.save();
-  expect(networkQueued).toMatchObject({ ok: true, queued: true });
+  expect(networkQueued).toMatchObject({ ok: false, outcome: "unknown", queued: true });
   expect(queue.size("assets")).toBe(1);
   ctx.dispose();
 });
@@ -379,7 +386,7 @@ it("<honua-editor> leaves indeterminate saves unqueued if the browser loses conn
   const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(true);
   const ctx = createExplorationContext({ features: [SAMPLE_FEATURE], sourceId: "assets" });
   ctx.selectFeature(SAMPLE_FEATURE);
-  const queue = createOfflineEditQueue();
+  const queue = createOfflineQueue({ storage: null });
   const applyEdits = vi.fn(async () => {
     online.mockReturnValue(false);
     throw new HonuaValidationError("Reconcile the edit", { code: "honua.edit.indeterminate" });
@@ -387,7 +394,12 @@ it("<honua-editor> leaves indeterminate saves unqueued if the browser loses conn
   const editor = await mountEditor(ctx, { source: { id: "assets", applyEdits } });
   editor.offlineQueue = queue;
   editor.setFieldValue("status", "maintenance");
-  await expect(editor.save()).resolves.toMatchObject({ ok: false, queued: false, error: "Reconcile the edit" });
+  await expect(editor.save()).resolves.toMatchObject({
+    ok: false,
+    outcome: "unknown",
+    queued: false,
+    error: expect.stringContaining("Reconcile the edit"),
+  });
   expect(queue.size()).toBe(0);
   ctx.dispose();
 });

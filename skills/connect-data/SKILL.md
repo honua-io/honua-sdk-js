@@ -65,7 +65,7 @@ export async function planFieldWork(draft: Feature<Point, { siteId: string; note
   // Routes come from the server; without a routing service the call rejects with HonuaCapabilityNotSupportedError. Never draw a substitute.
   const { geometry, distanceMeters, durationSeconds } = await createRouter(honua).route([[-156.45, 20.88], [-156.42, 20.91]], { profile: "driving" });
   const places = await createGeocoder(honua).forward("Wailuku", { limit: 3 });
-  const queue = createOfflineQueue({ storageKey: "honua:field-queue" }); // localStorage + in-memory fallback
+  const queue = createOfflineQueue({ storageKey: "honua:field-queue" }); // localStorage; full or blocked storage throws HonuaOfflineStorageError; { storage: null } = memory only
   queue.enqueue("inspections", { adds: [draft] }); const pending = queue.pending();
   try { if (pending.length > 0) await queue.flush(() => honua.layer("field", 0)); console.log(geometry.type, distanceMeters, durationSeconds, pending[0]?.id, places.length); }
   finally { await honua.dispose(); }

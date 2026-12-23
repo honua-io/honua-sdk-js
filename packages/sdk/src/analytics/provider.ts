@@ -3,6 +3,7 @@ import { aggregateMetric, filterFeaturesBySearch } from "../cartography/format.j
 import { HonuaCapabilityNotSupportedError, isHonuaError } from "../errors.js";
 import { compileFilter, filter } from "../filter.js";
 import { operationUrl, sourceAccess } from "../http.js";
+import { moreRowsRemain } from "../page-signals.js";
 import { trackPages } from "../page-tracker.js";
 import type { FilterExpr, HonuaQuery, HonuaSource, QueryFeature, QueryResult } from "../types.js";
 
@@ -204,7 +205,7 @@ async function tryServerStatistics<P extends Props>(
   if (!url) return null;
   try {
     const body = await access.transport.json<Props | null>(url, { headers: access.headers, signal: request.signal });
-    return body && typeof body === "object" && !body.error && Array.isArray(body.features)
+    return body && typeof body === "object" && !body.error && Array.isArray(body.features) && !moreRowsRemain(body)
       ? parseStatsResponse(body.features, request)
       : null;
   } catch (error) {

@@ -13,7 +13,7 @@ import {
   redactHeaders,
   redactUrl,
 } from "@honua/sdk";
-import { createOfflineEditQueue } from "@honua/sdk/offline";
+import { createOfflineQueue } from "@honua/sdk/offline";
 import type { Feature, FeatureCollection } from "geojson";
 import { describe, expect, it, vi } from "vitest";
 
@@ -256,7 +256,7 @@ describe("@honua/sdk core", () => {
     expect(await src.count()).toBe(2);
 
     // Offline edit queue replay
-    const queue = createOfflineEditQueue();
+    const queue = createOfflineQueue({ storage: null });
     queue.enqueue("parcels", {
       adds: [
         {

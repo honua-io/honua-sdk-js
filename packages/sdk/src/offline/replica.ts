@@ -1,54 +1,34 @@
 import { HonuaValidationError } from "../errors.js";
 import { clientTransport, trimTrailingSlashes } from "../http.js";
+import { moreRowsRemain } from "../page-signals.js";
 import type { HonuaClient } from "../types.js";
 import {
   type ReplicaLayerGeneration,
   type ReplicaLayerSnapshot,
   type ReplicaSyncModel,
   initialLayers,
+  lowestGeneration,
   optionalRecords,
   replicaGenerations,
   validateLayerIds,
 } from "./replica-response.js";
+import type { ReplicaCheckpoint, ReplicaStore, ReplicaSyncDirection } from "./replica-store.js";
+import { type ReplicaUploadOptions, resolveUpload, withUploadLock } from "./replica-upload.js";
 
-export type ReplicaSyncDirection = "download" | "upload" | "bidirectional";
+export { createReplicaStore } from "./replica-store.js";
+export type {
+  PendingReplicaUpload,
+  ReplicaCheckpoint,
+  ReplicaLayerEdits,
+  ReplicaStore,
+  ReplicaStoreOptions,
+  ReplicaSyncDirection,
+} from "./replica-store.js";
 export type { ReplicaLayerGeneration, ReplicaLayerSnapshot, ReplicaSyncModel } from "./replica-response.js";
-
-export interface ReplicaStorageLike {
-  getItem(key: string): string | null;
-  setItem(key: string, value: string): void;
-  removeItem(key: string): void;
-}
 
 export interface CreateReplicaResult extends ReplicaCheckpoint {
   readonly initialLayers: readonly ReplicaLayerSnapshot[];
   readonly exceededTransferLimit: boolean;
-}
-
-export interface ReplicaCheckpoint {
-  readonly replicaId: string;
-  readonly serviceId: string;
-  readonly replicaName?: string;
-  readonly layers: readonly number[];
-  readonly syncModel: ReplicaSyncModel;
-  readonly serverGen: number;
-  readonly layerServerGens?: readonly ReplicaLayerGeneration[];
-  readonly exceededTransferLimit?: boolean;
-  readonly createdAt: string;
-  readonly lastSyncedAt?: string;
-}
-
-export interface ReplicaStore {
-  get(replicaId: string): ReplicaCheckpoint | null;
-  list(serviceId?: string): readonly ReplicaCheckpoint[];
-  save(checkpoint: ReplicaCheckpoint): ReplicaCheckpoint;
-  remove(replicaId: string): boolean;
-  clear(serviceId?: string): void;
-}
-
-export interface ReplicaStoreOptions {
-  readonly storageKey?: string;
-  readonly storage?: ReplicaStorageLike | null;
 }
 
 export interface CreateReplicaOptions {
@@ -62,23 +42,17 @@ export interface CreateReplicaOptions {
   readonly signal?: AbortSignal;
 }
 
-export interface ReplicaLayerEdits {
-  readonly id: number;
-  readonly adds?: readonly Record<string, unknown>[];
-  readonly updates?: readonly Record<string, unknown>[];
-  readonly deletes?: readonly (string | number)[];
-}
-
-export interface SyncReplicaOptions {
-  /** Apply downloaded edits before the checkpoint advances. */
+export interface SyncReplicaOptions extends ReplicaUploadOptions {
+  /**
+   * Apply downloaded edits before the checkpoint advances. A shortened or full-resync reply advances it only
+   * through this callback.
+   */
   readonly onDownload?: (result: SyncReplicaResult) => void | Promise<void>;
   readonly replicaId: string;
-  readonly direction?: ReplicaSyncDirection;
   readonly replicaServerGen?: number;
-  readonly edits?: readonly ReplicaLayerEdits[];
-  readonly rollbackOnFailure?: boolean;
+  /** Generation held for each layer of a `perLayer` replica. Defaults to the stored checkpoint. */
+  readonly layerServerGens?: readonly ReplicaLayerGeneration[];
   readonly restBasePath?: string;
-  readonly store?: ReplicaStore;
   readonly signal?: AbortSignal;
 }
 
@@ -86,6 +60,8 @@ export interface SyncReplicaResult {
   readonly layerServerGens?: readonly ReplicaLayerGeneration[];
   readonly exceededTransferLimit: boolean;
   readonly fullResyncRequired: boolean;
+  /** Why the stored checkpoint did not move: the reply needs `onDownload` to confirm it was applied. */
+  readonly checkpointHeld?: "more_changes_remain" | "full_resync_required";
   readonly replicaId: string;
   readonly serverGen: number;
   readonly direction: ReplicaSyncDirection;
@@ -101,95 +77,19 @@ export interface UnregisterReplicaOptions {
   readonly signal?: AbortSignal;
 }
 
-function hydrateReplicaMap(storage: ReplicaStorageLike | null, storageKey: string): Map<string, ReplicaCheckpoint> {
-  const map = new Map<string, ReplicaCheckpoint>();
-  if (!storage) return map;
-  try {
-    const raw = storage.getItem(storageKey);
-    const parsed = raw ? (JSON.parse(raw) as unknown) : null;
-    if (Array.isArray(parsed)) {
-      for (const item of parsed) {
-        if (item && typeof item === "object" && typeof (item as ReplicaCheckpoint).replicaId === "string") {
-          const cp = item as ReplicaCheckpoint;
-          map.set(cp.replicaId, cp);
-        }
-      }
-    }
-  } catch {
-    // Ignore corrupt storage entries.
-  }
-  return map;
-}
-
-function persistReplicaMap(
-  storage: ReplicaStorageLike | null,
-  storageKey: string,
-  map: Map<string, ReplicaCheckpoint>,
-): void {
-  if (!storage) return;
-  try {
-    if (map.size === 0) storage.removeItem(storageKey);
-    else storage.setItem(storageKey, JSON.stringify([...map.values()]));
-  } catch {
-    // In-memory store remains authoritative on quota errors.
-  }
-}
-
-function resolveReplicaStorage(explicit?: ReplicaStorageLike | null): ReplicaStorageLike | null {
-  if (explicit === null) return null;
-  if (explicit) return explicit;
-  try {
-    if (typeof globalThis !== "undefined" && "localStorage" in globalThis && globalThis.localStorage) {
-      return globalThis.localStorage;
-    }
-  } catch {
-    // Restricted storage environment; fall back to in-memory map.
-  }
-  return null;
-}
-
-/** Persistent local checkpoint store for disconnected replica synchronization. */
-export function createReplicaStore(options: ReplicaStoreOptions = {}): ReplicaStore {
-  const storageKey = options.storageKey ?? "honua:replicas";
-  const storage = resolveReplicaStorage(options.storage);
-  const map = hydrateReplicaMap(storage, storageKey);
-  const persist = () => persistReplicaMap(storage, storageKey, map);
-
-  return {
-    get: (replicaId) => map.get(replicaId) ?? null,
-    list: (serviceId) => {
-      const all = [...map.values()];
-      return serviceId ? all.filter((c) => c.serviceId === serviceId) : all;
-    },
-    save(checkpoint) {
-      map.set(checkpoint.replicaId, checkpoint);
-      persist();
-      return checkpoint;
-    },
-    remove(replicaId) {
-      const removed = map.delete(replicaId);
-      if (removed) persist();
-      return removed;
-    },
-    clear(serviceId) {
-      if (!serviceId) map.clear();
-      else for (const [id, cp] of map.entries()) if (cp.serviceId === serviceId) map.delete(id);
-      persist();
-    },
-  };
-}
-
 async function postReplicaJson<T extends Record<string, unknown>>(
   client: HonuaClient,
   path: string,
   request: {
     readonly payload: Record<string, unknown>;
     readonly signal?: AbortSignal;
+    readonly headers?: Readonly<Record<string, string>>;
   },
 ): Promise<T> {
   return clientTransport(client).json<T>(path, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    retries: 0,
+    headers: { "Content-Type": "application/json", ...request.headers },
     body: JSON.stringify({ ...request.payload, f: "json" }),
     signal: request.signal,
   });
@@ -233,7 +133,7 @@ export async function createReplica(
     layers,
     syncModel: model,
     ...replicaGenerations(body, model, layers),
-    exceededTransferLimit: body.exceededTransferLimit === true,
+    exceededTransferLimit: moreRowsRemain(body),
     createdAt: new Date().toISOString(),
   };
   const result = { ...checkpoint, initialLayers: initialLayers(body, layers) };
@@ -262,18 +162,66 @@ function syncedCheckpoint(
   };
 }
 
-function buildSyncPayload(
-  replicaId: string,
-  direction: ReplicaSyncDirection,
-  opts: { readonly cursor?: number; readonly options: SyncReplicaOptions },
-): Record<string, unknown> {
+function heldGenerations(options: SyncReplicaOptions, existing?: ReplicaCheckpoint | null) {
+  const { layerServerGens = options.replicaServerGen === undefined ? existing?.layerServerGens : undefined } = options;
+  const replicaServerGen = options.replicaServerGen ?? lowestGeneration(layerServerGens) ?? existing?.serverGen;
   return {
-    replicaID: replicaId,
-    syncDirection: direction,
-    ...(opts.cursor !== undefined ? { replicaServerGen: opts.cursor } : {}),
-    ...(opts.options.edits !== undefined ? { edits: JSON.stringify(opts.options.edits) } : {}),
-    ...(opts.options.rollbackOnFailure !== undefined ? { rollbackOnFailure: opts.options.rollbackOnFailure } : {}),
+    ...(replicaServerGen !== undefined ? { replicaServerGen } : {}),
+    ...(layerServerGens?.length ? { layerServerGens: JSON.stringify(layerServerGens) } : {}),
   };
+}
+
+function heldReason(result: SyncReplicaResult): SyncReplicaResult["checkpointHeld"] {
+  if (result.fullResyncRequired) return "full_resync_required";
+  return result.exceededTransferLimit ? "more_changes_remain" : undefined;
+}
+
+async function saveDownload(
+  result: SyncReplicaResult,
+  options: SyncReplicaOptions,
+  advanced: ReplicaCheckpoint,
+): Promise<SyncReplicaResult> {
+  const checkpointHeld = options.onDownload ? undefined : heldReason(result);
+  if (checkpointHeld) return { ...result, checkpointHeld };
+  await options.onDownload?.(result);
+  const pendingUpload = options.store?.get(result.replicaId)?.pendingUpload;
+  options.store?.save({ ...advanced, pendingUpload });
+  return result;
+}
+
+function readSyncReply(
+  body: Record<string, unknown>,
+  existing?: ReplicaCheckpoint | null,
+): Omit<SyncReplicaResult, "replicaId" | "direction"> {
+  const model = existing?.syncModel ?? (body.layerServerGens != null ? "perLayer" : "perReplica");
+  return {
+    ...replicaGenerations(body, model, existing?.layers ?? []),
+    edits: optionalRecords(body.edits, "edits"),
+    conflicts: optionalRecords(body.conflicts, "conflicts"),
+    exceededTransferLimit: moreRowsRemain(body),
+    fullResyncRequired: body.fullResyncRequired === true,
+    syncedAt: new Date().toISOString(),
+  };
+}
+
+async function exchangeEdits(client: HonuaClient, path: string, options: SyncReplicaOptions) {
+  const replicaId = options.replicaId.trim();
+  const existing = options.store?.get(replicaId);
+  const upload = resolveUpload(options, existing);
+  const direction = upload.pending?.direction ?? options.direction ?? "bidirectional";
+  const body = await upload.confirm(() =>
+    postReplicaJson<Record<string, unknown>>(client, path, {
+      payload: {
+        replicaID: replicaId,
+        syncDirection: direction,
+        ...heldGenerations(options, existing),
+        ...upload.payload,
+      },
+      signal: options.signal,
+      headers: upload.headers,
+    }),
+  );
+  return { existing, direction, body };
 }
 
 /** Exchange delta edits with Honua Server (`POST .../FeatureServer/synchronizeReplica`) and advance the checkpoint cursor. */
@@ -284,35 +232,15 @@ export async function syncReplica(
 ): Promise<SyncReplicaResult> {
   const replicaId = options.replicaId.trim();
   if (!replicaId) throw new HonuaValidationError("replicaId must be a non-empty string");
-  const existing = options.store?.get(replicaId);
-  const direction = options.direction ?? "bidirectional";
-  const cursor = options.replicaServerGen ?? existing?.serverGen;
-  const body = await postReplicaJson<Record<string, unknown>>(
-    client,
-    replicaPath(serviceId, "synchronizeReplica", options.restBasePath),
-    {
-      payload: buildSyncPayload(replicaId, direction, { cursor, options }),
-      signal: options.signal,
-    },
-  );
-  if (body.success !== true) throw new HonuaValidationError("synchronizeReplica did not report success=true");
-  const model = existing?.syncModel ?? (body.layerServerGens != null ? "perLayer" : "perReplica");
-  const result = {
-    replicaId,
-    ...replicaGenerations(body, model, existing?.layers ?? []),
-    direction,
-    edits: optionalRecords(body.edits, "edits"),
-    conflicts: optionalRecords(body.conflicts, "conflicts"),
-    exceededTransferLimit: body.exceededTransferLimit === true,
-    fullResyncRequired: body.fullResyncRequired === true,
-    syncedAt: new Date().toISOString(),
-  };
+  const exchange = () =>
+    exchangeEdits(client, replicaPath(serviceId, "synchronizeReplica", options.restBasePath), options);
+  const { existing, direction, body } = await (options.direction === "download"
+    ? exchange()
+    : withUploadLock(replicaId, exchange));
+  const result = { replicaId, direction, ...readSyncReply(body, existing) };
   // An upload can echo a newer server generation even if a previous download failed locally.
-  if (direction !== "upload") {
-    await options.onDownload?.(result);
-    options.store?.save(syncedCheckpoint(serviceId, existing, result));
-  }
-  return result;
+  if (direction === "upload") return result;
+  return saveDownload(result, options, syncedCheckpoint(serviceId, existing, result));
 }
 
 /** Unregister a replica on Honua Server (`POST .../FeatureServer/unRegisterReplica`) and remove its local checkpoint. */

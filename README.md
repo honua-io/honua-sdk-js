@@ -171,11 +171,15 @@ A remote query returns one page. If `page.truncated` is true and `page.nextPage`
 
 GeoServices and in-memory updates require `feature.id` or an object ID attribute. If both are present they must agree. Include the object ID field in projected GeoServices queries so the returned features can be edited. The default field is `OBJECTID`. For a custom field, open with `{ objectIdField: "RowKey" }` or call `await source.inspect()` to read the layer metadata.
 
-The offline queue snapshots edits at enqueue time. Give each layer a unique source ID, especially when different services share a layer number. You can set the ID when opening a source with `{ id: "maui-parcels" }`. Calling `queue.flush(source)` stops at the first batch for another ID. For a mixed queue, pass a resolver such as `queue.flush(id => sources[id])`. Concurrent calls to `replay()` and `flush()` share the first call's resolver and options.
+The offline queue snapshots edits at enqueue time. Give each layer a unique source ID, especially when different services share a layer number. You can set the ID when opening a source with `{ id: "maui-parcels" }`. Calling `queue.flush(source)` sends the batches for that ID and leaves the others queued. For a mixed queue, pass a resolver such as `queue.flush(id => sources[id])`. Concurrent calls to `replay()` and `flush()` share the first call's resolver and options.
+
+The queue saves each batch as its own `localStorage` entry, so several tabs can add edits at once. If the storage is full or blocked, `enqueue` throws `HonuaOfflineStorageError` and the edit is not queued. Pass `{ storage: null }` for a queue that lives only in memory. Entries that cannot be read stay in the storage and are listed by `queue.unreadable()`; delete one with `queue.remove(id)`. A rejected batch stays queued with any later batch that touches the same features, while other batches are sent.
+
+`applyEdits` accepts an `idempotencyKey`. If the reply is lost, sending the same edits with the same key applies them once. This needs a server that honours the `Idempotency-Key` header, as Honua Server does for feature edits. On another server, check for the record before you repeat an add. Without a key, a lost reply raises `honua.edit.indeterminate`. WFS has no such key, so there it always does. To queue an edit that was already tried, pass its key: `queue.enqueue(source.id, edits, { idempotencyKey })`. In an update, properties that you leave out keep their stored values. So does a geometry that is left out or `null`.
 
 After a confirmed partial commit only rejected rows remain in the batch. An unreadable, incomplete or inconsistent receipt raises `honua.edit.indeterminate` and marks the batch with `needsReconciliation`. If a GeoServices edit returns service code `499` in an HTTP 200 response, authenticate and reconcile the batch before replay. WFS transactions run without locks and the server controls rollback. A partial WFS count cannot identify which rows succeeded, even with `rollbackOnFailure` enabled. In these cases, check the source for committed rows, remove the batch with `queue.remove(batch.id)`, and enqueue only the outstanding edits.
 
-For replica downloads, see [Saving offline downloads](docs/replica-sync.md) for how to persist features before advancing the sync checkpoint.
+For replicas, see [Replica downloads and uploads](docs/replica-sync.md) for how to persist features before advancing the sync checkpoint and how to retry an upload.
 
 ### Keyless Open Basemaps
 
@@ -200,7 +204,7 @@ All 18 built-in custom elements register automatically when importing `@honua/ui
 | **Export & Alerts** | `<honua-export>`, `<honua-alert-banner>` |
 
 - **React 18/19 (`@honua/ui/react`)** — `ExplorationProvider`, `useExploration`, `useSelection`, `useFilters`, `useMetric`, plus built-in `JSX.IntrinsicElements` declarations for all `<honua-*>` tags.
-- **Opt-in Editor (`@honua/ui/editor`)** — `HonuaEditorElement` (`<honua-editor>`), `registerHonuaEditor()`, `VertexEditSession`, and `snapCoordinate()` shipped on a dedicated subpath so read-only maps and dashboards pay zero editor bytes.
+- **Opt-in Editor (`@honua/ui/editor`)** — `HonuaEditorElement` (`<honua-editor>`), `registerHonuaEditor()`, `VertexEditSession`, and `snapCoordinate()` shipped on a dedicated subpath so read-only maps and dashboards pay zero editor bytes. `save()` sends only the changed fields, and the shape only after `setGeometry()`. Check `outcome` in the result: `saved`, `queued`, `unchanged`, `failed`, or `unknown` when the reply was lost. An unknown edit is queued, or sent again by the next save, under the same key. If `needsReconciliation` is set, the source may already hold the new record: check it, then call `cancelCreate()`.
 
 ---
 
@@ -221,7 +225,7 @@ All 18 built-in custom elements register automatically when importing `@honua/ui
 | `@honua/sdk/analytics` | Feature collection clustering, buffering, aggregation, and spatial joins |
 | `@honua/sdk/geocoding` | Forward & reverse geocoding client |
 | `@honua/sdk/routing` | Driving, walking and cycling routes from a Honua Server that offers routing; rejects with a "not supported" error otherwise |
-| `@honua/sdk/offline` | Offline edit queue (`localStorage` + memory fallback) & replica sync |
+| `@honua/sdk/offline` | Offline edit queue (`localStorage`, or memory with `storage: null`) & replica sync |
 | `@honua/sdk/admin` | Honua Server admin REST client |
 | `@honua/sdk/nl` | Natural-language filter/query translator |
 | `@honua/sdk/odata` | OData v4 protocol helpers |

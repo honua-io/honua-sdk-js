@@ -71,12 +71,14 @@ function layerGenerations(value: unknown, layers: readonly number[]): ReplicaLay
   return rows.map(({ id, row }) => ({ id, serverGen: generation(row.serverGen) }));
 }
 
+/** Honua takes a single replicaServerGen acknowledgment even in perLayer mode. */
+export const lowestGeneration = (layers?: readonly ReplicaLayerGeneration[]): number | undefined =>
+  layers?.length ? Math.min(...layers.map((layer) => layer.serverGen)) : undefined;
+
 export function replicaGenerations(body: ResponseBody, model: ReplicaSyncModel, layers: readonly number[]) {
   if (model === "perReplica") return { serverGen: generation(body.serverGen), layerServerGens: undefined };
   const layerServerGens = layerGenerations(body.layerServerGens, layers);
-  // Honua takes a single replicaServerGen acknowledgment even in perLayer mode.
-  const serverGen = Math.min(...layerServerGens.map((layer) => layer.serverGen));
-  return { serverGen, layerServerGens };
+  return { serverGen: lowestGeneration(layerServerGens) ?? 0, layerServerGens };
 }
 
 export function initialLayers(body: ResponseBody, layers: readonly number[]): ReplicaLayerSnapshot[] {
