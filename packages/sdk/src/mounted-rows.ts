@@ -27,7 +27,8 @@ export class MountedRows {
   #filter: FilterExpr | null = null;
   #requestedArea: BBox | null = null;
   #requestNumber = 0;
-  #latest: Promise<void> = Promise.resolve();
+  /** The newest load, or null while the rows on the map are not these. */
+  #latest: Promise<void> | null = null;
   #moveTimer: ReturnType<typeof setTimeout> | undefined;
   #loadedRows: LoadedRows | null = null;
 
@@ -66,7 +67,7 @@ export class MountedRows {
   release(): void {
     clearTimeout(this.#moveTimer);
     this.#loader.cancel();
-    this.#loadedRows = null;
+    this.#latest = this.#loadedRows = null;
   }
 
   dispose(): void {
@@ -75,7 +76,7 @@ export class MountedRows {
   }
 
   readonly #onMoveEnd = (): void => {
-    if (!this.#loadedRows || !this.#loader.followsVisibleArea) return;
+    if (!this.#latest || !this.#loader.followsVisibleArea) return;
     clearTimeout(this.#moveTimer);
     if (isSameArea(this.#requestedArea, this.#visibleArea())) return;
     this.#moveTimer = setTimeout(() => void this.refresh().catch(ignoreReported), MOVE_SETTLE_MS);
@@ -98,7 +99,7 @@ export class MountedRows {
       if (!signal?.aborted) reportError(error);
       throw error;
     });
-    if (!loaded) return requestNumber === this.#requestNumber ? undefined : this.#latest;
+    if (!loaded) return requestNumber === this.#requestNumber ? undefined : (this.#latest ?? undefined);
     this.#loadedRows = loaded.loadedRows;
     this.#options.show({ type: "FeatureCollection", features: loaded.features.filter(hasGeometry) }, loaded.loadedRows);
     this.#onMoveEnd();

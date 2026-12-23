@@ -2,6 +2,7 @@
 import { HonuaNetworkError, type HonuaSource, filter } from "@honua/sdk";
 import { RowLoader } from "@honua/sdk/query";
 import { ExplorationContext, defineHonuaElements } from "@honua/ui";
+import type { BBox } from "geojson";
 import { afterEach, beforeAll, expect, it, vi } from "vitest";
 import { openPointLayer } from "../../sdk/test/support/point-layer.js";
 import { LARGE, NUMBERS, settle, show, textOf } from "./support/dashboard.js";
@@ -289,4 +290,25 @@ it("stops asking for the totals of a source that was left", async () => {
   expect(signals.length).toBeGreaterThan(1);
   expect(signals.map((signal) => signal?.aborted)).not.toContain(false);
   expect(signals).not.toContain(undefined);
+});
+
+it("stops asking for the total of an area or a filter that a newer one replaces", async () => {
+  const { source } = openPointLayer(LARGE);
+  const { context } = show("<honua-indicator follow-extent></honua-indicator>");
+  await context.attachSource(source);
+  await settle();
+  const signals: (AbortSignal | undefined)[] = [];
+  vi.spyOn(source, "count").mockImplementation((query, options) => {
+    if (query?.bbox) signals.push(options?.signal);
+    return new Promise(() => {});
+  });
+  const areas = [-140, -130, -120].map((east): BBox => [-150, -40, east, -30]);
+  for (const area of areas) {
+    context.setExtent(area);
+    await settle();
+  }
+  expect(signals.map((signal) => signal?.aborted)).toEqual([true, true, false]);
+  context.setFilter("rank", filter.eq("rank", 1));
+  await settle();
+  expect(signals.map((signal) => signal?.aborted)).toEqual([true, true, true, false]);
 });
