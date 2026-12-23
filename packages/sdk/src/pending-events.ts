@@ -4,52 +4,54 @@ interface Waiter<T> {
 }
 
 /** Events between a stream and the iterators that read it. */
-export function createPendingEvents<T>() {
-  const queue: T[] = [];
-  const waiters: Waiter<T>[] = [];
-  let ended = false;
+export class PendingEvents<T> {
+  readonly #queue: T[] = [];
+  readonly #waiters: Waiter<T>[] = [];
+  #ended = false;
   /** Why the events ended, until an iterator has reported it. */
-  let failure: Error | undefined;
+  #failure: Error | undefined;
 
-  function finish(): void {
-    ended = true;
-    for (const waiter of waiters.splice(0)) waiter.resolve({ value: undefined, done: true });
+  get ended(): boolean {
+    return this.#ended;
   }
 
-  return {
-    get ended() {
-      return ended;
-    },
-    push(event: T): void {
-      const waiter = waiters.shift();
-      if (waiter) waiter.resolve({ value: event, done: false });
-      else queue.push(event);
-    },
-    /** Queued events are still delivered, then the error once. */
-    end(error?: Error): void {
-      if (ended) return;
-      const waiter = error && waiters.shift();
-      if (waiter) waiter.reject(error);
-      else failure = error;
-      finish();
-    },
-    /** End without reporting a failure that no iterator has seen. */
-    close(): void {
-      failure = undefined;
-      finish();
-    },
-    next(): Promise<IteratorResult<T, undefined>> {
-      const event = queue.shift();
-      if (event !== undefined) return Promise.resolve({ value: event, done: false });
-      if (failure) {
-        const error = failure;
-        failure = undefined;
-        return Promise.reject(error);
-      }
-      if (ended) return Promise.resolve({ value: undefined, done: true });
-      return new Promise((resolve, reject) => {
-        waiters.push({ resolve, reject });
-      });
-    },
-  };
+  push(event: T): void {
+    const waiter = this.#waiters.shift();
+    if (waiter) waiter.resolve({ value: event, done: false });
+    else this.#queue.push(event);
+  }
+
+  /** Queued events are still delivered, then the error once. */
+  end(error?: Error): void {
+    if (this.#ended) return;
+    const waiter = error && this.#waiters.shift();
+    if (waiter) waiter.reject(error);
+    else this.#failure = error;
+    this.#finish();
+  }
+
+  /** End without reporting a failure that no iterator has seen. */
+  close(): void {
+    this.#failure = undefined;
+    this.#finish();
+  }
+
+  next(): Promise<IteratorResult<T, undefined>> {
+    const event = this.#queue.shift();
+    if (event !== undefined) return Promise.resolve({ value: event, done: false });
+    if (this.#failure) {
+      const error = this.#failure;
+      this.#failure = undefined;
+      return Promise.reject(error);
+    }
+    if (this.#ended) return Promise.resolve({ value: undefined, done: true });
+    return new Promise((resolve, reject) => {
+      this.#waiters.push({ resolve, reject });
+    });
+  }
+
+  #finish(): void {
+    this.#ended = true;
+    for (const waiter of this.#waiters.splice(0)) waiter.resolve({ value: undefined, done: true });
+  }
 }

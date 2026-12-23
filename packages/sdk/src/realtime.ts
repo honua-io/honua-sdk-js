@@ -3,7 +3,7 @@ import { HonuaCapabilityNotSupportedError, HonuaNetworkError } from "./errors.js
 import { createEventBus } from "./events.js";
 import { createGeofences } from "./geofences.js";
 import type { HttpTransport } from "./http.js";
-import { createPendingEvents } from "./pending-events.js";
+import { PendingEvents } from "./pending-events.js";
 import { type RequestContext, isStructured, parseBody, readBytes, rejectFailure } from "./server-reply.js";
 import type { FeatureDelta, HonuaEvent, HonuaStream, StreamOptions } from "./types.js";
 
@@ -28,7 +28,7 @@ export function createFeatureStream<P extends Record<string, unknown> = Record<s
 ): HonuaStream<P> {
   const bus = createEventBus();
   const controller = new AbortController();
-  const events = createPendingEvents<HonuaEvent<FeatureDelta<P>>>();
+  const events = new PendingEvents<HonuaEvent<FeatureDelta<P>>>();
   const { evaluateWatchers, registerZoneWatcher, clear } = createGeofences<P>(sourceId, bus, controller.signal);
 
   let closed = false;
@@ -276,7 +276,7 @@ export function createFeatureStream<P extends Record<string, unknown> = Record<s
 
     [Symbol.asyncIterator](): AsyncIterator<HonuaEvent<FeatureDelta<P>>> {
       return {
-        next: events.next,
+        next: () => events.next(),
         async return() {
           await close();
           return { value: undefined as any, done: true };
