@@ -66,14 +66,46 @@ it("GeoParquet: finds rows by a 64-bit whole number", async () => {
   expect(namesOf((await source.query({ filter: filter.eq("id", "9007199254740993") })).features)).toEqual(["Museum"]);
 });
 
-it.fails("GeoParquet: keeps the row that has no shape", async () => {
+it("GeoParquet: keeps the row that has no shape", async () => {
   const source = await honua.geoparquet(addressOf("places-wkb.parquet"));
   expect((await source.query()).features.map(placeOf)).toEqual(PLACES);
 });
 
-it.fails("GeoParquet: reads shapes in the native point encoding", async () => {
+it("GeoParquet: reads shapes in the native point encoding", async () => {
   const source = await honua.geoparquet(addressOf("places-point.parquet"));
-  expect((await source.query()).features.filter(positionOf).map(placeOf)).toEqual(MAPPED_PLACES);
+  expect((await source.query()).features.map(placeOf)).toEqual(PLACES);
+});
+
+const LINE = [
+  [-157, 21],
+  [-156, 20.5],
+  [-155, 20],
+];
+const RING = [
+  [-157, 20],
+  [-155, 20],
+  [-155, 22],
+  [-157, 20],
+];
+const HOLE = [
+  [-156, 20.5],
+  [-155.5, 20.5],
+  [-155.5, 21],
+  [-156, 20.5],
+];
+
+it.each([
+  ["LineString", LINE],
+  ["Polygon", [RING, HOLE]],
+  ["MultiPoint", LINE],
+  ["MultiLineString", [LINE, HOLE]],
+  ["MultiPolygon", [[RING, HOLE], [HOLE]]],
+])("GeoParquet: reads shapes in the native %s encoding", async (type, coordinates) => {
+  const source = await honua.geoparquet(addressOf(`shapes-${type.toLowerCase()}.parquet`));
+  const { features } = await source.query();
+  expect(features.map(({ geometry }) => geometry)).toEqual([{ type, coordinates }, null]);
+  expect(await source.count()).toBe(features.length);
+  expect((await source.query({ bbox: [-155.2, 19.9, -154, 20.1] })).features.map(({ id }) => id)).toEqual([1]);
 });
 
 const mappedPlaceOf = (feature: Feature) => ({ name: feature.properties?.name, position: positionOf(feature) });

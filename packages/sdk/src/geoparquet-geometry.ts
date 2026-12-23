@@ -1,0 +1,72 @@
+import type { Geometry, Position } from "geojson";
+import { HonuaCapabilityNotSupportedError, HonuaValidationError } from "./errors.js";
+import { decodeWkb } from "./wkb.js";
+
+const NATIVE_TYPES = {
+  point: "Point",
+  linestring: "LineString",
+  polygon: "Polygon",
+  multipoint: "MultiPoint",
+  multilinestring: "MultiLineString",
+  multipolygon: "MultiPolygon",
+} as const;
+type NativeEncoding = keyof typeof NATIVE_TYPES;
+
+/** WKB in a geometry column, or in a column of a Parquet geometry type. */
+const WKB_ENCODINGS = new Set(["wkb", "geometry", "geography"]);
+
+export interface GeometryColumn {
+  readonly name: string;
+  /** Whether the file says that the column holds shapes. */
+  readonly isDeclared: boolean;
+  readonly encoding?: string;
+}
+
+const isNative = (encoding = ""): encoding is NativeEncoding => Object.hasOwn(NATIVE_TYPES, encoding);
+
+export function requireReadableEncoding({ encoding }: GeometryColumn, sourceId: string): void {
+  if (encoding === undefined || isNative(encoding) || WKB_ENCODINGS.has(encoding.toLowerCase())) return;
+  throw new HonuaCapabilityNotSupportedError(`geometry encoding "${encoding}"`, "geoparquet", sourceId);
+}
+
+interface NativePosition {
+  readonly x: number | null;
+  readonly y: number | null;
+  readonly z?: number | null;
+}
+type NativeShape = NativePosition | readonly NativeShape[];
+type Coordinates = Position | Coordinates[];
+
+function nativeCoordinates(shape: NativeShape): Coordinates {
+  if (Array.isArray(shape)) return shape.map(nativeCoordinates);
+  const { x, y, z } = shape as NativePosition;
+  return [x, y, z].filter((ordinate) => ordinate != null) as Position;
+}
+
+function nativeGeometry(shape: NativeShape, encoding: NativeEncoding): Geometry | null {
+  const coordinates = nativeCoordinates(shape);
+  const isEmptyPoint = encoding === "point" && !coordinates.slice(0, 2).every(Number.isFinite);
+  return isEmptyPoint || !coordinates.length ? null : ({ type: NATIVE_TYPES[encoding], coordinates } as Geometry);
+}
+
+function bytesOf(value: unknown): Uint8Array | undefined {
+  if (value instanceof ArrayBuffer) return new Uint8Array(value);
+  return ArrayBuffer.isView(value) ? new Uint8Array(value.buffer, value.byteOffset, value.byteLength) : undefined;
+}
+
+const isGeometry = (value: unknown): value is Geometry =>
+  typeof value === "object" && value !== null && typeof (value as { type?: unknown }).type === "string";
+
+/** The shape in a cell: null when the row has none, undefined when an undeclared column holds something else. */
+export function readGeometry(
+  value: unknown,
+  { name, encoding, isDeclared }: GeometryColumn,
+): Geometry | null | undefined {
+  if (value == null) return null;
+  if (isNative(encoding)) return nativeGeometry(value as NativeShape, encoding);
+  const bytes = bytesOf(value);
+  if (bytes) return decodeWkb(bytes);
+  if (isGeometry(value)) return value;
+  if (!isDeclared) return undefined;
+  throw new HonuaValidationError(`Cannot read the shape of a row in the geometry column "${name}"`);
+}
