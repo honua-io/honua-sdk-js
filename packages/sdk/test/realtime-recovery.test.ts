@@ -162,6 +162,24 @@ describe("a lost connection", () => {
     expect((await take(stream, 3)).map(({ id }) => id)).toEqual([1, 2, 3]);
     expect(cursors()).toEqual([undefined, "features:2"]);
   });
+
+  it("resumes after the last id, also when that id came without a change", async () => {
+    const { stream } = follow([send(change(1), "id: features:7\n\n"), stay(change(8))]);
+    expect((await take(stream, 2)).map(({ id }) => id)).toEqual([1, 8]);
+    expect(cursors()).toEqual([undefined, "features:7"]);
+  });
+
+  it("starts without a cursor once the server has cleared the id", async () => {
+    const { stream } = follow([send(change(1), "id:\n\n"), stay(change(2))]);
+    await take(stream, 2);
+    expect(cursors()).toEqual([undefined, undefined]);
+  });
+
+  it("counts an id as a sign that the server still sends", async () => {
+    const { states } = follow([refuse(503), send("id: features:7\n\n"), stay()]);
+    await vi.waitFor(() => expect(requests).toHaveLength(3));
+    expect(states.flatMap(({ attempt }) => attempt ?? [])).toEqual([1, 1]);
+  });
 });
 
 describe("a gap in the messages", () => {
