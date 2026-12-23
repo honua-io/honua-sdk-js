@@ -1,3 +1,4 @@
+import { HonuaHttpError } from "@honua/sdk";
 import { queryAll } from "@honua/sdk/query";
 import { describe, expect, it } from "vitest";
 import { grpcRefusal, openGrpcLayer } from "./support/grpc-server.js";
@@ -35,5 +36,17 @@ describe("a page size above the server's maximum", () => {
   it("keeps a refusal that has another cause", async () => {
     const { source } = openGrpcLayer(() => grpcRefusal(3, "No such field"), { maxRecordCount: MAXIMUM });
     await expect(source.query({ limit: 1 })).rejects.toThrow("No such field");
+  });
+});
+
+describe("a reply that claims success but is not gRPC-Web", () => {
+  it.each([
+    ["error object", '{"error":{"code":498,"message":"The token has expired"}}', "The token has expired"],
+    ["problem document", '{"title":"Gone","status":410,"detail":"The layer was removed"}', "The layer was removed"],
+    ["plain text", "Upstream is restarting", "Upstream is restarting"],
+  ])("raises what the %s says", async (_kind, body, explanation) => {
+    const refusal = openGrpcLayer(() => new Response(body)).source.query();
+    await expect(refusal).rejects.toBeInstanceOf(HonuaHttpError);
+    await expect(refusal).rejects.toThrow(explanation);
   });
 });

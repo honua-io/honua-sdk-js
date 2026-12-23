@@ -57,6 +57,11 @@ export async function readRefusal(response: Response, request: RequestContext): 
   return (await loadErrorReader()).serverError({ status, statusText, body }, request);
 }
 
+/** Explain a reply that claims success but is not in the protocol of the request, such as an error page of a proxy. */
+export async function foreignReply(text: string, request: RequestContext): Promise<HonuaError> {
+  return (await loadErrorReader()).serverError({ status: 200, body: parseBody(text) }, request);
+}
+
 export async function readGrpcStatus(status: number, message: string, request: RequestContext): Promise<HonuaError> {
   return (await loadErrorReader()).grpcError(status, message, request);
 }
