@@ -4,7 +4,7 @@ import { createAdminClient } from "@honua/sdk/admin";
 import { queryODataCollection } from "@honua/sdk/odata";
 import { queryAll } from "@honua/sdk/query";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { LAYERS, environment, expected } from "./environment.js";
+import { LAYERS, environment, expected, storedExtent } from "./environment.js";
 import { type Transport, connect, idsHash, objectIdField, objectIdOf, openLayer } from "./sources.js";
 
 const TRANSPORTS = ["geoservices-rest", "ogc-features", "odata", "grpc", "wfs", "stac"] as const;
@@ -83,16 +83,9 @@ each("counts filtered rows", ["ogc-features", "stac"], async (transport) => {
 
 each("finds the extent", [], async (transport) => {
   const extent = await (await open(transport, "edge")).extent();
-  expect(extent).toHaveLength(4);
-  const [west, south, east, north] = extent as [number, number, number, number];
-  expect(west).toBeLessThan(east);
-  expect(south).toBeLessThan(north);
-  const outside = (await queryAll(await open("geoservices-rest", "edge"))).features.filter(
-    ({ geometry }) =>
-      geometry?.type === "Polygon" &&
-      geometry.coordinates[0].some(([x, y]) => x < west || x > east || y < south || y > north),
-  );
-  expect(outside).toEqual([]);
+  const stored = await storedExtent("edge");
+  expect(extent).toHaveLength(stored.length);
+  for (const [i, bound] of stored.entries()) expect(extent?.[i]).toBeCloseTo(bound, 6);
 });
 
 each("returns only the selected fields", ["ogc-features", "stac"], async (transport) => {

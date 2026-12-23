@@ -52,6 +52,10 @@ export function editOnServer(): void {
 
 export const layerUrl = (layer: LayerName, base = environment.proxyUrl) => `${base}/${SERVICE_PATH}/${LAYERS[layer]}`;
 
+/** Whole numbers that a JavaScript number cannot hold stay text. */
+const keepWholeNumbers = (_key: string, value: unknown, { source }: { source: string }) =>
+  typeof value === "number" && !Number.isSafeInteger(value) && /^-?\d+$/.test(source) ? source : value;
+
 /** Read stored rows with plain HTTP, past the SDK and the proxy, to judge what an edit really did. */
 async function queryServer(layer: LayerName, parameters: Record<string, string>) {
   const query = new URLSearchParams({
@@ -64,7 +68,7 @@ async function queryServer(layer: LayerName, parameters: Record<string, string>)
   const response = await fetch(`${layerUrl(layer, environment.serverUrl)}/query?${query}`, {
     headers: { "X-API-Key": environment.apiKey },
   });
-  const body = await response.json();
+  const body = JSON.parse(await response.text(), keepWholeNumbers);
   if (!response.ok || body.error)
     throw new Error(`The server could not be read: ${JSON.stringify(body.error ?? body)}`);
   return body;
@@ -79,6 +83,11 @@ export async function storedRows(layer: LayerName, where = "1=1"): Promise<reado
   const { features, exceededTransferLimit } = await queryServer(layer, { where });
   if (exceededTransferLimit) throw new Error("The check needs every row and received one page");
   return features;
+}
+
+export async function storedExtent(layer: LayerName): Promise<readonly [number, number, number, number]> {
+  const { extent } = await queryServer(layer, { returnExtentOnly: "true", outSR: "4326" });
+  return [extent.xmin, extent.ymin, extent.xmax, extent.ymax];
 }
 
 export async function storedCount(layer: LayerName, where = "1=1"): Promise<number> {

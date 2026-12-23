@@ -138,7 +138,7 @@ export const isolateBadEdit: Scenario = async (run) => {
   const rejected = isReplica ? await replicaKeepsGoodEdits(run, edits) : await queueWithOneBadEdit(run);
   const applied = await storedRows("editable", "status = 'queued'");
   run.observe({
-    appliedIds: applied.map(({ attributes }) => attributes.objectid).sort(),
+    appliedIds: applied.map(({ attributes }) => Number(attributes.objectid)).sort((a, b) => a - b),
     rejectedIds: rejected.sort((a, b) => a - b),
     rowCount: await storedCount("editable"),
     deletedRowCount: await storedCount("editable", `objectid IN (${DELETED_ROWS.join(",")})`),

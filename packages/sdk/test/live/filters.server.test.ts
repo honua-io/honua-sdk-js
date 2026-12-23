@@ -3,8 +3,8 @@ import { filter } from "@honua/sdk";
 import { queryAll } from "@honua/sdk/query";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { rowNamed } from "./edit-cases.js";
-import { type LayerName, resetData, storedCount } from "./environment.js";
-import { type Transport, connect, openLayer } from "./sources.js";
+import { type LayerName, resetData, storedRows } from "./environment.js";
+import { type Transport, connect, idsHash, openLayer } from "./sources.js";
 
 const TRANSPORTS = ["geoservices-rest", "ogc-features", "odata", "grpc", "wfs"] as const;
 
@@ -14,6 +14,7 @@ interface FilterCase {
   readonly expr: FilterExpr;
   /** The same condition, written by hand for the server. */
   readonly where: string;
+  readonly selectsNothing?: true;
   /** Transports that still select other rows. The case must fail there until that is fixed. */
   readonly broken?: readonly Transport[];
 }
@@ -37,7 +38,7 @@ const CASES: readonly FilterCase[] = [
     expr: filter.in("name", ["editable 1", "editable 2", "absent"]),
     where: "name IN ('editable 1', 'editable 2')",
   },
-  { name: "in an empty list", layer: "editable", expr: filter.in("name", []), where: "1 = 0" },
+  { name: "in an empty list", layer: "editable", expr: filter.in("name", []), where: "1 = 0", selectsNothing: true },
   {
     name: "like a start",
     layer: "editable",
@@ -82,7 +83,7 @@ const CASES: readonly FilterCase[] = [
     where: "NOT (status = 'open' OR amount < 100)",
   },
   { name: "an empty AND group", layer: "editable", expr: filter.and(), where: "1 = 1" },
-  { name: "an empty OR group", layer: "editable", expr: filter.or(), where: "1 = 0" },
+  { name: "an empty OR group", layer: "editable", expr: filter.or(), where: "1 = 0", selectsNothing: true },
   {
     name: "between dates",
     layer: "points_50k",
@@ -104,13 +105,16 @@ afterAll(async () => {
   await client.dispose();
 });
 
-for (const { name, layer, expr, where, broken = [] } of CASES) {
+for (const { name, layer, expr, where, selectsNothing = false, broken = [] } of CASES) {
   for (const transport of TRANSPORTS) {
     const register = broken.includes(transport) ? it.fails : it;
     register(`selects the rows of ${name} over ${transport}`, async () => {
       const source = await openLayer({ transport, layer, client });
       const { features } = await queryAll(source, { filter: expr });
-      expect(features).toHaveLength(await storedCount(layer, where));
+      const stored = (await storedRows(layer, where)).map(({ attributes }) => ({ id: String(attributes.objectid) }));
+      expect(stored.length === 0).toBe(selectsNothing);
+      expect(features).toHaveLength(stored.length);
+      expect(idsHash(features)).toBe(idsHash(stored));
     });
   }
 }

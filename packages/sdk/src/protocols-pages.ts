@@ -86,7 +86,7 @@ export async function readPage<P extends Record<string, unknown>>(
   const start = performance.now();
   const { url, pushdown } = buildQueryUrl(query, ctx);
   const meta = { sourceId: ctx.id, protocol: ctx.protocol, start, pushdown };
-  if (query.limit === 0) return { result: makeQueryResult<P>(meta, { features: [], truncated: false }) };
+  if (query.limit === 0) return { result: makeQueryResult<P>(meta, { features: [], truncated: true }) };
   const { payload, effectiveUrl, seen, requested } = await fetchPage(url, ctx, state);
   const features = await pageFeatures<P>(payload, effectiveUrl, ctx);
   seen?.add(requested).add(effectiveUrl);
@@ -104,7 +104,7 @@ export async function readPage<P extends Record<string, unknown>>(
   const { delivered = 0 } = state;
   // An OData limit counts the rows of all linked pages together. Elsewhere it is the size of each page.
   const isSharedLimit = ctx.protocol === "odata" && query.limit !== undefined;
-  const wanted = isSharedLimit ? { ...query, limit: query.limit - delivered } : query;
+  const wanted = isSharedLimit ? { ...query, limit: Math.max(0, query.limit - delivered) } : query;
   const { offset, truncated, nextOffset } = continuation(payload, wanted, { link, received, matched });
   const result = makeQueryResult(meta, { features, truncated, nextOffset });
   const track = state.track ?? trackPages(offset);

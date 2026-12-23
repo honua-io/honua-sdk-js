@@ -71,6 +71,8 @@ function runsAtTier({ tier, tierOverrides = [] }: ListedScenario, values: Parame
   return TIERS.indexOf(override?.tier ?? tier) <= TIERS.indexOf(environment.tier);
 }
 
+if (!TIERS.includes(environment.tier)) throw new Error(`Unknown tier "${environment.tier}"`);
+
 /** Every combination that the suite lists for this SDK. */
 function listCases(): ScenarioCase[] {
   const readPaths: Record<string, readonly string[]> = readSuiteFile("sdks.v1.json").sdks[SDK].readPaths;
@@ -108,7 +110,6 @@ async function play(run: ScenarioRun): Promise<void> {
   } catch (error) {
     run.problems.push(describeError(error));
   } finally {
-    if (!ONLY_READS.has(scenario)) await clearFaults();
     await run.dispose();
   }
 }

@@ -57,7 +57,7 @@ async function* pagesOf(source: HonuaSource, query: HonuaQuery): AsyncGenerator<
 
 async function downloadReplica(run: ScenarioRun): Promise<{ id: string }[]> {
   const { initialLayers } = await createReplica(run.connect(), SERVICE, {
-    replicaName: `page-size-${run.parameters.pageSize}`,
+    replicaName: `page size ${run.parameters.pageSize} ${crypto.randomUUID()}`,
     layers: [LAYERS.replica],
     syncModel: "perLayer",
   });

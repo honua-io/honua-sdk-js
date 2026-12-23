@@ -74,7 +74,7 @@ export const explainFailures: Scenario = async (run) => {
     run.notes.push(`The server said "${explanation}" and the SDK said "${text}"`);
     run.observe({
       typedError: isHonuaError(error),
-      serverMessageIncluded: explanation !== undefined && text.includes(explanation.replace(/\.$/, "")),
+      serverMessageIncluded: explanation ? text.includes(explanation.replace(/\.$/, "")) : false,
       rowCount: 0,
       fileCount: 0,
     });
@@ -95,7 +95,9 @@ async function leadAway(run: ScenarioRun): Promise<void> {
     await source.query({ limit: 1 });
   } else {
     await armFault({ kind: "next-link", times: "until-cleared" });
-    await (await source.query()).nextPage?.();
+    const page = await source.query();
+    if (!page.nextPage) throw new Error("The first page led nowhere");
+    await page.nextPage();
   }
 }
 

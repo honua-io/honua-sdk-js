@@ -103,14 +103,14 @@ jobs:
           SDK_CONFORMANCE_ENVIRONMENT: ${{ steps.server.outputs.environment-path }}
 
       - name: Save the server log
-        if: failure()
+        if: failure() && steps.server.outcome == 'success'
         run: |
           jq -r '.containers[]' "$RUNNER_TEMP/sdk-conformance/resources.json" | while read -r container; do
             docker logs "$container" > "$RUNNER_TEMP/$container.log" 2>&1
           done
 
       - name: Upload the server log
-        if: failure()
+        if: failure() && steps.server.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: real-server-log
@@ -148,14 +148,14 @@ jobs:
           ENVIRONMENT: ${{ steps.server.outputs.environment-path }}
 
       - name: Save the server log
-        if: failure()
+        if: always() && steps.server.outcome == 'success'
         run: |
           jq -r '.containers[]' "$RUNNER_TEMP/sdk-conformance/resources.json" | while read -r container; do
             docker logs "$container" > "$RUNNER_TEMP/$container.log" 2>&1
           done
 
       - name: Upload the server log
-        if: failure()
+        if: always() && steps.server.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: conformance-server-log
