@@ -8,11 +8,12 @@ import {
   isHonuaError,
 } from "@honua/sdk";
 import { createAdminClient } from "@honua/sdk/admin";
-import { openStaticCatalog } from "@honua/sdk/cloud-native";
+import { inspectCopcHeader, openFlatGeobufSource, openStaticCatalog } from "@honua/sdk/cloud-native";
 import { fetchCoverageSubset } from "@honua/sdk/coverages";
 import { callGrpcWebUnary } from "@honua/sdk/grpc-web";
 import { queryODataCollection } from "@honua/sdk/odata";
 import { queryAll } from "@honua/sdk/query";
+import { readZarrChunk } from "@honua/sdk/zarr";
 import { expect, it, vi } from "vitest";
 import { findUnreadHttpErrors } from "../../../scripts/lib/request-path.mjs";
 import { createDuckDbAggregationProvider } from "../src/duckdb/index.js";
@@ -93,6 +94,8 @@ it("leaves replies alone that only resemble an error", async () => {
     { code: 404, type: "station" },
     { services: [], error: [] },
     { status: "ok", code: "HEALTHY" },
+    { services: [], error: "3 services were left out", code: 7 },
+    { services: [], success: true, message: "3 services" },
   ];
   for (const reply of replies) {
     const client = createHonua({ baseUrl, fetch: async () => Response.json(reply) });
@@ -158,6 +161,70 @@ it("finds the refusal behind a neutral or named code", async () => {
   for (const [body, expected] of refusals) {
     const client = createHonua({ baseUrl, retries: 0, fetch: async () => Response.json(body) });
     expect(await rejection(createAdminClient(client).listServices())).toMatchObject(expected);
+  }
+});
+
+const bareRefusal = { error: "The token has expired", code: 498 };
+
+const BARE_REFUSALS: readonly [object, object][] = [
+  [bareRefusal, { kind: "auth", status: 498, serverCode: "498", message: "The token has expired" }],
+  [
+    { error: "Too many rows", code: 1021 },
+    { status: 500, serverCode: "1021", message: "Too many rows" },
+  ],
+  [
+    { error: "Not found", status: 404, path: "/parks" },
+    { kind: "not_found", message: "Not found" },
+  ],
+  [
+    { error: "Forbidden", code: 403, features: [], items: [], value: [] },
+    { kind: "auth", message: "Forbidden" },
+  ],
+  [
+    { error: true, message: "Layer is offline" },
+    { status: 500, message: "Layer is offline" },
+  ],
+  [
+    { success: false, data: null, message: "Layer is offline" },
+    { status: 500, message: "Layer is offline" },
+  ],
+];
+it.each(Object.keys(READERS) as ErrorReply["from"][])(
+  "rejects an error text with its code sent with 200 to %s",
+  async (from) => {
+    for (const [body, expected] of BARE_REFUSALS) {
+      const client = createHonua({ baseUrl, retries: 0, fetch: async () => Response.json(body) });
+      expect(await rejection(READERS[from](client))).toMatchObject(expected);
+    }
+  },
+);
+
+const FILE_READERS: Readonly<Record<string, (client: HonuaClient) => Promise<unknown>>> = {
+  "a GeoJSON file": async (client) => (await client.open(`${baseUrl}/parks.geojson`)).query(),
+  "a FlatGeobuf file": (client) =>
+    openFlatGeobufSource(client, `${baseUrl}/parks.fgb`, { driver: { async *deserialize() {} } }).query(),
+  "a GeoParquet file": async (client) =>
+    (await client.geoparquet(`${baseUrl}/parks.parquet`, { driver: {} as never })).query(),
+  "a PMTiles archive": async (client) => (await client.pmtiles(`${baseUrl}/parks.pmtiles`)).inspect(),
+  "a COG": async (client) => (await client.cog(`${baseUrl}/dem.tif`, { driver: {} })).inspect(),
+  "a COPC header": (client) => inspectCopcHeader(client, `${baseUrl}/points.copc.laz`),
+  "a Zarr chunk": (client) => readZarrChunk(client, `${baseUrl}/grid.zarr`, { coords: [0] }),
+  "a gRPC-Web call": (client) => callGrpcWebUnary(client, "/s/M", new Uint8Array()),
+  "an event stream": async (client) => {
+    const url = `${baseUrl}/events`;
+    return (await client.stream(url, { url, reconnect: false }))[Symbol.asyncIterator]().next();
+  },
+};
+it.each(Object.keys(FILE_READERS))("rejects an error sent with 200 in place of %s", async (name) => {
+  const client = createHonua({ baseUrl, retries: 0, fetch: async () => Response.json(bareRefusal) });
+  expect(await rejection(FILE_READERS[name](client))).toMatchObject(BARE_REFUSALS[0][1]);
+});
+
+it("gives the server's explanation as the cause when an edit is answered with an error", async () => {
+  const client = createHonua({ baseUrl, fetch: async () => Response.json(bareRefusal) });
+  for (const protocol of ["geoservices", "honua"] as const) {
+    const error = await rejection(client.layer("parks", 0, { protocol }).applyEdits({ deletes: [1] }));
+    expect(error).toMatchObject({ code: "honua.edit.indeterminate", cause: { message: bareRefusal.error } });
   }
 });
 

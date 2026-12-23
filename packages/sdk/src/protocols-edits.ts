@@ -1,7 +1,9 @@
 import { indeterminateEdit, indeterminateEditError, isLostReply, verifyReceipt } from "./edit-receipts.js";
+import { HonuaValidationError } from "./errors.js";
 import { parseFeatureJson } from "./feature-json.js";
 import { type HttpTransport, operationPath } from "./http.js";
 import { toGsGeom } from "./protocols.js";
+import { failureIn, parseBody } from "./server-reply.js";
 import type {
   EditItemResult,
   EditOptions,
@@ -68,6 +70,21 @@ function parseJsonEdits(
   if (raw.success !== undefined && (typeof raw.success !== "boolean" || (!raw.success && !failed))) indeterminateEdit();
   const committed = raw.committed ?? (!rollbackOnFailure || !failed);
   return verifyReceipt(edits, { rollbackOnFailure, committed, adds, updates, deletes });
+}
+
+/** An edit that was answered with an error keeps an unknown outcome; the server's explanation is the cause. */
+async function readJsonReceipt(
+  reply: { readonly text: string; readonly url: string },
+  edits: FeatureEdits,
+  context: { protocol: SourceProtocol; rollbackOnFailure: boolean },
+): Promise<EditResult> {
+  try {
+    return parseJsonEdits(reply.text, edits, context);
+  } catch (error) {
+    const cause = await failureIn(parseBody(reply.text), { url: reply.url, method: "POST" });
+    if (!cause || !(error instanceof HonuaValidationError)) throw error;
+    throw new HonuaValidationError(error.message, { code: error.code, cause });
+  }
 }
 
 function buildRemoteEditPayload<P extends Record<string, unknown>>(
@@ -157,7 +174,7 @@ async function postWfs(
   });
   const text = await sendEdits(ctx.transport, { url: ctx.base, headers, body, signal, isRepeatable: false });
   return text.trimStart().startsWith("{")
-    ? parseJsonEdits(text, edits, { protocol: ctx.protocol, rollbackOnFailure })
+    ? readJsonReceipt({ text, url: ctx.base }, edits, { protocol: ctx.protocol, rollbackOnFailure })
     : parseWfsTransactionResponse(text, edits, { rollbackOnFailure });
 }
 
@@ -181,5 +198,5 @@ export async function postEdits(edits: FeatureEdits, editOpts: EditOptions, ctx:
     signal,
     isRepeatable: Boolean(headers["Idempotency-Key"]),
   });
-  return parseJsonEdits(text, edits, { protocol, rollbackOnFailure });
+  return readJsonReceipt({ text, url: payload.endpoint }, edits, { protocol, rollbackOnFailure });
 }

@@ -1,5 +1,5 @@
 import { clientTransport } from "../http.js";
-import { readReply } from "../server-reply.js";
+import { parseBody, readReply, rejectFailure } from "../server-reply.js";
 import type { HonuaClient } from "../types.js";
 
 export interface AdminServiceSummary {
@@ -120,6 +120,7 @@ export function createAdminClient(client: HonuaClient): HonuaAdminClient {
             return readReply<AdminHealthStatus>(response, request);
           }
           const text = (await response.text()).trim();
+          await rejectFailure(parseBody(text), request);
           return { status: text || (response.ok ? "Ready" : "Not Ready") };
         },
       );

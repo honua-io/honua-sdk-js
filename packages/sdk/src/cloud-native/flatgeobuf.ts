@@ -3,6 +3,7 @@ import { HonuaCapabilityNotSupportedError } from "../errors.js";
 import { applyQueryInMemory, computeFeaturesBBox } from "../filter.js";
 import { type HttpTransport, clientTransport } from "../http.js";
 import { makeQueryResult } from "../protocols-result.js";
+import { readBytes } from "../server-reply.js";
 import type { HonuaClient, HonuaQuery, HonuaSource, QueryFeature, SourceMetadata } from "../types.js";
 import type { FlatGeobufDriverLike, FlatGeobufOptions } from "./types.js";
 
@@ -31,7 +32,7 @@ async function readFlatGeobuf<P extends Record<string, unknown>>(
   const bytes = await transport.request(
     url,
     { headers: options.headers, signal },
-    async (response) => new Uint8Array(await response.arrayBuffer()),
+    async (...reply) => new Uint8Array(await readBytes(...reply)),
   );
   const features: QueryFeature<P>[] = [];
   for await (const feature of driver.deserialize(bytes)) features.push(feature as QueryFeature<P>);

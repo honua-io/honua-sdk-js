@@ -19,7 +19,7 @@ import type {
 import { parseFeatureJson } from "./feature-json.js";
 import { createGrpcSource } from "./grpc-web/source.js";
 import { layerAddress } from "./layer.js";
-import { readReply } from "./server-reply.js";
+import { type RequestContext, readReply, rejectFailure } from "./server-reply.js";
 import { DEFAULT_CAPS, remoteCapabilities, requireCap } from "./source-capabilities.js";
 
 const CRS84 = "OGC:CRS84";
@@ -223,6 +223,13 @@ type RemoteOptions = OpenOptions & {
 const isStaticFile = (protocol: SourceProtocol, url: string): boolean =>
   protocol === "geojson" || (protocol === "stac" && /\.json(?:[?#].*)?$/i.test(url));
 
+/** Read a GeoJSON file, whose extra members may have any name, or the failure a server sent instead. */
+async function readFile(response: Response, request: RequestContext): Promise<Record<string, unknown>> {
+  const file = parseFeatureJson(await response.text());
+  if (!Array.isArray(file.features)) await rejectFailure(file, request);
+  return file;
+}
+
 function remoteReader(base: string, transport: HttpTransport, options: RemoteOptions) {
   const isFile = isStaticFile(options.protocol, base);
   const isGs = options.protocol === "geoservices";
@@ -237,7 +244,7 @@ function remoteReader(base: string, transport: HttpTransport, options: RemoteOpt
       },
       async (response, request) => {
         const payload = isFile
-          ? parseFeatureJson(await response.text())
+          ? await readFile(response, request)
           : await readReply<Record<string, unknown>>(response, request, parseFeatureJson);
         return { payload, url: response.url || u };
       },

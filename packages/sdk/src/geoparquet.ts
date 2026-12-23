@@ -12,6 +12,7 @@ import {
   toBBox,
 } from "./geoparquet-meta.js";
 import type { HttpTransport } from "./http.js";
+import { readBytes } from "./server-reply.js";
 import type {
   FilterExpr,
   HonuaQuery,
@@ -189,8 +190,8 @@ function createRangeFetcher(
       const e = Math.min(byteLength, Math.floor(end ?? byteLength));
       if (e <= s) return new ArrayBuffer(0);
       const range = { ...headers, Range: `bytes=${s}-${e - 1}` };
-      return transport.request(url, { headers: range, signal }, async (response) => {
-        const bytes = await response.arrayBuffer();
+      return transport.request(url, { headers: range, signal }, async (response, request) => {
+        const bytes = await readBytes(response, request);
         return response.status === 206 ? bytes : bytes.slice(s, e);
       });
     },
@@ -228,10 +229,10 @@ async function openByHead(file: ParquetFileRequest): Promise<OpenedParquetFile |
 async function openByRange(file: ParquetFileRequest): Promise<OpenedParquetFile | undefined> {
   const { url, transport, headers, signal } = file;
   const range = { ...headers, Range: "bytes=0-0" };
-  const probe = await transport.request(url, { headers: range, signal, retries: 0 }, async (response) => ({
+  const probe = await transport.request(url, { headers: range, signal, retries: 0 }, async (response, request) => ({
     status: response.status,
     contentRange: response.headers.get("content-range") ?? "",
-    buffer: await response.arrayBuffer(),
+    buffer: await readBytes(response, request),
   }));
   if (probe.status === 200) return { source: { kind: "buffer", buffer: probe.buffer }, ranged: false };
   if (probe.status !== 206) return undefined;
@@ -249,7 +250,7 @@ async function openParquetFile(file: ParquetFileRequest): Promise<OpenedParquetF
       if (signal?.aborted) throw error;
     }
   }
-  const buffer = await transport.request(url, { headers, signal }, (response) => response.arrayBuffer());
+  const buffer = await transport.request(url, { headers, signal }, readBytes);
   return { source: { kind: "buffer", buffer }, ranged: false };
 }
 

@@ -131,7 +131,7 @@ Register `honua.on("map.ready", handler)` before mounting. The client receives e
 
 ### Errors
 
-Every failed call rejects with a `HonuaError`, whatever protocol the server answered in. A failure sent with a 200 status rejects too.
+Every failed call rejects with a `HonuaError`, whatever protocol the server answered in. A failure sent with a 200 status rejects too, also when it arrives in place of a file, a tile or a stream. For an edit, see `honua.edit.indeterminate` below: the server's explanation is its `cause`.
 
 | Field | Content |
 | --- | --- |

@@ -1,6 +1,7 @@
 import type { BBox } from "geojson";
 import { HonuaCapabilityNotSupportedError, HonuaValidationError } from "./errors.js";
 import { type HttpTransport, type SourceAccess, withSourceAccess } from "./http.js";
+import { readBytes } from "./server-reply.js";
 import type { HonuaSource, OpenOptions, SourceMetadata } from "./types.js";
 
 const PMTILES_MAGIC = "PMTiles";
@@ -97,7 +98,7 @@ function archiveReader(
     async getBytes(...[offset, length, signal, etag]: [number, number, AbortSignal?, string?]) {
       const cache = changed ? "reload" : cannotCacheRanges() ? "no-store" : undefined;
       const range = { ...headers, Range: `bytes=${offset}-${offset + length - 1}` };
-      const bytes = await transport.request(url, { headers: range, signal, cache }, async (response) => {
+      const bytes = await transport.request(url, { headers: range, signal, cache }, async (response, request) => {
         const size = Number(response.headers.get("content-length") ?? Number.NaN);
         if (response.status !== 206 && !(size <= length)) {
           await response.body?.cancel();
@@ -105,7 +106,7 @@ function archiveReader(
         }
         const tag = response.headers.get("etag");
         return {
-          data: await response.arrayBuffer(),
+          data: await readBytes(response, request),
           etag: tag?.startsWith("W/") ? undefined : (tag ?? undefined),
           cacheControl: response.headers.get("cache-control") ?? undefined,
           expires: response.headers.get("expires") ?? undefined,
@@ -157,7 +158,7 @@ export function createPMTilesSource<P extends Record<string, unknown> = Record<s
       const header = await transport.request(
         url,
         { headers: { Range: "bytes=0-126", ...options.headers }, signal: opts?.signal ?? options.signal },
-        async (response) => parsePMTilesHeader(await response.arrayBuffer()),
+        async (...reply) => parsePMTilesHeader(await readBytes(...reply)),
       );
       cached = {
         id,

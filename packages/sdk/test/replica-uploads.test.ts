@@ -104,11 +104,14 @@ it.each([200, 400])("shows the server's own error with HTTP %i and accepts corre
   expect(server.requests[1].key).not.toBe(server.requests[0].key);
 });
 
-it("accepts corrected edits after the server reports an unsuccessful sync", async () => {
-  const server = replicaServer([() => Response.json({ success: false })]);
+it.each([
+  [{ success: false }, "success=true"],
+  [{ success: false, message: "Layer 0 is read-only" }, "Layer 0 is read-only"],
+])("accepts corrected edits after the unsuccessful sync %j", async (reply, message) => {
+  const server = replicaServer([() => Response.json(reply)]);
   const { store } = openStore();
   await using client = createHonua({ baseUrl, fetch: server.fetch });
-  await expect(syncReplica(client, "Demo", { ...upload, store, edits })).rejects.toThrow("success=true");
+  await expect(syncReplica(client, "Demo", { ...upload, store, edits })).rejects.toThrow(message);
   await syncReplica(client, "Demo", { ...upload, store, edits: otherEdits });
   expect(server.applied).toEqual(otherEdits);
 });
