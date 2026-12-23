@@ -205,12 +205,13 @@ async function saveDownload(
 
 function readSyncReply(
   body: Record<string, unknown>,
+  direction: ReplicaSyncDirection,
   existing?: ReplicaCheckpoint | null,
 ): Omit<SyncReplicaResult, "replicaId" | "direction"> {
   const model = existing?.syncModel ?? (body.layerServerGens != null ? "perLayer" : "perReplica");
   return {
     ...replicaGenerations(body, model, existing?.layers ?? []),
-    edits: readEdits(body.edits),
+    edits: direction === "upload" ? optionalRecords(body.edits, "edits") : readEdits(body.edits),
     conflicts: optionalRecords(body.conflicts, "conflicts"),
     exceededTransferLimit: moreRowsRemain(body),
     fullResyncRequired: body.fullResyncRequired === true,
@@ -251,7 +252,7 @@ export async function syncReplica(
   const { existing, direction, body } = await (options.direction === "download"
     ? exchange()
     : withUploadLock(replicaId, exchange));
-  const result = { replicaId, direction, ...readSyncReply(body, existing) };
+  const result = { replicaId, direction, ...readSyncReply(body, direction, existing) };
   // An upload can echo a newer server generation even if a previous download failed locally.
   if (direction === "upload") return result;
   return saveDownload(result, options, syncedCheckpoint(serviceId, existing, result));

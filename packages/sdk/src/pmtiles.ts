@@ -1,7 +1,7 @@
 import type { BBox } from "geojson";
 import { HonuaCapabilityNotSupportedError, HonuaValidationError } from "./errors.js";
 import { type HttpTransport, type SourceAccess, withSourceAccess } from "./http.js";
-import { readBytes } from "./server-reply.js";
+import { discardReply, readBytes } from "./server-reply.js";
 import type { HonuaSource, OpenOptions, SourceMetadata } from "./types.js";
 
 const PMTILES_MAGIC = "PMTiles";
@@ -101,7 +101,7 @@ function archiveReader(
       const bytes = await transport.request(url, { headers: range, signal, cache }, async (response, request) => {
         const size = Number(response.headers.get("content-length") ?? Number.NaN);
         if (response.status !== 206 && !(size <= length)) {
-          await response.body?.cancel();
+          await discardReply(response, request);
           throw new HonuaCapabilityNotSupportedError("range requests", "pmtiles", url);
         }
         const tag = response.headers.get("etag");

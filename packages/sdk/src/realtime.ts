@@ -3,7 +3,7 @@ import { HonuaCapabilityNotSupportedError, HonuaNetworkError } from "./errors.js
 import { createEventBus } from "./events.js";
 import { createGeofences } from "./geofences.js";
 import type { HttpTransport } from "./http.js";
-import { readReply } from "./server-reply.js";
+import { type RequestContext, parseBody, rejectFailure } from "./server-reply.js";
 import type { FeatureDelta, HonuaEvent, HonuaStream, StreamOptions } from "./types.js";
 
 interface Waiter<T> {
@@ -110,7 +110,15 @@ export function createFeatureStream<P extends Record<string, unknown> = Record<s
     }
   }
 
-  async function readSseBody(body: ReadableStream<Uint8Array>): Promise<void> {
+  /** What remains is an unfinished event, or an answer that is no event stream at all. */
+  async function processLastChunk(text: string, request: RequestContext): Promise<void> {
+    if (closed || !text.trim()) return;
+    await rejectFailure(parseBody(text), request);
+    processSseChunk(text);
+  }
+
+  /** Returns the text after the last complete event. */
+  async function readSseBody(body: ReadableStream<Uint8Array>): Promise<string> {
     const reader = body.getReader();
     activeReader = reader;
     const decoder = new TextDecoder();
@@ -128,7 +136,7 @@ export function createFeatureStream<P extends Record<string, unknown> = Record<s
       if (activeReader === reader) activeReader = undefined;
       reader.releaseLock();
     }
-    if (buffer.trim() && !closed) processSseChunk(buffer);
+    return buffer;
   }
 
   function waitToReconnect(delayMs: number): Promise<void> {
@@ -169,15 +177,12 @@ export function createFeatureStream<P extends Record<string, unknown> = Record<s
           await response.body?.cancel().catch(() => {});
           return;
         }
-        if (response.headers.get("content-type")?.includes("json")) {
-          await readReply(response, { url: response.url || streamUrl, method: "GET", headers });
-          break;
-        }
+        const request = { url: response.url || streamUrl, method: "GET", headers };
         if (!response.body) {
-          processSseChunk(await response.text());
+          await processLastChunk(await response.text(), request);
           break;
         }
-        await readSseBody(response.body);
+        await processLastChunk(await readSseBody(response.body), request);
         if (!options.reconnect) break;
       } catch (cause) {
         if (closed) return;

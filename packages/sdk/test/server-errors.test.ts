@@ -17,6 +17,8 @@ import { readZarrChunk } from "@honua/sdk/zarr";
 import { expect, it, vi } from "vitest";
 import { findUnreadHttpErrors } from "../../../scripts/lib/request-path.mjs";
 import { createDuckDbAggregationProvider } from "../src/duckdb/index.js";
+import { clientTransport } from "../src/http.js";
+import { openArchiveTiles } from "../src/pmtiles.js";
 import { ERROR_REPLIES, type ErrorReply, GRPC_ERRORS, grpcReply, replyWith } from "./support/error-replies.js";
 
 const baseUrl = "https://gis.example.org";
@@ -96,6 +98,10 @@ it("leaves replies alone that only resemble an error", async () => {
     { status: "ok", code: "HEALTHY" },
     { services: [], error: "3 services were left out", code: 7 },
     { services: [], success: true, message: "3 services" },
+    { status: "Ready", error: "none" },
+    { success: true, error: "3 warnings", message: "3 services" },
+    { code: 200, error: "none", message: "3 services" },
+    { id: 1, title: "Job 42", success: false },
   ];
   for (const reply of replies) {
     const client = createHonua({ baseUrl, fetch: async () => Response.json(reply) });
@@ -218,6 +224,33 @@ const FILE_READERS: Readonly<Record<string, (client: HonuaClient) => Promise<unk
 it.each(Object.keys(FILE_READERS))("rejects an error sent with 200 in place of %s", async (name) => {
   const client = createHonua({ baseUrl, retries: 0, fetch: async () => Response.json(bareRefusal) });
   expect(await rejection(FILE_READERS[name](client))).toMatchObject(BARE_REFUSALS[0][1]);
+});
+
+it.each([
+  ["a GeoJSON file", FILE_READERS["a GeoJSON file"]],
+  ["an event stream", FILE_READERS["an event stream"]],
+])("rejects an exception report sent with 200 in place of %s", async (_name, read) => {
+  const report =
+    "<ServiceExceptionReport><ServiceException>Layer is offline</ServiceException></ServiceExceptionReport>";
+  const client = createHonua({ baseUrl, retries: 0, fetch: async () => new Response(report) });
+  expect(await rejection(read(client))).toMatchObject({ message: "Layer is offline" });
+});
+
+it.each([undefined, "exact"])("explains an error sent in place of a map tile (content length: %s)", async (length) => {
+  const text = JSON.stringify(bareRefusal);
+  const headers = { "Content-Type": "application/json", ...(length ? { "Content-Length": String(text.length) } : {}) };
+  const client = createHonua({ baseUrl, retries: 0, fetch: async () => new Response(text, { headers }) });
+  let load: (request: object, abort: AbortController) => Promise<unknown> = async () => undefined;
+  const maplibre = {
+    addProtocol(_scheme: string, handler: typeof load) {
+      load = handler;
+    },
+  };
+  const { url } = await openArchiveTiles(maplibre as never, `${baseUrl}/a.pmtiles`, {
+    transport: clientTransport(client),
+  });
+  const error = await rejection(load({ url: `${url}/0/0/0`, type: "arrayBuffer" }, new AbortController()));
+  expect(error).toMatchObject({ message: bareRefusal.error });
 });
 
 it("gives the server's explanation as the cause when an edit is answered with an error", async () => {

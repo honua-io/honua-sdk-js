@@ -32,7 +32,7 @@ function followUpdate(update: FeatureUpdate, ids: AssignedIds): FeatureUpdate {
   const temporaryId = update.id ?? repeated?.[1];
   const assigned = temporaryId === undefined ? undefined : ids.get(String(temporaryId));
   if (!assigned) return update;
-  if (!repeated) return { ...update, id: assigned.id };
+  if (!repeated || String(repeated[1]) !== String(temporaryId)) return { ...update, id: assigned.id };
   return { ...update, id: assigned.id, properties: { ...properties, [repeated[0]]: assigned.id } };
 }
 
@@ -66,15 +66,13 @@ export function linkCreatedFeatures(
   const { sourceId } = batch;
   const assigned = readAssignedIds(batch.edits, result, idField);
   const current = new Map(assigned);
-  for (const [temporaryId, entry] of assigned) {
-    if (!LOOKS_LIKE_SERVER_ID.test(temporaryId)) records.assignedIds.save(sourceId, temporaryId, entry);
-  }
   for (const later of assigned.size ? records.list(sourceId).filter((record) => record.key > key) : []) {
     const followed = followAssignedIds(later.batch, current);
     if (followed !== later.batch) records.replace(later.key, followed);
-    for (const { id } of later.batch.edits.adds ?? []) {
-      if (current.delete(String(id))) records.assignedIds.forget(sourceId, String(id));
-    }
+    for (const { id } of later.batch.edits.adds ?? []) current.delete(String(id));
+  }
+  for (const [temporaryId, entry] of current) {
+    if (!LOOKS_LIKE_SERVER_ID.test(temporaryId)) records.assignedIds.save(sourceId, temporaryId, entry);
   }
   return assigned;
 }

@@ -40,7 +40,7 @@ export interface OfflineEditQueue {
    */
   replay: Replay;
   flush: Replay;
-  /** Remove all batches. Unreadable entries stay. */
+  /** Remove all batches and forget the IDs of created features. Unreadable entries stay. */
   clear(sourceId?: string): void;
 }
 
@@ -57,9 +57,9 @@ export function createOfflineQueue(options: OfflineQueueOptions = {}): OfflineEd
       { idempotencyKey = createIdempotencyKey() }: EnqueueOptions = {},
     ) {
       const batch = { id: idempotencyKey, sourceId, edits, createdAt: new Date().toISOString() };
-      const queued = records.append(followEarlierCreates(batch as QueuedEditBatch, records));
-      releaseReusedIds(queued, records);
-      return queued as QueuedEditBatch<P>;
+      const followed = followEarlierCreates(batch as QueuedEditBatch, records);
+      releaseReusedIds(followed, records);
+      return records.append(followed) as QueuedEditBatch<P>;
     },
     list,
     pending: list,
@@ -76,6 +76,7 @@ export function createOfflineQueue(options: OfflineQueueOptions = {}): OfflineEd
     flush: replay,
     clear(sourceId) {
       for (const { key } of records.list(sourceId)) records.remove(key);
+      records.assignedIds.clear(sourceId);
     },
   };
 }

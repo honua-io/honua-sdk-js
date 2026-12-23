@@ -1,4 +1,5 @@
 import { HonuaValidationError } from "../errors.js";
+import { firstCount } from "../page-signals.js";
 
 export type ReplicaSyncModel = "perReplica" | "perLayer";
 
@@ -82,9 +83,9 @@ export function readEdits(value: unknown): ResponseBody[] {
   const edits = optionalRecords(value, "edits");
   for (const layer of edits) {
     for (const [count, list] of CHANGE_LISTS) {
-      const announced = layer[count];
+      const announced = firstCount(layer[count]) ?? 0;
       const rows = layer[list];
-      if (typeof announced !== "number" || announced <= (Array.isArray(rows) ? rows.length : 0)) continue;
+      if (announced <= (Array.isArray(rows) ? rows.length : 0)) continue;
       throw new HonuaValidationError(
         `The replica reply is incomplete: ${list} of layer ${layer.id} has fewer than ${announced} entries. The checkpoint did not move; synchronize again.`,
         { code: "honua.replica.incomplete_reply" },

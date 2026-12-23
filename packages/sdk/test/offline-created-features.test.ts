@@ -133,6 +133,35 @@ it("follows the newest feature when a temporary ID is used again", async () => {
   expect(names()).toMatchObject({ 42: "two changed", 43: "three changed" });
 });
 
+it.each([1, 2, 3])(
+  "never edits the older feature of a reused ID when the page closes after change %i",
+  async (last) => {
+    const { source, names } = await setUp();
+    const entries = new Map<string, string>();
+    const before = createOfflineQueue({ storage: webStorage(entries) });
+    before.enqueue(source.id, create("one"));
+    before.enqueue(source.id, update("one changed"));
+    before.enqueue(source.id, create("two"));
+    let changes = 0;
+    const closing = createOfflineQueue({ storage: closingPage(entries, () => ++changes === last) });
+    await expect(closing.flush(source)).rejects.toThrow();
+    const after = createOfflineQueue({ storage: webStorage(entries) });
+    after.enqueue(source.id, update("two changed"));
+    await after.flush(source);
+    expect(names()).toEqual({ 40: "existing", 41: "one changed", 42: "two changed" });
+  },
+);
+
+it("forgets the IDs of created features when the queue is cleared", async () => {
+  const { source, queue } = await setUp();
+  queue.enqueue(source.id, create("first"));
+  await queue.flush(source);
+  queue.clear("other");
+  expect(queue.enqueue(source.id, update("second")).edits.updates).toMatchObject([{ id: 41 }]);
+  queue.clear();
+  expect(queue.enqueue(source.id, update("second")).edits.updates).toMatchObject([{ id: TEMPORARY_ID }]);
+});
+
 it("leaves the row alone whose ID a copied feature still carried", async () => {
   const { source, queue, names } = await setUp();
   queue.enqueue(source.id, create("copy", 40));

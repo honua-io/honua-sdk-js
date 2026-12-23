@@ -1,5 +1,5 @@
 import type { FeatureEdits } from "../types.js";
-import { type OfflineStorageLike, type RecordStore, createRecordStore } from "./storage.js";
+import { HonuaOfflineStorageError, type OfflineStorageLike, type RecordStore, createRecordStore } from "./storage.js";
 
 export interface QueuedEditBatch<P extends Record<string, unknown> = Record<string, unknown>> {
   readonly id: string;
@@ -56,16 +56,24 @@ function parseBatch(value: string): QueuedEditBatch | undefined {
 
 /** Assigned IDs by source and temporary ID, kept because edits queued after a create was sent may still use the latter. */
 function createAssignedIdRecords(store: RecordStore) {
+  const group = (sourceId?: string) => (sourceId ? `ids/${encodeURIComponent(sourceId)}:` : "ids/");
   const keyOf = (sourceId: string, temporaryId: string) =>
-    `${store.prefix}ids/${encodeURIComponent(sourceId)}/${encodeURIComponent(temporaryId)}`;
+    `${store.prefix}${group(sourceId)}${encodeURIComponent(temporaryId)}`;
   return {
     read(sourceId: string, temporaryId: string): AssignedId | undefined {
       const value = store.read(keyOf(sourceId, temporaryId));
-      return value === null ? undefined : (JSON.parse(value) as AssignedId);
+      try {
+        return value === null ? undefined : (JSON.parse(value) as AssignedId);
+      } catch (cause) {
+        throw new HonuaOfflineStorageError("The stored ID of a created feature is unreadable", { cause });
+      }
     },
     save: (sourceId: string, temporaryId: string, assigned: AssignedId) =>
       store.write(keyOf(sourceId, temporaryId), JSON.stringify(assigned)),
     forget: (sourceId: string, temporaryId: string) => store.remove(keyOf(sourceId, temporaryId)),
+    clear(sourceId?: string): void {
+      for (const key of store.keys(group(sourceId))) store.remove(key);
+    },
   };
 }
 
@@ -91,7 +99,7 @@ export function createBatchRecords(storageKey: string, storage?: OfflineStorageL
   return {
     shared: store.shared,
     assignedIds: createAssignedIdRecords(store),
-    keys: store.keys,
+    keys: () => store.keys(),
     read,
     list,
     append(batch: QueuedEditBatch): QueuedEditBatch {

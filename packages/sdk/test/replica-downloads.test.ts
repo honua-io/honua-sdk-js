@@ -222,14 +222,24 @@ it("keeps the applied pages when an upload runs between them", async () => {
   const { store } = checkpointAt(10);
   await syncReplica(client, "Demo", { replicaId, store, direction: "download", onDownload: () => {} });
   const partway = store.get(replicaId);
+  expect(partway).toMatchObject({ serverGen: 10, resumeFrom: { serverGen: 12 } });
   await syncReplica(client, "Demo", { replicaId, store, direction: "upload", edits: [{ id: 0, deletes: [1] }] });
   expect(store.get(replicaId)).toEqual(partway);
   expect(server.askedFrom).toEqual([10, 12]);
 });
 
+it("accepts an upload reply that only counts the changes", async () => {
+  const reply = { success: true, serverGen: 20, edits: [{ id: 0, adds: 1 }] };
+  await using client = createHonua({ baseUrl, fetch: async () => Response.json(reply) });
+  const { store } = checkpointAt(10);
+  const edits = [{ id: 0, adds: [{ attributes: { name: "new" } }] }];
+  await syncReplica(client, "Demo", { replicaId, store, direction: "upload", edits });
+  expect(store.get(replicaId)?.pendingUpload).toBeUndefined();
+});
+
 it.each([
   { adds: 2, addFeatures: [{ attributes: { OBJECTID: 1 } }] },
-  { updates: 1 },
+  { updates: "1" },
   { deletes: 3, deleteIds: [1, 2] },
 ])("does not deliver a reply that lacks announced changes or advance past it (%j)", async (changed) => {
   const reply = { success: true, serverGen: 20, edits: [{ id: 0, ...changed }] };

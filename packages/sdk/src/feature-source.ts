@@ -19,7 +19,7 @@ import type {
 import { parseFeatureJson } from "./feature-json.js";
 import { createGrpcSource } from "./grpc-web/source.js";
 import { layerAddress } from "./layer.js";
-import { type RequestContext, readReply, rejectFailure } from "./server-reply.js";
+import { type RequestContext, isExceptionReport, readReply, rejectFailure } from "./server-reply.js";
 import { DEFAULT_CAPS, remoteCapabilities, requireCap } from "./source-capabilities.js";
 
 const CRS84 = "OGC:CRS84";
@@ -225,7 +225,9 @@ const isStaticFile = (protocol: SourceProtocol, url: string): boolean =>
 
 /** Read a GeoJSON file, whose extra members may have any name, or the failure a server sent instead. */
 async function readFile(response: Response, request: RequestContext): Promise<Record<string, unknown>> {
-  const file = parseFeatureJson(await response.text());
+  const text = await response.text();
+  if (isExceptionReport(text)) await rejectFailure(text, request);
+  const file = parseFeatureJson(text);
   if (!Array.isArray(file.features)) await rejectFailure(file, request);
   return file;
 }

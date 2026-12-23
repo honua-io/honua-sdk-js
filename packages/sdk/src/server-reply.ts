@@ -14,6 +14,13 @@ export const isExceptionReport = (text: string): boolean => EXCEPTION_REPORT.tes
 
 const isErrorStatus = (value: unknown): boolean => Number(value) >= 400 && Number(value) < 600;
 
+/** A status is a number, or a word such as "ok" or "failed". */
+function isSuccessStatus(value: unknown): boolean {
+  if (typeof value === "string" && Number.isNaN(Number(value)))
+    return /^(?:ok|success|succeeded|ready|healthy)$/i.test(value);
+  return Number(value) >= 200 && Number(value) < 300;
+}
+
 const isErrorKey = (key: string): boolean => key.startsWith("error");
 
 function describesFailure(body: unknown): boolean {
@@ -24,14 +31,15 @@ function describesFailure(body: unknown): boolean {
   >;
   const keys = Object.keys(body);
   const namesErrorStatus = [code, status].some(isErrorStatus);
+  const claimsSuccess = success === true || [code, status].some(isSuccessStatus);
   const onlyDescribes = keys.every((key) => isErrorKey(key) || PROBLEM_KEYS.has(key));
   if (Array.isArray(error) ? error.length : error) {
     if (typeof error === "object" || keys.every(isErrorKey)) return true;
-    if (typeof error === "string" && (namesErrorStatus || onlyDescribes)) return true;
+    if (typeof error === "string" && (namesErrorStatus || (onlyDescribes && !claimsSuccess))) return true;
   }
   if (status === "error") return Boolean(messages ?? message);
-  const isExplained = Boolean(title || detail || description || message);
-  return isExplained && (success === false || error === true || (namesErrorStatus && onlyDescribes));
+  if (message && (success === false || error === true)) return true;
+  return Boolean(title || detail || description || message) && namesErrorStatus && onlyDescribes;
 }
 
 /** The error behind a body that describes a failure although it came with a successful status. */
@@ -55,6 +63,12 @@ export async function readReply<T>(
   const body = isExceptionReport(text) ? text : parse(text);
   await rejectFailure(body, request);
   return body as T;
+}
+
+/** Set aside a reply of which the data is of no use, unless it explains a failure. */
+export async function discardReply(response: Response, request: RequestContext): Promise<void> {
+  if (isTextual(response)) await readData(response, request);
+  else await response.body?.cancel();
 }
 
 export function parseBody(text: string): unknown {
