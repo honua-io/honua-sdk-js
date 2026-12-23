@@ -9,15 +9,20 @@ const PROBLEM_KEYS = new Set(
   ),
 );
 
-export const isExceptionReport = (text: string): boolean => /^\s*<[\s\S]{0,500}?ExceptionReport\b/.test(text);
+const EXCEPTION_REPORT = /^\s*(?:<[?!][^>]*>\s*)*<(?:\w+:)?(?:Service)?ExceptionReport\b/;
+export const isExceptionReport = (text: string): boolean => EXCEPTION_REPORT.test(text);
+
+const isErrorStatus = (value: unknown): boolean => Number(value) >= 400 && Number(value) < 600;
 
 function describesFailure(body: unknown): boolean {
   if (typeof body !== "object" || !body) return typeof body === "string" && isExceptionReport(body);
-  const { error, status, code, message, messages } = body as Readonly<Record<string, unknown>>;
+  const { error, status, code, title, detail, description, message, messages } = body as Record<string, unknown>;
   const keys = Object.keys(body);
+  if (Array.isArray(error)) return error.length > 0;
   if (error) return typeof error === "object" || keys.every((key) => key.startsWith("error"));
   if (status === "error") return Boolean(messages ?? message);
-  return Number(code ?? status) >= 400 && keys.every((key) => PROBLEM_KEYS.has(key));
+  const isExplained = Boolean(title ?? detail ?? description ?? message);
+  return isExplained && [code, status].some(isErrorStatus) && keys.every((key) => PROBLEM_KEYS.has(key));
 }
 
 /** Reject a failure that the server sent with a successful status. */

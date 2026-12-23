@@ -155,12 +155,20 @@ it.each([0, 1])("reports a token callback that fails after %i tokens without sen
   expect(server.requests).toHaveLength(tokens);
 });
 
-it("does not renew the client's token for a request with a sign-in of its own", async () => {
+it.each(["Authorization", "authorization"])("sends only a request's own %s and does not renew it", async (name) => {
   const token = vi.fn((refused?: object) => (refused ? "fresh" : "stale"));
-  const call = await send([REFUSED, OK], { token }, { headers: { Authorization: "Bearer own" } });
+  const call = await send([REFUSED, OK], { token }, { headers: { [name]: "Bearer own" } });
   await finish(call);
   expect(kindOf(call)).toBe("auth");
+  expect(server.requests[0].headers.authorization).toBe("Bearer own");
   expect(server.requests).toHaveLength(1);
+});
+
+it("asks a token callback without a token once for a call", async () => {
+  const token = vi.fn(() => undefined as unknown as string);
+  await finish(await send([BUSY, OK], { token }));
+  expect(token).toHaveBeenCalledTimes(1);
+  expect(server.requests).toHaveLength(2);
 });
 
 it("does not ask again when reading the reply fails", async () => {

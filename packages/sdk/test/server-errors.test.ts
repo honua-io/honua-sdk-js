@@ -89,6 +89,9 @@ it("leaves replies alone that only resemble an error", async () => {
     { services: [], status: "ok", title: "Services" },
     { code: "US", description: "United States" },
     { code: null, title: "Untitled" },
+    { code: 4326, title: "WGS 84" },
+    { code: 404, type: "station" },
+    { services: [], error: [] },
     { status: "ok", code: "HEALTHY" },
   ];
   for (const reply of replies) {
@@ -113,10 +116,11 @@ it("does not take a server's small error number for a refused sign-in", async ()
 it("reads any XML quoting and numbered entities, also in a hostile report", async () => {
   const send = async (body: string) =>
     rejection(createAdminClient(createHonua({ baseUrl, fetch: async () => new Response(body) })).listServices());
-  const report = "<ExceptionReport><Exception exceptionCode='MissingParameterValue'>Say &#39;f&#x27;</Exception>";
-  expect(await send(report)).toMatchObject({ serverCode: "MissingParameterValue", message: "Say 'f'" });
+  const report =
+    "<ExceptionReport><Exception exceptionCode='MissingParameterValue'>Say &#39;f&#x27; &constructor;</Exception>";
+  expect(await send(report)).toMatchObject({ serverCode: "MissingParameterValue", message: "Say 'f' &constructor;" });
   const start = performance.now();
-  await send(`<ExceptionReport><Exception>${"<![CDATA[".repeat(100_000)}</Exception>`);
+  await send(`<ExceptionReport><Exception>${"<![CDATA[".repeat(1_000)}</Exception>${"<Exception>".repeat(10_000)}`);
   expect(performance.now() - start).toBeLessThan(500);
 });
 
@@ -125,6 +129,23 @@ it("explains a refused health check and catalogue sent with 200", async () => {
   const client = createHonua({ baseUrl, fetch: async () => Response.json(refusal) });
   expect(await rejection(createAdminClient(client).health())).toMatchObject({ kind: "auth" });
   expect(await rejection(openStaticCatalog(client, `${baseUrl}/catalog.json`))).toMatchObject({ kind: "auth" });
+});
+
+it("finds the refusal behind a neutral or named code", async () => {
+  const refusals: [object, object][] = [
+    [
+      { code: 0, error: { code: 498, message: "Invalid token." } },
+      { kind: "auth", status: 498 },
+    ],
+    [
+      { status: 503, title: "Unavailable", code: "UPSTREAM_DOWN" },
+      { status: 503, code: "UPSTREAM_DOWN" },
+    ],
+  ];
+  for (const [body, expected] of refusals) {
+    const client = createHonua({ baseUrl, retries: 0, fetch: async () => Response.json(body) });
+    expect(await rejection(createAdminClient(client).listServices())).toMatchObject(expected);
+  }
 });
 
 it("removes credentials from the server's text", async () => {

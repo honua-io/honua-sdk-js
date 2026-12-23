@@ -92,6 +92,12 @@ export function trimSlashes(value: string): string {
   return trimLeadingSlashes(trimTrailingSlashes(value));
 }
 
+/** Header names differ only in case, so an own header must not be sent beside the one it replaces. */
+function overriding(base: Record<string, string> = {}, own: Record<string, string> = {}): Record<string, string> {
+  const replaced = new Set(Object.keys(own).map((name) => name.toLowerCase()));
+  return { ...Object.fromEntries(Object.entries(base).filter(([name]) => !replaced.has(name.toLowerCase()))), ...own };
+}
+
 const bearer = (token: string): string => (token.startsWith("Bearer ") ? token : `Bearer ${token}`);
 
 const received = (response: Response, sent: SentRequest): RequestContext => ({
@@ -166,7 +172,7 @@ export function createHttpTransport(options: HonuaOptions = {}): HttpTransport {
   }
 
   async function signInHeaders(session: SignInSession): Promise<Record<string, string>> {
-    session.token ??= await askToken();
+    if (!("token" in session)) session.token = await askToken();
     return {
       ...options.headers,
       ...(options.apiKey ? { "X-API-Key": options.apiKey } : {}),
@@ -192,7 +198,7 @@ export function createHttpTransport(options: HonuaOptions = {}): HttpTransport {
         ? await signInHeaders(session)
         : undefined;
       sent.url = target;
-      sent.headers = { ...signIn, ...headersWithinOrigin(req.headers, req.headersFor ?? requested, target) };
+      sent.headers = overriding(signIn, headersWithinOrigin(req.headers, req.headersFor ?? requested, target));
       return sent.headers;
     };
     const { method } = sent;

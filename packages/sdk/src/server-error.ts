@@ -90,7 +90,9 @@ function explainJson(body: Json): Explanation {
   const headline =
     joined(textOf(body.title), textOf(body.detail)) ||
     firstText(body.message, failure.message, body.description, body.error_description, messages[0], body.error);
-  const code = [body.code, failure.code, receipt.code].find((value) => textOf(value) ?? typeof value === "number");
+  const code = [body.code, failure.code, receipt.code].find(
+    (value) => textOf(value) ?? (typeof value === "number" && value !== 0),
+  );
   const serverCode = code !== undefined ? String(code) : body.error_description ? textOf(body.error) : undefined;
   const listed = readFieldErrors(listOr(body.fieldErrors ?? receipt.fieldErrors));
   const fieldErrors = [...listed, ...problemFieldErrors(body.errors)];
@@ -112,13 +114,15 @@ function explainJson(body: Json): Explanation {
   };
 }
 
-const XML_ENTITIES: Readonly<Record<string, string>> = { lt: "<", gt: ">", quot: '"', apos: "'", amp: "&" };
+const XML_ENTITIES = new Map(Object.entries({ lt: "<", gt: ">", quot: '"', apos: "'", amp: "&" }));
 
 function xmlText(markup: string): string {
   return markup
     .replace(/<!\[CDATA\[([\s\S]*?)\]\]>|<[^>]*>/g, (_tag, text = " ") => text.replaceAll("&", "&amp;"))
     .replace(/&(?:#(x?)([\da-f]{1,5})|(\w+));/gi, (entity, hex, digits, name) =>
-      digits ? String.fromCodePoint(Number.parseInt(digits, hex ? 16 : 10) || 0xfffd) : (XML_ENTITIES[name] ?? entity),
+      digits
+        ? String.fromCodePoint(Number.parseInt(digits, hex ? 16 : 10) || 0xfffd)
+        : (XML_ENTITIES.get(name) ?? entity),
     )
     .replace(/\s+/g, " ")
     .trim();
