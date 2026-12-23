@@ -105,17 +105,17 @@ describe("<honua-search> remote vs local-only filtering", () => {
   });
 });
 
+const place = { label: "Honolulu, HI", coordinates: [-157.858, 21.307] };
+
+async function mountSearch(fetch: typeof globalThis.fetch) {
+  document.body.innerHTML = `<honua-exploration source="search-src"><honua-search id="s"></honua-search></honua-exploration>`;
+  await flush();
+  const search = document.querySelector<HonuaSearchElement>("#s")!;
+  search.client = createHonua({ baseUrl: "https://gis.example", apiKey: "secret-key", retries: 0, fetch });
+  return { search, exploration: document.querySelector<HonuaExplorationElement>("honua-exploration")! };
+}
+
 describe("<honua-search> client property", () => {
-  const place = { label: "Honolulu, HI", coordinates: [-157.858, 21.307] };
-
-  async function mountSearch(fetch: typeof globalThis.fetch) {
-    document.body.innerHTML = `<honua-exploration source="search-src"><honua-search id="s"></honua-search></honua-exploration>`;
-    await flush();
-    const search = document.querySelector<HonuaSearchElement>("#s")!;
-    search.client = createHonua({ baseUrl: "https://gis.example", apiKey: "secret-key", retries: 0, fetch });
-    return { search, exploration: document.querySelector<HonuaExplorationElement>("honua-exploration")! };
-  }
-
   it("looks places up on the client's server, signed in, and zooms to the result on Enter", async () => {
     const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json({ results: [place] }));
     const { search, exploration } = await mountSearch(fetch);

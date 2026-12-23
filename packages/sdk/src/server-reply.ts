@@ -4,7 +4,7 @@ export type RequestContext = Pick<HonuaHttpErrorOptions, "url" | "method" | "hea
 
 const loadErrorReader = () => import("./server-error.js");
 const PROBLEM_KEYS = new Set(
-  "type title status detail details instance code description message errors traceId requestId correlationId".split(
+  "error type title status detail details instance code description message errors traceId requestId correlationId".split(
     " ",
   ),
 );
@@ -18,10 +18,10 @@ function describesFailure(body: unknown): boolean {
   if (typeof body !== "object" || !body) return typeof body === "string" && isExceptionReport(body);
   const { error, status, code, title, detail, description, message, messages } = body as Record<string, unknown>;
   const keys = Object.keys(body);
-  if (Array.isArray(error)) return error.length > 0;
-  if (error) return typeof error === "object" || keys.every((key) => key.startsWith("error"));
+  if (Array.isArray(error) ? error.length : error)
+    return typeof error === "object" || keys.every((key) => key.startsWith("error"));
   if (status === "error") return Boolean(messages ?? message);
-  const isExplained = Boolean(title ?? detail ?? description ?? message);
+  const isExplained = Boolean(title || detail || description || message);
   return isExplained && [code, status].some(isErrorStatus) && keys.every((key) => PROBLEM_KEYS.has(key));
 }
 

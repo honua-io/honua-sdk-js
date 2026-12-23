@@ -98,6 +98,9 @@ function overriding(base: Record<string, string> = {}, own: Record<string, strin
   return { ...Object.fromEntries(Object.entries(base).filter(([name]) => !replaced.has(name.toLowerCase()))), ...own };
 }
 
+const signsInItself = (headers: Record<string, string> = {}): boolean =>
+  Object.keys(headers).some((name) => name.toLowerCase() === "authorization");
+
 const bearer = (token: string): string => (token.startsWith("Bearer ") ? token : `Bearer ${token}`);
 
 const received = (response: Response, sent: SentRequest): RequestContext => ({
@@ -171,34 +174,32 @@ export function createHttpTransport(options: HonuaOptions = {}): HttpTransport {
     }
   }
 
-  async function signInHeaders(session: SignInSession): Promise<Record<string, string>> {
-    if (!("token" in session)) session.token = await askToken();
-    return {
-      ...options.headers,
+  const signInHeaders = (token?: string): Record<string, string> =>
+    overriding(options.headers, {
       ...(options.apiKey ? { "X-API-Key": options.apiKey } : {}),
-      ...(session.token ? { Authorization: bearer(session.token) } : {}),
-    };
-  }
+      ...(token ? { Authorization: bearer(token) } : {}),
+    });
 
   /** Ask for a token to replace a refused one; without another token the refusal stands. */
-  async function renewToken(session: SignInSession, refusal: HonuaError): Promise<void> {
-    session.refusal = undefined;
-    session.renewed = true;
-    const rejectedToken = session.token as string;
+  async function replacementToken(refusal: HonuaError, rejectedToken = ""): Promise<string> {
     const next = await askToken({ rejectedToken });
     if (!next || next === rejectedToken) throw refusal;
-    session.token = next;
+    return next;
   }
 
   async function send(requested: string, req: HttpRequestOptions, call: Call): Promise<Response> {
     const { session, sent, limit } = call;
-    if (session.refusal) await renewToken(session, session.refusal);
+    const { refusal } = session;
+    if (refusal) {
+      Object.assign(session, { refusal: undefined, renewed: true });
+      session.token = await replacementToken(refusal, session.token);
+    }
     const headersFor = async (target: string) => {
-      const signIn = (baseUrl ? sameOrigin(target, baseUrl) : withinPageOrigin(target))
-        ? await signInHeaders(session)
-        : undefined;
+      const own = headersWithinOrigin(req.headers, req.headersFor ?? requested, target);
+      const signsIn = baseUrl ? sameOrigin(target, baseUrl) : withinPageOrigin(target);
       sent.url = target;
-      sent.headers = overriding(signIn, headersWithinOrigin(req.headers, req.headersFor ?? requested, target));
+      if (signsIn && !signsInItself(own) && !("token" in session)) session.token = await askToken();
+      sent.headers = signsIn ? overriding(signInHeaders(session.token), own) : { ...own };
       return sent.headers;
     };
     const { method } = sent;

@@ -27,6 +27,7 @@ interface Explanation extends Pick<HonuaHttpErrorOptions, "correlationId" | "req
 }
 
 const MAX_TEXT_LENGTH = 1_000;
+const MAX_CODE_POINT = 0x10ffff;
 const MAX_XML_LENGTH = 10_000;
 /** HTTP equivalents of gRPC statuses 0 to 16. */
 const GRPC_HTTP_STATUSES = [200, 499, 500, 400, 504, 404, 409, 403, 429, 400, 409, 400, 501, 500, 503, 500, 401];
@@ -91,12 +92,14 @@ function explainJson(body: Json): Explanation {
     joined(textOf(body.title), textOf(body.detail)) ||
     firstText(body.message, failure.message, body.description, body.error_description, messages[0], body.error);
   const code = [body.code, failure.code, receipt.code].find(
-    (value) => textOf(value) ?? (typeof value === "number" && value !== 0),
+    (value) => String(value) !== "0" && (textOf(value) ?? typeof value === "number"),
   );
   const serverCode = code !== undefined ? String(code) : body.error_description ? textOf(body.error) : undefined;
   const listed = readFieldErrors(listOr(body.fieldErrors ?? receipt.fieldErrors));
   const fieldErrors = [...listed, ...problemFieldErrors(body.errors)];
-  const described = [body.details, failure.details, body.errors, messages.slice(1), fieldErrors].flatMap(listOr);
+  const described = [body.error, body.details, failure.details, body.errors, messages.slice(1), fieldErrors].flatMap(
+    listOr,
+  );
   const requestId = pick("requestId");
   const waitSeconds = failure.retryAfterSeconds;
   return {
@@ -116,14 +119,16 @@ function explainJson(body: Json): Explanation {
 
 const XML_ENTITIES = new Map(Object.entries({ lt: "<", gt: ">", quot: '"', apos: "'", amp: "&" }));
 
+function entityText(name: string): string | undefined {
+  if (!name.startsWith("#")) return XML_ENTITIES.get(name);
+  const code = Number(name.replace(/^#x/i, "0x").replace("#", ""));
+  return code > 0 && code <= MAX_CODE_POINT ? String.fromCodePoint(code) : undefined;
+}
+
 function xmlText(markup: string): string {
   return markup
     .replace(/<!\[CDATA\[([\s\S]*?)\]\]>|<[^>]*>/g, (_tag, text = " ") => text.replaceAll("&", "&amp;"))
-    .replace(/&(?:#(x?)([\da-f]{1,5})|(\w+));/gi, (entity, hex, digits, name) =>
-      digits
-        ? String.fromCodePoint(Number.parseInt(digits, hex ? 16 : 10) || 0xfffd)
-        : (XML_ENTITIES.get(name) ?? entity),
-    )
+    .replace(/&(#?\w+);/g, (entity, name) => entityText(name) ?? entity)
     .replace(/\s+/g, " ")
     .trim();
 }

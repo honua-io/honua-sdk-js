@@ -112,18 +112,9 @@ it("registers cog:// protocol, caches GeoTIFF handles, reads exact pixel windows
   expect(fromCustomClient).toHaveBeenCalledWith(expect.objectContaining({ url: tifUrl }));
   expect(readRasters).toHaveBeenCalledTimes(2);
   // Tile 2/1/1 covers X=[256..512], Y=[256..512]; tile 2/1/2 covers X=[256..512], Y=[512..768] (inverted Y axis)
-  expect(readRasters.mock.calls[0][0]).toEqual({
-    window: [256, 256, 512, 512],
-    width: 256,
-    height: 256,
-    pool: fakePool,
-  });
-  expect(readRasters.mock.calls[1][0]).toEqual({
-    window: [256, 512, 512, 768],
-    width: 256,
-    height: 256,
-    pool: fakePool,
-  });
+  const read = { width: 256, height: 256, pool: fakePool };
+  expect(readRasters.mock.calls[0][0]).toEqual({ ...read, window: [256, 256, 512, 512] });
+  expect(readRasters.mock.calls[1][0]).toEqual({ ...read, window: [256, 512, 512, 768] });
   expect(readRasters.mock.calls[0][0].bbox).toBeUndefined();
 
   expect(res1.data).toBeInstanceOf(ArrayBuffer);

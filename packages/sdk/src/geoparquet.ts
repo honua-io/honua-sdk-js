@@ -197,47 +197,57 @@ function createRangeFetcher(
   };
 }
 
-async function openParquetFile(
-  url: string,
-  transport: HttpTransport,
-  opts: {
-    readonly headers?: Readonly<Record<string, string>>;
-    readonly signal?: AbortSignal;
-  },
-): Promise<{ readonly source: ParquetFileSource; readonly ranged: boolean }> {
-  const { headers, signal } = opts;
-  try {
-    const head = await transport.request(
-      url,
-      { method: "HEAD", headers, signal, retries: 0 },
-      async (response) => response.headers,
-    );
-    const len = Number(head.get("content-length"));
-    if (len > 0 && Number.isFinite(len) && /\bbytes\b/i.test(head.get("accept-ranges") ?? "")) {
-      return { source: createRangeFetcher(url, transport, { byteLength: len, headers }), ranged: true };
+interface ParquetFileRequest {
+  readonly url: string;
+  readonly transport: HttpTransport;
+  readonly headers?: Readonly<Record<string, string>>;
+  readonly signal?: AbortSignal;
+}
+
+interface OpenedParquetFile {
+  readonly source: ParquetFileSource;
+  readonly ranged: boolean;
+}
+
+function rangedFile(
+  { url, transport, headers }: ParquetFileRequest,
+  byteLength: number,
+): OpenedParquetFile | undefined {
+  if (!(byteLength > 0 && Number.isFinite(byteLength))) return undefined;
+  return { source: createRangeFetcher(url, transport, { byteLength, headers }), ranged: true };
+}
+
+async function openByHead(file: ParquetFileRequest): Promise<OpenedParquetFile | undefined> {
+  const { url, transport, headers, signal } = file;
+  const probe = { method: "HEAD", headers, signal, retries: 0 };
+  const head = await transport.request(url, probe, async (response) => response.headers);
+  const takesRanges = /\bbytes\b/i.test(head.get("accept-ranges") ?? "");
+  return takesRanges ? rangedFile(file, Number(head.get("content-length"))) : undefined;
+}
+
+async function openByRange(file: ParquetFileRequest): Promise<OpenedParquetFile | undefined> {
+  const { url, transport, headers, signal } = file;
+  const range = { ...headers, Range: "bytes=0-0" };
+  const probe = await transport.request(url, { headers: range, signal, retries: 0 }, async (response) => ({
+    status: response.status,
+    contentRange: response.headers.get("content-range") ?? "",
+    buffer: await response.arrayBuffer(),
+  }));
+  if (probe.status === 200) return { source: { kind: "buffer", buffer: probe.buffer }, ranged: false };
+  if (probe.status !== 206) return undefined;
+  return rangedFile(file, Number(CONTENT_RANGE_TOTAL_RE.exec(probe.contentRange.trim())?.[1]));
+}
+
+/** Read by ranges when the server offers them, or else the whole file. */
+async function openParquetFile(file: ParquetFileRequest): Promise<OpenedParquetFile> {
+  const { url, transport, headers, signal } = file;
+  for (const open of [openByHead, openByRange]) {
+    try {
+      const opened = await open(file);
+      if (opened) return opened;
+    } catch (error) {
+      if (signal?.aborted) throw error;
     }
-  } catch (err) {
-    if (signal?.aborted) throw err;
-    // HEAD unsupported; try Range probe.
-  }
-  try {
-    const range = { ...headers, Range: "bytes=0-0" };
-    const probe = await transport.request(url, { headers: range, signal, retries: 0 }, async (response) => ({
-      status: response.status,
-      contentRange: response.headers.get("content-range") ?? "",
-      buffer: await response.arrayBuffer(),
-    }));
-    if (probe.status === 206) {
-      const len = Number(CONTENT_RANGE_TOTAL_RE.exec(probe.contentRange.trim())?.[1]);
-      if (len > 0 && Number.isFinite(len)) {
-        return { source: createRangeFetcher(url, transport, { byteLength: len, headers }), ranged: true };
-      }
-    } else if (probe.status === 200) {
-      return { source: { kind: "buffer", buffer: probe.buffer }, ranged: false };
-    }
-  } catch (err) {
-    if (signal?.aborted) throw err;
-    // Range rejected; fall back to full GET.
   }
   const buffer = await transport.request(url, { headers, signal }, (response) => response.arrayBuffer());
   return { source: { kind: "buffer", buffer }, ranged: false };
@@ -403,7 +413,9 @@ async function loadGeoParquetHeader(ctx: {
       ctx.id,
     );
   }
-  const { source, ranged } = await openParquetFile(ctx.url, ctx.transport, {
+  const { source, ranged } = await openParquetFile({
+    url: ctx.url,
+    transport: ctx.transport,
     headers: ctx.options.headers,
     signal: ctx.signal,
   });

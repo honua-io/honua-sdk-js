@@ -94,7 +94,7 @@ function archiveReader(
   let changed = false;
   return {
     getKey: () => key,
-    async getBytes(offset: number, length: number, signal?: AbortSignal, etag?: string) {
+    async getBytes(...[offset, length, signal, etag]: [number, number, AbortSignal?, string?]) {
       const cache = changed ? "reload" : cannotCacheRanges() ? "no-store" : undefined;
       const range = { ...headers, Range: `bytes=${offset}-${offset + length - 1}` };
       const bytes = await transport.request(url, { headers: range, signal, cache }, async (response) => {

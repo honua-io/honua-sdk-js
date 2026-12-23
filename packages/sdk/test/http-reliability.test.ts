@@ -164,6 +164,21 @@ it.each(["Authorization", "authorization"])("sends only a request's own %s and d
   expect(server.requests).toHaveLength(1);
 });
 
+it("does not ask for a token that the request's own sign-in replaces", async () => {
+  const token = vi.fn(async () => {
+    throw new Error("Refresh service unavailable");
+  });
+  const call = await send([OK], { token }, { headers: { authorization: "Bearer own" } });
+  await finish(call);
+  expect(call.error).toBeUndefined();
+  expect(token).not.toHaveBeenCalled();
+});
+
+it("sends the client's token in place of a sign-in header of any letter case", async () => {
+  await finish(await send([OK], { token: "current", headers: { authorization: "Bearer fixed" } }));
+  expect(server.requests[0].headers.authorization).toBe("Bearer current");
+});
+
 it("asks a token callback without a token once for a call", async () => {
   const token = vi.fn(() => undefined as unknown as string);
   await finish(await send([BUSY, OK], { token }));

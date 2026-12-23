@@ -138,6 +138,19 @@ it("finds the refusal behind a neutral or named code", async () => {
       { kind: "auth", status: 498 },
     ],
     [
+      { code: "0", error: { code: 498, message: "Invalid token." } },
+      { kind: "auth", status: 498 },
+    ],
+    [
+      { status: 503, title: "", message: "Unavailable" },
+      { status: 503, message: "Unavailable" },
+    ],
+    [
+      { status: 503, title: "Unavailable", error: [] },
+      { status: 503, message: "Unavailable" },
+    ],
+    [{ error: ["Invalid geometry"] }, { status: 500, message: expect.stringContaining("Invalid geometry") }],
+    [
       { status: 503, title: "Unavailable", code: "UPSTREAM_DOWN" },
       { status: 503, code: "UPSTREAM_DOWN" },
     ],
@@ -157,13 +170,13 @@ it("removes credentials from the server's text", async () => {
   expect(`${error.message} ${error.serverDetails} ${JSON.stringify(error.receipt)}`).not.toContain(secret);
 });
 
-it.each(GRPC_ERRORS)(
-  "gives gRPC status %i (%s) its own kind and retry rule",
-  async (code, name, kind, status, retry) => {
+it.each(GRPC_ERRORS.map(([code, name, kind, status, retryable]) => ({ code, name, kind, status, retryable })))(
+  "gives gRPC status $code ($name) its own kind and retry rule",
+  async ({ code, name, kind, status, retryable }) => {
     const client = createHonua({ baseUrl, fetch: async () => grpcReply(code, `${name}%3A no`) });
     const error = await rejection(callGrpcWebUnary(client, "/honua.v1.Features/Query", new Uint8Array()));
     const expected = { code: `honua.grpc.${code}`, serverCode: String(code), message: `${name}: no` };
-    expect(error).toMatchObject({ kind, status, retryable: retry, ...expected });
+    expect(error).toMatchObject({ kind, status, retryable, ...expected });
     expect(error instanceof HonuaRateLimitError).toBe(kind === "rate_limit");
   },
 );
