@@ -1,0 +1,175 @@
+import { INDETERMINATE_EDIT, indeterminateEdit, verifyReceipt } from "../edit-receipts.js";
+import { HonuaValidationError, isHonuaError } from "../errors.js";
+import type { EditResult, FeatureEdits, HonuaSource } from "../types.js";
+import type { BatchRecord, BatchRecords, QueuedEditBatch } from "./queue-records.js";
+import { createIdempotencyKey } from "./queue-records.js";
+
+export type OfflineSourceResolver =
+  | HonuaSource<any>
+  | ((sourceId: string) => HonuaSource<any> | Promise<HonuaSource<any>>);
+
+export interface ReplayOptions {
+  readonly rollbackOnFailure?: boolean;
+  readonly signal?: AbortSignal;
+}
+
+export interface ReplayedBatch {
+  readonly batchId: string;
+  readonly result: EditResult;
+}
+
+export type Replay = (
+  resolveSource: OfflineSourceResolver,
+  options?: ReplayOptions,
+) => Promise<readonly ReplayedBatch[]>;
+
+function rejectedRows(batch: QueuedEditBatch, result: EditResult): QueuedEditBatch | undefined {
+  const { adds, updates, deletes } = batch.edits;
+  const rows = [...result.adds, ...result.updates, ...result.deletes];
+  if (rows.every((row) => row.success)) return;
+  if (rows.every((row) => !row.success)) return batch;
+  return {
+    ...batch,
+    id: createIdempotencyKey(),
+    edits: {
+      adds: adds?.filter((_, i) => !result.adds[i].success),
+      updates: updates?.filter((_, i) => !result.updates[i].success),
+      deletes: deletes?.filter((_, i) => !result.deletes[i].success),
+    },
+  };
+}
+
+/** Rows an unfinished batch still has to change. A later batch that touches one of them has to wait for it. */
+function createHeldRows() {
+  const ANY_ROW = "*";
+  const held = new Map<string, Set<string>>();
+  const touchedRows = ({ adds = [], updates = [], deletes = [] }: FeatureEdits): string[] => [
+    ...adds.flatMap(({ id }) => (id === undefined ? [] : [`id:${id}`])),
+    ...updates.map(({ id }) => (id === undefined ? ANY_ROW : `id:${id}`)),
+    ...deletes.map((id) => `id:${id}`),
+  ];
+  return {
+    hold({ sourceId, edits }: QueuedEditBatch) {
+      held.set(sourceId, new Set([...(held.get(sourceId) ?? []), ...touchedRows(edits)]));
+    },
+    blocks({ sourceId, edits }: QueuedEditBatch): boolean {
+      const rows = held.get(sourceId);
+      const touched = touchedRows(edits);
+      if (!rows?.size || !touched.length) return false;
+      return rows.has(ANY_ROW) || touched.some((row) => row === ANY_ROW || rows.has(row));
+    },
+  };
+}
+
+/** The server or the storage cannot be reached with these credentials, so other batches would fail as well. */
+function stopsReplay(error: unknown, signal?: AbortSignal): boolean {
+  if (signal?.aborted) return true;
+  return isHonuaError(error) && (error.retryable || ["auth", "aborted", "storage"].includes(error.kind));
+}
+
+interface ReplayRequest {
+  readonly records: BatchRecords;
+  readonly resolveSource: OfflineSourceResolver;
+  readonly options: ReplayOptions;
+}
+
+async function openSource(resolveSource: OfflineSourceResolver, sourceId: string): Promise<HonuaSource<any>> {
+  const source = typeof resolveSource === "function" ? await resolveSource(sourceId) : resolveSource;
+  if (source.id !== sourceId) {
+    throw new HonuaValidationError("Offline source ID mismatch. Reconcile legacy queue entries before replay.");
+  }
+  return source;
+}
+
+const isQueued = (records: BatchRecords, { key, batch }: BatchRecord) => records.read(key)?.id === batch.id;
+
+async function sendBatch(source: HonuaSource<any>, record: BatchRecord, { records, options }: ReplayRequest) {
+  const { key, batch } = record;
+  try {
+    const receipt = await source.applyEdits(structuredClone(batch.edits), {
+      rollbackOnFailure: options.rollbackOnFailure ?? true,
+      idempotencyKey: batch.id,
+      signal: options.signal,
+    });
+    return verifyReceipt(batch.edits, receipt);
+  } catch (error) {
+    if (isHonuaError(error) && error.code === INDETERMINATE_EDIT && isQueued(records, record)) {
+      records.replace(key, { ...batch, needsReconciliation: true });
+    }
+    throw error;
+  }
+}
+
+interface BatchOutcome {
+  readonly result?: EditResult;
+  /** The rows that stay queued. */
+  readonly remaining?: QueuedEditBatch;
+  readonly removedMeanwhile?: boolean;
+}
+
+async function replayBatch(record: BatchRecord, request: ReplayRequest): Promise<BatchOutcome> {
+  const { key, batch } = record;
+  const { records, resolveSource } = request;
+  if (batch.needsReconciliation) indeterminateEdit();
+  const source = await openSource(resolveSource, batch.sourceId);
+  if (!isQueued(records, record)) return { removedMeanwhile: true };
+  const result = await sendBatch(source, record, request);
+  if (!isQueued(records, record)) return { result, removedMeanwhile: true };
+  const remaining = result.committed ? rejectedRows(batch, result) : batch;
+  if (!remaining) records.remove(key);
+  else if (remaining !== batch) records.replace(key, remaining);
+  return { result, remaining };
+}
+
+async function drain(request: ReplayRequest): Promise<readonly ReplayedBatch[]> {
+  const { records, resolveSource, options } = request;
+  const results: ReplayedBatch[] = [];
+  const failures: unknown[] = [];
+  const visited = new Set<string>();
+  const heldRows = createHeldRows();
+  const accepts = (sourceId: string) => typeof resolveSource === "function" || resolveSource.id === sourceId;
+  const nextKey = () => records.keys().find((key) => !visited.has(key));
+
+  for (let key = nextKey(); key !== undefined; key = nextKey()) {
+    visited.add(key);
+    const batch = records.read(key);
+    if (!batch || !accepts(batch.sourceId)) continue;
+    if (heldRows.blocks(batch)) {
+      heldRows.hold(batch);
+      continue;
+    }
+    try {
+      const { result, remaining, removedMeanwhile } = await replayBatch({ key, batch }, request);
+      if (result) results.push({ batchId: batch.id, result });
+      if (removedMeanwhile) break;
+      if (remaining) heldRows.hold(remaining);
+    } catch (error) {
+      if (stopsReplay(error, options.signal)) throw error;
+      failures.push(error);
+      heldRows.hold(batch);
+    }
+  }
+  if (failures.length) throw failures[0];
+  return results;
+}
+
+/** Replay from one tab at a time, so two tabs that come online together do not send the same batch twice. */
+function withReplayLock<T>(storageKey: string, options: ReplayOptions, run: () => Promise<T>): Promise<T> {
+  const locks = globalThis.navigator?.locks;
+  if (!locks) return run();
+  return locks.request(`${storageKey}/replay`, { signal: options.signal }, run) as Promise<T>;
+}
+
+export function createReplay(records: BatchRecords, storageKey: string): Replay {
+  let active: ReturnType<Replay> | undefined;
+  // Share the in-flight drain, even if the resolver synchronously calls flush().
+  return (resolveSource, options = {}) => {
+    const run = () => drain({ records, resolveSource, options });
+    active ??= Promise.resolve()
+      .then(() => (records.shared ? withReplayLock(storageKey, options, run) : run()))
+      .finally(() => {
+        active = undefined;
+      });
+    return active;
+  };
+}

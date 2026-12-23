@@ -9,7 +9,8 @@ export type FailureKind =
   | "http"
   | "validation"
   | "conflict"
-  | "aborted";
+  | "aborted"
+  | "storage";
 
 export interface HonuaFieldFailure {
   readonly code?: string;
