@@ -14,7 +14,7 @@ import {
   validateLayerIds,
 } from "./replica-response.js";
 import type { ReplicaCheckpoint, ReplicaStore, ReplicaSyncDirection } from "./replica-store.js";
-import { type ReplicaUploadOptions, resolveUpload } from "./replica-upload.js";
+import { type ReplicaUploadOptions, resolveUpload, withUploadLock } from "./replica-upload.js";
 
 export { createReplicaStore } from "./replica-store.js";
 export type {
@@ -195,7 +195,8 @@ async function saveDownload(
   const checkpointHeld = options.onDownload ? undefined : heldReason(result);
   if (checkpointHeld) return { ...result, checkpointHeld };
   await options.onDownload?.(result);
-  options.store?.save(advanced);
+  const pendingUpload = options.store?.get(result.replicaId)?.pendingUpload;
+  options.store?.save({ ...advanced, pendingUpload });
   return result;
 }
 
@@ -214,6 +215,26 @@ function readSyncReply(
   };
 }
 
+async function exchangeEdits(client: ReplicaClientInput, path: string, options: SyncReplicaOptions) {
+  const replicaId = options.replicaId.trim();
+  const existing = options.store?.get(replicaId);
+  const upload = resolveUpload(options, existing);
+  const direction = upload.pending?.direction ?? options.direction ?? "bidirectional";
+  const body = await upload.confirm(() =>
+    postReplicaJson<Record<string, unknown>>(client, path, {
+      payload: {
+        replicaID: replicaId,
+        syncDirection: direction,
+        ...heldGenerations(options, existing),
+        ...upload.payload,
+      },
+      signal: options.signal,
+      headers: { ...options.headers, ...upload.headers },
+    }),
+  );
+  return { existing, direction, body };
+}
+
 /** Exchange delta edits with Honua Server (`POST .../FeatureServer/synchronizeReplica`) and advance the checkpoint cursor. */
 export async function syncReplica(
   client: ReplicaClientInput,
@@ -222,30 +243,15 @@ export async function syncReplica(
 ): Promise<SyncReplicaResult> {
   const replicaId = options.replicaId.trim();
   if (!replicaId) throw new HonuaValidationError("replicaId must be a non-empty string");
-  const existing = options.store?.get(replicaId);
-  const upload = resolveUpload(options, existing);
-  const direction = upload.pending?.direction ?? options.direction ?? "bidirectional";
-  const body = await upload.confirm(() =>
-    postReplicaJson<Record<string, unknown>>(
-      client,
-      replicaPath(serviceId, "synchronizeReplica", options.restBasePath),
-      {
-        payload: {
-          replicaID: replicaId,
-          syncDirection: direction,
-          ...heldGenerations(options, existing),
-          ...upload.payload,
-        },
-        signal: options.signal,
-        headers: { ...options.headers, ...upload.headers },
-      },
-    ),
-  );
+  const exchange = () =>
+    exchangeEdits(client, replicaPath(serviceId, "synchronizeReplica", options.restBasePath), options);
+  const { existing, direction, body } = await (options.direction === "download"
+    ? exchange()
+    : withUploadLock(replicaId, exchange));
   const result = { replicaId, direction, ...readSyncReply(body, existing) };
   // An upload can echo a newer server generation even if a previous download failed locally.
   if (direction === "upload") return result;
-  const pendingUpload = upload.pending ? undefined : existing?.pendingUpload;
-  return saveDownload(result, options, { ...syncedCheckpoint(serviceId, existing, result), pendingUpload });
+  return saveDownload(result, options, syncedCheckpoint(serviceId, existing, result));
 }
 
 /** Unregister a replica on Honua Server (`POST .../FeatureServer/unRegisterReplica`) and remove its local checkpoint. */

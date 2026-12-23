@@ -121,6 +121,45 @@ it("stays unknown when the server refuses the repeat of an unanswered save", asy
   expect(repeats).toEqual([first, first]);
 });
 
+it("keeps an unanswered edit while another feature is selected", async () => {
+  const { server, context, editor, keys } = await openEditor();
+  const other: Feature = { ...feature, id: 8, properties: { ...row, OBJECTID: 8 } };
+  context.upsertFeature(other);
+  editor.setFieldValue("name", "Pump B");
+  server.loseReplies(1);
+  await editor.save();
+  context.selectFeature(other);
+  await vi.waitFor(() => expect(editor.draftProperties.OBJECTID).toBe(8));
+  expect(await editor.save()).toMatchObject({ outcome: "unchanged" });
+  context.selectFeature(feature);
+  await vi.waitFor(() => expect(editor.draftProperties.name).toBe("Pump B"));
+  expect(await editor.save()).toMatchObject({ outcome: "saved", featureId: "7" });
+  expect(new Set(keys()).size).toBe(1);
+  expect(context.getSnapshot().allFeatures.find(({ id }) => id === 7)?.properties?.name).toBe("Pump B");
+  expect(editor.isDirty).toBe(false);
+});
+
+it("does not send a new record again when the source cannot recognise a repeat", async () => {
+  const { context, editor } = await openEditor();
+  const fetch = vi.fn(async () => {
+    throw new TypeError("connection reset");
+  });
+  const queue = createOfflineQueue({ storage: null });
+  const source = await createHonua({ fetch }).open("https://example.org/wfs/parcels");
+  Object.assign(editor, { source, offlineQueue: queue });
+  editor.startCreate(point, { name: "Well" });
+  const unknown = { ok: false, outcome: "unknown", queued: false, needsReconciliation: true };
+  expect(await editor.save()).toMatchObject(unknown);
+  expect(await editor.save()).toMatchObject(unknown);
+  expect(editor.textContent).toContain("Check the source");
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(queue.size()).toBe(0);
+
+  editor.cancelCreate();
+  expect(editor.isCreating).toBe(false);
+  expect(context.getSnapshot().allFeatures).toHaveLength(1);
+});
+
 it("repeats an unanswered delete under the same key", async () => {
   const { server, context, editor, keys } = await openEditor();
   server.loseReplies(1);

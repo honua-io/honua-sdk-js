@@ -125,14 +125,15 @@ interface EditRequest {
   readonly headers: Record<string, string>;
   readonly body: string;
   readonly signal?: AbortSignal;
+  /** The server recognises a repeat of these edits by their key. */
+  readonly isRepeatable: boolean;
 }
 
-async function sendEdits(transport: HttpTransport, { url, ...request }: EditRequest): Promise<string> {
+async function sendEdits(transport: HttpTransport, { url, isRepeatable, ...request }: EditRequest): Promise<string> {
   try {
     return await transport.request(url, { method: "POST", retries: 0, ...request }, readEditReceipt);
   } catch (error) {
-    // Only a key makes it safe to send the same edits again.
-    if (isLostReply(error) && !request.headers["Idempotency-Key"]) throw indeterminateEditError(undefined, error);
+    if (isLostReply(error) && !isRepeatable) throw indeterminateEditError(undefined, error);
     throw error;
   }
 }
@@ -154,7 +155,7 @@ async function postWfs(
     namespaceUri: ctx.options.namespaceUri,
     geometryProperty: ctx.options.geometryProperty,
   });
-  const text = await sendEdits(ctx.transport, { url: ctx.base, headers, body, signal });
+  const text = await sendEdits(ctx.transport, { url: ctx.base, headers, body, signal, isRepeatable: false });
   return text.trimStart().startsWith("{")
     ? parseJsonEdits(text, edits, { protocol: ctx.protocol, rollbackOnFailure })
     : parseWfsTransactionResponse(text, edits, { rollbackOnFailure });
@@ -173,6 +174,12 @@ export async function postEdits(edits: FeatureEdits, editOpts: EditOptions, ctx:
   headers["Content-Type"] ??= payload.contentType;
   headers.Accept ??= "application/json";
 
-  const text = await sendEdits(transport, { url: payload.endpoint, headers, body: payload.body, signal });
+  const text = await sendEdits(transport, {
+    url: payload.endpoint,
+    headers,
+    body: payload.body,
+    signal,
+    isRepeatable: Boolean(headers["Idempotency-Key"]),
+  });
   return parseJsonEdits(text, edits, { protocol, rollbackOnFailure });
 }

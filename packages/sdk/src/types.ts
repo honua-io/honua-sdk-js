@@ -237,7 +237,10 @@ export interface FeatureEdits<P extends Record<string, unknown> = Record<string,
 export interface EditOptions {
   /** Atomicity default: `true`. When `true`, all edits roll back if any item fails. */
   readonly rollbackOnFailure?: boolean;
-  /** Lets the server recognise a repeat. Without one, a lost reply is reported as an unknown outcome. */
+  /**
+   * Lets the server recognise a repeat. Without one, and always over WFS, which has no such key, a lost reply is reported
+   * as an unknown outcome.
+   */
   readonly idempotencyKey?: string;
   readonly signal?: AbortSignal;
 }

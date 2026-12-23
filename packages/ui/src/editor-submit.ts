@@ -21,6 +21,8 @@ export interface EditorSaveResult {
   readonly result?: EditResult;
   readonly batch?: QueuedEditBatch<Record<string, unknown>>;
   readonly errors?: Readonly<Record<string, string>>;
+  /** The source may hold the new record already. Check it and cancel the new feature before adding it again. */
+  readonly needsReconciliation?: boolean;
   readonly error?: string;
 }
 
@@ -38,6 +40,7 @@ export interface SubmittedEdit {
   readonly result?: EditResult;
   readonly batch?: QueuedEditBatch<Record<string, unknown>>;
   readonly error?: string;
+  readonly needsReconciliation?: boolean;
 }
 
 export const notSubmitted = (error: string, operation?: EditorOperation): EditorSaveResult => ({
@@ -53,8 +56,11 @@ interface Destination {
   readonly queue: EditorOfflineQueueLike | null;
   /** An earlier send of the same attempt got no answer. */
   readonly isRetry: boolean;
+  /** Sending the attempt again could add a second record. */
+  readonly needsReconciliation?: boolean;
 }
 
+const INDETERMINATE_EDIT = "honua.edit.indeterminate";
 const OFFLINE_ERROR_RE = /offline|network|failed to fetch|econnrefused/i;
 const RESULT_ROWS = { create: "adds", update: "updates", delete: "deletes" } as const;
 const isOffline = () => typeof navigator !== "undefined" && navigator.onLine === false;
@@ -66,7 +72,7 @@ function isConnectionError(error: unknown): boolean {
 }
 
 function wasRefused(error: unknown): boolean {
-  if (!isHonuaError(error) || error.code === "honua.edit.indeterminate") return false;
+  if (!isHonuaError(error) || error.code === INDETERMINATE_EDIT) return false;
   return !error.retryable && (error.status ?? 0) < 500 && error.kind !== "aborted";
 }
 
@@ -91,12 +97,18 @@ function classifyError(attempt: EditAttempt, destination: Destination, error: un
     if (wasRefused(error)) return { outcome: "failed", error: message };
     if (isHonuaError(error) && error.kind === "rate_limit") return queueUnsent(attempt, destination, message);
   }
+  if (attempt.operation === "create" && isHonuaError(error) && error.code === INDETERMINATE_EDIT) {
+    return { outcome: "unknown", error: message, needsReconciliation: true };
+  }
   const queued = isConnectionError(error) ? enqueue(attempt, destination) : {};
   return { outcome: "unknown", error: message, ...queued };
 }
 
 export async function submitEdit(attempt: EditAttempt, destination: Destination): Promise<SubmittedEdit> {
   const { operation, edits, idempotencyKey } = attempt;
+  if (destination.needsReconciliation) {
+    return { outcome: "unknown", error: "The edit was not sent again", needsReconciliation: true };
+  }
   if (isOffline()) {
     const reason = "Offline; no offlineQueue";
     if (!destination.isRetry) return queueUnsent(attempt, destination, reason);

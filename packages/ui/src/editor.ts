@@ -16,6 +16,7 @@ import type {
   EditorSourceLike,
   SubmittedEdit,
 } from "./editor-submit.js";
+import { UnansweredEdits } from "./editor-unanswered.js";
 import * as ed from "./editor-vertex.js";
 import type { EditorFieldSchema, EditorMode } from "./editor-vertex.js";
 import { emptyHtml, metaHtml, panelHtml } from "./format.js";
@@ -58,8 +59,7 @@ export class HonuaEditorElement extends EditorBaseEl {
   #offlineQueue: EditorOfflineQueueLike | null = null;
   /** Replaced whenever the editor moves to another feature or starts over. */
   #draft = new EditorDraft();
-  /** Sent without an answer. The next save repeats it under the same key. */
-  #unresolved: EditAttempt | null = null;
+  readonly #unanswered = new UnansweredEdits();
   #errors: Record<string, string> = {};
   #saving = false;
   #saveError: string | null = null;
@@ -133,6 +133,7 @@ export class HonuaEditorElement extends EditorBaseEl {
   #bindContext(ctx: ExplorationContext | null): void {
     this.#unsub?.();
     this.#unsub = null;
+    if (ctx !== this.#cx) this.#unanswered.clear();
     this.#cx = ctx;
     if (!ctx || !this.isConnected) return;
     this.#unsub = ctx.subscribe((snap) => this.#render(snap), { actorId: this.#actorId });
@@ -146,7 +147,7 @@ export class HonuaEditorElement extends EditorBaseEl {
   }
   #edit(draft: EditorDraft): void {
     this.#draft = draft;
-    this.#unresolved = null;
+    this.#unanswered.drop();
     this.#errors = {};
     this.#saveError = null;
   }
@@ -158,12 +159,16 @@ export class HonuaEditorElement extends EditorBaseEl {
     const feat = snapshot.selectedFeature;
     const id = feat ? getFeatureId(feat) : null;
     const props = feat?.properties ?? {};
-    const isIdle = !this.isDirty && !this.#saving && !this.#unresolved;
+    const isIdle = !this.isDirty && !this.#saving && !this.#unanswered.current;
     const isStale = isIdle && !ed.propsEqual(props, this.#draft.base);
-    if (id !== this.#draft.featureId || isStale) this.#edit(new EditorDraft(props, id));
+    if (id === this.#draft.featureId && !isStale) return;
+    this.#unanswered.park(this.#unanswered.current);
+    this.#edit(new EditorDraft(props, id));
+    this.#draft = this.#unanswered.resume(id) ?? this.#draft;
   }
 
   startCreate(geometry: Geometry, defaults: Readonly<Record<string, unknown>> = {}): void {
+    this.#unanswered.park(this.#unanswered.current);
     this.#edit(new EditorDraft(defaults, null, geometry));
     this.#redraw();
   }
@@ -218,21 +223,17 @@ export class HonuaEditorElement extends EditorBaseEl {
   /** Apply a saved or queued edit to the context and describe how it ended. */
   #settle(attempt: EditAttempt, submitted: SubmittedEdit): EditorSaveResult {
     const { operation, featureId } = attempt;
-    const { outcome, batch, result } = submitted;
+    const { outcome, batch, result, needsReconciliation } = submitted;
     const queued = batch !== undefined;
     const ok = outcome === "saved" || outcome === "queued";
     const local = ok || queued ? attempt.commit(result) : { featureId };
-    const nextStep = queued ? "It is queued and will be sent again." : "Repeat the action to retry the same edit.";
+    const retry = needsReconciliation
+      ? "Check the source for the record, then cancel this new feature."
+      : "Repeat the action to retry the same edit.";
+    const nextStep = queued ? "It is queued and will be sent again." : retry;
     const isUnknown = outcome === "unknown";
     const error = isUnknown ? `Edit outcome unknown. ${nextStep} (${submitted.error})` : submitted.error;
-    return { ok, ...local, operation, outcome, queued, result, batch, error };
-  }
-
-  /** Show the error, and keep an edit without an answer for the next save. */
-  #keepOutcome(attempt: EditAttempt, { outcome, queued, error }: EditorSaveResult): void {
-    if (outcome === "unknown" && !queued) this.#unresolved = attempt;
-    else if (this.#unresolved === attempt) this.#unresolved = null;
-    this.#saveError = error ?? null;
+    return { ok, ...local, operation, outcome, queued, result, batch, needsReconciliation, error };
   }
 
   #announce({ ok, error, ...detail }: EditorSaveResult): void {
@@ -243,18 +244,25 @@ export class HonuaEditorElement extends EditorBaseEl {
 
   async #submit(snapshot: ExplorationSnapshot, attempt: EditAttempt): Promise<EditorSaveResult> {
     const source = this.#resolveSource(snapshot);
-    const isRetry = this.#unresolved === attempt;
+    const { current } = this.#unanswered;
+    const isRetry = current?.attempt === attempt;
+    const needsReconciliation = isRetry && current.needsReconciliation;
     const draft = this.#draft;
     this.#saving = true;
     this.#saveError = null;
     if (this.isConnected) this.#render(snapshot);
     try {
       const submitted: SubmittedEdit = source
-        ? await submitEdit(attempt, { source, queue: this.#offlineQueue, isRetry })
-        : { outcome: isRetry ? "unknown" : "failed", error: "No connected source" };
+        ? await submitEdit(attempt, { source, queue: this.#offlineQueue, isRetry, needsReconciliation })
+        : { outcome: isRetry ? "unknown" : "failed", error: "No connected source", needsReconciliation };
       const isCurrent = draft === this.#draft;
       const result = this.#settle(attempt, submitted);
-      if (isCurrent) this.#keepOutcome(attempt, result);
+      if (result.outcome === "unknown" && !result.queued) {
+        const unanswered = { attempt, draft, needsReconciliation: submitted.needsReconciliation };
+        if (isCurrent) this.#unanswered.hold(unanswered);
+        else this.#unanswered.park(unanswered);
+      } else if (isCurrent && isRetry) this.#unanswered.drop();
+      if (isCurrent) this.#saveError = result.error ?? null;
       this.#announce(result);
       return result;
     } finally {
@@ -320,7 +328,8 @@ export class HonuaEditorElement extends EditorBaseEl {
     const selected = snapshot?.selectedFeature;
     if (!snapshot || (!this.isCreating && !selected)) return notSubmitted("No selected feature");
     this.#syncSelection(snapshot);
-    if (this.#unresolved && this.#unresolved.operation !== "delete") return this.#submit(snapshot, this.#unresolved);
+    const unanswered = this.#unanswered.current?.attempt;
+    if (unanswered && unanswered.operation !== "delete") return this.#submit(snapshot, unanswered);
     const featureId = this.#draft.featureId ?? "";
     if (!this.isDirty) return { ok: true, outcome: "unchanged", queued: false, operation, featureId };
     const errors = this.validate();
@@ -340,8 +349,9 @@ export class HonuaEditorElement extends EditorBaseEl {
     if (!snapshot || !feature) return notSubmitted("No selected feature", "delete");
     const id = feature.id ?? getFeatureId(feature);
     const featureId = String(id);
-    const { operation, featureId: unresolvedId } = this.#unresolved ?? {};
-    if (operation === "delete" && unresolvedId === featureId) return this.#submit(snapshot, this.#unresolved!);
+    const unanswered = this.#unanswered.current?.attempt;
+    if (unanswered?.operation === "delete" && unanswered.featureId === featureId)
+      return this.#submit(snapshot, unanswered);
     const draft = this.#draft;
     const commit = () => {
       if (draft === this.#draft) this.#edit(new EditorDraft());
@@ -396,7 +406,7 @@ export class HonuaEditorElement extends EditorBaseEl {
       this.hasAttribute("read-only") && this.getAttribute("read-only") !== "false" ? "readonly" : "editable";
     const fields = this.#activeSchema(snapshot);
     const hasEdits = creating ? this.#draft.hasFieldEdits : this.isDirty;
-    const settled = this.#unresolved ? "Outcome unknown" : creating || hasEdits ? "Unsaved changes" : "Saved";
+    const settled = this.#unanswered.current ? "Outcome unknown" : creating || hasEdits ? "Unsaved changes" : "Saved";
     const status = this.#saving ? "Saving…" : settled;
     const body = ed.renderEditorFormHtml(fields, values, [
       this.#errors,

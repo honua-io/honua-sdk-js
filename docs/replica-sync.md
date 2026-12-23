@@ -50,4 +50,4 @@ const edits: ReplicaLayerEdits[] = [{ id: 0, adds: [{ attributes: { name: "New h
 await syncReplica(client, "field-ops", { replicaId, direction: "upload", store, edits });
 ```
 
-Other edits are refused with `honua.replica.upload_unconfirmed` until the pending upload is settled. If the server rejects the upload, the error carries the server's message and you can send corrected edits. Without a stored checkpoint, pass your own `idempotencyKey` and use it again for the retry. The SDK never repeats an upload by itself.
+Other edits are refused with `honua.replica.upload_unconfirmed` until the pending upload is settled. If the server rejects the upload, the error carries the server's message and you can send corrected edits. Without a stored checkpoint, pass your own `idempotencyKey` and use it again for the retry. The SDK never repeats an upload by itself. While one upload of a replica runs, a second one fails with `honua.replica.upload_running` where the browser supports locks.

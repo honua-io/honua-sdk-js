@@ -1,6 +1,6 @@
 import { createHonua } from "@honua/sdk";
 import { type ReplicaCheckpoint, createReplica, createReplicaStore, syncReplica } from "@honua/sdk/offline";
-import { expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { webStorage } from "./support/web-storage.js";
 
 const baseUrl = "https://example.test";
@@ -52,6 +52,8 @@ function openStore(storage = webStorage()) {
   return { storage, store };
 }
 
+afterEach(() => vi.unstubAllGlobals());
+
 it("applies an upload once when its reply is lost and it is retried after a reload", async () => {
   const server = replicaServer(["lost reply"]);
   const { storage, store } = openStore();
@@ -100,6 +102,35 @@ it.each([200, 400])("shows the server's own error with HTTP %i and accepts corre
   await syncReplica(client, "Demo", { ...upload, store, edits: otherEdits });
   expect(server.applied).toEqual(otherEdits);
   expect(server.requests[1].key).not.toBe(server.requests[0].key);
+});
+
+it("accepts corrected edits after the server reports an unsuccessful sync", async () => {
+  const server = replicaServer([() => Response.json({ success: false })]);
+  const { store } = openStore();
+  await using client = createHonua({ baseUrl, fetch: server.fetch });
+  await expect(syncReplica(client, "Demo", { ...upload, store, edits })).rejects.toThrow("success=true");
+  await syncReplica(client, "Demo", { ...upload, store, edits: otherEdits });
+  expect(server.applied).toEqual(otherEdits);
+});
+
+it("refuses a second upload of the replica while one runs", async () => {
+  const held = new Set<string>();
+  const request = async (name: string, _options: unknown, run: (lock: object | null) => Promise<unknown>) => {
+    if (held.has(name)) return run(null);
+    held.add(name);
+    return run({}).finally(() => held.delete(name));
+  };
+  vi.stubGlobal("navigator", { locks: { request } });
+  const server = replicaServer();
+  const { store } = openStore();
+  await using client = createHonua({ baseUrl, fetch: server.fetch });
+  const start = () => syncReplica(client, "Demo", { ...upload, store, edits });
+  const [first, second] = await Promise.allSettled([start(), start()]);
+  expect(first.status).toBe("fulfilled");
+  expect(second).toMatchObject({ status: "rejected", reason: { code: "honua.replica.upload_running" } });
+  expect(server.applied).toEqual(edits);
+  await start();
+  expect(server.requests).toHaveLength(2);
 });
 
 it("protects a refused upload again once its repeat has no answer", async () => {

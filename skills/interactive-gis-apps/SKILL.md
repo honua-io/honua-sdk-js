@@ -86,7 +86,7 @@ import type { Polygon } from "geojson";
 export function wireEditor(editorEl: HonuaEditorElement, source: HonuaSource<Record<string, unknown>>, poly: Polygon): EditableGeometry {
   registerHonuaEditor(); // opt-in subpath; tree-shaken out of @honua/ui root
   editorEl.schema = [{ name: "status", type: "select", required: true, options: ["Open", "Verified"] }, { name: "notes", type: "string" }];
-  editorEl.source = source; editorEl.offlineQueue = createOfflineQueue({ storageKey: "honua:edits" }); // save() → outcome "saved" | "queued" | "unknown" (lost reply, same key is resent) | "failed" | "unchanged"
+  editorEl.source = source; editorEl.offlineQueue = createOfflineQueue({ storageKey: "honua:edits" }); // save() → outcome "saved" | "queued" | "unknown" (lost reply, same key is resent; if needsReconciliation, check the source and cancelCreate()) | "failed" | "unchanged"
   const snapped = snapCoordinate([-156.4501, 20.8801], [[-156.45, 20.88]], 0.001);
   const session = new VertexEditSession(poly, { snapTargets: [[-156.45, 20.88]], snapToleranceDeg: 0.001 });
   return session.moveVertex(0, snapped.coordinate); // maintains polygon ring closure + undo()/redo()

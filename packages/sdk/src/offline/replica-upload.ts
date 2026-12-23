@@ -45,8 +45,29 @@ function chooseUpload(options: ReplicaUploadOptions, stored?: PendingReplicaUplo
   return requested;
 }
 
+class UnsuccessfulSyncError extends HonuaValidationError {
+  readonly isRefusal: boolean;
+  constructor(body: ReplicaReply) {
+    super("synchronizeReplica did not report success=true");
+    this.isRefusal = body.success === false;
+  }
+}
+
 function isRefusal(error: unknown): boolean {
+  if (error instanceof UnsuccessfulSyncError) return error.isRefusal;
   return error instanceof HonuaHttpError && error.kind === "validation";
+}
+
+/** Two uploads of one replica at once would each send the edits under a key of their own. */
+export function withUploadLock<T>(replicaId: string, run: () => Promise<T>): Promise<T> {
+  const locks = globalThis.navigator?.locks;
+  if (!locks) return run();
+  return locks.request(`honua:replica-upload/${replicaId}`, { ifAvailable: true }, (lock) => {
+    if (lock) return run();
+    throw new HonuaValidationError("Another upload of this replica is running. Try again when it has finished.", {
+      code: "honua.replica.upload_running",
+    });
+  }) as Promise<T>;
 }
 
 /** Store the edits with their key before they are sent and drop them once the server confirms them. */
@@ -74,7 +95,7 @@ export function resolveUpload(options: ReplicaUploadOptions, existing?: ReplicaC
       keep(pending);
       try {
         const body = await send();
-        if (body.success !== true) throw new HonuaValidationError("synchronizeReplica did not report success=true");
+        if (body.success !== true) throw new UnsuccessfulSyncError(body);
         keep(undefined);
         return body;
       } catch (error) {

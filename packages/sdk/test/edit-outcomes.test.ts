@@ -5,9 +5,12 @@ import { createEditServer } from "./support/edit-server.js";
 const layerUrl = "https://services.example.org/rest/services/Maui/FeatureServer/0";
 const adds = [{ type: "Feature" as const, geometry: null, properties: { name: "one" } }];
 
-it.each([layerUrl, "https://example.org/wfs/parcels"])(
-  "reports a lost reply from %s as unknown, unless a key makes the repeat safe",
-  async (url) => {
+it.each([
+  [layerUrl, { kind: "network", retryable: true }],
+  ["https://example.org/wfs/parcels", { code: "honua.edit.indeterminate", retryable: false }],
+])(
+  "reports a lost reply from %s as unknown, unless the server can recognise a repeat by its key",
+  async (url, withKey) => {
     const fetch = vi.fn(async () => {
       throw new TypeError("connection reset");
     });
@@ -18,10 +21,7 @@ it.each([layerUrl, "https://example.org/wfs/parcels"])(
       retryable: false,
       cause: { kind: "network" },
     });
-    await expect(source.applyEdits({ adds }, { idempotencyKey: "k" })).rejects.toMatchObject({
-      kind: "network",
-      retryable: true,
-    });
+    await expect(source.applyEdits({ adds }, { idempotencyKey: "k" })).rejects.toMatchObject(withKey);
     expect(fetch).toHaveBeenCalledTimes(2);
   },
 );

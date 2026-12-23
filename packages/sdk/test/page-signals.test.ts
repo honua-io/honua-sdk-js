@@ -37,6 +37,7 @@ const signals = {
   "next link": ({ more, next }: Reply) => ({ links: more ? [{ rel: "next", href: next }] : [] }),
   "matched count": () => ({ numberMatched: rows.length }),
   "total count": () => ({ totalFeatures: rows.length }),
+  "plain count": () => ({ count: rows.length }),
   "OData next link": ({ more, next }: Reply) => (more ? { "@odata.nextLink": next } : {}),
   "OData count": () => ({ "@odata.count": rows.length }),
 };
@@ -56,6 +57,7 @@ const cases: { protocol: Protocol; signal: keyof typeof signals }[] = [
   { protocol: "wfs", signal: "next link" },
   { protocol: "wfs", signal: "matched count" },
   { protocol: "wfs", signal: "total count" },
+  { protocol: "wfs", signal: "plain count" },
   { protocol: "odata", signal: "OData next link" },
   { protocol: "odata", signal: "OData count" },
 ];
