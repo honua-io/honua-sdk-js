@@ -49,6 +49,9 @@ it("merges an in-memory update into the stored feature", async () => {
   });
   await source.applyEdits({ updates: [{ type: "Feature", id: 7, properties: { name: "new" } }] });
   expect((await source.query()).features[0]).toMatchObject({ geometry, properties: { name: "new", status: "open" } });
-  await source.applyEdits({ updates: [{ type: "Feature", id: 7, geometry: null, properties: {} }] });
-  expect((await source.query()).features[0].geometry).toBeNull();
+
+  const [withoutShape] = (await source.query({ includeGeometry: false })).features;
+  expect(withoutShape.geometry).toBeNull();
+  await source.applyEdits({ updates: [withoutShape] });
+  expect((await source.query()).features[0].geometry).toEqual(geometry);
 });

@@ -32,10 +32,10 @@ function requestedUpload(options: ReplicaUploadOptions, idempotencyKey: string):
 /** An unconfirmed upload goes first and keeps its key, because the server may have applied it already. */
 function chooseUpload(options: ReplicaUploadOptions, stored?: PendingReplicaUpload): PendingReplicaUpload | undefined {
   if (options.direction === "download") return undefined;
-  const key = stored?.idempotencyKey ?? options.idempotencyKey ?? createIdempotencyKey();
-  const requested = requestedUpload(options, key);
+  const requested = requestedUpload(options, options.idempotencyKey ?? createIdempotencyKey());
   if (!stored || !requested) return requested ?? stored;
-  if (!stored.refused && contentOf(stored) !== contentOf(requested)) {
+  if (contentOf(stored) === contentOf(requested)) return { ...requested, idempotencyKey: stored.idempotencyKey };
+  if (!stored.refused) {
     throw new HonuaValidationError(
       "An earlier upload has no confirmed outcome. Call syncReplica without edits to finish it before sending others.",
       { code: "honua.replica.upload_unconfirmed" },

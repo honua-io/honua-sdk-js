@@ -99,7 +99,7 @@ it.each([200, 400])("shows the server's own error with HTTP %i and accepts corre
   expect(store.get(replicaId)).toMatchObject(checkpoint);
   await syncReplica(client, "Demo", { ...upload, store, edits: otherEdits });
   expect(server.applied).toEqual(otherEdits);
-  expect(server.requests[1].key).toBe(server.requests[0].key);
+  expect(server.requests[1].key).not.toBe(server.requests[0].key);
 });
 
 it.each([

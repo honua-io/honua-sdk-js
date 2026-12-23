@@ -44,6 +44,14 @@ function openStorage(explicit?: OfflineStorageLike | null): () => OfflineStorage
   };
 }
 
+function isLocalStorage(storage: OfflineStorageLike | null): boolean {
+  try {
+    return storage !== null && storage === globalThis.localStorage;
+  } catch {
+    return false;
+  }
+}
+
 export function createRecordStore(storageKey: string, explicit?: OfflineStorageLike | null): RecordStore {
   const open = openStorage(explicit);
   const prefix = `${storageKey}/`;
@@ -58,7 +66,7 @@ export function createRecordStore(storageKey: string, explicit?: OfflineStorageL
     }
   };
   return {
-    shared: explicit === undefined,
+    shared: explicit === undefined || isLocalStorage(explicit),
     prefix,
     keys: () =>
       attempt("list records", (storage) =>

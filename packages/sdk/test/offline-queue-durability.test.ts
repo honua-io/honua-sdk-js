@@ -12,7 +12,10 @@ const update = (id: number, name: string) => ({
   updates: [{ type: "Feature" as const, id, properties: { name } }],
 });
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 it("keeps the edits of two tabs that share a queue", () => {
   const storage = webStorage();
@@ -89,6 +92,13 @@ it("sets unreadable data aside and keeps it until it is removed", async () => {
   expect(entries).toEqual(original);
   expect(queue.remove("edits/0000000000000001-a")).toBe(true);
   expect(queue.unreadable()).toHaveLength(2);
+});
+
+it("keeps the order of batches queued in the same millisecond beside an unreadable entry", () => {
+  vi.spyOn(Date, "now").mockReturnValue(1);
+  const queue = createOfflineQueue({ storage: webStorage(new Map([["edits/zzz", "{broken"]])), storageKey: "edits" });
+  const batches = Array.from({ length: 12 }, (_, index) => queue.enqueue("a", add(`edit ${index}`)));
+  expect(queue.pending()).toEqual(batches);
 });
 
 it("replays independent batches past a rejected one and holds the batches that depend on it", async () => {
@@ -176,8 +186,9 @@ it("replays an edit under the key of its first attempt", async () => {
   expect(server.rows.size).toBe(1);
 });
 
-it("lets one tab replay at a time when the browser storage is shared", async () => {
+it.each(["by default", "explicitly"])("lets one tab replay at a time when localStorage is used %s", async (choice) => {
   vi.stubGlobal("localStorage", webStorage());
+  const options = choice === "explicitly" ? { storage: localStorage } : {};
   let tail: Promise<unknown> = Promise.resolve();
   const request = vi.fn((_name: string, _options: unknown, run: () => Promise<unknown>) => {
     tail = tail.then(run);
@@ -190,7 +201,7 @@ it("lets one tab replay at a time when the browser storage is shared", async () 
   });
   await using client = createHonua();
   const source = { ...(await client.open({ id: "a", features: [] })), applyEdits };
-  const tabs = [createOfflineQueue(), createOfflineQueue()];
+  const tabs = [createOfflineQueue(options), createOfflineQueue(options)];
   tabs[0].enqueue("a", add("one"));
   await Promise.all(tabs.map((queue) => queue.flush(source)));
   expect(request).toHaveBeenCalledTimes(2);

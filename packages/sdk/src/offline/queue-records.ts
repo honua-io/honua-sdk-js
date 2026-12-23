@@ -23,6 +23,7 @@ export interface BatchRecord {
 }
 
 const ORDER_DIGITS = 16;
+const ORDER = /^\d{16}(?=-)/;
 
 function randomHex(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(16));
@@ -50,11 +51,8 @@ export function createBatchRecords(storageKey: string, storage?: OfflineStorageL
   const store = createRecordStore(storageKey, storage);
 
   const nextKey = (): string => {
-    const newest = store
-      .keys()
-      .at(-1)
-      ?.slice(store.prefix.length, store.prefix.length + ORDER_DIGITS);
-    const order = Math.max(Date.now(), (Number(newest) || 0) + 1);
+    const orders = store.keys().map((key) => Number(key.slice(store.prefix.length).match(ORDER)?.[0] ?? 0));
+    const order = Math.max(Date.now(), ...orders.map((used) => used + 1));
     return `${store.prefix}${String(order).padStart(ORDER_DIGITS, "0")}-${randomHex()}`;
   };
   const read = (key: string): QueuedEditBatch | undefined => {
