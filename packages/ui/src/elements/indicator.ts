@@ -1,8 +1,35 @@
 import { escapeHtml } from "@honua/sdk";
 import { parseDeclarativeFilter } from "../cartography.js";
 import { UNREADABLE, errorHtml, formatLabel, formatMetricValue, renderScopePill } from "../format.js";
-import type { ExplorationSnapshot, MetricStat } from "../types.js";
+import type { ExplorationSnapshot, MetricResult, MetricStat } from "../types.js";
 import { HONUA_COUPLING_ATTRIBUTES, HonuaBaseElement } from "./base.js";
+
+interface MetricContext {
+  readonly isInView: boolean;
+  readonly deltaLabel: string | null;
+  readonly hasCondition: boolean;
+}
+
+const SKELETON =
+  '<div class="honua-skeleton" style="height:26px;width:65%"></div><div class="honua-skeleton" style="height:14px;width:45%"></div>';
+
+const MIN_CONDITION_DELTA_PCT = 0.5;
+
+/** How the value compares with the whole, and out of how many rows it comes when that is known. */
+function describeMetric(metric: MetricResult, { isInView, deltaLabel, hasCondition }: MetricContext) {
+  const { count, totalCount, deltaPct } = metric;
+  const isCounted = !Number.isNaN(totalCount);
+  const isSubset = isCounted && count !== totalCount;
+  const scopePillHtml = isCounted ? renderScopePill(isInView, count, totalCount) : "";
+  const subsetText = `${count} of ${totalCount} ${isInView ? "in view" : "active"}`;
+  const totalText = isCounted ? `${totalCount} ${isInView ? "in view" : "total records"}` : "";
+  const isNotable = hasCondition ? Math.abs(deltaPct ?? 0) >= MIN_CONDITION_DELTA_PCT : isSubset;
+  if (deltaPct === null || !isCounted || !isNotable) {
+    return { scopePillHtml, subHtml: `<span>${isSubset ? subsetText : escapeHtml(deltaLabel || totalText)}</span>` };
+  }
+  const badge = `<span class="honua-kpi-badge">${deltaPct > 0 ? "+" : ""}${deltaPct.toFixed(0)}%</span>`;
+  return { scopePillHtml, subHtml: `${badge}<span>${subsetText}</span>` };
+}
 
 /**
  * `<honua-indicator>` — KPI metric readout synced to `ExplorationContext` with formatted units,
@@ -44,17 +71,13 @@ export class HonuaIndicatorElement extends HonuaBaseElement {
       decimals: this.gn("decimals"),
     };
 
-    const showInstead = (body: string, busy = "") => {
+    const showInstead = (body: string) => {
+      const busy = body === SKELETON ? ' aria-busy="true"' : "";
       this.innerHTML = `<div class="honua-kpi"${busy}><div class="honua-kpi-label">${escapeHtml(label)}</div>${body}</div>`;
     };
-    const showSkeleton = () =>
-      showInstead(
-        '<div class="honua-skeleton" style="height:26px;width:65%"></div><div class="honua-skeleton" style="height:14px;width:45%"></div>',
-        ' aria-busy="true"',
-      );
-    if (snapshot.loading || snapshot.error) {
-      if (snapshot.loading) showSkeleton();
-      else showInstead(errorHtml(snapshot.error ?? UNREADABLE));
+    const pending = snapshot.loading ? SKELETON : snapshot.error ? errorHtml(snapshot.error) : "";
+    if (pending) {
+      showInstead(pending);
       return;
     }
 
@@ -78,23 +101,15 @@ export class HonuaIndicatorElement extends HonuaBaseElement {
         where,
       });
       if (!m) return;
-      if (m.status === "failed" || Number.isNaN(m.value)) {
-        if (m.status === "failed") showInstead(errorHtml(UNREADABLE));
-        else showSkeleton();
+      const missing = m.status === "failed" ? errorHtml(UNREADABLE) : Number.isNaN(m.value) ? SKELETON : "";
+      if (missing) {
+        showInstead(missing);
         return;
       }
       if (m.status === "loading") busy = ' aria-busy="true"';
       formatted = formatMetricValue(m.value, fmtOpts);
-      const isCounted = !Number.isNaN(m.totalCount);
-      const isSubset = isCounted && m.count !== m.totalCount;
-      const extentActive = followExtent && snapshot.extent !== null;
-      const scopeText = extentActive ? "in view" : "active";
-      if (isCounted) scopePillHtml = renderScopePill(extentActive, m.count, m.totalCount);
-      const totalText = isCounted ? `${m.totalCount} ${extentActive ? "in view" : "total records"}` : "";
-      const showDelta = m.deltaPct !== null && (where ? Math.abs(m.deltaPct) >= 0.5 : isSubset);
-      subHtml = showDelta
-        ? `<span class="honua-kpi-badge">${m.deltaPct! > 0 ? "+" : ""}${m.deltaPct!.toFixed(0)}%</span><span>${m.count} of ${m.totalCount} ${scopeText}</span>`
-        : `<span>${isSubset ? `${m.count} of ${m.totalCount} ${scopeText}` : escapeHtml(deltaLabel || totalText)}</span>`;
+      const isInView = followExtent && snapshot.extent !== null;
+      ({ scopePillHtml, subHtml } = describeMetric(m, { isInView, deltaLabel, hasCondition: Boolean(where) }));
     }
 
     this.innerHTML = `<div class="honua-kpi"${busy}><div class="honua-kpi-head"><div class="honua-kpi-label">${escapeHtml(label)}</div>${scopePillHtml}</div><div class="honua-kpi-value">${escapeHtml(formatted)}</div><div class="honua-kpi-sub">${subHtml}</div></div>`;

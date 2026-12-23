@@ -276,7 +276,7 @@ export async function mountMap(
     try {
       if (source.protocol === "pmtiles" && source.url) await mountArchiveTiles(source, entry);
       else if (source.protocol === "cog" && source.url) await mountRasterTiles(source, entry);
-      else await mountRows(source, entry);
+      else await mountRows(source, layerOpts);
       return sourceId;
     } catch (error) {
       entry.rows?.dispose();
@@ -317,18 +317,19 @@ export async function mountMap(
     layerIds.push(id);
   }
 
-  async function mountRows(source: HonuaSource<any>, entry: MountedSource): Promise<void> {
+  async function mountRows(source: HonuaSource<any>, layerOpts: LayerOptions): Promise<void> {
     const sourceId = source.id;
-    const { load, signal, query, limit = query?.limit } = entry.layerOpts;
+    const { load, signal, query, limit = query?.limit } = layerOpts;
     const rows = new MountedRows(map, source, {
       query: { ...query, ...(limit !== undefined && { limit }), load },
       signal,
       show(drawable, loadedRows) {
-        showFeatures(sourceId, entry, drawable);
+        showFeatures(sourceId, drawable);
         bus.emit("layer.loaded", { sourceId, loadedRows }, { sourceId });
       },
       reportError: (error) => void bus.emit("layer.error", { sourceId, error }, { sourceId }),
     });
+    const entry = mountedSources.get(sourceId)!;
     entry.rows = rows;
     const mustFit = source === primarySource && !options.center && options.zoom === undefined;
     const extent = mustFit ? await rows.extentToVisit() : null;
@@ -350,7 +351,9 @@ export async function mountMap(
   }
 
   /** Replace the features of a source, or add the source and its layers when the map does not have it yet. */
-  function showFeatures(sourceId: string, entry: MountedSource, drawable: FeatureCollection): void {
+  function showFeatures(sourceId: string, drawable: FeatureCollection): void {
+    const entry = mountedSources.get(sourceId);
+    if (!entry) return;
     entry.lastFc = drawable;
     const shown = map.getSource?.(sourceId);
     if (shown) {

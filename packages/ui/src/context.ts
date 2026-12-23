@@ -1,4 +1,4 @@
-import { createSubscription, evaluateFilter, filter } from "@honua/sdk";
+import { createSubscription, filter } from "@honua/sdk";
 import type {
   FilterExpr,
   HonuaSource,
@@ -8,15 +8,13 @@ import type {
   VisualizationPreset,
 } from "@honua/sdk";
 import {
-  aggregateMetric,
   clampLayerOpacity,
   computeLayerFeaturesBBox,
   exportFeaturesCsv,
-  filterFeaturesBySearch,
   inferFields,
   reorderLayerList,
 } from "@honua/sdk/cartography";
-import { computeGeometryBBox, geometryIntersects } from "@honua/sdk/geometry";
+import { computeGeometryBBox } from "@honua/sdk/geometry";
 import type { LoadedRows, QueryFeature } from "@honua/sdk/query";
 import type { BBox, Geometry } from "geojson";
 import {
@@ -30,10 +28,8 @@ import {
   bboxesEqual,
   bboxesIntersect,
   combineFilterExprs,
-  errMsg,
   filterFeaturesByExtent,
   getFeatureId,
-  makeMetric,
   normalizeLayerEntry,
   readingStatus,
   runTablePageQuery,
@@ -42,10 +38,13 @@ import {
   upsertBy,
   widgetSlot,
 } from "./context-aggregation.js";
-import { formatLabel } from "./format.js";
+import { type ContextUiState, type ExplorationContextOptions, initialState } from "./context-state.js";
+import { combineClauses, selectFeatures } from "./filter-clauses.js";
+import { FollowedSource } from "./followed-source.js";
 import { buildFilterFromRule, compileInteractions, resolveEventExpression } from "./interactions.js";
-import type { LayerFeed } from "./layer-feed.js";
+import type { FedLayer } from "./layer-feed.js";
 import { BoundedPropertyCache, DEFAULT_CAPTURE_CACHE_CAPACITY } from "./lru.js";
+import { withPrimaryLayer, withoutPrimaryLayer } from "./primary-layer.js";
 import {
   type AlertMessage,
   type AttachSourceOptions,
@@ -69,8 +68,11 @@ import {
   type ViewportState,
   type VisibleFeaturesOptions,
 } from "./types.js";
+import { UNKNOWN_METRIC, describeGroups, groupRows, metricOfAnswer, metricOfRows } from "./widget-metrics.js";
 
 export { bboxesIntersect, combineFilterExprs, getFeatureId };
+
+export type { ExplorationContextOptions } from "./context-state.js";
 
 export type {
   RasterBandStats,
@@ -91,39 +93,6 @@ interface SubscriberEntry {
 const FALLBACK_COLOR = "#94a3b8";
 
 const nowIso = () => new Date().toISOString();
-
-interface ContextUiState {
-  hoveredFeature: QueryFeature | null;
-  viewport: ViewportState | null;
-  camera: CameraState | null;
-  visualization: VisualizationPreset | null;
-  basemap: string;
-  swipe: SwipeState | null;
-  story: StoryState | null;
-  loading: boolean;
-  refreshing: boolean;
-  error: string | null;
-  rasterStats: RasterBandStats | null;
-}
-
-export interface ExplorationContextOptions {
-  readonly sourceId?: string;
-  readonly features?: readonly QueryFeature[];
-  readonly fields?: readonly SourceField[];
-  readonly capabilities?: Partial<SourceCapabilities>;
-  readonly baseFilter?: FilterExpr;
-  readonly colorField?: string;
-  readonly palette?: readonly string[];
-  readonly layers?: readonly LayerEntry[];
-  readonly rules?: readonly InteractionRule[];
-  readonly captureCacheCapacity?: number;
-  readonly visualization?: VisualizationPreset;
-  readonly basemap?: string;
-  readonly camera?: CameraState;
-  readonly viewportFilter?: boolean;
-  readonly aggregationProvider?: WidgetAggregationProvider | null;
-  readonly rasterStats?: RasterBandStats | null;
-}
 
 const PROVIDER_ALERT = "agg";
 
@@ -159,14 +128,20 @@ export class ExplorationContext implements Disposable {
   #spatialGeometries: Geometry[] = [];
   #state: ContextUiState;
   #ownProvider: WidgetAggregationProvider | null;
-  #attached: { readonly source: HonuaSource<any>; readonly options: AttachSourceOptions } | null = null;
-  #opening: { readonly open: () => Promise<HonuaSource<any>>; readonly options: AttachSourceOptions } | null = null;
-  #feed: LayerFeed | null = null;
-  /** How much of the Layer is loaded, when that is only a part. */
-  #window: LoadedRows | null = null;
+  readonly #followed = new FollowedSource({
+    readScope: () => this.#readScope(),
+    showLoading: (options, sourceId) => this.#showLoading(options, sourceId),
+    showRefreshing: () => {
+      if (!this.#state.loading) this.#state.refreshing = true;
+    },
+    showLayer: (layer, label) => this.#showLayer(layer, label),
+    showFailure: (message) => this.#showFailure(message),
+    showUnopened: (message) => {
+      this.#forgetRows();
+      this.#showFailure(message);
+    },
+  });
   #hasData: boolean;
-  #expectedViews = 0;
-  #isWaitingForMap = false;
 
   constructor(options: ExplorationContextOptions = {}) {
     this.#propertyCache = new BoundedPropertyCache(options.captureCacheCapacity ?? DEFAULT_CAPTURE_CACHE_CAPACITY);
@@ -188,19 +163,8 @@ export class ExplorationContext implements Disposable {
     this.#layers = (options.layers ?? []).map(normalizeLayerEntry);
     this.#colorField = options.colorField ?? null;
     this.#viewportFilter = options.viewportFilter ?? false;
-    this.#state = {
-      hoveredFeature: null,
-      viewport: null,
-      camera: options.camera ? { ...options.camera, seq: ++this.#cameraSeq } : null,
-      visualization: options.visualization ?? null,
-      basemap: options.basemap ?? "daylight",
-      swipe: null,
-      story: null,
-      loading: false,
-      refreshing: false,
-      error: null,
-      rasterStats: options.rasterStats ?? null,
-    };
+    this.#state = initialState(options);
+    if (options.camera) this.#state.camera = { ...options.camera, seq: ++this.#cameraSeq };
     if (options.baseFilter) this.#setBaseFilter(options.baseFilter);
     if (options.rules?.length) this.#compiledRules = compileInteractions(options.rules);
     this.#buildCategoryColors();
@@ -271,108 +235,67 @@ export class ExplorationContext implements Disposable {
     if (this.#sourceId) this.#syncPrimaryLayer(label ?? this.#sourceId);
   }
 
-  /** Stop following the source, so that nothing it still sends can replace what comes next. */
-  #leaveSource(): void {
-    this.#feed?.stop();
-    this.#attached = this.#feed = this.#window = this.#opening = null;
+  #useOwnProvider(): void {
     this.#aggregation[0] = this.#ownProvider;
     this.#resetAggregation("clear");
   }
 
   #forgetRows(): void {
     this.#allFeatures = [];
-    this.#layers = this.#layers.filter(({ id, kind }) => kind !== "primary" || id !== this.#sourceId);
+    this.#layers = withoutPrimaryLayer(this.#layers, this.#sourceId);
+  }
+
+  #showLoading({ colorField, baseFilter }: AttachSourceOptions, sourceId?: string): void {
+    this.#useOwnProvider();
+    this.#hasData = false;
+    if (sourceId !== undefined) {
+      if (this.#sourceId !== sourceId) this.#forgetRows();
+      this.#sourceId = sourceId;
+      if (colorField) this.#colorField = colorField;
+      if (baseFilter) this.#setBaseFilter(baseFilter);
+    }
+    Object.assign(this.#state, { loading: true, refreshing: false, error: null });
+    this.#commit();
+  }
+
+  #showLayer({ metadata, features, isWaiting }: FedLayer, label?: string): void {
+    if (metadata) this.#capabilities = { ...DEFAULT_CAPABILITIES, ...metadata.capabilities };
+    const isFirst = this.#state.loading;
+    this.#aggregation[0] = this.#followed.completeProvider(this.#ownProvider);
+    this.#applyFeatures(features, metadata?.fields, label);
+    this.#state.refreshing = isWaiting;
+    if (isFirst) this.#commit();
+    else this.#commitKeepingAggregation();
+  }
+
+  #showFailure(error: string): void {
+    Object.assign(this.#state, { loading: false, refreshing: false, error });
+    this.#commit();
   }
 
   /** Attach a source that must be opened first. Until then the dashboard is loading, and a failure is its error. */
   async openSource(open: () => Promise<HonuaSource<any>>, options: AttachSourceOptions = {}): Promise<void> {
-    if (this.#disposed) return;
-    this.#leaveSource();
-    const opening = { open, options };
-    this.#opening = opening;
-    const isCurrent = () => !this.#disposed && this.#opening === opening;
-    this.#hasData = false;
-    Object.assign(this.#state, { loading: true, refreshing: false, error: null });
-    this.#commit();
-    try {
-      const source = await open();
-      if (isCurrent()) await this.attachSource(source, options);
-    } catch (err) {
-      if (!isCurrent()) return;
-      this.#forgetRows();
-      Object.assign(this.#state, { loading: false, error: errMsg(err) });
-      this.#commit();
-      throw err;
-    }
+    if (!this.#disposed) await this.#followed.open(open, options);
   }
 
   async attachSource(source: HonuaSource<any>, options: AttachSourceOptions = {}): Promise<void> {
-    if (this.#disposed) return;
-    this.#leaveSource();
-    const attached = { source, options };
-    this.#attached = attached;
-    this.#hasData = false;
-    if (this.#sourceId !== source.id) this.#forgetRows();
-    this.#sourceId = source.id;
-    Object.assign(this.#state, { loading: true, refreshing: false, error: null });
-    if (options.colorField) this.#colorField = options.colorField;
-    if (options.baseFilter) this.#setBaseFilter(options.baseFilter);
-    this.#commit();
-    const { LayerFeed } = await import("./layer-feed.js");
-    if (this.#disposed || this.#attached !== attached) return;
-    this.#feed = new LayerFeed(source, options);
-    await this.#loadRows(this.#feed);
+    if (!this.#disposed) await this.#followed.attach(source, options);
   }
 
-  /** Every outcome of a load goes through here. One that a newer load has overtaken changes nothing. */
-  async #loadRows(feed: LayerFeed): Promise<void> {
-    try {
-      const layer = await feed.load({
-        readScope: () => this.#feedScope(),
-        expectsVisibleArea: () => this.#expectedViews > 0,
-      });
-      if (!layer || this.#feed !== feed) return;
-      const { metadata, features, loadedRows } = layer;
-      if (metadata) this.#capabilities = { ...DEFAULT_CAPABILITIES, ...metadata.capabilities };
-      const isFirst = this.#state.loading;
-      this.#window = feed.isWindow ? loadedRows : null;
-      this.#aggregation[0] = this.#effectiveProvider(feed);
-      this.#applyFeatures(features, metadata?.fields, feed.label ?? metadata?.name);
-      this.#state.refreshing = this.#isWaitingForMap = layer.isWaiting;
-      if (isFirst) this.#commit();
-      else this.#commitKeepingAggregation();
-    } catch (err) {
-      if (this.#feed !== feed) return;
-      this.#isWaitingForMap = false;
-      Object.assign(this.#state, { loading: false, refreshing: false, error: errMsg(err) });
-      this.#commit();
-    }
-  }
-
-  #effectiveProvider(feed: LayerFeed): WidgetAggregationProvider | null {
-    return this.#window ? feed.complete(this.#ownProvider) : this.#ownProvider;
-  }
-
-  #feedScope() {
-    const [, filterExpr, , geometries] = this.#evaluateFilters();
-    return { filter: filterExpr, geometries, searchText: this.#searchText, visibleArea: this.#extent };
+  #readScope() {
+    const { filter: expr, geometries } = combineClauses(this.#filterClauses);
+    return { filter: expr, geometries, searchText: this.#searchText, visibleArea: this.#extent };
   }
 
   /** Show the change, and read the rows again when they are a window on the Layer. */
   #commitScope(options?: MutationOptions): void {
-    this.#refreshRows();
+    this.#followed.refresh();
     this.#commit(options);
   }
 
   #commitExtent(options?: MutationOptions | string): void {
-    if (this.#feed?.followsVisibleArea) this.#refreshRows();
+    this.#followed.followVisibleArea();
     this.#commitKeepingAggregation(options);
-  }
-
-  #refreshRows(): void {
-    if (!this.#feed || (!this.#feed.isWindow && !this.#state.error)) return;
-    if (!this.#state.loading) this.#state.refreshing = true;
-    void this.#loadRows(this.#feed);
   }
 
   /**
@@ -380,34 +303,19 @@ export class ExplorationContext implements Disposable {
    * result when it has no area to give.
    */
   expectVisibleArea(): () => void {
-    this.#expectedViews += 1;
-    let isExpected = true;
-    return () => {
-      if (!isExpected) return;
-      isExpected = false;
-      this.#expectedViews -= 1;
-      if (this.#expectedViews === 0 && !this.#extent && this.#feed?.followsVisibleArea) this.#refreshRows();
-    };
+    return this.#followed.expectVisibleArea();
   }
 
   /** Continue with the provider and the data of a disposed context. A source is loaded again. */
   continueFrom(previous: ExplorationContext, { withData }: { readonly withData: boolean }): void {
     if (previous.#ownProvider) this.setAggregationProvider(previous.#ownProvider);
-    if (!withData) return;
-    if (previous.#opening) {
-      const { open, options } = previous.#opening;
-      void this.openSource(open, { ...options, signal: undefined }).catch(() => {});
-    } else if (previous.#attached) {
-      const { source, options } = previous.#attached;
-      void this.attachSource(source, { ...options, signal: undefined });
-    } else if (previous.#hasData) {
-      this.setFeatures(previous.#allFeatures, {
-        sourceId: previous.#sourceId ?? undefined,
-        fields: previous.#fields,
-        capabilities: previous.#capabilities,
-        colorField: previous.#colorField ?? undefined,
-      });
-    }
+    if (!withData || this.#followed.restart(previous.#followed) || !previous.#hasData) return;
+    this.setFeatures(previous.#allFeatures, {
+      sourceId: previous.#sourceId ?? undefined,
+      fields: previous.#fields,
+      capabilities: previous.#capabilities,
+      colorField: previous.#colorField ?? undefined,
+    });
   }
 
   setFeatures(
@@ -422,7 +330,10 @@ export class ExplorationContext implements Disposable {
     },
   ): void {
     if (this.#disposed) return;
-    if (this.#attached || this.#opening) this.#leaveSource();
+    if (this.#followed.isActive) {
+      this.#followed.leave();
+      this.#useOwnProvider();
+    }
     if (options?.sourceId !== undefined) this.#sourceId = options.sourceId;
     if (options?.capabilities) this.#capabilities = { ...this.#capabilities, ...options.capabilities };
     if (options?.colorField !== undefined && options.colorField !== this.#colorField) {
@@ -441,7 +352,7 @@ export class ExplorationContext implements Disposable {
     this.captureLayerProperties(feature);
     if (!this.#fields.length) this.#fields = inferFields(this.#allFeatures);
     this.#hasData = true;
-    this.#feed?.forgetTotals();
+    this.#followed.forgetTotals();
     this.#buildCategoryColors();
     this.#commit(options);
   }
@@ -451,7 +362,7 @@ export class ExplorationContext implements Disposable {
     const targetId = `${id}`;
     this.#allFeatures = this.#allFeatures.filter((feature) => getFeatureId(feature) !== targetId);
     if (this.#selectedFeatureId === targetId) this.#selectedFeature = this.#selectedFeatureId = null;
-    this.#feed?.forgetTotals();
+    this.#followed.forgetTotals();
     this.#commit(options);
   }
 
@@ -591,30 +502,12 @@ export class ExplorationContext implements Disposable {
   }
 
   #evaluateFilters(excludeOwnerId?: string) {
-    const clauseRecord: Record<string, FilterClause> = {};
-    const exprs: FilterExpr[] = [];
-    const geometries: Geometry[] = [];
-    for (const [ownerId, clause] of this.#filterClauses) {
-      clauseRecord[ownerId] = clause;
-      if (ownerId === excludeOwnerId) continue;
-      if (clause.geometry) geometries.push(clause.geometry);
-      if (clause.expr.op !== "and" || clause.expr.exprs.length) exprs.push(clause.expr);
-    }
-    const combinedFilter = combineFilterExprs(exprs);
+    const combined = combineClauses(this.#filterClauses, excludeOwnerId);
     // The server has already filtered the rows of a window.
-    if (this.#window) return [this.#allFeatures, combinedFilter, clauseRecord, geometries] as const;
-    let filtered = combinedFilter
-      ? this.#allFeatures.filter((f) => evaluateFilter(f, combinedFilter))
-      : this.#allFeatures;
-    if (geometries.length) {
-      filtered = filtered.filter((f) => f.geometry && geometries.every((g) => geometryIntersects(f.geometry, g)));
-    }
-    return [
-      filterFeaturesBySearch(filtered, this.#searchText, getFeatureId),
-      combinedFilter,
-      clauseRecord,
-      geometries,
-    ] as const;
+    const features = this.readsStatistics
+      ? this.#allFeatures
+      : selectFeatures(this.#allFeatures, combined, this.#searchText);
+    return [features, combined.filter, combined.clauses, combined.geometries] as const;
   }
 
   getVisibleFeatures(options?: VisibleFeaturesOptions): readonly QueryFeature[] {
@@ -702,7 +595,7 @@ export class ExplorationContext implements Disposable {
   setAggregationProvider(provider: WidgetAggregationProvider | null, options?: MutationOptions): void {
     if (this.#disposed) return;
     this.#ownProvider = provider;
-    this.#aggregation[0] = this.#feed ? this.#effectiveProvider(this.#feed) : provider;
+    this.#aggregation[0] = this.#followed.completeProvider(provider);
     this.#resetAggregation("clear");
     this.#commitKeepingAggregation(options);
   }
@@ -750,18 +643,18 @@ export class ExplorationContext implements Disposable {
 
   #describeRows(): LoadedRows | null {
     const rowsLoaded = this.#allFeatures.length;
-    if (this.#window) return this.#isWaitingForMap ? null : this.#window;
+    if (this.readsStatistics) return this.#followed.loadedRows;
     return this.#hasData ? { rowsLoaded, rowsTotal: rowsLoaded, partialReason: null } : null;
   }
 
   /** Totals come from the server, because the rows here are only a part of the Layer. */
   get readsStatistics(): boolean {
-    return this.#window !== null;
+    return this.#followed.isWindow;
   }
 
   aggregateWidget(req: WidgetAggregationQuery): WidgetAggregationResult | null {
     const isDistribution = req.kind === "histogram" || req.kind === "timeseries";
-    if (this.#disposed || (isDistribution && this.#window && !this.#ownProvider)) return null;
+    if (this.#disposed || (isDistribution && this.readsStatistics && !this.#ownProvider)) return null;
     return runWidgetAggregation(this.#aggregation, req, () => this.#aggScope(req));
   }
 
@@ -771,9 +664,9 @@ export class ExplorationContext implements Disposable {
   }
 
   /** Whether a total is known. Without an answer the loaded rows give it, unless they are only a part of the Layer. */
-  #statusOf(query: WidgetAggregationQuery, hasAnswer: boolean): ReadingStatus {
+  #statusOf(query: WidgetAggregationQuery, answer: unknown): ReadingStatus {
     const status = this.aggregationStatus(query);
-    return status === "ready" && !hasAnswer && this.#window ? "failed" : status;
+    return status === "ready" && answer == null && this.readsStatistics ? "failed" : status;
   }
 
   tablePageStatus(slotId?: string): ReadingStatus {
@@ -843,7 +736,7 @@ export class ExplorationContext implements Disposable {
 
   zoomToLayer(layerId: string, options?: MutationOptions): void {
     const layer = !this.#disposed ? this.#layers.find((entry) => entry.id === layerId) : null;
-    const wholeExtent = layer?.kind === "primary" && this.#window ? this.#feed?.extent : null;
+    const wholeExtent = layer?.kind === "primary" ? this.#followed.layerExtent : null;
     const bounds = wholeExtent ?? (layer ? computeLayerFeaturesBBox(layer, this.#allFeatures) : null);
     if (bounds) this.setCamera({ bounds, duration: 550 }, options);
   }
@@ -931,20 +824,12 @@ export class ExplorationContext implements Disposable {
     options?: { readonly followExtent?: boolean; readonly ignoreFilters?: boolean; readonly where?: FilterExpr | null },
   ): MetricResult {
     const query = { kind: stat, field, stat, ...options };
-    const agg = this.aggregateWidget(query);
-    const status = this.#statusOf(query, typeof agg?.value === "number");
-    if (typeof agg?.value === "number") {
-      const count = agg.count ?? (stat === "count" ? agg.value : Number.NaN);
-      const counts = [count, agg.totalCount ?? count] as const;
-      return { status, ...makeMetric(agg.value, agg.baseline ?? agg.value, counts) };
-    }
-    if (status !== "ready") return { status, ...makeMetric(Number.NaN, Number.NaN, [Number.NaN, Number.NaN]) };
-    const visible = this.getVisibleFeatures(options);
-    const where = options?.where;
-    const pick = (list: readonly QueryFeature[]) => (where ? list.filter((f) => evaluateFilter(f, where)) : list);
-    const [active, base] = [pick(visible), pick(this.#allFeatures)];
-    const counts = [active.length, where ? visible.length : this.#allFeatures.length] as const;
-    return { status, ...makeMetric(aggregateMetric(active, stat, field), aggregateMetric(base, stat, field), counts) };
+    const answer = this.aggregateWidget(query);
+    const status = this.#statusOf(query, answer?.value);
+    if (typeof answer?.value === "number") return { status, ...metricOfAnswer(stat, answer.value, answer) };
+    if (status !== "ready") return { status, ...UNKNOWN_METRIC };
+    const question = { stat, field, where: options?.where };
+    return { status, ...metricOfRows(question, this.getVisibleFeatures(options), this.#allFeatures) };
   }
 
   computeGroups(...query: Parameters<ExplorationContext["readGroups"]>): readonly ChartGroupDatum[] {
@@ -959,42 +844,17 @@ export class ExplorationContext implements Disposable {
     options?: { readonly followExtent?: boolean; readonly ignoreFilters?: boolean },
   ): ChartGroups {
     const ex = ownerId && !options?.ignoreFilters ? this.#filterClauses.get(ownerId)?.expr : null;
-    const activeCat = ex?.op === "eq" && ex.field === groupBy && ex.value !== null ? `${ex.value}` : null;
+    const activeCategory = ex?.op === "eq" && ex.field === groupBy && ex.value !== null ? `${ex.value}` : null;
     const scope = { ...options, excludeOwnerId: ownerId };
     const query = { kind: "groupBy", field: groupBy, stat, valueField, ...scope } as const;
-    const agg = this.aggregateWidget(query);
-    const status = this.#statusOf(query, Boolean(agg?.groups));
-    if (!agg?.groups && status !== "ready") return { status, groups: [] };
-    let entries: { category: string; count: number; value: number }[];
-    if (agg?.groups) entries = [...agg.groups];
-    else {
-      const groups = new Map<string, QueryFeature[]>();
-      for (const f of this.getVisibleFeatures(scope)) {
-        const raw = f.properties?.[groupBy];
-        const k = raw == null || raw === "" ? "Unknown" : `${raw}`;
-        (groups.get(k) ?? groups.set(k, []).get(k)!).push(f);
-      }
-      entries = [...groups].map(([category, items]) => ({
-        category,
-        count: items.length,
-        value: aggregateMetric(items, stat, valueField),
-      }));
-    }
-    entries.sort((a, b) => b.value - a.value || a.category.localeCompare(b.category));
-    const total = entries.reduce((s, e) => s + Math.max(0, e.value), 0);
+    const answered = this.aggregateWidget(query)?.groups;
+    const status = this.#statusOf(query, answered);
+    if (!answered && status !== "ready") return { status, groups: [] };
+    const groups = answered ?? groupRows(this.getVisibleFeatures(scope), { groupBy, stat, valueField });
     const matchColor = !this.#colorField || groupBy === this.#colorField;
-    const data = entries.map((e, i) => ({
-      ...e,
-      share: total > 0 ? e.value / total : 0,
-      color:
-        e.category === "Unknown"
-          ? "#cbd5e1"
-          : matchColor
-            ? this.getCategoryColor(e.category)
-            : (this.#palette[i] ?? FALLBACK_COLOR),
-      active: activeCat === e.category,
-    }));
-    return { status, groups: data };
+    const colorOf = (category: string, index: number) =>
+      matchColor ? this.getCategoryColor(category) : (this.#palette[index] ?? FALLBACK_COLOR);
+    return { status, groups: describeGroups(groups, { activeCategory, colorOf }) };
   }
 
   exportCsv(
@@ -1017,8 +877,7 @@ export class ExplorationContext implements Disposable {
   dispose(): void {
     if (this.#disposed) return;
     this.#disposed = true;
-    this.#feed?.stop();
-    this.#feed = null;
+    this.#followed.dispose();
     this.#resetAggregation("clear");
     for (const s of [this.#subscribers, this.#propertyCache, this.#filterClauses, this.#pendingActors]) s.clear();
   }
@@ -1031,22 +890,7 @@ export class ExplorationContext implements Disposable {
     if (!id) return;
     const cats = this.#colorField ? Object.entries(this.#categoryColors) : [];
     const legendItems = cats.length ? cats.map(([l, color]) => ({ label: l, color })) : undefined;
-    if (!this.#layers.some((l) => l.id === id)) {
-      this.#layers = [
-        {
-          id,
-          label: label === id && /^\S*[-_]\S*$/.test(label) ? formatLabel(label) : label,
-          visible: true,
-          kind: "primary",
-          color: this.#palette[0],
-          legendItems,
-          interactive: true,
-        },
-        ...this.#layers,
-      ];
-    } else if (legendItems) {
-      this.#layers = this.#layers.map((l) => (l.id === id ? { ...l, legendItems } : l));
-    }
+    this.#layers = withPrimaryLayer(this.#layers, { id, label, color: this.#palette[0], legendItems });
   }
 
   #buildCategoryColors(): void {
@@ -1066,7 +910,7 @@ export class ExplorationContext implements Disposable {
     return {
       ...this.#state,
       loadedRows: this.#describeRows(),
-      layerExtent: this.#window && this.#feed ? this.#feed.extent : null,
+      layerExtent: this.#followed.layerExtent,
       sourceId: this.#sourceId,
       fields: this.#fields,
       allFeatures: this.#allFeatures,

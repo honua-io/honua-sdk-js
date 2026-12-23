@@ -19,7 +19,7 @@ import {
   renderPartialPill,
   swatchHtml,
 } from "../format.js";
-import type { ExplorationSnapshot, MetricStat } from "../types.js";
+import type { ExplorationSnapshot, MetricStat, ReadingStatus } from "../types.js";
 import { HONUA_COUPLING_ATTRIBUTES, HonuaBaseElement } from "./base.js";
 
 type TsModule = typeof import("./chart-timeseries.js");
@@ -162,8 +162,7 @@ export class HonuaChartElement extends HonuaBaseElement {
     const reply = query && this.cx ? this.cx.aggregateWidget(query) : null;
     const answer = reply?.bins || reply?.points ? reply : null;
     const status = query ? this.cx?.aggregationStatus(query) : "ready";
-    const body =
-      status === "failed" ? errorHtml(UNREADABLE) : this.#rowsOrProviderBody(snap, status === "loading", answer);
+    const body = status === "failed" ? errorHtml(UNREADABLE) : answer ? "" : this.#pendingBody(snap, status);
     if (body) {
       this.#paint(c, body, "");
       return;
@@ -175,9 +174,8 @@ export class HonuaChartElement extends HonuaBaseElement {
     else this.#rNum(snap, marked, answer);
   }
 
-  #rowsOrProviderBody(snap: ExplorationSnapshot, isAsked: boolean, answer: WidgetAggregationResult | null): string {
-    if (answer) return "";
-    return isAsked ? this.loadBody({ ...snap, loading: true }) : this.rowsBody(snap);
+  #pendingBody(snap: ExplorationSnapshot, status?: ReadingStatus): string {
+    return status === "loading" ? this.loadBody({ ...snap, loading: true }) : this.rowsBody(snap);
   }
 
   #fm(n: number, f: string): string {

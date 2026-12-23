@@ -34,7 +34,8 @@ const readLiteral = (text: string) => (text.startsWith("'") ? text.slice(1, -1) 
 /** The `AND` and `OR` combinations of comparisons that these tests send. */
 function matches(where: string, attributes: Attributes): boolean {
   if (where === "1=1") return true;
-  const outcome = where.replace(COMPARISON, (_match, field: string, operator: string, literal: string) => {
+  const outcome = where.replace(COMPARISON, (_match, ...comparison: string[]) => {
+    const [field, operator, literal] = comparison;
     const [value, wanted] = [attributes[field], readLiteral(literal)];
     if (operator === "LIKE") return String(String(value).includes(String(wanted).replaceAll("%", "")));
     if (operator === "=") return String(value === wanted);
@@ -70,78 +71,73 @@ export interface PointLayer {
   readonly select: (test: (attributes: Attributes) => boolean) => readonly Row[];
 }
 
+function describeLayer(rows: readonly Row[]) {
+  const extent = {
+    xmin: -150,
+    ymin: -40,
+    xmax: 149,
+    ymax: rows.at(-1)?.geometry.y ?? -40,
+    spatialReference: { wkid: 4326 },
+  };
+  const fields = [
+    { name: "OBJECTID", type: "esriFieldTypeOID" },
+    { name: "name", type: "esriFieldTypeString" },
+    { name: "zone", type: "esriFieldTypeString" },
+    { name: "rank", type: "esriFieldTypeInteger" },
+    { name: "amount", type: "esriFieldTypeInteger" },
+    { name: "observed", type: "esriFieldTypeDate" },
+  ];
+  return { name: "Places", objectIdField: "OBJECTID", capabilities: "Query", extent, fields };
+}
+
+function selectRows(rows: readonly Row[], parameters: URLSearchParams): Row[] {
+  const box = JSON.parse(parameters.get("geometry") ?? "null");
+  const where = parameters.get("where") ?? "1=1";
+  return rows.filter(
+    ({ attributes, geometry: { x, y } }) =>
+      (!box || (x >= box.xmin && x <= box.xmax && y >= box.ymin && y <= box.ymax)) && matches(where, attributes),
+  );
+}
+
+function summarizeGroups(selected: readonly Row[], parameters: URLSearchParams) {
+  const statistics: Statistic[] = JSON.parse(parameters.get("outStatistics")!);
+  const field = parameters.get("groupByFieldsForStatistics");
+  const groups = field ? [...Map.groupBy(selected, (row) => row.attributes[field])] : [[undefined, selected] as const];
+  const features = groups.map(([key, members]) => ({
+    attributes: {
+      ...(field && { [field]: key }),
+      ...Object.fromEntries(statistics.map((one) => [one.outStatisticFieldName, summarize(members, one)])),
+    },
+  }));
+  return { features };
+}
+
+function readPage(selected: readonly Row[], parameters: URLSearchParams) {
+  const offset = Number(parameters.get("resultOffset") ?? 0);
+  const limit = Math.min(PAGE_ROWS, Number(parameters.get("resultRecordCount") ?? PAGE_ROWS));
+  const exceededTransferLimit = selected.length > offset + limit;
+  const features = selected.slice(offset, offset + limit).map(({ attributes, geometry: { x, y } }) => ({
+    type: "Feature",
+    id: attributes.OBJECTID,
+    geometry: { type: "Point", coordinates: [x, y] },
+    properties: attributes,
+  }));
+  return { type: "FeatureCollection", features, properties: { exceededTransferLimit }, exceededTransferLimit };
+}
+
 /** A layer that pages, counts, filters and summarizes the way a GeoServices REST server does. */
 export function pointLayer(rowCount: number): PointLayer {
   const rows = Array.from({ length: rowCount }, (_, index) => rowAt(index));
   const requests: URL[] = [];
-  const xs = rows.map(({ geometry }) => geometry.x);
-  const extent = {
-    xmin: Math.min(-150, ...xs.slice(0, 1)),
-    ymin: -40,
-    xmax: 149,
-    ymax: rows.at(-1)?.geometry.y ?? -40,
-  };
-  const metadata = {
-    name: "Places",
-    objectIdField: "OBJECTID",
-    capabilities: "Query",
-    extent: { ...extent, spatialReference: { wkid: 4326 } },
-    fields: [
-      { name: "OBJECTID", type: "esriFieldTypeOID" },
-      { name: "name", type: "esriFieldTypeString" },
-      { name: "zone", type: "esriFieldTypeString" },
-      { name: "rank", type: "esriFieldTypeInteger" },
-      { name: "amount", type: "esriFieldTypeInteger" },
-      { name: "observed", type: "esriFieldTypeDate" },
-    ],
-  };
-
-  function select(parameters: URLSearchParams): Row[] {
-    const box = JSON.parse(parameters.get("geometry") ?? "null");
-    const where = parameters.get("where") ?? "1=1";
-    return rows.filter(
-      ({ attributes, geometry: { x, y } }) =>
-        (!box || (x >= box.xmin && x <= box.xmax && y >= box.ymin && y <= box.ymax)) && matches(where, attributes),
-    );
-  }
-
-  function summarizeGroups(selected: readonly Row[], parameters: URLSearchParams) {
-    const statistics: Statistic[] = JSON.parse(parameters.get("outStatistics")!);
-    const field = parameters.get("groupByFieldsForStatistics");
-    const groups = new Map<string | number | undefined, Row[]>(field ? [] : [[undefined, [...selected]]]);
-    for (const row of field ? selected : []) {
-      const key = row.attributes[field!];
-      groups.set(key, [...(groups.get(key) ?? []), row]);
-    }
-    const features = [...groups].map(([key, members]) => ({
-      attributes: {
-        ...(field && { [field]: key }),
-        ...Object.fromEntries(statistics.map((one) => [one.outStatisticFieldName, summarize(members, one)])),
-      },
-    }));
-    return { features };
-  }
-
-  function answer(address: string | URL): unknown {
+  const answer = (address: string | URL): unknown => {
     const url = new URL(address);
     requests.push(url);
-    const parameters = url.searchParams;
-    if (!url.pathname.endsWith("/query")) return metadata;
-    const selected = select(parameters);
-    if (parameters.get("returnCountOnly") === "true") return { count: selected.length };
-    if (parameters.has("outStatistics")) return summarizeGroups(selected, parameters);
-    const offset = Number(parameters.get("resultOffset") ?? 0);
-    const limit = Math.min(PAGE_ROWS, Number(parameters.get("resultRecordCount") ?? PAGE_ROWS));
-    const exceededTransferLimit = selected.length > offset + limit;
-    const page = selected.slice(offset, offset + limit).map(({ attributes, geometry: { x, y } }) => ({
-      type: "Feature",
-      id: attributes.OBJECTID,
-      geometry: { type: "Point", coordinates: [x, y] },
-      properties: attributes,
-    }));
-    return { type: "FeatureCollection", features: page, properties: { exceededTransferLimit }, exceededTransferLimit };
-  }
-
+    if (!url.pathname.endsWith("/query")) return describeLayer(rows);
+    const selected = selectRows(rows, url.searchParams);
+    if (url.searchParams.get("returnCountOnly") === "true") return { count: selected.length };
+    const summarizes = url.searchParams.has("outStatistics");
+    return summarizes ? summarizeGroups(selected, url.searchParams) : readPage(selected, url.searchParams);
+  };
   return { rows, requests, answer, select: (test) => rows.filter(({ attributes }) => test(attributes)) };
 }
 

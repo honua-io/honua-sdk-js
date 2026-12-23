@@ -162,23 +162,25 @@ export class HonuaTimeSliderElement extends HonuaBaseElement {
   }
 
   #findDomain(snapshot: ExplorationSnapshot, field: string): Domain {
+    if (snapshot.loading || snapshot.error) return { status: "loading", values: [] };
     const [min, max, step] = [this.gn("min"), this.gn("max"), this.gn("step")];
     if (min !== null && max !== null && max >= min) return { status: "ready", values: spreadTicks(min, max, step) };
     if (this.cx?.readsStatistics) return readDomain(this.cx, field, step);
     return { status: "ready", values: collectValues(snapshot, field) };
   }
 
+  #pendingBody(snapshot: ExplorationSnapshot, { status, values }: Domain): string {
+    if (snapshot.loading || snapshot.error) return this.loadBody(snapshot);
+    const loading = status === "loading" && !values.length;
+    return this.loadBody({ ...snapshot, loading }, status === "failed" ? UNREADABLE : "");
+  }
+
   protected override render(snapshot: ExplorationSnapshot): void {
     const field = this.ga("field") ?? "date";
     const label = this.ga("label") ?? formatLabel(field);
-    const isLoaded = !snapshot.loading && !snapshot.error;
-    const { status, values: nextDomain } = isLoaded
-      ? this.#findDomain(snapshot, field)
-      : ({ status: "loading", values: [] } as const);
-    const loadBody = this.loadBody(
-      { ...snapshot, loading: isLoaded ? status === "loading" && !nextDomain.length : snapshot.loading },
-      status === "failed" ? UNREADABLE : "",
-    );
+    const domain = this.#findDomain(snapshot, field);
+    const nextDomain = domain.values;
+    const loadBody = this.#pendingBody(snapshot, domain);
     if (loadBody) {
       this.innerHTML = panelHtml(escapeHtml(label), loadBody, "", "honua-time-body");
       return;

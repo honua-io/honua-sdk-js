@@ -33,126 +33,18 @@ import {
 } from "../format.js";
 import type { ChartGroups, ExplorationSnapshot, LayerEntry, ReadingStatus } from "../types.js";
 import { BaseHTMLElement, HONUA_COUPLING_ATTRIBUTES, HonuaBaseElement } from "./base.js";
+import {
+  type LayerAction,
+  type LayerActionsCallback,
+  type NestedLayerEntry,
+  layerPath,
+  matchesGroup,
+  mountLayerActions,
+  nestTocGroups,
+} from "./layer-tree.js";
 import type { HonuaGeocodeResult, HonuaGeocoder } from "./search-geocode.js";
 
-export type { HonuaGeocodeResult, HonuaGeocoder };
-
-export interface LayerAction {
-  readonly id: string;
-  readonly label: string;
-  readonly icon?: string;
-  readonly title?: string;
-  readonly onClick?: (layer: LayerEntry) => void;
-}
-
-export type LayerActionsCallback = (layer: LayerEntry) => readonly LayerAction[] | string | null | undefined;
-
-type NestedLayerEntry = LayerEntry & { readonly parentGroup?: string };
-
-const layerPath = (l: NestedLayerEntry): string[] =>
-  [l.parentGroup, l.group]
-    .flatMap((r) =>
-      r?.trim()
-        ? r
-            .trim()
-            .split(/\s*\/\s*/)
-            .flatMap((s) => (/\d\.\d/.test(s) ? [s] : s.split(/\s*\.\s*/)))
-        : [],
-    )
-    .filter(Boolean);
-
-const matchesGroup = (l: NestedLayerEntry, target: string): boolean => {
-  if (l.group?.trim() === target) return true;
-  const full = layerPath(l).join(" / ");
-  return full === target || full.startsWith(`${target} / `);
-};
-
-function cloneGroupNode(proto: HTMLElement, path: string, col: ReadonlySet<string>): HTMLElement {
-  const el = proto.cloneNode(true) as HTMLElement;
-  el.dataset.layerGroup = path;
-  const h = el.firstElementChild!;
-  const cb = h.firstElementChild as HTMLElement;
-  const tb = h.lastElementChild as HTMLElement;
-  const b = el.lastElementChild as HTMLElement;
-  cb.dataset.groupCollapse = tb.dataset.groupToggle = path;
-  b.innerHTML = "";
-  b.hidden = col.has(path);
-  cb.setAttribute("aria-expanded", String(!b.hidden));
-  return el;
-}
-
-function updateGroupCounters(gs: Map<string, HTMLElement>, layers: readonly NestedLayerEntry[]): void {
-  for (const [path, el] of gs) {
-    const ms = layers.filter((l) => matchesGroup(l, path));
-    const vis = ms.filter((l) => l.visible).length;
-    const h = el.firstElementChild!;
-    h.firstElementChild!.children[2].textContent = `${vis}/${ms.length}`;
-    const tb = h.lastElementChild as HTMLElement;
-    tb.setAttribute("aria-pressed", String(vis > 0));
-    tb.innerHTML = vis > 0 ? ICONS.eye : ICONS.eyeOff;
-  }
-}
-
-function nestTocGroups(list: Element, layers: readonly NestedLayerEntry[], col: ReadonlySet<string>): void {
-  const gs = new Map<string, HTMLElement>();
-  for (const el of list.querySelectorAll<HTMLElement>("[data-layer-group]")) {
-    if (el.dataset.layerGroup) gs.set(el.dataset.layerGroup, el);
-  }
-  const proto = gs.values().next().value;
-  if (!proto) return;
-  const mk = (path: string): HTMLElement => {
-    let el = gs.get(path);
-    const segs = path.split(" / ");
-    if (!el) {
-      el = cloneGroupNode(proto, path, col);
-      gs.set(path, el);
-    }
-    el.dataset.groupDepth = String(segs.length - 1);
-    el.firstElementChild!.firstElementChild!.children[1].textContent = segs.at(-1)!;
-    if (segs.length > 1) {
-      el.style.marginLeft = "10px";
-      const p = mk(segs.slice(0, -1).join(" / "));
-      if (!p.parentElement) list.insertBefore(p, el.parentElement === list ? el : null);
-      if (el.parentElement !== p.lastElementChild) p.lastElementChild!.appendChild(el);
-    }
-    return el;
-  };
-  for (const path of [...gs.keys()]) mk(path);
-  updateGroupCounters(gs, layers);
-}
-
-interface LayerActionsOpts {
-  readonly list: Element;
-  readonly layers: readonly LayerEntry[];
-  readonly cb: LayerActionsCallback | null;
-  readonly sl: string;
-}
-
-function mountLayerActions({ list, layers, cb, sl }: LayerActionsOpts): Map<string, LayerAction> {
-  const actions = new Map<string, LayerAction>();
-  if (!cb && !sl) return actions;
-  for (const row of list.querySelectorAll<HTMLElement>("[data-toc-layer]")) {
-    const l = layers.find((x) => x.id === row.dataset.tocLayer);
-    const bar = row.querySelector(".honua-toc-actions");
-    if (!l || !bar) continue;
-    const res = cb?.(l);
-    const wrap = (h: string) => `<span class="honua-toc-custom-actions">${h}</span>`;
-    const html =
-      (sl ? wrap(sl) : "") +
-      (typeof res === "string" && res
-        ? wrap(res)
-        : Array.isArray(res)
-          ? res
-              .map((a) => {
-                actions.set(`${l.id}::${a.id}`, a);
-                return `<button type="button" class="honua-toc-btn" data-layer-action="${escapeHtml(a.id)}" data-layer-action-for="${escapeHtml(l.id)}" title="${escapeHtml(a.title ?? a.label)}" aria-label="${escapeHtml(a.label)}">${a.icon ?? escapeHtml(a.label)}</button>`;
-              })
-              .join("")
-          : "");
-    if (html) bar.insertAdjacentHTML("beforeend", html);
-  }
-  return actions;
-}
+export type { HonuaGeocodeResult, HonuaGeocoder, LayerAction, LayerActionsCallback };
 
 /** Rows of the Layer that match the filters, also when not all of them are loaded. */
 const matchingRows = ({ loadedRows, features }: ExplorationSnapshot): number =>
@@ -422,17 +314,22 @@ export class HonuaLayerListElement extends HonuaBaseElement {
       list.innerHTML = loadBody;
       return;
     }
-    const hasN = snapshot.layers.some((l) => layerPath(l as NestedLayerEntry).length > 1);
+    this.#drawLayers(snapshot.layers, opts);
+    list.insertAdjacentHTML("afterbegin", loadBody + partialPill);
+  }
+
+  #drawLayers(layers: readonly LayerEntry[], options: Omit<Parameters<typeof renderTocBodyHtml>[1], "icons">): void {
+    const list = this.querySelector(".honua-toc-list")!;
+    const hasN = layers.some((l) => layerPath(l as NestedLayerEntry).length > 1);
     const norm = hasN
-      ? snapshot.layers.map((l) => {
+      ? layers.map((l) => {
           const p = layerPath(l as NestedLayerEntry).join(" / ");
           return p ? { ...l, group: p } : l;
         })
-      : snapshot.layers;
-    list.innerHTML = renderTocBodyHtml(norm, { ...opts, icons: ICONS });
-    if (hasN) nestTocGroups(list, snapshot.layers as readonly NestedLayerEntry[], this.#c);
-    this.#am = mountLayerActions({ list, layers: snapshot.layers, cb: this.#ac, sl: this.#sl });
-    list.insertAdjacentHTML("afterbegin", loadBody + partialPill);
+      : layers;
+    list.innerHTML = renderTocBodyHtml(norm, { ...options, icons: ICONS });
+    if (hasN) nestTocGroups(list, layers as readonly NestedLayerEntry[], this.#c);
+    this.#am = mountLayerActions({ list, layers, cb: this.#ac, sl: this.#sl });
   }
 }
 
@@ -484,15 +381,16 @@ export class HonuaLegendElement extends HonuaBaseElement {
     };
   }
 
+  #pendingBody(snapshot: ExplorationSnapshot, counts: LegendCounts | null): string {
+    if (!counts) return this.rowsBody(snapshot);
+    const { status } = counts;
+    return this.loadBody({ ...snapshot, loading: status === "loading" }, status === "failed" ? UNREADABLE : "");
+  }
+
   protected override render(snapshot: ExplorationSnapshot): void {
     const title = this.ga("title") ?? "Legend";
     const counts = this.#readCounts(snapshot);
-    const loadBody = counts
-      ? this.loadBody(
-          { ...snapshot, loading: counts.status === "loading" },
-          counts.status === "failed" ? UNREADABLE : "",
-        )
-      : this.rowsBody(snapshot);
+    const loadBody = this.#pendingBody(snapshot, counts);
     if (loadBody) {
       this.innerHTML = panelHtml(escapeHtml(title), loadBody, "", "honua-legend-items", "honua-legend-header");
       return;

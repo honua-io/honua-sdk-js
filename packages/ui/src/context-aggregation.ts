@@ -172,6 +172,11 @@ export function upsertBy<T>(list: readonly T[], match: (item: T) => boolean, ite
   return i >= 0 ? list.map((x, idx) => (idx === i ? item : x)) : [...list, item];
 }
 
+/** A widget asks while it renders, so that it has an answer again is told afterwards. */
+function tellRecovery(store: AggregationStore, previous: AggregationCacheEntry | undefined): void {
+  if (previous?.[4] !== undefined) queueMicrotask(store[3]);
+}
+
 function runCachedQuery<T extends WidgetAggregationResult | TablePageResult>(
   store: AggregationStore,
   slotKey: readonly [slot: string, key?: string],
@@ -206,8 +211,7 @@ function runCachedQuery<T extends WidgetAggregationResult | TablePageResult>(
       return prev;
     }
     put(out ?? null);
-    // A widget asks while it renders, so the recovery is told afterwards.
-    if (cached?.[4] !== undefined) queueMicrotask(store[3]);
+    tellRecovery(store, cached);
     return out ?? null;
   } catch (err) {
     return fail(err);

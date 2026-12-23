@@ -161,7 +161,7 @@ export class LayerFeed {
     return loaded && { metadata, features: loaded.features, loadedRows: loaded.loadedRows, isWaiting: false };
   }
 
-  /** The data changed, so totals that were read before no longer hold. */
+  /** The data changed, so the totals must be read again. */
   forgetTotals(): void {
     this.#unfiltered.clear();
     this.#loader.forgetCount();
