@@ -19,6 +19,9 @@ const RUNTIME_PEERS = [
   "@deck.gl/mapbox",
 ];
 
+// A budget sits just above the measured size, so that growth is a decision and not an accident. The UI figure is
+// every element, the theme and the totals of a whole Layer, which one page can use together. Code that only some
+// pages need is already an async chunk.
 const TARGETS = [
   {
     name: "@honua/sdk (root)",
@@ -30,14 +33,14 @@ const TARGETS = [
     name: "@honua/ui (root)",
     entry: "packages/ui/dist/index.js",
     external: [...RUNTIME_PEERS, "@honua/sdk"],
-    budgetKb: 49,
+    budgetKb: 48.5,
   },
   {
     name: "@honua/sdk + @honua/ui (combined own code)",
     stdin: 'export * from "@honua/sdk"; export * from "@honua/ui";',
     requires: ["packages/sdk/dist/index.js", "packages/ui/dist/index.js"],
     external: RUNTIME_PEERS,
-    budgetKb: 92,
+    budgetKb: 91.75,
   },
 ];
 

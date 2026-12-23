@@ -1,35 +1,24 @@
-import { DEFAULT_HEATMAP_PALETTE } from "../style.js";
+import {
+  DEFAULT_HEATMAP_PALETTE,
+  LINE_FILTER,
+  POINT_FILTER,
+  POLYGON_FILTER,
+  makeLayer,
+  resolveThreeStops,
+  zoomLinear,
+} from "../style.js";
 import type { VisualizationPreset } from "../types.js";
-import { type MapTheme, resolveThreeStops } from "./color.js";
+import type { MapTheme } from "./color.js";
 
-const POLY_FILTER = ["==", ["geometry-type"], "Polygon"];
-const LINE_FILTER = ["in", ["geometry-type"], ["literal", ["Polygon", "LineString", "MultiLineString"]]];
-const PT_FILTER = ["==", ["geometry-type"], "Point"];
-const IS_GHOST = ["==", ["get", "__honuaGhost"], 1];
-const IS_SEL = ["==", ["get", "__honuaSelected"], 1];
-const IS_ALERT = ["==", ["get", "__honuaAlert"], 1];
+export const IS_GHOST = ["==", ["get", "__honuaGhost"], 1];
+export const IS_SEL = ["==", ["get", "__honuaSelected"], 1];
+export const IS_ALERT = ["==", ["get", "__honuaAlert"], 1];
 const GET_COL = ["get", "__honuaColor"];
 const GET_RAD = ["get", "__honuaRadius"];
 
 const caseGhost = (a: unknown, b: unknown) => ["case", IS_GHOST, a, b];
 const caseSel = (a: unknown, b: unknown) => ["case", IS_SEL, a, b];
 const caseGhostSel = (g: unknown, s: unknown, n: unknown) => ["case", IS_GHOST, g, IS_SEL, s, n];
-const zoomLinear = (a: unknown, b: unknown, c: unknown) => ["interpolate", ["linear"], ["zoom"], 3, a, 10, b, 16, c];
-
-function makeLayer(
-  meta: { readonly sourceId: string; readonly suffix: string; readonly type: string; readonly filter?: unknown },
-  paint: Record<string, unknown>,
-  layout?: Record<string, unknown>,
-): Record<string, unknown> {
-  return {
-    id: `${meta.sourceId}-${meta.suffix}`,
-    type: meta.type,
-    source: meta.sourceId,
-    ...(meta.filter ? { filter: meta.filter } : {}),
-    paint,
-    ...(layout ? { layout } : {}),
-  };
-}
 
 export function findFirstLabelLayerId(map: {
   getStyle?: () => { layers?: readonly Record<string, unknown>[] } | undefined;
@@ -128,7 +117,7 @@ function buildHeatmapSpecs(
       },
     ),
     makeLayer(
-      { sourceId, suffix: "point", type: "circle", filter: PT_FILTER },
+      { sourceId, suffix: "point", type: "circle", filter: POINT_FILTER },
       {
         "circle-radius": caseSel(8, 4),
         "circle-color": GET_COL,
@@ -147,7 +136,7 @@ function buildExtrusionSpecs(
 ): Record<string, unknown>[] {
   return [
     makeLayer(
-      { sourceId, suffix: "extrusion", type: "fill-extrusion", filter: POLY_FILTER },
+      { sourceId, suffix: "extrusion", type: "fill-extrusion", filter: POLYGON_FILTER },
       {
         "fill-extrusion-color": GET_COL,
         "fill-extrusion-height": caseGhost(0, [
@@ -160,7 +149,7 @@ function buildExtrusionSpecs(
       },
     ),
     makeLayer(
-      { sourceId, suffix: "selected-halo", type: "line", filter: ["all", POLY_FILTER, IS_SEL] },
+      { sourceId, suffix: "selected-halo", type: "line", filter: ["all", POLYGON_FILTER, IS_SEL] },
       { "line-color": theme === "dark" ? "#fff" : "#0b1117", "line-width": 3 },
     ),
   ];
@@ -177,7 +166,7 @@ function buildPolygonLineSpecs(
   const baseOp = viz && "opacity" in viz && viz.opacity !== undefined ? viz.opacity : isProp ? 0.36 : 0.76;
   return [
     makeLayer(
-      { sourceId, suffix: "fill", type: "fill", filter: POLY_FILTER },
+      { sourceId, suffix: "fill", type: "fill", filter: POLYGON_FILTER },
       { "fill-color": GET_COL, "fill-opacity": caseGhostSel(0.16, 0.92, baseOp) },
     ),
     makeLayer(
@@ -199,7 +188,12 @@ function buildPointHaloSpec(sourceId: string, viz: VisualizationPreset | null, a
   const isProp = viz?.kind === "proportional-symbol";
   const hR = (m: number, s: number, n: number) => ["+", m === 1 ? GET_RAD : ["*", GET_RAD, m], caseSel(s, n)];
   return makeLayer(
-    { sourceId, suffix: "point-halo", type: "circle", filter: ["all", PT_FILTER, ["!=", ["get", "__honuaGhost"], 1]] },
+    {
+      sourceId,
+      suffix: "point-halo",
+      type: "circle",
+      filter: ["all", POINT_FILTER, ["!=", ["get", "__honuaGhost"], 1]],
+    },
     {
       "circle-radius": isProp
         ? zoomLinear(hR(0.65, 4, 2.5), hR(1, 5.5, 3.5), hR(1.25, 7, 4.5))
@@ -228,7 +222,7 @@ function buildPointSpecs(
   return [
     buildPointHaloSpec(sourceId, viz, alC),
     makeLayer(
-      { sourceId, suffix: "point", type: "circle", filter: PT_FILTER },
+      { sourceId, suffix: "point", type: "circle", filter: POINT_FILTER },
       {
         "circle-radius": isProp
           ? zoomLinear(pR(0.65, 3.5, 2), pR(1, 4.5, 2.5), pR(1.25, 5.5, 3))
