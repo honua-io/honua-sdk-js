@@ -7,7 +7,7 @@ import {
   pointInPolygon,
   visitPositions,
 } from "../filter.js";
-import { decodeWkb } from "../geoparquet.js";
+import { decodeWkb } from "../wkb.js";
 
 export { computeFeaturesBBox, computeGeometryBBox, decodeWkb, geometryIntersects, hasGeometry, pointInPolygon };
 

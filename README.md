@@ -142,6 +142,14 @@ Every failed call rejects with a `HonuaError`, whatever protocol the server answ
 
 A cancelled call always rejects with `HonuaAbortError`.
 
+### Timeouts, retries and token renewal
+
+- `timeoutMs` (30 seconds by default) limits a whole call: its token callback, every attempt, the waits between them and reading the reply. It does not apply to streams.
+- Reads are repeated up to `retries` times (2 by default) after a lost connection or a 408, 429, 502, 503 or 504. A `Retry-After` wait is honoured up to 10 seconds. When it is longer, or does not fit in the timeout, the call rejects at once with `retryAfterMs`.
+- Edits and other writes are never repeated for you. A reply that cannot be read is not requested again.
+- When the server refuses a token (401, 498 or 499), a `token` callback is called once more with `{ rejectedToken }`. If it returns another token, the request is sent once more: `token: (refused) => (refused ? refreshToken() : currentToken())`.
+- A `nextPage()` call that failed can be made again.
+
 ### Remote queries and offline edits
 
 Use `queryAll` when a server can cap each page below your requested total. It applies the initial offset once, follows continuation links and returns a GeoJSON collection. It rejects pages that repeat IDs from earlier pages. A zero limit skips network access. Supply an abort signal to cancel between pages or during a request.

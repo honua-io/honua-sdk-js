@@ -55,20 +55,25 @@ export function createFailureReceipt(
     safeHeaders?.["x-request-id"] ??
     safeHeaders?.["x-correlation-id"] ??
     undefined;
-  const requestId = input.requestId ?? correlationId;
+  const { kind, code, status, retryAfterMs, method, details } = input;
+  const known = {
+    status,
+    retryAfterMs,
+    correlationId,
+    requestId: input.requestId ?? correlationId,
+    url: input.url && redactUrl(input.url),
+    method,
+    headers: safeHeaders,
+    details,
+  };
+  const isKnown = ([, value]: [string, unknown]) =>
+    value !== undefined && value !== "" && (typeof value !== "object" || Object.keys(value as object).length > 0);
   return {
-    kind: input.kind,
-    code: input.code,
-    retryable: input.retryable ?? (input.status !== undefined && RETRYABLE_HTTP_STATUSES.has(input.status)),
-    ...(input.status !== undefined ? { status: input.status } : {}),
-    ...(input.retryAfterMs !== undefined ? { retryAfterMs: input.retryAfterMs } : {}),
-    ...(correlationId ? { correlationId } : {}),
-    ...(requestId ? { requestId } : {}),
-    ...(input.url ? { url: redactUrl(input.url) } : {}),
-    ...(input.method ? { method: input.method } : {}),
-    ...(safeHeaders && Object.keys(safeHeaders).length > 0 ? { headers: safeHeaders } : {}),
+    kind,
+    code,
+    retryable: input.retryable ?? RETRYABLE_HTTP_STATUSES.has(status ?? 0),
+    ...Object.fromEntries(Object.entries(known).filter(isKnown)),
     fieldErrors: input.fieldErrors ?? [],
-    ...(input.details && Object.keys(input.details).length > 0 ? { details: input.details } : {}),
     timestamp: new Date().toISOString(),
   };
 }

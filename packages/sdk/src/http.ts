@@ -1,17 +1,13 @@
+import { type CallLimit, limitCall } from "./call-limit.js";
 import { headersWithinOrigin, sameOrigin, withinPageOrigin } from "./credential-scope.js";
-import {
-  HonuaAbortError,
-  HonuaError,
-  HonuaNetworkError,
-  HonuaTimeoutError,
-  HonuaValidationError,
-  parseRetryAfterMs,
-} from "./errors.js";
+import { HonuaError, HonuaNetworkError, HonuaValidationError, parseRetryAfterMs } from "./errors.js";
 import { fetchWithinScope } from "./redirects.js";
 import { type RequestContext, readRefusal, readReply } from "./server-reply.js";
 import type { HonuaClient, HonuaOptions, HonuaSource } from "./types.js";
 
-const RETRYABLE_STATUSES = new Set([408, 429, 502, 503, 504]);
+/** A server that asks for a longer wait is reported to the caller instead. */
+const MAX_RETRY_WAIT_MS = 10_000;
+const TOKEN_REFUSALS = new Set([401, 498, 499]);
 const DEFAULT_TIMEOUT_MS = 30_000;
 const DEFAULT_RETRIES = 2;
 
@@ -24,7 +20,29 @@ export interface HttpRequestOptions {
   readonly signal?: AbortSignal;
   readonly cache?: RequestCache;
   readonly timeoutMs?: number;
+  /** Extra attempts. Only GET and HEAD requests are repeated by default. */
   readonly retries?: number;
+}
+
+interface SentRequest {
+  url: string;
+  readonly method: string;
+  headers: Record<string, string>;
+}
+
+/** The token of one call, asked for once and replaced at most once. */
+interface SignInSession {
+  token?: string;
+  used?: boolean;
+  renewed?: boolean;
+  retried?: number;
+  refusal?: HonuaError;
+}
+
+interface Call {
+  readonly sent: SentRequest;
+  readonly limit: CallLimit;
+  readonly session: SignInSession;
 }
 
 /** Reads a body while the timeout still applies. `request` describes the final address, for errors. */
@@ -38,25 +56,6 @@ export interface HttpTransport {
   resolveUrl(pathOrUrl: string): string;
   request<T = Response>(url: string, options?: HttpRequestOptions, consume?: ResponseReader<T>): Promise<T>;
   json<T = unknown>(url: string, options?: HttpRequestOptions): Promise<T>;
-}
-
-function sleep(ms: number, signal?: AbortSignal): Promise<void> {
-  if (ms <= 0) return Promise.resolve();
-  return new Promise((resolve, reject) => {
-    if (signal?.aborted) {
-      reject(new HonuaAbortError());
-      return;
-    }
-    const timer = setTimeout(() => {
-      signal?.removeEventListener("abort", onAbort);
-      resolve();
-    }, ms);
-    const onAbort = () => {
-      clearTimeout(timer);
-      reject(new HonuaAbortError());
-    };
-    signal?.addEventListener("abort", onAbort, { once: true });
-  });
 }
 
 export function trimTrailingSlashes(value: string): string {
@@ -92,6 +91,23 @@ function trimLeadingSlashes(value: string): string {
 
 export function trimSlashes(value: string): string {
   return trimLeadingSlashes(trimTrailingSlashes(value));
+}
+
+const bearer = (token: string): string => (token.startsWith("Bearer ") ? token : `Bearer ${token}`);
+
+const received = (response: Response, sent: SentRequest): RequestContext => ({
+  method: sent.method,
+  url: response.url || sent.url,
+  headers: { ...sent.headers, ...Object.fromEntries(response.headers) },
+  retryAfterMs: parseRetryAfterMs(response.headers.get("retry-after")),
+});
+
+function asHonuaError(cause: unknown, { sent, limit }: Call): HonuaError {
+  if (cause instanceof HonuaError) return cause;
+  if (limit.signal.aborted) return limit.signal.reason;
+  const text = cause instanceof Error ? cause.message : "Network request failed";
+  if (!(cause instanceof SyntaxError)) return new HonuaNetworkError(text, { ...sent, cause });
+  return new HonuaError(`Unreadable reply: ${text}`, { ...sent, cause, code: "honua.reply.unreadable" });
 }
 
 const CLIENT_TRANSPORTS = new WeakMap<object, HttpTransport>();
@@ -138,24 +154,59 @@ export function createHttpTransport(options: HonuaOptions = {}): HttpTransport {
     return `${baseUrl}/${trimLeadingSlashes(pathOrUrl)}`;
   }
 
-  async function signInHeaders(): Promise<Record<string, string>> {
-    const merged: Record<string, string> = { ...options.headers };
-    if (options.apiKey) {
-      merged["X-API-Key"] = options.apiKey;
-    }
-    if (options.token) {
-      const tokenValue = typeof options.token === "function" ? await options.token() : options.token;
-      if (tokenValue) {
-        merged.Authorization = tokenValue.startsWith("Bearer ") ? tokenValue : `Bearer ${tokenValue}`;
-      }
-    }
-    return merged;
+  async function signInHeaders(session: SignInSession): Promise<Record<string, string>> {
+    const { token } = options;
+    session.token ??= typeof token === "function" ? await token() : token;
+    return {
+      ...options.headers,
+      ...(options.apiKey ? { "X-API-Key": options.apiKey } : {}),
+      ...(session.token ? { Authorization: bearer(session.token) } : {}),
+    };
   }
 
-  async function buildHeaders(target: string, requested: string, req: HttpRequestOptions) {
-    const isConfiguredServer = baseUrl ? sameOrigin(target, baseUrl) : withinPageOrigin(target);
-    const signIn = isConfiguredServer ? await signInHeaders() : {};
-    return { ...signIn, ...headersWithinOrigin(req.headers, req.headersFor ?? requested, target) };
+  /** Ask for a token to replace a refused one; without another token the refusal stands. */
+  async function renewToken(session: SignInSession, refusal: HonuaError): Promise<void> {
+    session.refusal = undefined;
+    session.renewed = true;
+    const rejectedToken = session.token as string;
+    const next = typeof options.token === "function" ? await options.token({ rejectedToken }) : undefined;
+    if (!next || next === rejectedToken) throw refusal;
+    session.token = next;
+  }
+
+  async function send(requested: string, req: HttpRequestOptions, call: Call): Promise<Response> {
+    const { session, sent, limit } = call;
+    if (session.refusal) await renewToken(session, session.refusal);
+    const headersFor = async (target: string) => {
+      const signIn = (baseUrl ? sameOrigin(target, baseUrl) : withinPageOrigin(target))
+        ? await signInHeaders(session)
+        : undefined;
+      session.used = !!signIn;
+      sent.url = target;
+      sent.headers = { ...signIn, ...headersWithinOrigin(req.headers, req.headersFor ?? requested, target) };
+      return sent.headers;
+    };
+    const { method } = sent;
+    const init = { method, body: req.body, signal: limit.signal, ...(req.cache ? { cache: req.cache } : {}) };
+    const headers = await headersFor(requested);
+    limit.signal.throwIfAborted();
+    const response = await fetchWithinScope({ url: requested, headers, init, fetchImpl, headersFor });
+    if (response.ok) return response;
+    throw await readRefusal(response, received(response, sent));
+  }
+
+  /** Decide whether a failed attempt is followed by another one, and wait for it. */
+  async function prepareRetry(error: HonuaError, retriesLeft: number, { session, limit }: Call): Promise<number> {
+    const canRenew = typeof options.token === "function" && session.used && session.token && !session.renewed;
+    if (canRenew && TOKEN_REFUSALS.has(error.status ?? 0)) {
+      session.refusal = error;
+      return retriesLeft;
+    }
+    const delay = error.retryAfterMs ?? Math.min(2_000, 150 * 2 ** (session.retried ?? 0));
+    if (!error.retryable || !retriesLeft || delay > Math.min(MAX_RETRY_WAIT_MS, limit.remainingMs())) throw error;
+    session.retried = (session.retried ?? 0) + 1;
+    await limit.wait(delay);
+    return retriesLeft - 1;
   }
 
   async function executeRequest<T>(
@@ -163,110 +214,26 @@ export function createHttpTransport(options: HonuaOptions = {}): HttpTransport {
     req: HttpRequestOptions = {},
     consume?: ResponseReader<T>,
   ): Promise<T> {
-    const requestedUrl = resolveUrl(urlOrPath);
+    const requested = resolveUrl(urlOrPath);
     const method = req.method ?? "GET";
-    const maxRetries = req.retries ?? retries;
-    const effectiveTimeout = req.timeoutMs ?? timeoutMs;
-
-    for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
-      if (req.signal?.aborted) {
-        throw new HonuaAbortError();
-      }
-      let url = requestedUrl;
-      let headers = await buildHeaders(url, requestedUrl, req);
-      let timedOut = false;
-      let keepSignalConnected = false;
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      let onCallerAbort: (() => void) | undefined;
-      let fetchSignal: AbortSignal | undefined = req.signal;
-
-      if (effectiveTimeout > 0) {
-        const timeoutController = new AbortController();
-        timer = setTimeout(() => {
-          timedOut = true;
-          timeoutController.abort();
-        }, effectiveTimeout);
-
-        if (req.signal) {
-          if (typeof AbortSignal.any === "function") {
-            fetchSignal = AbortSignal.any([req.signal, timeoutController.signal]);
-          } else {
-            onCallerAbort = () => timeoutController.abort(req.signal?.reason);
-            req.signal.addEventListener("abort", onCallerAbort, { once: true });
-            fetchSignal = timeoutController.signal;
-          }
-        } else {
-          fetchSignal = timeoutController.signal;
+    const sent: SentRequest = { url: requested, method, headers: {} };
+    const limit = limitCall(req.timeoutMs ?? timeoutMs, req.signal, sent);
+    const call: Call = { sent, limit, session: {} };
+    let handedOver = false;
+    let retriesLeft = req.retries ?? (method === "GET" || method === "HEAD" ? retries : 0);
+    try {
+      for (;;) {
+        try {
+          const response = await limit.race(send(requested, req, call));
+          handedOver = !consume;
+          return consume ? await limit.raceReader(consume(response, received(response, sent))) : (response as T);
+        } catch (cause) {
+          retriesLeft = await prepareRetry(asHonuaError(cause, call), retriesLeft, call);
         }
       }
-
-      try {
-        const response = await fetchWithinScope({
-          url,
-          headers,
-          init: { method, body: req.body, signal: fetchSignal, ...(req.cache ? { cache: req.cache } : {}) },
-          fetchImpl,
-          headersFor: async (target) => {
-            headers = await buildHeaders(target, requestedUrl, req);
-            url = target;
-            return headers;
-          },
-        });
-
-        if (response.ok) {
-          if (consume) {
-            return await consume(response, { url: response.url || url, method, headers });
-          }
-          keepSignalConnected = true;
-          return response as unknown as T;
-        }
-
-        const retryAfterMs = parseRetryAfterMs(response.headers.get("retry-after"));
-        const shouldRetry = RETRYABLE_STATUSES.has(response.status) && attempt < maxRetries;
-        if (shouldRetry) {
-          const delay = retryAfterMs ?? Math.min(2_000, 150 * 2 ** attempt);
-          await sleep(delay, req.signal);
-          continue;
-        }
-
-        const exchanged = { ...headers, ...Object.fromEntries(response.headers) };
-        throw await readRefusal(response, { url, method, headers: exchanged, retryAfterMs });
-      } catch (err) {
-        if (err instanceof HonuaError) throw err;
-        if (req.signal?.aborted) {
-          throw new HonuaAbortError("Request aborted", { cause: err });
-        }
-        if (timedOut) {
-          if (attempt < maxRetries) {
-            await sleep(Math.min(2_000, 150 * 2 ** attempt), req.signal);
-            continue;
-          }
-          throw new HonuaTimeoutError(effectiveTimeout, {
-            cause: err,
-            url,
-            method,
-            headers,
-          });
-        }
-        if (attempt < maxRetries) {
-          await sleep(Math.min(2_000, 150 * 2 ** attempt), req.signal);
-          continue;
-        }
-        throw new HonuaNetworkError(err instanceof Error ? err.message : "Network request failed", {
-          cause: err,
-          url,
-          method,
-          headers,
-        });
-      } finally {
-        if (timer !== undefined) clearTimeout(timer);
-        if (onCallerAbort && !keepSignalConnected) {
-          req.signal?.removeEventListener("abort", onCallerAbort);
-        }
-      }
+    } finally {
+      limit.release(handedOver);
     }
-
-    throw new HonuaNetworkError("Exhausted retry budget");
   }
 
   function json<T = unknown>(urlOrPath: string, req: HttpRequestOptions = {}): Promise<T> {

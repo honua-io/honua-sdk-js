@@ -122,8 +122,10 @@ async function postAnalytics<P extends Record<string, unknown>>(
   path: string,
   request: { readonly payload: Record<string, unknown>; readonly options: AnalyticsFilterOptions },
 ): Promise<SpatialAnalyticsResult<P>> {
-  return clientTransport(client).json<SpatialAnalyticsResult<P>>(path, {
+  const transport = clientTransport(client);
+  return transport.json<SpatialAnalyticsResult<P>>(path, {
     method: "POST",
+    retries: transport.retries,
     headers: {
       Accept: "application/geo+json, application/json",
       "Content-Type": "application/json",

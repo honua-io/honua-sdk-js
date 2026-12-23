@@ -279,3 +279,36 @@ it("keeps aggregation cache valid across presentation mutations like hoverFeatur
   expect(aggregate).toHaveBeenCalledTimes(2);
   ctx.dispose();
 });
+
+it("cancels a statistics request that a newer question, a new provider or disposal replaces", () => {
+  const signals: (AbortSignal | undefined)[] = [];
+  const provider: WidgetAggregationProvider = {
+    aggregate({ signal }) {
+      signals.push(signal);
+      return new Promise(() => {});
+    },
+  };
+  const ctx = createExplorationContext({ sourceId: "parcels", features: FEATURES, aggregationProvider: provider });
+  const cancelled = () => signals.map((signal) => signal?.aborted);
+
+  ctx.computeMetric("sum", "value");
+  expect(cancelled()).toEqual([false]);
+  ctx.setFilter("zone", filter.eq("zone", "R-1"));
+  ctx.computeMetric("sum", "value");
+  expect(cancelled()).toEqual([true, false]);
+  ctx.setAggregationProvider({ ...provider });
+  ctx.computeMetric("sum", "value");
+  expect(cancelled()).toEqual([true, true, false]);
+  ctx.dispose();
+  expect(cancelled()).toEqual([true, true, true]);
+});
+
+it("cancels a statistics request with the caller's own signal", () => {
+  const aggregate = vi.fn((_request: WidgetAggregationRequest) => new Promise<null>(() => {}));
+  const ctx = createExplorationContext({ sourceId: "parcels", aggregationProvider: { aggregate } });
+  const controller = new AbortController();
+  ctx.aggregateWidget({ kind: "count", signal: controller.signal });
+  controller.abort();
+  expect(aggregate.mock.calls[0][0].signal?.aborted).toBe(true);
+  ctx.dispose();
+});

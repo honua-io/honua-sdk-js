@@ -10,6 +10,7 @@ import type {
 } from "@honua/geospatial-grpc/geospatial/v1/spatial_types_pb.js";
 import type { BBox, Feature, Geometry } from "geojson";
 import { HonuaCapabilityNotSupportedError, HonuaValidationError } from "../errors.js";
+import { loadOnce } from "../page-tracker.js";
 import { makeQueryResult } from "../protocols-result.js";
 import { buildWhereClause } from "../protocols.js";
 import type { HonuaQuery, QueryResult } from "../types.js";
@@ -102,6 +103,7 @@ async function execute(query: HonuaQuery, ctx: GrpcContext, mode: "query" | "cou
     data: toBinary(QueryFeaturesRequestSchema, request),
     signal: ctx.signal ?? options.signal,
     headers: options.headers,
+    retries: transport.retries,
   });
   if (response.messages.length !== 1) throw new HonuaValidationError("Expected one gRPC-Web response message");
   return fromBinary(QueryFeaturesResponseSchema, response.data);
@@ -120,16 +122,8 @@ export async function queryFeatures<P extends Record<string, unknown>>(
   if (truncated && !features.length) throw new HonuaValidationError("Pagination did not advance");
   const nextOffset = truncated ? (query.offset ?? 0) + features.length : undefined;
   const page = makeQueryResult(meta, { features, truncated, nextOffset });
-  let pending: Promise<QueryResult<P>> | undefined;
-  return truncated
-    ? {
-        ...page,
-        nextPage: () => {
-          pending ??= queryFeatures<P>({ ...query, offset: nextOffset }, ctx);
-          return pending;
-        },
-      }
-    : page;
+  if (!truncated) return page;
+  return { ...page, nextPage: loadOnce(() => queryFeatures<P>({ ...query, offset: nextOffset }, ctx)) };
 }
 
 export async function countFeatures(query: HonuaQuery, ctx: GrpcContext) {

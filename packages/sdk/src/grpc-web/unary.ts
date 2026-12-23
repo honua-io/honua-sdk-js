@@ -86,6 +86,8 @@ interface UnaryRequest {
   readonly data: Uint8Array;
   readonly headers?: Readonly<Record<string, string>>;
   readonly signal?: AbortSignal;
+  /** Extra attempts, for a method that only reads. */
+  readonly retries?: number;
 }
 
 export function sendUnary(transport: HttpTransport, url: string, request: UnaryRequest): Promise<GrpcWebUnaryResult> {
@@ -98,7 +100,7 @@ export function sendUnary(transport: HttpTransport, url: string, request: UnaryR
   const body = new Uint8Array(encodeGrpcWebFrame(request.data));
   return transport.request(
     url,
-    { method: "POST", headers, body, signal: request.signal },
+    { method: "POST", headers, body, signal: request.signal, retries: request.retries },
     async (response, context) => {
       const decoded = decodeGrpcWebFrames(new Uint8Array(await response.arrayBuffer()));
       await assertGrpcStatus(decoded, response, context);

@@ -57,7 +57,7 @@ export interface HonuaOptions {
   /** Honua server base URL (alias for `baseUrl`). */
   readonly url?: string;
   readonly apiKey?: string;
-  readonly token?: string | (() => string | Promise<string>);
+  readonly token?: string | ((refused?: { readonly rejectedToken: string }) => string | Promise<string>);
   readonly transport?: "auto" | "grpc-web" | "http";
   /** Default request timeout in milliseconds (default: 30_000). */
   readonly timeoutMs?: number;

@@ -99,3 +99,24 @@ it("rejects missing gRPC status, unsupported frame flags and non-terminal traile
   expect(() => decodeGrpcWebFrames(Uint8Array.from([...trailers, ...data]))).toThrow(HonuaValidationError);
   expect(() => decodeGrpcWebFrames(encodeGrpcWebFrame(new Uint8Array(), 1))).toThrow(HonuaValidationError);
 });
+
+it("repeats a query while the service is unavailable, and lets the caller ask again for a failed page", async () => {
+  const unavailable = () => {
+    const trailers = new TextEncoder().encode("grpc-status: 14\r\ngrpc-message: Restarting\r\n");
+    return new Response(new Uint8Array(encodeGrpcWebFrame(trailers, GRPC_WEB_TRAILER_FLAG)));
+  };
+  const answers = [unavailable, reply, unavailable, unavailable, reply];
+  await using client = createHonua({
+    baseUrl,
+    transport: "grpc-web",
+    retries: 1,
+    fetch: async (_input, init) => {
+      const { messages } = decodeGrpcWebFrames(init?.body as Uint8Array);
+      return answers.shift()!(fromBinary(QueryFeaturesRequestSchema, messages[0]));
+    },
+  });
+  const first = await client.layer(service, layer).query();
+  await expect(first.nextPage?.()).rejects.toMatchObject({ code: "honua.grpc.14", retryable: true });
+  expect((await first.nextPage?.())?.features.map(({ id }) => id)).toEqual([2]);
+  expect(answers).toHaveLength(0);
+});

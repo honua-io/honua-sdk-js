@@ -36,6 +36,7 @@ export function createRouter(client: HonuaClient): HonuaRouter {
       try {
         return await transport.json<RouteResult>("/api/v1/route", {
           method: "POST",
+          retries: transport.retries,
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ waypoints, profile: opts?.profile ?? "driving" }),
           signal: opts?.signal,
