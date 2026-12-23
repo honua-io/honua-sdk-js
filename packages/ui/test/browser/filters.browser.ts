@@ -105,6 +105,19 @@ it("drags one end of a range chart past the other", async () => {
   expect(high).toBeLessThan(95);
 });
 
+it("keeps the part of a search text that is selected while the data refreshes", async () => {
+  await showWidgets("<honua-layer-list searchable></honua-layer-list>");
+  const search = page.getByLabel("Filter layers");
+  await search.pressSequentially("map");
+  await search.evaluate((input) => (input as HTMLInputElement).setSelectionRange(1, 2));
+  await inContext((context) => context.setSearch("1"));
+  const selected = await search.evaluate((input) => {
+    const { value, selectionStart, selectionEnd } = input as HTMLInputElement;
+    return { value, given: input.getAttribute("value"), selectionStart, selectionEnd };
+  });
+  expect(selected).toEqual({ value: "map", given: "map", selectionStart: 1, selectionEnd: 2 });
+});
+
 it("adds a filter with the keyboard while the data refreshes", async () => {
   await showWidgets("<honua-filter-builder></honua-filter-builder>");
   await page.getByLabel("Filter field").selectOption("score");
