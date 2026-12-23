@@ -129,13 +129,17 @@ it("GeoParquet: does not return the boxes that the file holds for spatial filter
 });
 
 it.each([
-  ["GeoParquet", "covered.parquet", ["2026-01-15", "2026-02-01"], ["Market"]],
-  ["FlatGeobuf", "visits.fgb", ["2026-02-28T12:30:00Z", "2026-03-01T08:00:00Z"], ["2026-02-28", "2026-03-01"]],
-])("%s: applies the time of a query", async (_format, name, [from, to], found) => {
+  { name: "covered.parquet", time: ["2026-01-15", "2026-02-01"], found: ["Market"] },
+  {
+    name: "visits.fgb",
+    time: ["2026-02-28T12:30:00Z", "2026-03-01T08:00:00Z"],
+    found: ["2026-02-28", "2026-03-01"],
+  },
+] as const)("applies the time of a query to $name", async ({ name, time, found }) => {
   const source = await honua.open(addressOf(name));
-  const { features } = await source.query({ time: [from, to], limit: 5 });
+  const { features } = await source.query({ time, limit: 5 });
   expect(features.map(({ properties }) => properties.day ?? properties.name)).toEqual(found);
-  expect(await source.count({ time: [from, to] })).toBe(found.length);
+  expect(await source.count({ time })).toBe(found.length);
   expect(await source.count({ time: ["2020-01-01", "2020-02-01"] })).toBe(0);
   expect(await source.extent({ time: ["2020-01-01", "2020-02-01"] })).toBeNull();
 });

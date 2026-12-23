@@ -81,6 +81,41 @@ function rowsCrs({ id }: FlatGeobufSource, header: FlatGeobufHeader | undefined,
   return crs;
 }
 
+/** The file, and what to look for in it once the file can answer that. */
+async function openFor(source: FlatGeobufSource, query: HonuaQuery, signal?: AbortSignal) {
+  const file = await openFile(source, signal);
+  const { header } = file;
+  const crs = rowsCrs(source, header, query.crs);
+  const fields = header && headerFields(header);
+  return { file, crs, wanted: timeAsFilter(query, { id: source.id, protocol: "flatgeobuf", fields }) };
+}
+
+function flatGeobufReads<P extends Record<string, unknown>>(
+  source: FlatGeobufSource,
+): Pick<HonuaSource<P>, "query" | "count" | "extent"> {
+  return {
+    async query(query = {}, opts = {}) {
+      const start = performance.now();
+      const { file, crs, wanted } = await openFor(source, query, opts.signal);
+      const page = await readPage(file, wanted);
+      return makeQueryResult(
+        { sourceId: source.id, protocol: "flatgeobuf", start, pushdown: page.pushdown, crs },
+        page,
+      );
+    },
+    async count(query = {}, opts = {}) {
+      const { file, wanted } = await openFor(source, query, opts.signal);
+      const declared = matchesEveryRow(query) && file.header?.featuresCount;
+      return declared || (await readMatches(file, wanted)).length;
+    },
+    async extent(query = {}, opts = {}) {
+      const { file, wanted } = await openFor(source, query, opts.signal);
+      const declared = matchesEveryRow(query) && file.header && headerExtent(file.header);
+      return declared || computeFeaturesBBox(await readMatches(file, wanted));
+    },
+  };
+}
+
 /**
  * `HonuaSource` over a FlatGeobuf (`.fgb`) file. A query for an area or a page reads only that part of a file with an
  * index; other queries read the file whole.
@@ -109,15 +144,6 @@ export function createFlatGeobufSource<P extends Record<string, unknown> = Recor
   const identity = { id, protocol: "flatgeobuf", url } as const;
   let inspected: SourceMetadata | undefined;
 
-  /** The file and what to look for in it, once the file can answer that. */
-  const openFor = async (query: HonuaQuery, signal?: AbortSignal) => {
-    const file = await openFile(source, signal);
-    const { header } = file;
-    const crs = rowsCrs(source, header, query.crs);
-    const fields = header && headerFields(header);
-    return { file, crs, wanted: timeAsFilter(query, { id, protocol: identity.protocol, fields }) };
-  };
-
   return {
     ...identity,
     async inspect(opts) {
@@ -127,22 +153,7 @@ export function createFlatGeobufSource<P extends Record<string, unknown> = Recor
       inspected = { ...identity, ...described, capabilities: CAPABILITIES };
       return inspected;
     },
-    async query(query = {}, opts = {}) {
-      const start = performance.now();
-      const { file, crs, wanted } = await openFor(query, opts.signal);
-      const page = await readPage(file, wanted);
-      return makeQueryResult({ sourceId: id, protocol: identity.protocol, start, pushdown: page.pushdown, crs }, page);
-    },
-    async count(query = {}, opts = {}) {
-      const { file, wanted } = await openFor(query, opts.signal);
-      const declared = matchesEveryRow(query) && file.header?.featuresCount;
-      return declared || (await readMatches(file, wanted)).length;
-    },
-    async extent(query = {}, opts = {}) {
-      const { file, wanted } = await openFor(query, opts.signal);
-      const declared = matchesEveryRow(query) && file.header && headerExtent(file.header);
-      return declared || computeFeaturesBBox(await readMatches(file, wanted));
-    },
+    ...flatGeobufReads<P>(source),
     stream: () => {
       throw new HonuaCapabilityNotSupportedError("stream", "flatgeobuf", id);
     },
