@@ -6,7 +6,7 @@ import { expected, storedCount } from "../environment.js";
 import { editRequests } from "../fault-proxy.js";
 import { idsHash, numbersHash, objectIdField, objectIdOf, sha256, sortedIds } from "../sources.js";
 import { openExport } from "./files.js";
-import { type Observations, type Scenario, type ScenarioRun, raisesTypedError } from "./scenario-run.js";
+import { type Observations, type Scenario, type ScenarioRun, describeError, raisesTypedError } from "./scenario-run.js";
 
 const GROUP_3 = filter.eq("category", "group-3");
 /** Above every seeded layer, so that a transport without server statistics may read all rows instead. */
@@ -42,10 +42,13 @@ export const readWindows: Scenario = async (run) => {
     emptyListRowCount: (await queryAll(source, { filter: filter.in(field, []) })).features.length,
   }));
   const editable = await run.open("editable");
-  if (await raisesTypedError(() => editable.applyEdits({ deletes: [] }))) {
-    run.notes.push("The SDK refuses edits on this transport with its typed error");
-  }
-  run.observe({ editRequestCount: (await editRequests()).length, editableRowCount: await storedCount("editable") });
+  await run.step("edit without rows", async () => {
+    await editable.applyEdits({ deletes: [] }).catch((error: unknown) => {
+      if (!isHonuaError(error)) throw error;
+      run.notes.push(`edit without rows: ${describeError(error)}`);
+    });
+    return { editRequestCount: (await editRequests()).length, editableRowCount: await storedCount("editable") };
+  });
 };
 
 export const readBigNumbers: Scenario = async (run) => {
