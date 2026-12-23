@@ -100,9 +100,13 @@ export const readShapes: Scenario = async (run) => {
   });
 };
 
+/** Its definition puts northing before easting. */
+const NORTH_FIRST_SRID = 3851;
+
 export const readCoordinateSystem: Scenario = async (run) => {
-  const samples: { readonly id: number }[] = expected.layers.zones_utm.samples;
-  const source = await run.open("zones_utm");
+  const layer = run.parameters.srid === NORTH_FIRST_SRID ? "zones_north_first" : "zones_utm";
+  const samples: { readonly id: number }[] = expected.layers[layer].samples;
+  const source = await run.open(layer);
   const query = {
     filter: filter.in(
       objectIdField(run.transport),

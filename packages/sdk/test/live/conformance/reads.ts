@@ -3,10 +3,10 @@ import { isHonuaError } from "@honua/sdk";
 import { createSourceAggregationProvider } from "@honua/sdk/analytics";
 import { createReplica } from "@honua/sdk/offline";
 import { type QueryFeature, queryAll } from "@honua/sdk/query";
-import { createExplorationContext } from "@honua/ui";
 import { LAYERS, SERVICE, SERVICE_PATH, environment, expected } from "../environment.js";
 import { armFault, proxyRequests } from "../fault-proxy.js";
 import { idsHash, objectIdField, objectIdOf, openLayer } from "../sources.js";
+import { readDashboard } from "./browser.js";
 import { type Scenario, type ScenarioRun, describeError } from "./scenario-run.js";
 
 type Row = QueryFeature<Record<string, unknown>>;
@@ -27,24 +27,18 @@ async function readTable(source: HonuaSource): Promise<Row[]> {
   }
 }
 
-async function readDashboard(source: HonuaSource): Promise<readonly Row[]> {
-  using context = createExplorationContext();
-  await context.attachSource(source);
-  const { allFeatures, error } = context.getSnapshot();
-  if (error) throw new Error(`The dashboard shows an error: ${error}`);
-  return allFeatures as readonly Row[];
-}
-
 const READ_PATHS: Readonly<Record<string, (source: HonuaSource) => Promise<readonly Row[]>>> = {
   collect: async (source) => (await queryAll(source)).features,
   table: readTable,
-  "dashboard-source": readDashboard,
 };
 
-export const readEverything: Scenario = async (run) => {
+const readRows: Scenario = async (run) => {
   const rows = await READ_PATHS[run.parameters.readPath](await run.open("points_50k"));
   run.observe({ rowCount: rows.length, distinctIdCount: new Set(rows.map(objectIdOf)).size, idsSha256: idsHash(rows) });
 };
+
+export const readEverything: Scenario = (run) =>
+  run.parameters.readPath === "dashboard-source" ? readDashboard(run) : readRows(run);
 
 async function* pagesOf(source: HonuaSource, query: HonuaQuery): AsyncGenerator<QueryResult> {
   let page = await source.query(query);

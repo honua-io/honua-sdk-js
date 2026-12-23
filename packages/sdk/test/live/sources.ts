@@ -7,7 +7,7 @@ export type Transport = "geoservices-rest" | "ogc-features" | "odata" | "grpc" |
 export const connect = (options: HonuaOptions = {}): HonuaClient =>
   createHonua({ baseUrl: environment.proxyUrl, apiKey: environment.apiKey, ...options });
 
-function addressOf(transport: Transport, layer: LayerName, base: string) {
+export function sourceAddress(transport: Transport, layer: LayerName, base: string) {
   const id = LAYERS[layer];
   switch (transport) {
     case "geoservices-rest":
@@ -33,7 +33,7 @@ export interface OpenLayer {
 }
 
 export const openLayer = ({ transport, layer, client, base = environment.proxyUrl }: OpenLayer): Promise<HonuaSource> =>
-  client.open(addressOf(transport, layer, base));
+  client.open(sourceAddress(transport, layer, base));
 
 /** Attributes carry the names of the protocol, and OData spells the object id its own way. */
 export const objectIdField = (transport: Transport): string => (transport === "odata" ? "ObjectId" : "objectid");
