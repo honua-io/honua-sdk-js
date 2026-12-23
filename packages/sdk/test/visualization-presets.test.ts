@@ -426,8 +426,10 @@ describe("rows of a mounted map", () => {
     const mounted = await honua.mount({} as HTMLElement, { source: { id: "gauges", features: [] }, maplibre: mock });
     const wells = await honua.open({ id: "wells", features: SAMPLE_POINTS });
     const adding = mounted.addLayer(wells, { visualization: { kind: "choropleth", field: "rainfall" } });
-    expect(() => mounted.setFeatures(SAMPLE_POINTS, "wells")).not.toThrow();
+    mounted.setFeatures([SAMPLE_POINTS[1]], "wells");
     await adding;
+    expect(mock.sources.get("wells").data.features).toEqual([SAMPLE_POINTS[1]]);
+    expect(mock.layers.has("wells-choropleth-circle")).toBe(true);
     await mounted.dispose();
   });
 });

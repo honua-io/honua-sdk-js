@@ -334,7 +334,7 @@ export async function mountMap(
 
   /** Work out the classes and sizes again for the rows that the source has now. */
   function repaint(sourceId: string, { preset, lastFc }: MountedSource): void {
-    if (!preset || !map.getSource?.(sourceId)) return;
+    if (!preset) return;
     for (const { id, paint } of buildVisualizationLayers(sourceId, hydratePresetFromFeatures(preset, lastFc?.features)))
       for (const [name, value] of Object.entries(paint ?? {})) map.setPaintProperty?.(String(id), name, value);
   }
@@ -379,11 +379,10 @@ export async function mountMap(
         "features" in features
           ? { ...features, features: features.features.filter(hasGeometry) }
           : { type: "FeatureCollection", features: features.filter(hasGeometry) };
-      const entry = mountedSources.get(targetSourceId);
-      entry?.rows?.release();
-      if (entry) entry.lastFc = fc;
-      map.getSource?.(targetSourceId)?.setData?.(fc);
-      if (entry) repaint(targetSourceId, entry);
+      const rows = mountedSources.get(targetSourceId)?.rows;
+      rows?.release();
+      if (rows) showFeatures(targetSourceId, fc);
+      else map.getSource?.(targetSourceId)?.setData?.(fc);
     },
 
     async setFilter(expr: FilterExpr | null, targetSourceId = primarySource.id) {
