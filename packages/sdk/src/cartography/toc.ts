@@ -2,11 +2,12 @@ import type { BBox } from "geojson";
 import { computeFeaturesBBox } from "../filter.js";
 import { escapeHtml } from "../redaction.js";
 import type { QueryFeature } from "../types.js";
+import type { StoredValue } from "./stored-values.js";
 
 export interface TocLegendItem {
   readonly label: string;
   readonly color: string;
-  readonly value?: string | number;
+  readonly value?: StoredValue;
 }
 
 export interface TocLayerInput {

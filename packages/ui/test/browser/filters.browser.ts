@@ -1,7 +1,10 @@
 import type { HonuaExplorationElement, HonuaTimeSliderElement } from "@honua/ui";
 import type { Locator, Page } from "@playwright/test";
 import { beforeEach, expect, it } from "vitest";
-import { openPageForEachTest } from "./page-suite.js";
+import { pointLayer } from "../../../sdk/test/support/point-layer.js";
+import { numberIn, openDashboard } from "./dashboard-page.js";
+import { trafficSettles } from "./open-page.js";
+import { openPageForEachTest, serveLayer } from "./page-suite.js";
 import type {} from "./page.js";
 
 const opened = openPageForEachTest();
@@ -117,4 +120,79 @@ it("adds a filter with the keyboard while the data refreshes", async () => {
   expect((await filters()).map(({ expr }) => expr)).toEqual([{ op: "gte", field: "score", value: 90 }]);
   await page.getByRole("button", { name: "Remove filter" }).click();
   expect(await filters()).toEqual([]);
+});
+
+const INDICATOR = '<honua-indicator id="count" stat="count" format="number"></honua-indicator>';
+
+/** Fields of each type, with the test that a row passes when it belongs to the group of the label. */
+const CATEGORIES = [
+  { field: "zone", label: "zone-2", belongs: ({ zone }) => zone === "zone-2" },
+  { field: "rank", label: "3", belongs: ({ rank }) => rank === 3 },
+  { field: "surveyed", label: "true", belongs: ({ surveyed }) => surveyed === true },
+  { field: "surveyed", label: "false", belongs: ({ surveyed }) => surveyed === false },
+  { field: "condition", label: "good", belongs: ({ condition }) => condition === "good" },
+  { field: "condition", label: "Unknown", belongs: ({ condition }) => condition === null || condition === "" },
+] satisfies { field: string; label: string; belongs: (row: Record<string, unknown>) => boolean }[];
+
+const LAYERS = [
+  { place: "in memory", rowCount: 840 },
+  { place: "on the server", rowCount: 25_200 },
+];
+const CHOICES = LAYERS.flatMap((layer) => CATEGORIES.map((category) => ({ ...layer, ...category })));
+
+it.each(CHOICES)("filters by $field $label with a click in the chart, $place", async (choice) => {
+  const layer = pointLayer(choice.rowCount);
+  await serveLayer(page, layer);
+  await openDashboard(page, `<honua-chart type="bar" group-by="${choice.field}"></honua-chart>${INDICATOR}`);
+  const expected = layer.select(choice.belongs).length;
+  // A few rows have the text "Unknown". Their bar comes after the one of the rows without a value.
+  const bar = page.locator(`button[data-category="${choice.label}"]`).first();
+  await trafficSettles(page, () => bar.click());
+  expect(await numberIn(page, "count")).toBe(expected);
+  expect(await page.locator('button[aria-pressed="true"]').count()).toBe(1);
+  await trafficSettles(page, () => page.locator('button[aria-pressed="true"]').click());
+  expect(await numberIn(page, "count")).toBe(choice.rowCount);
+});
+
+it.each(CHOICES.filter(({ label }) => label !== "Unknown"))(
+  "filters by $field $label with a click in the legend, $place",
+  async (choice) => {
+    const layer = pointLayer(choice.rowCount);
+    await serveLayer(page, layer);
+    await openDashboard(page, `<honua-legend interactive field="${choice.field}"></honua-legend>${INDICATOR}`);
+    await trafficSettles(page, () => page.locator(`[data-legend-key="cat:${choice.label}"]`).click());
+    expect(await numberIn(page, "count")).toBe(layer.select(choice.belongs).length);
+    expect(await page.locator('honua-legend [aria-pressed="true"]').count()).toBe(1);
+  },
+);
+
+it.each(LAYERS)("filters by what has no value with a click in the legend, $place", async ({ rowCount }) => {
+  const layer = pointLayer(rowCount);
+  await serveLayer(page, layer);
+  await openDashboard(page, `<honua-legend interactive field="condition"></honua-legend>${INDICATOR}`);
+  await trafficSettles(page, () => page.getByRole("button", { name: "No data" }).click());
+  expect(await numberIn(page, "count")).toBe(layer.select(({ condition }) => !condition).length);
+});
+
+it("filters by the stored code of a category that a provider gives a name", async () => {
+  await showWidgets('<honua-chart type="bar" group-by="month"></honua-chart>');
+  await inContext((context) =>
+    context.setAggregationProvider({
+      aggregate: ({ kind }) =>
+        kind === "groupBy" ? { groups: [{ category: "March", storedValues: [3], value: 1, count: 1 }] } : null,
+    }),
+  );
+  await page.locator('button[data-category="March"]').click();
+  expect((await filters()).map(({ expr }) => expr)).toEqual([{ op: "eq", field: "month", value: 3 }]);
+  expect(await matchingCount()).toBe(1);
+});
+
+it("filters by a stored value through a rule of another widget", async () => {
+  await showWidgets('<honua-chart type="bar" group-by="month"></honua-chart>');
+  await inContext((context) =>
+    context.addRules([{ on: "chart.selected", action: "setFilter", field: "month", value: "$event.category" }]),
+  );
+  await page.locator('button[data-category="3"]').click();
+  const chosen = (await filters()).map(({ expr }) => expr);
+  expect(chosen).toEqual(Array(2).fill({ op: "eq", field: "month", value: 3 }));
 });

@@ -25,9 +25,10 @@ function readDomain(cx: ExplorationContext, field: string, step: number | null):
   const type = cx.getSnapshot().fields.find(({ name }) => name === field)?.type;
   const each = type === "date" ? null : cx.readGroups(field, "count", undefined, undefined, everyRow);
   if (each && each.status !== "failed") {
-    const names = each.groups.map(({ category }) => category).filter((name) => name !== "Unknown");
-    const areNumbers = type !== "string" && names.every((name) => name !== "" && Number.isFinite(Number(name)));
-    const values = areNumbers ? names.map(Number) : names;
+    const stored = each.groups.flatMap(({ storedValues }) => storedValues);
+    const values = stored.filter(
+      (value): value is DomainValue => typeof value === "number" || (typeof value === "string" && value !== ""),
+    );
     return { status: each.status, values: sortValues(values) };
   }
   if (type === "string") return { status: "failed", values: [] };

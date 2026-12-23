@@ -1,13 +1,17 @@
 import { type FilterExpr, evaluateFilter } from "@honua/sdk";
-import { aggregateMetric } from "@honua/sdk/cartography";
+import {
+  type GroupSummary,
+  aggregateMetric,
+  isUnknownGroup,
+  largestFirst,
+  storedValueFilter,
+} from "@honua/sdk/cartography";
 import type { QueryFeature } from "@honua/sdk/query";
 import { type WidgetAggregationResult, makeMetric } from "./context-aggregation.js";
 import type { ChartGroupDatum, MetricResult, MetricStat } from "./types.js";
 
 type Metric = Omit<MetricResult, "status">;
-type Group = NonNullable<WidgetAggregationResult["groups"]>[number];
 
-const UNKNOWN_CATEGORY = "Unknown";
 const UNKNOWN_COLOR = "#cbd5e1";
 
 export const UNKNOWN_METRIC: Metric = makeMetric(Number.NaN, Number.NaN, [Number.NaN, Number.NaN]);
@@ -29,34 +33,22 @@ export function metricOfRows(
   return makeMetric(aggregateMetric(active, stat, field), aggregateMetric(base, stat, field), [active.length, total]);
 }
 
-export function groupRows(
-  rows: readonly QueryFeature[],
-  { groupBy, stat, valueField }: { readonly groupBy: string; readonly stat: MetricStat; readonly valueField?: string },
-): Group[] {
-  const byCategory = new Map<string, QueryFeature[]>();
-  for (const row of rows) {
-    const raw = row.properties?.[groupBy];
-    const category = raw == null || raw === "" ? UNKNOWN_CATEGORY : `${raw}`;
-    (byCategory.get(category) ?? byCategory.set(category, []).get(category)!).push(row);
-  }
-  return [...byCategory].map(([category, items]) => ({
-    category,
-    count: items.length,
-    value: aggregateMetric(items, stat, valueField),
-  }));
+interface GroupStyle {
+  /** The filter that is set by a choice in this widget. */
+  readonly activeFilter: FilterExpr | null | undefined;
+  readonly field: string;
+  readonly colorOf: (storedValue: string, index: number) => string;
 }
 
 /** Largest first, each with its share of the total. */
-export function describeGroups(
-  groups: readonly Group[],
-  { activeCategory, colorOf }: { activeCategory: string | null; colorOf: (category: string, index: number) => string },
-): ChartGroupDatum[] {
-  const sorted = [...groups].sort((a, b) => b.value - a.value || a.category.localeCompare(b.category));
+export function describeGroups(groups: readonly GroupSummary[], style: GroupStyle): ChartGroupDatum[] {
+  const sorted = [...groups].sort(largestFirst);
   const total = sorted.reduce((sum, { value }) => sum + Math.max(0, value), 0);
+  const active = JSON.stringify(style.activeFilter);
   return sorted.map((group, index) => ({
     ...group,
     share: total > 0 ? group.value / total : 0,
-    color: group.category === UNKNOWN_CATEGORY ? UNKNOWN_COLOR : colorOf(group.category, index),
-    active: activeCategory === group.category,
+    color: isUnknownGroup(group) ? UNKNOWN_COLOR : style.colorOf(`${group.storedValues[0]}`, index),
+    active: active === JSON.stringify(storedValueFilter(style.field, group.storedValues)),
   }));
 }

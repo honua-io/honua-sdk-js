@@ -31,7 +31,7 @@ import {
   renderPartialPill,
   swatchHtml,
 } from "../format.js";
-import type { ChartGroups, ExplorationSnapshot, LayerEntry, ReadingStatus } from "../types.js";
+import type { ExplorationSnapshot, LayerEntry, ReadingStatus } from "../types.js";
 import { BaseHTMLElement, HONUA_COUPLING_ATTRIBUTES, HonuaBaseElement } from "./base.js";
 import {
   type LayerAction,
@@ -344,13 +344,6 @@ interface LegendCounts {
   readonly tallies: NonNullable<LegendModelOptions["tallies"]>;
 }
 
-const NO_CATEGORY = "Unknown";
-
-const tallyOf = ({ groups }: ChartGroups) => ({
-  counts: new Map(groups.flatMap((group) => (group.category === NO_CATEGORY ? [] : [[group.category, group.count]]))),
-  nulls: groups.find((group) => group.category === NO_CATEGORY)?.count ?? 0,
-});
-
 export class HonuaLegendElement extends HonuaBaseElement {
   static readonly observedAttributes = [
     "title",
@@ -379,7 +372,7 @@ export class HonuaLegendElement extends HonuaBaseElement {
     const hasBoth = layer.groups.length > 0 && scope.status === "ready";
     return {
       status: isIn("failed") ? "failed" : hasBoth ? "ready" : isIn("loading") ? "loading" : "ready",
-      tallies: { layer: tallyOf(layer), scope: tallyOf(scope) },
+      tallies: { layer: layer.groups, scope: scope.groups },
     };
   }
 

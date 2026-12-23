@@ -1,9 +1,11 @@
 import type { FilterExpr, HonuaSource, SourceCapabilities, SourceField, VisualizationPreset } from "@honua/sdk";
 import type {
   AlertSeverity,
+  GroupSummary,
   InteractionActionType,
   InteractionEventPayload,
   InteractionRule,
+  StoredValue,
 } from "@honua/sdk/cartography";
 import type { LoadMode, LoadedRows, QueryFeature } from "@honua/sdk/query";
 import type { BBox, Geometry } from "geojson";
@@ -63,7 +65,8 @@ export interface StoryState {
 export interface LegendItem {
   readonly label: string;
   readonly color: string;
-  readonly value?: string | number;
+  /** What the rows of this category have in the color field. */
+  readonly value?: StoredValue;
 }
 
 export interface LayerEntry {
@@ -133,10 +136,7 @@ export interface MetricResult {
   readonly totalCount: number;
 }
 
-export interface ChartGroupDatum {
-  readonly category: string;
-  readonly value: number;
-  readonly count: number;
+export interface ChartGroupDatum extends GroupSummary {
   readonly share: number;
   readonly color: string;
   readonly active: boolean;

@@ -13,6 +13,7 @@ import {
   resolveProportionalRadius,
   resolveThreeStops,
 } from "./color.js";
+import { storedValueFilter } from "./stored-values.js";
 
 export interface LegendInteractiveItem {
   readonly key: string;
@@ -92,7 +93,7 @@ function countChoroplethBins(
 function makeNoDataItem(
   ctx: LegendBuildCtx,
   field: string,
-  meta: { readonly fl: string; readonly count: number; readonly explicitColor?: string },
+  meta: { readonly fl: string; readonly count: number; readonly explicitColor?: string; readonly expr?: FilterExpr },
 ): LegendInteractiveItem {
   const filterLabel = `${meta.fl}: No data`;
   return {
@@ -101,7 +102,7 @@ function makeNoDataItem(
     color: resolveNullColor(meta.explicitColor, ctx.theme),
     count: meta.count,
     active: ctx.opts.activeClause?.label === filterLabel,
-    expr: filter.isNull(field),
+    expr: meta.expr ?? filter.isNull(field),
     filterLabel,
     kind: "nodata",
   };
@@ -157,10 +158,13 @@ function makeOtherItem(
     color: g.otherColor,
     count: g.otherCount,
     active: ctx.opts.activeClause?.label === filterLabel,
-    expr: filter.in(field, g.otherCategories),
+    expr: storedValueFilter(
+      field,
+      g.otherCategories.flatMap(({ storedValues }) => storedValues),
+    ),
     filterLabel,
     kind: "other",
-    title: g.otherCategories.join(", "),
+    title: g.otherCategories.map(({ category }) => category).join(", "),
   };
 }
 
@@ -190,21 +194,26 @@ function buildCategoricalItems(ctx: LegendBuildCtx): { subtitle: string; items: 
     otherLabel: cat?.otherLabel,
     otherColor: cat?.otherColor,
   });
-  const ac = ctx.opts.activeClause;
-  const av = ac?.expr.op === "eq" && ac.expr.field === field && ac.expr.value !== null ? String(ac.expr.value) : null;
+  const active = JSON.stringify(ctx.opts.activeClause?.expr);
   const fl = ctx.opts.formatLabel(field);
-  const items: LegendInteractiveItem[] = g.primaryEntries.map((e) => ({
-    key: `cat:${e.category}`,
-    label: e.category,
-    color: e.color,
-    count: e.count,
-    active: av === e.category,
-    expr: filter.eq(field, e.category),
-    filterLabel: `${fl}: ${e.category}`,
-  }));
+  const items: LegendInteractiveItem[] = g.primaryEntries.map(({ category, storedValues, color, count }) => {
+    const expr = storedValueFilter(field, storedValues);
+    return {
+      key: `cat:${category}`,
+      label: category,
+      color,
+      count,
+      active: active === JSON.stringify(expr),
+      expr,
+      filterLabel: `${fl}: ${category}`,
+    };
+  });
   if (g.otherCategories.length) items.push(makeOtherItem(ctx, field, g));
-  if (g.nullCount)
-    items.push(makeNoDataItem(ctx, field, { fl, count: g.nullCount, explicitColor: cat?.nullColor ?? ext?.nullColor }));
+  if (g.unknown) {
+    const { count, storedValues } = g.unknown;
+    const explicitColor = cat?.nullColor ?? ext?.nullColor;
+    items.push(makeNoDataItem(ctx, field, { fl, count, explicitColor, expr: storedValueFilter(field, storedValues) }));
+  }
   return { subtitle: ext ? `${ctx.fs(field)} · 3D Extrusion` : ctx.fs(field), items };
 }
 

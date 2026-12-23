@@ -1,4 +1,5 @@
 import type { Feature, Geometry } from "geojson";
+import { type GroupSummary, mergeAnswers } from "../cartography/stored-values.js";
 import { HonuaValidationError, assertNotAborted } from "../errors.js";
 import {
   type DuckDbAggregationKind,
@@ -49,11 +50,6 @@ export interface DuckDbConnectionLike {
   query(sql: string): Promise<DuckDbResultTableLike | readonly Record<string, unknown>[]>;
   close?(): Promise<void>;
 }
-export interface DuckDbAggregationGroup {
-  readonly category: string;
-  readonly value: number;
-  readonly count: number;
-}
 export interface DuckDbHistogramBin {
   readonly min: number;
   readonly max: number;
@@ -71,7 +67,7 @@ export interface DuckDbAggregationResult {
   readonly baseline?: number;
   readonly count?: number;
   readonly totalCount?: number;
-  readonly groups?: readonly DuckDbAggregationGroup[];
+  readonly groups?: readonly GroupSummary[];
   readonly bins?: readonly DuckDbHistogramBin[];
   readonly points?: readonly DuckDbTimeseriesPoint[];
 }
@@ -242,18 +238,28 @@ function mapMetricResult(rows: readonly Record<string, unknown>[]): DuckDbAggreg
   return { value, count, totalCount, ...(baseline !== undefined ? { baseline } : {}) };
 }
 
+const NUMERIC_TYPE = /^(?:U?(?:TINY|SMALL|BIG|HUGE)?INT(?:EGER)?\b|DOUBLE|FLOAT|DECIMAL)/;
+
+/** A stored value from its text. A number that would lose digits stays a text, which DuckDB compares as a number. */
+function readStoredValue(text: unknown, type: string): unknown {
+  if (typeof text !== "string") return null;
+  if (type === "BOOLEAN") return text === "true";
+  const number = NUMERIC_TYPE.test(type) ? Number(text) : Number.NaN;
+  return Number.isNaN(number) || (Number.isInteger(number) && !Number.isSafeInteger(number)) ? text : number;
+}
+
 function mapAggregationRows(
-  kind: DuckDbAggregationKind,
+  req: DuckDbAggregationRequest,
   rows: readonly Record<string, unknown>[],
 ): DuckDbAggregationResult {
+  const { kind } = req;
   if (kind === "groupBy") {
-    return {
-      groups: rows.map((row) => ({
-        category: String(row["category"] ?? "Unknown"),
-        value: toFiniteNumber(row["value"], 0),
-        count: toFiniteNumber(row["count"], 0),
-      })),
-    };
+    const answers = rows.map((row) => ({
+      stored: readStoredValue(row["stored"], String(row["type"])),
+      value: toFiniteNumber(row["value"], 0),
+      count: toFiniteNumber(row["count"], 0),
+    }));
+    return { groups: mergeAnswers(answers, req.stat ?? "count") };
   }
   if (kind === "histogram") {
     return {
@@ -299,7 +305,7 @@ export function createDuckDbAggregationProvider(options: DuckDbAggregationProvid
   return {
     async aggregate(req: DuckDbAggregationRequest): Promise<DuckDbAggregationResult | null> {
       const sql = buildAggregateSql(options.tableName, req, mapping);
-      return mapAggregationRows(req.kind, await runQueryRows(options.connection, sql, req.signal));
+      return mapAggregationRows(req, await runQueryRows(options.connection, sql, req.signal));
     },
     async queryPage(req: DuckDbPageRequest = {}): Promise<DuckDbPageResult> {
       const { dataSql, countSql, offset, limit } = buildPageSql(options.tableName, req, mapping);

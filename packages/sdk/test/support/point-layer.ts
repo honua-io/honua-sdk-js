@@ -1,6 +1,6 @@
 import { createHonua } from "@honua/sdk";
 
-type Attributes = Readonly<Record<string, string | number>>;
+type Attributes = Readonly<Record<string, string | number | boolean | null>>;
 interface Row {
   readonly attributes: Attributes;
   readonly geometry: { readonly x: number; readonly y: number };
@@ -15,6 +15,9 @@ const PAGE_ROWS = 1_000;
 const COLUMNS = 300;
 const NAMES = ["Harbor", "Mill", "Orchard"];
 
+/** Rows without a condition, some with an empty text, and one condition with the name that the widgets give them. */
+const CONDITIONS = ["good", null, "", "Unknown", "good"];
+
 const rowAt = (index: number): Row => ({
   attributes: {
     OBJECTID: index + 1,
@@ -22,23 +25,33 @@ const rowAt = (index: number): Row => ({
     zone: `zone-${(index % 4) + 1}`,
     rank: (index % 7) + 1,
     amount: index % 100,
+    surveyed: index % 3 === 0,
+    condition: CONDITIONS[index % CONDITIONS.length],
     observed: Date.UTC(2026, 0, 1 + (index % 30)),
   },
   geometry: { x: -150 + (index % COLUMNS), y: -40 + Math.floor(index / COLUMNS) * 0.4 },
 });
 
-const LITERAL = `(?:'[^']*'|-?[\\d.]+)`;
-const COMPARISON = new RegExp(`"?(\\w+)"? (=|<=|>=|LIKE) (${LITERAL})`, "g");
-const readLiteral = (text: string) => (text.startsWith("'") ? text.slice(1, -1) : Number(text));
+const LITERAL = `(?:'[^']*'|-?[\\d.]+|TRUE|FALSE|NULL)`;
+const COMPARISON = new RegExp(`"?(\\w+)"? (=|<=|>=|LIKE|IS|IN) (\\((?:${LITERAL}(?:, ?)?)+\\)|${LITERAL})`, "g");
+const WORDS: Readonly<Record<string, boolean | null>> = { TRUE: true, FALSE: false, NULL: null };
+function readLiteral(text: string) {
+  if (text in WORDS) return WORDS[text];
+  return text.startsWith("'") ? text.slice(1, -1) : Number(text);
+}
 
 /** The `AND` and `OR` combinations of comparisons that these tests send. */
 function matches(where: string, attributes: Attributes): boolean {
   if (where === "1=1") return true;
   const outcome = where.replace(COMPARISON, (_match, ...comparison: string[]) => {
     const [field, operator, literal] = comparison;
-    const [value, wanted] = [attributes[field], readLiteral(literal)];
+    const value = attributes[field] as string;
+    if (operator === "IN") {
+      return String((literal.match(new RegExp(LITERAL, "g")) ?? []).some((one) => value === readLiteral(one)));
+    }
+    const wanted = readLiteral(literal) as string;
     if (operator === "LIKE") return String(String(value).includes(String(wanted).replaceAll("%", "")));
-    if (operator === "=") return String(value === wanted);
+    if (operator === "=" || operator === "IS") return String(value === wanted);
     return String(operator === "<=" ? value <= wanted : value >= wanted);
   });
   let reduced = outcome;
@@ -85,6 +98,8 @@ function describeLayer(rows: readonly Row[]) {
     { name: "zone", type: "esriFieldTypeString" },
     { name: "rank", type: "esriFieldTypeInteger" },
     { name: "amount", type: "esriFieldTypeInteger" },
+    { name: "surveyed", type: "esriFieldTypeBoolean" },
+    { name: "condition", type: "esriFieldTypeString" },
     { name: "observed", type: "esriFieldTypeDate" },
   ];
   return { name: "Places", objectIdField: "OBJECTID", capabilities: "Query", extent, fields };

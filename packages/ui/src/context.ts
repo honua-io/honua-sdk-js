@@ -8,11 +8,14 @@ import type {
   VisualizationPreset,
 } from "@honua/sdk";
 import {
+  type StoredValue,
   clampLayerOpacity,
   computeLayerFeaturesBBox,
   exportFeaturesCsv,
   inferFields,
+  isUnknownGroup,
   reorderLayerList,
+  summarizeGroups,
 } from "@honua/sdk/cartography";
 import { computeGeometryBBox } from "@honua/sdk/geometry";
 import type { LoadedRows, QueryFeature } from "@honua/sdk/query";
@@ -41,7 +44,7 @@ import {
 import { type ContextUiState, type ExplorationContextOptions, initialState } from "./context-state.js";
 import { combineClauses, selectFeatures } from "./filter-clauses.js";
 import { FollowedSource } from "./followed-source.js";
-import { buildFilterFromRule, compileInteractions, resolveEventExpression } from "./interactions.js";
+import { compileInteractions, filterOfRule, resolveEventExpression } from "./interactions.js";
 import type { FedLayer } from "./layer-feed.js";
 import { BoundedPropertyCache, DEFAULT_CAPTURE_CACHE_CAPACITY } from "./lru.js";
 import { withPrimaryLayer, withoutPrimaryLayer } from "./primary-layer.js";
@@ -68,7 +71,7 @@ import {
   type ViewportState,
   type VisibleFeaturesOptions,
 } from "./types.js";
-import { UNKNOWN_METRIC, describeGroups, groupRows, metricOfAnswer, metricOfRows } from "./widget-metrics.js";
+import { UNKNOWN_METRIC, describeGroups, metricOfAnswer, metricOfRows } from "./widget-metrics.js";
 
 export { bboxesIntersect, combineFilterExprs, getFeatureId };
 
@@ -118,6 +121,7 @@ export class ExplorationContext implements Disposable {
   #alerts: AlertMessage[] = [];
   #colorField: string | null;
   #categoryColors: Record<string, string> = {};
+  #storedValues = new Map<string, StoredValue>();
   #compiledRules = compileInteractions([]);
   #version = 0;
   #disposed = false;
@@ -794,11 +798,10 @@ export class ExplorationContext implements Disposable {
     const r = (v: unknown) => resolveEventExpression(v as string, payload);
     const a = rule.action;
     if (a === "setFilter" && rule.field) {
-      const v = r(rule.value);
       const id = rule.ownerId ?? `${payload.from ?? "rule"}:${rule.field}`;
-      this.setFilter(id, buildFilterFromRule(rule.field, rule.op, v), {
+      this.setFilter(id, filterOfRule(rule, payload), {
         ...o,
-        label: rule.label ?? `${rule.field} = ${v ?? ""}`,
+        label: rule.label ?? `${rule.field} = ${r(rule.value) ?? ""}`,
       });
     } else if (a === "clearFilter") {
       if (rule.ownerId) this.setFilter(rule.ownerId, null, o);
@@ -843,18 +846,17 @@ export class ExplorationContext implements Disposable {
     ownerId?: string,
     options?: { readonly followExtent?: boolean; readonly ignoreFilters?: boolean },
   ): ChartGroups {
-    const ex = ownerId && !options?.ignoreFilters ? this.#filterClauses.get(ownerId)?.expr : null;
-    const activeCategory = ex?.op === "eq" && ex.field === groupBy && ex.value !== null ? `${ex.value}` : null;
+    const activeFilter = ownerId && !options?.ignoreFilters ? this.#filterClauses.get(ownerId)?.expr : null;
     const scope = { ...options, excludeOwnerId: ownerId };
     const query = { kind: "groupBy", field: groupBy, stat, valueField, ...scope } as const;
     const answered = this.aggregateWidget(query)?.groups;
     const status = this.#statusOf(query, answered);
     if (!answered && status !== "ready") return { status, groups: [] };
-    const groups = answered ?? groupRows(this.getVisibleFeatures(scope), { groupBy, stat, valueField });
+    const groups = answered ?? summarizeGroups(this.getVisibleFeatures(scope), { field: groupBy, stat, valueField });
     const matchColor = !this.#colorField || groupBy === this.#colorField;
-    const colorOf = (category: string, index: number) =>
-      matchColor ? this.getCategoryColor(category) : (this.#palette[index] ?? FALLBACK_COLOR);
-    return { status, groups: describeGroups(groups, { activeCategory, colorOf }) };
+    const colorOf = (storedValue: string, index: number) =>
+      matchColor ? this.getCategoryColor(storedValue) : (this.#palette[index] ?? FALLBACK_COLOR);
+    return { status, groups: describeGroups(groups, { activeFilter, field: groupBy, colorOf }) };
   }
 
   exportCsv(
@@ -889,18 +891,18 @@ export class ExplorationContext implements Disposable {
     const id = this.#sourceId;
     if (!id) return;
     const cats = this.#colorField ? Object.entries(this.#categoryColors) : [];
-    const legendItems = cats.length ? cats.map(([l, color]) => ({ label: l, color })) : undefined;
+    const legendItems = cats.length
+      ? cats.map(([label, color]) => ({ label, color, value: this.#storedValues.get(label) }))
+      : undefined;
     this.#layers = withPrimaryLayer(this.#layers, { id, label, color: this.#palette[0], legendItems });
   }
 
   #buildCategoryColors(): void {
     if (!this.#colorField) return;
-    const counts = new Map<string, number>();
-    for (const f of this.#allFeatures) {
-      const r = f.properties?.[this.#colorField];
-      if (r != null && r !== "") counts.set(`${r}`, (counts.get(`${r}`) ?? 0) + 1);
-    }
-    for (const [k] of [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))) this.getCategoryColor(k);
+    const summaries = summarizeGroups(this.#allFeatures, { field: this.#colorField, stat: "count" });
+    const groups = summaries.filter((group) => !isUnknownGroup(group));
+    this.#storedValues = new Map(groups.map(({ category, storedValues }) => [category, storedValues[0]]));
+    for (const { category } of groups) this.getCategoryColor(category);
   }
 
   #buildSnapshot(): ExplorationSnapshot {

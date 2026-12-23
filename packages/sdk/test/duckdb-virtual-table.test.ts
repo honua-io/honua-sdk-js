@@ -210,8 +210,10 @@ it("executes count, sum, avg, min, and max aggregations with BigInt coercion", a
 it("executes groupBy aggregations with stat and valueField", async () => {
   const { connection, queries } = createMockConnection(() =>
     asArrowTable([
-      { category: "Residential", value: 3200, count: 8n },
-      { category: "Agricultural", value: 1050, count: 4n },
+      { stored: "Residential", type: "VARCHAR", value: 3200, count: 8n },
+      { stored: "Agricultural", type: "VARCHAR", value: 1050, count: 4n },
+      { stored: null, type: "VARCHAR", value: 300, count: 2n },
+      { stored: "", type: "VARCHAR", value: 200, count: 1n },
     ]),
   );
   const provider = createDuckDbAggregationProvider({ connection, tableName: "parcels" });
@@ -225,11 +227,27 @@ it("executes groupBy aggregations with stat and valueField", async () => {
 
   expect(grouped).toEqual({
     groups: [
-      { category: "Residential", value: 3200, count: 8 },
-      { category: "Agricultural", value: 1050, count: 4 },
+      { category: "Residential", storedValues: ["Residential"], value: 3200, count: 8 },
+      { category: "Agricultural", storedValues: ["Agricultural"], value: 1050, count: 4 },
+      { category: "Unknown", storedValues: [null, ""], value: 500, count: 3 },
     ],
   });
-  expect(queries[0]).toContain("GROUP BY 1 ORDER BY value DESC, category ASC");
+  expect(queries[0]).toContain("GROUP BY 1, 2 ORDER BY value DESC, stored ASC");
+});
+
+it.each([
+  ["7", "BIGINT", 7],
+  ["1.5", "DECIMAL(18,3)", 1.5],
+  ["9007199254740993", "BIGINT", "9007199254740993"],
+  ["true", "BOOLEAN", true],
+  ["7", "VARCHAR", "7"],
+  ["2026-01-05", "DATE", "2026-01-05"],
+  ["1 day", "INTERVAL", "1 day"],
+])("reads the stored value %s of the type %s", async (stored, type, expected) => {
+  const { connection } = createMockConnection(() => asArrowTable([{ stored, type, value: 1, count: 1n }]));
+  const provider = createDuckDbAggregationProvider({ connection, tableName: "parcels" });
+  const grouped = await provider.aggregate({ kind: "groupBy", field: "zoning" });
+  expect(grouped?.groups).toEqual([{ category: stored, storedValues: [expected], value: 1, count: 1 }]);
 });
 
 it("executes histogram and timeseries aggregations", async () => {

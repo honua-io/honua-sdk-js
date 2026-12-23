@@ -1,5 +1,6 @@
 import { filter } from "@honua/sdk";
 import type { FilterExpr } from "@honua/sdk";
+import type { GroupSummary } from "@honua/sdk/cartography";
 import { computeGeometryBBox } from "@honua/sdk/geometry";
 import type { QueryFeature } from "@honua/sdk/query";
 import type { BBox, Geometry } from "geojson";
@@ -44,7 +45,8 @@ export interface WidgetAggregationResult {
   readonly baseline?: number;
   readonly count?: number;
   readonly totalCount?: number;
-  readonly groups?: readonly { readonly category: string; readonly value: number; readonly count: number }[];
+  /** Each category with the stored values of its rows, by which a click on it filters. */
+  readonly groups?: readonly GroupSummary[];
   readonly bins?: readonly { readonly min: number; readonly max: number; readonly count: number }[];
   readonly points?: readonly {
     readonly time: number;

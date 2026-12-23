@@ -297,8 +297,8 @@ export function buildAggregateSql(
     if (!req.field) throw new HonuaValidationError('DuckDB "groupBy" aggregation requires a field');
     const stat = req.stat ?? "count";
     const valueExpr = compileStatExpr(stat, stat === "count" ? undefined : (req.valueField ?? req.field));
-    const catExpr = `COALESCE(NULLIF(CAST(${quoteIdent(req.field)} AS VARCHAR), ''), 'Unknown')`;
-    return `SELECT ${catExpr} AS category, ${valueExpr} AS value, COUNT(*) AS count FROM ${tableIdent}${whereSuffix} GROUP BY 1 ORDER BY value DESC, category ASC`;
+    const field = quoteIdent(req.field);
+    return `SELECT CAST(${field} AS VARCHAR) AS stored, typeof(${field}) AS type, ${valueExpr} AS value, COUNT(*) AS count FROM ${tableIdent}${whereSuffix} GROUP BY 1, 2 ORDER BY value DESC, stored ASC`;
   }
   const valueExpr = compileStatExpr(req.kind, req.field ?? req.valueField);
   return `SELECT ${valueExpr} AS value, COUNT(*) AS count FROM ${tableIdent}${whereSuffix}`;

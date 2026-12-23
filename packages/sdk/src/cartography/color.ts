@@ -15,6 +15,7 @@ import {
   samplePalette,
 } from "../style.js";
 import type { QueryFeature, VisualizationPreset } from "../types.js";
+import { type StoredValueGroup, isUnknownGroup, summarizeGroups } from "./stored-values.js";
 
 export type MapTheme = "light" | "dark";
 
@@ -25,15 +26,11 @@ export interface AutoBreaksOptions {
   readonly palette?: readonly string[] | string | boolean;
 }
 
-/** How many rows each category has, and how many have none. */
-export interface CategoryTally {
-  readonly counts: ReadonlyMap<string, number>;
-  readonly nulls: number;
-}
+export type CategoryCount = StoredValueGroup & { readonly count: number };
 
 export interface GroupCategoriesOptions {
   /** Counts of the whole Layer and of the rows in scope, when the features are only a part of them. */
-  readonly tallies?: { readonly layer: CategoryTally; readonly scope: CategoryTally };
+  readonly tallies?: { readonly layer: readonly CategoryCount[]; readonly scope: readonly CategoryCount[] };
   readonly scopeFeatures?: readonly QueryFeature[];
   readonly explicitCategories?: Readonly<Record<string, string>>;
   readonly fallbackColors?: Readonly<Record<string, string>>;
@@ -44,13 +41,14 @@ export interface GroupCategoriesOptions {
 }
 
 export interface GroupedCategoryResult {
-  readonly primaryEntries: readonly { readonly category: string; readonly color: string; readonly count: number }[];
+  readonly primaryEntries: readonly (CategoryCount & { readonly color: string })[];
   readonly colorMap: Readonly<Record<string, string>>;
-  readonly otherCategories: readonly string[];
+  readonly otherCategories: readonly CategoryCount[];
   readonly otherCount: number;
   readonly otherLabel: string;
   readonly otherColor: string;
-  readonly nullCount: number;
+  /** The rows in scope that have no value. */
+  readonly unknown: CategoryCount | undefined;
 }
 
 export function buildBlankBasemapStyle(basemap?: string | null): Record<string, unknown> {
@@ -219,50 +217,55 @@ export function resolveProportionalRadius(
   return computeAreaScaledRadius(num, valueRange[0], valueRange[1], radiusRange[0], radiusRange[1]);
 }
 
-function tallyCategoryField(list: readonly QueryFeature[], field: string): CategoryTally {
-  const counts = new Map<string, number>();
-  let nulls = 0;
-  for (const f of list) {
-    const raw = (f.properties as Record<string, unknown> | null)?.[field];
-    if (raw === undefined || raw === null || raw === "") nulls += 1;
-    else counts.set(String(raw), (counts.get(String(raw)) ?? 0) + 1);
+/** What a palette and the features call a category. Its label can differ. */
+const colorKey = ({ storedValues }: StoredValueGroup): string => `${storedValues[0]}`;
+
+/** The categories that a map has a color for, in the order of the legend, with the rows in scope of each. */
+function listCategories(
+  explicit: readonly string[],
+  layer: readonly CategoryCount[],
+  scope: readonly CategoryCount[],
+): Map<string, CategoryCount> {
+  const listed = new Map(explicit.map((key) => [key, { category: key, storedValues: [], count: 0 } as CategoryCount]));
+  const uncounted = layer.map((group) => ({ ...group, count: 0 }));
+  for (const { category, storedValues, count } of [...uncounted, ...scope]) {
+    const key = colorKey({ category, storedValues });
+    const earlier = listed.get(key);
+    listed.set(key, {
+      category,
+      storedValues: [...new Set([...(earlier?.storedValues ?? []), ...storedValues])],
+      count: (earlier?.count ?? 0) + count,
+    });
   }
-  return { counts, nulls };
+  return listed;
 }
 
 export function groupCategoriesWithOverflow(
   allFeatures: readonly QueryFeature[],
   field: string,
-  options?: GroupCategoriesOptions,
+  options: GroupCategoriesOptions = {},
 ): GroupedCategoryResult {
-  const palette = resolvePalette(options?.palette, "okabe-ito");
-  const maxCats = Math.max(1, options?.maxCategories ?? MAX_QUALITATIVE_CATEGORIES);
-  const otherLabel = options?.otherLabel ?? "Other";
-  const otherColor = options?.otherColor ?? DEFAULT_OTHER_COLOR;
-  const { counts: globalCounts } = options?.tallies?.layer ?? tallyCategoryField(allFeatures, field);
-  const { counts: scopeCounts, nulls: nullCount } =
-    options?.tallies?.scope ?? tallyCategoryField(options?.scopeFeatures ?? allFeatures, field);
-  const keys = [
-    ...new Set<string>([
-      ...Object.keys(options?.explicitCategories ?? {}),
-      ...[...globalCounts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([k]) => k),
-      ...scopeCounts.keys(),
-    ]),
-  ];
+  const { explicitCategories = {}, fallbackColors, scopeFeatures = allFeatures, tallies } = options;
+  const { otherLabel = "Other", otherColor = DEFAULT_OTHER_COLOR } = options;
+  const palette = resolvePalette(options.palette, "okabe-ito");
+  const maxCats = Math.max(1, options.maxCategories ?? MAX_QUALITATIVE_CATEGORIES);
+  const tally = (rows: readonly QueryFeature[]) => summarizeGroups(rows, { field, stat: "count" });
+  const { layer, scope } = tallies ?? { layer: tally(allFeatures), scope: tally(scopeFeatures) };
+  const isKnown = (group: CategoryCount) => !isUnknownGroup(group);
+  const listed = [...listCategories(Object.keys(explicitCategories), layer.filter(isKnown), scope.filter(isKnown))];
   const colorMap: Record<string, string> = {};
-  const primaryEntries = keys.slice(0, maxCats).map((cat, i) => {
-    const fb = options?.fallbackColors?.[cat];
-    const color = options?.explicitCategories?.[cat] || (fb && fb !== otherColor ? fb : palette[i % palette.length]);
-    colorMap[cat] = color;
-    return { category: cat, color, count: scopeCounts.get(cat) ?? 0 };
+  const primaryEntries = listed.slice(0, maxCats).map(([key, group], i) => {
+    const fallback = fallbackColors?.[key];
+    const own = fallback && fallback !== otherColor ? fallback : palette[i % palette.length];
+    colorMap[key] = explicitCategories[key] || own;
+    return { ...group, color: colorMap[key] };
   });
-  const otherCategories = keys.slice(maxCats);
-  let otherCount = 0;
-  for (const cat of otherCategories) {
-    colorMap[cat] = otherColor;
-    otherCount += scopeCounts.get(cat) ?? 0;
-  }
-  return { primaryEntries, colorMap, otherCategories, otherCount, otherLabel, otherColor, nullCount };
+  const others = listed.slice(maxCats);
+  for (const [key] of others) colorMap[key] = otherColor;
+  const otherCategories = others.map(([, group]) => group);
+  const otherCount = otherCategories.reduce((sum, { count }) => sum + count, 0);
+  const unknown = scope.find(isUnknownGroup);
+  return { primaryEntries, colorMap, otherCategories, otherCount, otherLabel, otherColor, unknown };
 }
 
 export function resolveFeatureCategoryMap(

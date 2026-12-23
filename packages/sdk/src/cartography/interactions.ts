@@ -1,6 +1,7 @@
 import type { BBox } from "geojson";
 import { filter } from "../filter.js";
 import type { FilterExpr, QueryFeature } from "../types.js";
+import { type StoredValue, storedValueFilter } from "./stored-values.js";
 
 export type AlertSeverity = "info" | "warning" | "high" | "critical" | "error" | "success";
 
@@ -35,7 +36,10 @@ export interface InteractionEventPayload {
   readonly feature?: QueryFeature<Record<string, unknown>> | null;
   readonly featureId?: string | null;
   readonly properties?: Readonly<Record<string, unknown>>;
+  /** What the chosen category is called. */
   readonly category?: string;
+  /** What the rows of the chosen category have in its field. */
+  readonly storedValues?: readonly StoredValue[];
   readonly value?: unknown;
   readonly viewport?: {
     readonly bbox: BBox;
@@ -48,8 +52,6 @@ export interface CompiledInteractions {
   readonly rules: readonly InteractionRule[];
   match(payload: InteractionEventPayload): readonly InteractionRule[];
 }
-
-type ScalarFilterValue = string | number | boolean | null;
 
 function lookupPath(root: Record<string, unknown>, path: string): unknown {
   let cur: unknown = root;
@@ -82,9 +84,21 @@ export function resolveEventExpression(template: unknown, payload: InteractionEv
 
 export function buildFilterFromRule(field: string, op: InteractionRule["op"], rawValue: unknown): FilterExpr | null {
   if (rawValue === undefined || rawValue === null || rawValue === "") return null;
-  const val = rawValue as ScalarFilterValue;
+  const val = rawValue as StoredValue;
   const kind = op ?? "eq";
   return kind === "like" ? filter.like(field, String(val)) : filter[kind](field, val as never);
+}
+
+const CHOSEN_CATEGORY = /^\s*\$event\.(?:category|value)\s*$/;
+
+/** The filter that a rule sets. A category stands for the stored values of its rows, not for its label. */
+export function filterOfRule(
+  { field = "", op = "eq", value }: InteractionRule,
+  payload: InteractionEventPayload,
+): FilterExpr | null {
+  const stored = CHOSEN_CATEGORY.test(`${value}`) ? payload.storedValues : undefined;
+  if (stored && op === "eq") return storedValueFilter(field, stored);
+  return buildFilterFromRule(field, op, stored ? stored[0] : resolveEventExpression(value, payload));
 }
 
 function parseDeclarativeClause(

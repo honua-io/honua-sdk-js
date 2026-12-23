@@ -4,6 +4,7 @@ import {
   type ScatterPointItem,
   buildNumericBinsModel,
   buildScatterModel,
+  storedValueFilter,
 } from "@honua/sdk/cartography";
 import type { WidgetAggregationQuery, WidgetAggregationResult } from "../context-aggregation.js";
 import { getFeatureId } from "../context.js";
@@ -19,7 +20,7 @@ import {
   renderPartialPill,
   swatchHtml,
 } from "../format.js";
-import type { ExplorationSnapshot, MetricStat, ReadingStatus } from "../types.js";
+import type { ChartGroupDatum, ExplorationSnapshot, MetricStat, ReadingStatus } from "../types.js";
 import { HONUA_COUPLING_ATTRIBUTES, HonuaBaseElement } from "./base.js";
 
 type TsModule = typeof import("./chart-timeseries.js");
@@ -401,20 +402,24 @@ export class HonuaChartElement extends HonuaBaseElement {
           .map((g) => {
             const col = escapeHtml(g.color);
             const cat = escapeHtml(g.category);
-            return `<button type="button" class="honua-chart-row${hasA && !g.active ? " is-dimmed" : ""}" data-category="${cat}" aria-pressed="${g.active}"${c.xo ? "" : " disabled"}><span class="honua-chart-row-head"><span class="honua-chart-cat">${swatchHtml(g.color)}<span>${cat}</span></span><span class="honua-chart-val">${escapeHtml(this.#fm(g.value, c.f))}</span></span><span class="honua-chart-track"><span class="honua-chart-bar" style="width:${mx > 0 ? Math.max(4, Math.round((g.value / mx) * 100)) : 0}%;background:${col}"></span></span></button>`;
+            return `<button type="button" class="honua-chart-row${hasA && !g.active ? " is-dimmed" : ""}" data-category="${cat}" data-stored="${escapeHtml(JSON.stringify(g.storedValues))}" aria-pressed="${g.active}"${c.xo ? "" : " disabled"}><span class="honua-chart-row-head"><span class="honua-chart-cat">${swatchHtml(g.color)}<span>${cat}</span></span><span class="honua-chart-val">${escapeHtml(this.#fm(g.value, c.f))}</span></span><span class="honua-chart-track"><span class="honua-chart-bar" style="width:${mx > 0 ? Math.max(4, Math.round((g.value / mx) * 100)) : 0}%;background:${col}"></span></span></button>`;
           })
           .join("");
     this.#paint(c, body, hasA ? this.#rst : metaHtml(status === "loading" ? "Updating…" : `${groups.length} groups`));
     if (!c.xo) return;
-    this.on<HTMLButtonElement>("button[data-category]", (btn) => {
-      const cat = btn.dataset.category;
-      if (!cat || !this.cx) return;
-      this.cx.setFilter(c.ow, btn.getAttribute("aria-pressed") === "true" ? null : filter.eq(c.g, cat), {
-        ...this.ao,
-        label: `${formatLabel(c.g)}: ${cat}`,
-      });
-      this.cx.dispatchInteraction({ type: "chart.selected", from: this.actorId, category: cat, value: cat });
+    this.on("button[data-category]", ({ dataset }) => {
+      const group = groups.find(({ storedValues }) => JSON.stringify(storedValues) === dataset.stored);
+      if (group) this.#chooseGroup(group, c);
     });
+  }
+
+  #chooseGroup({ category, storedValues, active }: ChartGroupDatum, c: Cfg): void {
+    this.cx?.setFilter(c.ow, active ? null : storedValueFilter(c.g, storedValues), {
+      ...this.ao,
+      label: `${formatLabel(c.g)}: ${category}`,
+    });
+    const [value] = storedValues;
+    this.cx?.dispatchInteraction({ type: "chart.selected", from: this.actorId, category, storedValues, value });
   }
 
   protected override render(snapshot: ExplorationSnapshot): void {
