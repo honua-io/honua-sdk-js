@@ -162,20 +162,22 @@ describe("a lost connection", () => {
     expect((await take(stream, 3)).map(({ id }) => id)).toEqual([1, 2, 3]);
     expect(cursors()).toEqual([undefined, "features:2"]);
   });
+});
 
-  it("resumes after the last id, also when that id came without a change", async () => {
+describe("an id without a change", () => {
+  it("moves the place where a new connection resumes", async () => {
     const { stream } = follow([send(change(1), "id: features:7\n\n"), stay(change(8))]);
     expect((await take(stream, 2)).map(({ id }) => id)).toEqual([1, 8]);
     expect(cursors()).toEqual([undefined, "features:7"]);
   });
 
-  it("starts without a cursor once the server has cleared the id", async () => {
+  it("clears that place when it is empty", async () => {
     const { stream } = follow([send(change(1), "id:\n\n"), stay(change(2))]);
     await take(stream, 2);
     expect(cursors()).toEqual([undefined, undefined]);
   });
 
-  it("counts an id as a sign that the server still sends", async () => {
+  it("is a sign that the server still sends", async () => {
     const { states } = follow([refuse(503), send("id: features:7\n\n"), stay()]);
     await vi.waitFor(() => expect(requests).toHaveLength(3));
     expect(states.flatMap(({ attempt }) => attempt ?? [])).toEqual([1, 1]);
@@ -219,20 +221,6 @@ describe("connecting again", () => {
     ]);
   });
 
-  it("waits before it follows a stream that the server finished after an event", async () => {
-    const reconnectBaseMs = 80;
-    const arrivals: number[] = [];
-    const noting =
-      (connection: Connection): Connection =>
-      (response) => {
-        arrivals.push(performance.now());
-        connection(response);
-      };
-    const { stream } = follow([noting(send(change(1))), noting(stay(change(2)))], { reconnectBaseMs });
-    await take(stream, 2);
-    expect(arrivals[1] - arrivals[0]).toBeGreaterThanOrEqual(reconnectBaseMs - 1);
-  });
-
   it("starts with short waits again once an event arrived", async () => {
     const { states } = follow([refuse(503), refuse(503), send(heartbeat), stay()]);
     await vi.waitFor(() => expect(requests).toHaveLength(4));
@@ -251,6 +239,22 @@ describe("connecting again", () => {
     const { stream, states } = follow([send(ended), stay(change(1))]);
     await take(stream, 1);
     expect(states[2]).toMatchObject({ state: "retrying", error: { message: "The node is draining" } });
+  });
+});
+
+describe("a stream that the server finished after an event", () => {
+  it("is followed again after a pause", async () => {
+    const reconnectBaseMs = 80;
+    const arrivals: number[] = [];
+    const noting =
+      (connection: Connection): Connection =>
+      (response) => {
+        arrivals.push(performance.now());
+        connection(response);
+      };
+    const { stream } = follow([noting(send(change(1))), noting(stay(change(2)))], { reconnectBaseMs });
+    await take(stream, 2);
+    expect(arrivals[1] - arrivals[0]).toBeGreaterThanOrEqual(reconnectBaseMs - 1);
   });
 });
 
