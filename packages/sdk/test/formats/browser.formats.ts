@@ -89,6 +89,21 @@ it("the SQL engine returns and compares whole numbers and dates as every source 
   expect(matches).toEqual(Object.fromEntries(VISIT_CASES.map(({ name, ids }) => [name, ids])));
 });
 
+it.each(["id", "amount", "day", "seen"] as const)(
+  "the SQL engine groups rows by the values that they hold in %s",
+  async (field) => {
+    const stored = await page.evaluate(
+      async ([root, url, name]) => {
+        const table = await formats.openTable(root, url);
+        const answer = await table.provider.aggregate({ kind: "groupBy", field: name });
+        return answer?.groups?.flatMap(({ storedValues }) => storedValues);
+      },
+      [server.origin, addressOf("visits.parquet"), field] as const,
+    );
+    expect(new Set(stored)).toEqual(new Set(VISITS.map((visit) => visit[field])));
+  },
+);
+
 it("the SQL engine answers a widget with pages and totals", async () => {
   const answer = await page.evaluate(
     async ([root, url]) => {

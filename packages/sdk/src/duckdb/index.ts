@@ -1,6 +1,6 @@
 import type { Feature, Geometry } from "geojson";
 import { type GroupSummary, mergeAnswers } from "../cartography/stored-values.js";
-import { cellValue, dayText, instantText } from "../cell-value.js";
+import { cellValue, dayText, instantText, utcText } from "../cell-value.js";
 import { HonuaValidationError, assertNotAborted } from "../errors.js";
 import {
   type DuckDbAggregationKind,
@@ -256,13 +256,24 @@ function mapMetricResult(rows: readonly Record<string, unknown>[]): DuckDbAggreg
   return { value, count, totalCount, ...(baseline !== undefined ? { baseline } : {}) };
 }
 
-const NUMERIC_TYPE = /^(?:U?(?:TINY|SMALL|BIG|HUGE)?INT(?:EGER)?\b|DOUBLE|FLOAT|DECIMAL)/;
+const WHOLE_NUMBER_TYPE = /^U?(?:TINY|SMALL|BIG|HUGE)?INT(?:EGER)?$/;
+const FRACTION_TYPE = /^(?:DOUBLE|FLOAT|DECIMAL)/;
 
-/** A stored value from its text. A number that would lose digits stays a text, which DuckDB compares as a number. */
+const INSTANT_TIME = / ([\d:.]+)(?:([+-]\d\d)(:\d\d)?)?$/;
+
+/** DuckDB writes a space before the time, and leaves out the zone of UTC and the zero minutes of another zone. */
+const readInstant = (text: string): string =>
+  utcText(
+    text.replace(INSTANT_TIME, (_match, time, hours, minutes = ":00") => `T${time}${hours ? hours + minutes : "Z"}`),
+  );
+
+/** The value that a row holds, from its text. A fraction that would lose digits stays a text. */
 function readStoredValue(text: unknown, type: string): unknown {
   if (typeof text !== "string") return null;
   if (type === "BOOLEAN") return text === "true";
-  const number = NUMERIC_TYPE.test(type) ? Number(text) : Number.NaN;
+  if (WHOLE_NUMBER_TYPE.test(type)) return cellValue(BigInt(text));
+  if (type.startsWith("TIMESTAMP")) return readInstant(text);
+  const number = FRACTION_TYPE.test(type) ? Number(text) : Number.NaN;
   const isExact = String(number) === text || text.replace(/\D/g, "").length <= 15;
   return Number.isFinite(number) && isExact ? number : text;
 }
