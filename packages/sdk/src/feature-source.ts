@@ -1,7 +1,8 @@
 import type { BBox, FeatureCollection, Geometry } from "geojson";
+import { cellValue, cellValues } from "./cell-value.js";
 import { CRS84 } from "./crs.js";
 import { HonuaValidationError } from "./errors.js";
-import { applyQueryInMemory, computeFeaturesBBox } from "./filter.js";
+import { computeFeaturesBBox } from "./filter.js";
 import { type HttpTransport, withSourceAccess } from "./http.js";
 import { extractFeatures, makeQueryResult } from "./protocols-result.js";
 import { createFeatureStream, createLayerStream } from "./realtime.js";
@@ -68,6 +69,17 @@ function resolveUpdateIds<P extends Record<string, unknown>>(
 
 type Props = Record<string, unknown>;
 
+/** A copy of a feature with its values in the form that every source returns. */
+const plainFeature = <F extends { readonly id?: string | number; readonly properties?: Props | null }>(
+  feature: F,
+): F => ({
+  ...feature,
+  ...(feature.id !== undefined && { id: cellValue(feature.id) }),
+  ...(feature.properties && { properties: cellValues(feature.properties) }),
+});
+
+const loadMemoryQuery = () => import("./memory-query.js");
+
 function createIdAllocator(store: readonly QueryFeature[]) {
   let nextId = 1;
   const bump = (v: unknown) => {
@@ -89,7 +101,11 @@ function memoryEditor<P extends Props>(store: QueryFeature<P>[]): HonuaSource<P>
   const allocate = createIdAllocator(store);
   return async (input, options = {}) => {
     const rollbackOnFailure = options.rollbackOnFailure ?? true;
-    const edits = resolveUpdateIds(input);
+    const edits = resolveUpdateIds({
+      adds: input.adds?.map(plainFeature),
+      updates: input.updates?.map(plainFeature),
+      deletes: input.deletes,
+    });
     const snapshot = rollbackOnFailure ? store.slice() : undefined;
     let failed = false;
     const mutate = (id: string | number | undefined, fn: (idx: number) => void): EditItemResult => {
@@ -146,10 +162,10 @@ function memoryReads<P extends Props>(
     },
     async query(query = {}) {
       requireCap("query", ctx);
-      return makeQueryResult(
-        { sourceId: id, protocol, start: performance.now(), pushdown: [] },
-        applyQueryInMemory(store, query),
-      );
+      const start = performance.now();
+      const { answerInMemory } = await loadMemoryQuery();
+      const page = answerInMemory({ id, protocol, fields, rows: store }, query);
+      return makeQueryResult({ sourceId: id, protocol, start, pushdown: [] }, page);
     },
     async count(query) {
       return (await this.query({ ...query, includeGeometry: false })).features.length;
@@ -166,7 +182,7 @@ export function createMemorySource<P extends Props = Props>(
 ): HonuaSource<P> {
   const id = input.id ?? "memory";
   const list = "features" in input.features ? input.features.features : input.features;
-  const store = (list as readonly QueryFeature<P>[]).map((f) => ({ ...f }));
+  const store = (list as readonly QueryFeature<P>[]).map(plainFeature);
   const ctx = { caps: { ...DEFAULT_CAPS, ...input.capabilities }, protocol: "memory" as const, id };
   const apply = memoryEditor(store);
   return {
@@ -225,7 +241,7 @@ function resolveWfsTypeName(resolvedUrl: string, id: string, explicit?: string):
 }
 
 type RemoteOptions = OpenOptions & {
-  readonly protocol: Exclude<SourceProtocol, "auto" | "geoparquet" | "pmtiles" | "cog" | "memory">;
+  readonly protocol: Exclude<SourceProtocol, "auto" | "geoparquet" | "flatgeobuf" | "pmtiles" | "cog" | "memory">;
 };
 
 const isStaticFile = (protocol: SourceProtocol, url: string): boolean =>
@@ -357,7 +373,8 @@ function remoteReads<P extends Props>(ctx: RemoteContext): Pick<HonuaSource<P>, 
       if (protocol === "geojson") {
         const meta = { sourceId: id, protocol, start: performance.now(), pushdown: [] };
         const features = extractFeatures<P>((await getJson(base, opts?.signal)).payload);
-        return makeQueryResult(meta, applyQueryInMemory(features, query ?? {}));
+        const { answerInMemory } = await loadMemoryQuery();
+        return makeQueryResult(meta, answerInMemory({ id, protocol, rows: features }, query ?? {}));
       }
       const { readQuery } = await import("./protocols-pages.js");
       return readQuery<P>(query ?? {}, { ...ctx, signal: opts?.signal });

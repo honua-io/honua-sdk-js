@@ -1,0 +1,81 @@
+import type { Feature, Geometry } from "geojson";
+import { compareCells } from "./cell-value.js";
+import {
+  bboxesIntersect,
+  computeGeometryBBox,
+  evaluateFilter,
+  geometryIntersects,
+  geometryWithin,
+  getProperty,
+} from "./filter.js";
+import { type TimedRows, timeAsFilter } from "./time-filter.js";
+import type { HonuaQuery, QueryFeature } from "./types.js";
+import { compileWherePredicate } from "./where-clause.js";
+
+type Row<P> = Feature<Geometry | null, P>;
+type Props = Record<string, unknown>;
+
+/** What a row has to satisfy, one condition for each part of the query. */
+function conditionsOf({ where, filter, bbox, intersects, within, contains }: HonuaQuery) {
+  const conditions: ((row: Row<Props>) => boolean)[] = [];
+  if (where?.trim()) conditions.push(compileWherePredicate(where));
+  if (filter) conditions.push((row) => evaluateFilter(row, filter));
+  if (bbox)
+    conditions.push(({ geometry }) => {
+      const box = computeGeometryBBox(geometry);
+      return box !== null && bboxesIntersect(box, bbox);
+    });
+  if (intersects) conditions.push(({ geometry }) => geometryIntersects(geometry, intersects));
+  if (within) conditions.push(({ geometry }) => geometryWithin(geometry, within));
+  if (contains) conditions.push(({ geometry }) => geometryWithin(contains, geometry));
+  return conditions;
+}
+
+/** Rows without a value come last, or first in descending order. */
+function compareRows(a: Row<Props>, b: Row<Props>, orderBy: NonNullable<HonuaQuery["orderBy"]>): number {
+  for (const { field, dir } of orderBy) {
+    const [left, right] = [getProperty(a, field), getProperty(b, field)];
+    const order = Number(left == null) - Number(right == null) || compareCells(left, right);
+    if (order) return dir === "desc" ? -order : order;
+  }
+  return 0;
+}
+
+const projectRow = <P extends Props>(row: Row<P>, { fields, includeGeometry }: HonuaQuery): Row<P> => ({
+  ...row,
+  geometry: includeGeometry === false ? null : row.geometry,
+  properties: fields ? (Object.fromEntries(fields.map((name) => [name, row.properties?.[name]])) as P) : row.properties,
+});
+
+/** Answer a query from features that were all read. */
+export function applyQueryInMemory<P extends Props>(
+  features: readonly Row<P>[],
+  query: HonuaQuery = {},
+): { readonly features: Row<P>[]; readonly truncated: boolean; readonly nextOffset?: number } {
+  const { orderBy, offset = 0, limit } = query;
+  const conditions = conditionsOf(query);
+  const matching = features.filter((row) => conditions.every((matches) => matches(row)));
+  if (orderBy?.length) matching.sort((a, b) => compareRows(a, b, orderBy));
+
+  const rest = offset > 0 ? matching.slice(offset) : matching;
+  const page = (limit === undefined ? rest : rest.slice(0, limit)).map((row) => projectRow(row, query));
+  return limit !== undefined && rest.length > limit
+    ? { features: page, truncated: true, nextOffset: offset + limit }
+    : { features: page, truncated: false };
+}
+
+/** Answer a query from every row of a source, its time included. */
+export const answerInMemory = <P extends Props>(
+  source: TimedRows & { readonly rows: readonly QueryFeature<P>[] },
+  query: HonuaQuery,
+) => applyQueryInMemory(source.rows, timeAsFilter(query, source));
+
+/** Whether nothing in the query leaves a row out, apart from its page. */
+export const matchesEveryRow = (query: HonuaQuery): boolean =>
+  !query.where?.trim() &&
+  !query.filter &&
+  !query.time &&
+  !query.bbox &&
+  !query.intersects &&
+  !query.within &&
+  !query.contains;

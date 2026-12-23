@@ -1,4 +1,4 @@
-import type { BBox, Feature } from "geojson";
+import type { BBox } from "geojson";
 import type { HonuaSource, OpenOptions, SourceMetadata } from "../types.js";
 import type { ZarrStore } from "../zarr/index.js";
 
@@ -121,8 +121,35 @@ export interface OpenHonuaExportOptions {
   readonly drivers?: OpenLayerBundleOptions["drivers"];
 }
 
+export interface FlatGeobufColumn {
+  readonly name: string;
+  readonly type: number;
+}
+
+/** What the `flatgeobuf` package reads from the start of a file. */
+export interface FlatGeobufHeader {
+  readonly geometryType: number;
+  readonly columns: readonly FlatGeobufColumn[] | null;
+  readonly envelope: ArrayLike<number> | null;
+  readonly featuresCount: number;
+  readonly indexNodeSize: number;
+  readonly crs: {
+    readonly org?: string | null;
+    readonly code?: number | null;
+    readonly code_string?: string | null;
+    readonly wkt?: string | null;
+  } | null;
+}
+
+/** The module `flatgeobuf/generic`. */
 export interface FlatGeobufDriverLike {
-  deserialize(input: Uint8Array): AsyncIterable<Feature>;
+  deserialize(
+    input: Uint8Array,
+    context: {
+      readonly headerMetaFn: (header: FlatGeobufHeader) => void;
+      readonly fromFeature: (index: number, feature: any, header: FlatGeobufHeader) => any;
+    },
+  ): AsyncIterable<any>;
 }
 
 export interface FlatGeobufOptions extends OpenOptions {

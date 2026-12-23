@@ -1,6 +1,7 @@
 import type { BBox } from "geojson";
 import { HonuaCapabilityNotSupportedError, HonuaValidationError } from "./errors.js";
 import { type HttpTransport, type SourceAccess, withSourceAccess } from "./http.js";
+import { loadLibrary } from "./optional-peer.js";
 import { discardReply, readBytes } from "./server-reply.js";
 import type { HonuaSource, OpenOptions, SourceMetadata } from "./types.js";
 
@@ -68,13 +69,11 @@ interface ProtocolHost {
 
 const registeredProtocols = new WeakMap<ProtocolHost, { readonly protocol: any; readonly peer: any }>();
 
-export async function ensurePMTilesProtocol(maplibre: ProtocolHost) {
+export async function ensurePMTilesProtocol(maplibre: ProtocolHost, driver?: unknown) {
   if (typeof maplibre.addProtocol !== "function") return undefined;
-  const pmtilesPkg = "pmtiles";
-  const peer: any = await import(/* @vite-ignore */ pmtilesPkg).catch(() => null);
-  if (!peer?.Protocol) return undefined;
   const existing = registeredProtocols.get(maplibre);
   if (existing) return existing;
+  const peer = await loadLibrary<any>("pmtiles", { driver, member: "Protocol", protocol: "pmtiles" });
   const protocol = new peer.Protocol();
   maplibre.addProtocol("pmtiles", protocol.tile.bind(protocol));
   const registered = { protocol, peer };
@@ -125,7 +124,7 @@ export async function openArchiveTiles(
   url: string,
   access: SourceAccess,
 ): Promise<{ readonly url: string; close(): void }> {
-  const registered = await ensurePMTilesProtocol(maplibre);
+  const registered = await ensurePMTilesProtocol(maplibre, access.driver);
   if (!registered) return { url: `pmtiles://${url}`, close() {} };
   const { protocol, peer } = registered;
   let key = url;
@@ -205,5 +204,5 @@ export function createPMTilesSource<P extends Record<string, unknown> = Record<s
       throw new HonuaCapabilityNotSupportedError("edit", "pmtiles", id);
     },
   };
-  return withSourceAccess(source, { transport, headers: options.headers });
+  return withSourceAccess(source, { transport, headers: options.headers, driver: options.driver });
 }

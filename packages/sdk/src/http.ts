@@ -139,6 +139,8 @@ export interface SourceAccess {
   readonly objectIdField?: () => string;
   readonly transport: HttpTransport;
   readonly headers?: Readonly<Record<string, string>>;
+  /** The library that the caller passed in to read this source. */
+  readonly driver?: unknown;
 }
 
 const SOURCE_ACCESS = new WeakMap<object, SourceAccess>();

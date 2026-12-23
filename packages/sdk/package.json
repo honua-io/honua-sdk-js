@@ -117,7 +117,7 @@
     "@deck.gl/mapbox": "^9.0.0",
     "@duckdb/duckdb-wasm": ">=1.28.0",
     "@turf/turf": "^6.5.0 || ^7.0.0",
-    "flatgeobuf": ">=4.0.0",
+    "flatgeobuf": "^4.6.0",
     "geotiff": "^2.1.0 || ^3.0.0",
     "hyparquet": "~1.33.0",
     "maplibre-gl": "^5.0.0 || ^6.0.0",
