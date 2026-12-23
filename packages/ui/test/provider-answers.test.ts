@@ -159,3 +159,37 @@ it.each([4_000, LARGE])(
     });
   },
 );
+
+const EMPTY_STATISTICS = `<honua-indicator stat="min" field="amount"></honua-indicator>
+  <honua-chart type="bar" group-by="zone" stat="max" value-field="amount"></honua-chart>
+  <honua-chart type="timeseries" field="seen" stat="avg" value-field="amount"></honua-chart>`;
+
+function expectNoValues(): void {
+  expect(document.querySelector(".honua-skeleton, .honua-error")).toBeNull();
+  expect(textOf("honua-indicator .honua-kpi-value")).toBe("—");
+  expect(textOf("honua-chart[group-by] .honua-chart-val")).toBe("—");
+  const [, timeseries] = document.querySelectorAll("honua-chart");
+  expect(timeseries.querySelectorAll(".honua-ts-pt")).toHaveLength(0);
+}
+
+it("shows a dash, not zero, where loaded rows have no value", async () => {
+  const dashboard = show(EMPTY_STATISTICS);
+  const properties = { zone: "North", amount: null, seen: "2026-01-05T00:00:00Z" };
+  dashboard.context.setFeatures([{ type: "Feature", geometry: null, properties }]);
+  await settle();
+  expectNoValues();
+});
+
+it("shows a dash, not zero, where a provider answers that no row has a value", async () => {
+  show(EMPTY_STATISTICS, {
+    aggregate: ({ kind }) => {
+      if (kind === "groupBy") {
+        return { groups: [{ category: "North", storedValues: ["North"], value: null, count: 1 }] };
+      }
+      if (kind === "timeseries") return { points: [{ time: Date.UTC(2026, 0, 5), value: null, count: 1 }] };
+      return { value: null, count: 0, totalCount: 1 };
+    },
+  });
+  await settle();
+  expectNoValues();
+});

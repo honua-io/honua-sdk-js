@@ -728,5 +728,35 @@
       "file": "packages/sdk/test/visualization-presets.test.ts",
       "name": "colors new rows in the layer that got another id because its own was taken"
     }
+  },
+  {
+    "name": "The smallest value of no rows is zero",
+    "file": "packages/sdk/src/cartography/format.ts",
+    "search": "(stat === \"count\" || stat === \"sum\" ? 0 : null)",
+    "replacement": "(stat ? 0 : null)",
+    "test": {
+      "file": "packages/sdk/test/source-aggregation-provider.test.ts",
+      "name": "answers min over no rows with null"
+    }
+  },
+  {
+    "name": "The opposite of a comparison selects rows without a value",
+    "file": "packages/sdk/src/filter.ts",
+    "search": "(answer === null ? null : !answer)",
+    "replacement": "!answer",
+    "test": {
+      "file": "packages/sdk/test/filter.test.ts",
+      "name": "selects the same rows with missing values for not"
+    }
+  },
+  {
+    "name": "A CSV cell with an object holds its type instead of its content",
+    "file": "packages/sdk/src/cartography/format.ts",
+    "search": "typeof cell === \"object\" ? JSON.stringify(cell) : String(cell)",
+    "replacement": "String(cell)",
+    "test": {
+      "file": "packages/sdk/test/output-escaping.test.ts",
+      "name": "writes an object or a list as JSON"
+    }
   }
 ]

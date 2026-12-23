@@ -41,8 +41,9 @@ export type WidgetAggregationQuery = Omit<
 };
 
 export interface WidgetAggregationResult {
-  readonly value?: number;
-  readonly baseline?: number;
+  /** Null when no row has a value to compute the statistic from. */
+  readonly value?: number | null;
+  readonly baseline?: number | null;
   readonly count?: number;
   readonly totalCount?: number;
   /** Each category with the stored values of its rows, by which a click on it filters. */
@@ -51,7 +52,7 @@ export interface WidgetAggregationResult {
   readonly points?: readonly {
     readonly time: number;
     readonly label?: string;
-    readonly value: number;
+    readonly value: number | null;
     readonly count: number;
   }[];
 }
@@ -179,7 +180,7 @@ export function makeMetric(
     value,
     baseline,
     delta,
-    deltaPct: baseline ? (delta / Math.abs(baseline)) * 100 : null,
+    deltaPct: baseline && !Number.isNaN(delta) ? (delta / Math.abs(baseline)) * 100 : null,
     count: counts[0],
     totalCount: counts[1],
   };

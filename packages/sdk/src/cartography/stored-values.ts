@@ -13,7 +13,8 @@ export interface StoredValueGroup {
 }
 
 export interface GroupSummary extends StoredValueGroup {
-  readonly value: number;
+  /** Null when no row of the group has a value to compute the statistic from. */
+  readonly value: number | null;
   readonly count: number;
 }
 
@@ -50,7 +51,7 @@ export function groupByStoredValue<Item>(
 /** What a server answers for the rows with one stored value. */
 export interface StoredValueAnswer {
   readonly stored: unknown;
-  readonly value: number;
+  readonly value: number | null;
   readonly count: number;
 }
 
@@ -58,9 +59,9 @@ const sumOf = (parts: readonly StoredValueAnswer[], read: (part: StoredValueAnsw
   parts.reduce((sum, part) => sum + read(part), 0);
 
 function mergeStatistic(parts: readonly StoredValueAnswer[], stat: GroupSummaryRequest["stat"]): number {
-  if (stat === "min" || stat === "max") return Math[stat](...parts.map(({ value }) => value));
-  if (stat !== "avg") return sumOf(parts, ({ value }) => value);
-  return sumOf(parts, ({ value, count }) => value * count) / (sumOf(parts, ({ count }) => count) || 1);
+  if (stat === "min" || stat === "max") return Math[stat](...parts.map(({ value }) => value ?? 0));
+  if (stat !== "avg") return sumOf(parts, ({ value }) => value ?? 0);
+  return sumOf(parts, ({ value, count }) => (value ?? 0) * count) / (sumOf(parts, ({ count }) => count) || 1);
 }
 
 /** The groups that a server answers. It lists the rows without a value and those with an empty text apart. */
@@ -77,8 +78,11 @@ export const mergeAnswers = (
     }))
     .sort(largestFirst);
 
+const rankOf = ({ value }: GroupSummary): number => value ?? Number.NEGATIVE_INFINITY;
+
 export const largestFirst = (left: GroupSummary, right: GroupSummary): number =>
-  right.value - left.value || left.category.localeCompare(right.category);
+  Number(rankOf(right) > rankOf(left)) - Number(rankOf(right) < rankOf(left)) ||
+  left.category.localeCompare(right.category);
 
 /** Count the rows of each stored value of a field and compute a statistic of each group, the largest first. */
 export const summarizeGroups = (

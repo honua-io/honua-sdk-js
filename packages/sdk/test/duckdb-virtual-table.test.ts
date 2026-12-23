@@ -207,6 +207,14 @@ it("executes count, sum, avg, min, and max aggregations with BigInt coercion", a
   expect(queries[1]).toContain('COALESCE(SUM(CAST("assessed_value" AS DOUBLE)), 0) AS value');
 });
 
+it.each(["min", "max", "avg"] as const)("answers %s over no rows with null", async (kind) => {
+  const { connection, queries } = createMockConnection(() => asArrowTable([{ value: null, count: 0n }]));
+  const provider = createDuckDbAggregationProvider({ connection, tableName: "parcels" });
+  expect(await provider.aggregate({ kind, field: "area" })).toEqual({ value: null, count: 0, totalCount: 0 });
+  await provider.aggregate({ kind: "timeseries", field: "sold", stat: kind, valueField: "area" });
+  expect(queries.join()).not.toContain(`COALESCE(${kind.toUpperCase()}`);
+});
+
 it("executes groupBy aggregations with stat and valueField", async () => {
   const { connection, queries } = createMockConnection(() =>
     asArrowTable([

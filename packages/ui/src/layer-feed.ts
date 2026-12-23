@@ -236,7 +236,7 @@ export class LayerFeed {
       askWhole(question),
       where ? askScope({ kind: "count", signal: this.#signal }) : null,
     ]);
-    return answer && { ...answer, baseline: whole?.value, totalCount: rows ? rows.value : whole?.count };
+    return answer && { ...answer, baseline: whole?.value, totalCount: (rows ?? whole)?.count };
   }
 
   #summarizeUnfiltered(aggregate: Aggregate, question: Question): ReturnType<Aggregate> {

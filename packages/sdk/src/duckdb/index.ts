@@ -71,13 +71,14 @@ export interface DuckDbHistogramBin {
 export interface DuckDbTimeseriesPoint {
   readonly time: number;
   readonly label?: string;
-  readonly value: number;
+  readonly value: number | null;
   readonly count: number;
 }
 
 export interface DuckDbAggregationResult {
-  readonly value?: number;
-  readonly baseline?: number;
+  /** Null when no row has a value to compute the statistic from. */
+  readonly value?: number | null;
+  readonly baseline?: number | null;
   readonly count?: number;
   readonly totalCount?: number;
   readonly groups?: readonly GroupSummary[];
@@ -271,11 +272,11 @@ function rowToFeature(row: Record<string, unknown>, config: DuckDbFeatureMapping
 
 function mapMetricResult(rows: readonly Record<string, unknown>[]): DuckDbAggregationResult {
   const first = rows[0];
-  if (!first) return { value: 0, count: 0, totalCount: 0 };
-  const value = toFiniteNumber(first["value"], 0);
+  if (!first) return { value: null, count: 0, totalCount: 0 };
+  const value = toOptionalFiniteNumber(first["value"]);
   const count = toFiniteNumber(first["count"], 0);
   const totalCount = first["totalCount"] !== undefined ? toFiniteNumber(first["totalCount"], count) : count;
-  const baseline = first["baseline"] !== undefined ? toFiniteNumber(first["baseline"], value) : undefined;
+  const baseline = first["baseline"] !== undefined ? toOptionalFiniteNumber(first["baseline"]) : undefined;
   return { value, count, totalCount, ...(baseline !== undefined ? { baseline } : {}) };
 }
 
@@ -312,7 +313,7 @@ function mapAggregationRows(
   if (kind === "groupBy") {
     const answers = rows.map((row) => ({
       stored: readStoredValue(row["stored"], String(row["type"])),
-      value: toFiniteNumber(row["value"], 0),
+      value: toOptionalFiniteNumber(row["value"]),
       count: toFiniteNumber(row["count"], 0),
     }));
     return { groups: mergeAnswers(answers, req.stat ?? "count") };
@@ -335,7 +336,7 @@ function mapAggregationRows(
       points.push({
         time,
         ...(label !== undefined ? { label } : {}),
-        value: toFiniteNumber(row["value"], 0),
+        value: toOptionalFiniteNumber(row["value"]),
         count: toFiniteNumber(row["count"], 0),
       });
     }

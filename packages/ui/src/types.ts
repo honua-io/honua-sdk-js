@@ -128,6 +128,7 @@ export type ReadingStatus = "ready" | "loading" | "failed";
 export interface MetricResult {
   /** The numbers answer the current filters only when this is `ready`. */
   readonly status: ReadingStatus;
+  /** Not a number while it is unknown, and when no row has a value to compute it from. */
   readonly value: number;
   readonly baseline: number;
   readonly delta: number;

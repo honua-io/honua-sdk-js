@@ -361,7 +361,7 @@ it("returns clean empty results across all aggregation kinds and queryPage", asy
   const zero = { count: 0, totalCount: 0 };
   const emptyPage = (limit: number) => ({ features: [], totalCount: 0, offset: 0, limit });
   expect(await provider.aggregate({ kind: "count" })).toEqual({ value: 0, ...zero });
-  expect(await provider.aggregate({ kind: "min", field: "value" })).toEqual({ value: 0, ...zero });
+  expect(await provider.aggregate({ kind: "min", field: "value" })).toEqual({ value: null, ...zero });
   expect(await provider.aggregate({ kind: "groupBy", field: "zone" })).toEqual({ groups: [], ...zero });
   expect(await provider.aggregate({ kind: "histogram", field: "value" })).toEqual({ bins: [], ...zero });
   expect(await provider.aggregate({ kind: "timeseries", field: "recordedAt" })).toEqual({ points: [], ...zero });
@@ -514,4 +514,41 @@ describe("the area of server statistics", () => {
     await createSourceAggregationProvider(source).aggregate({ kind: "sum", field: "value", ...area });
     expect(new URL(String(fetch.mock.calls[0][0])).searchParams.get("geometryType")).toBe(geometryType);
   });
+});
+
+const NOTHING = { count: 0, totalCount: 0 };
+
+it.each([
+  ["min", null],
+  ["max", null],
+  ["avg", null],
+  ["sum", 0],
+] as const)("answers %s over no rows with %s", async (kind, value) => {
+  const replies = [{ features: [] }, { features: [{ attributes: { stat_value: null, stat_count: 0 } }] }];
+  for (const reply of replies) {
+    const { source } = createSpySource({ fetch: async () => makeJsonResponse(reply) });
+    expect(await createSourceAggregationProvider(source).aggregate({ kind, field: "value" })).toEqual({
+      value,
+      ...NOTHING,
+    });
+  }
+  const { source } = createSpySource({ protocol: "geojson", features: [] });
+  expect(await createSourceAggregationProvider(source).aggregate({ kind, field: "value" })).toEqual({
+    value,
+    ...NOTHING,
+  });
+});
+
+it("puts a group without any value to compare last", async () => {
+  const rows = [
+    { zone: "Empty", value: null },
+    { zone: "Below zero", value: -5 },
+  ].map((properties, id) => ({ type: "Feature" as const, id, geometry: null, properties }));
+  await using client = createHonua();
+  const provider = createSourceAggregationProvider(await client.open({ features: rows }));
+  const result = await provider.aggregate({ kind: "groupBy", field: "zone", stat: "max", valueField: "value" });
+  expect(result?.groups?.map(({ category, value }) => [category, value])).toEqual([
+    ["Below zero", -5],
+    ["Empty", null],
+  ]);
 });
