@@ -78,13 +78,21 @@ const addressOf = (response: Response) =>
   decodeURIComponent(`${response.url()} ${response.request().postData() ?? ""}`.replaceAll("+", " "));
 const isQuery = (response: Response) => QUERY.test(new URL(response.url()).pathname);
 
+async function responsesDuring(page: Page, action: () => Promise<void>): Promise<Response[]> {
+  const responses: Response[] = [];
+  const record = (response: Response) => void responses.push(response);
+  page.on("response", record);
+  try {
+    await action();
+  } finally {
+    page.off("response", record);
+  }
+  return responses;
+}
+
 /** The distinct rows in every query response that arrives until the action has ended. */
 async function rowsLoadedBy(page: Page, action: () => Promise<void>): Promise<LoadedRow[]> {
-  const responses: Response[] = [];
-  const record = (response: Response) => void (isQuery(response) && responses.push(response));
-  page.on("response", record);
-  await action();
-  page.off("response", record);
+  const responses = (await responsesDuring(page, action)).filter(isQuery);
   const pages: { features?: LoadedRow[] }[] = await Promise.all(responses.map((response) => response.json()));
   const rows = pages.flatMap(({ features = [] }) => features);
   return [...new Map(rows.map((row) => [row.id, row])).values()];
@@ -106,37 +114,42 @@ async function countAfterChoosing(page: Page, field: string, label: RegExp): Pro
   return count;
 }
 
-async function holdEarlierFilter(page: Page) {
-  await armFault({
-    kind: "hold",
-    times: "until-cleared",
-    match: { query: "rank ?= ?5" },
-    releaseAfter: { query: "rank ?= ?7" },
-  });
-  const answered: string[] = [];
-  const record = (response: Response) => void answered.push(addressOf(response));
-  page.on("response", record);
-  await trafficSettles(page, async () => {
+async function withFault(fault: Fault, action: () => Promise<void>): Promise<void> {
+  await armFault(fault);
+  try {
+    await action();
+  } finally {
+    await clearFaults();
+  }
+}
+
+const HOLD_EARLIER_FILTER: Fault = {
+  kind: "hold",
+  times: "until-cleared",
+  match: { query: "rank ?= ?5" },
+  releaseAfter: { query: "rank ?= ?7" },
+};
+
+async function overtakeFilter(page: Page) {
+  const chooseRanks = async () => {
     for (const rank of [5, 7]) {
       await page.locator("honua-exploration").evaluate((element, value) => {
         const { context } = element as HonuaExplorationElement;
         context.setFilter("rank", honua.filter.eq("rank", value));
       }, rank);
     }
-  });
-  page.off("response", record);
-  await clearFaults();
+  };
+  const responses = await responsesDuring(page, () =>
+    withFault(HOLD_EARLIER_FILTER, () => trafficSettles(page, chooseRanks)),
+  );
+  const answered = responses.map(addressOf);
   const later = answered.findIndex((address) => /rank ?= ?7/.test(address));
   const late = later < 0 ? [] : answered.slice(later + 1).filter((address) => /rank ?= ?5/.test(address));
   const { count, sum } = await readTotals(page);
   return { lateResponseCount: late.length, settledCount: count, settledAmountSum: sum };
 }
 
-async function failNextLoad(page: Page): Promise<void> {
-  await armFault(FAILED_QUERY);
-  await loadLayer(page);
-  await clearFaults();
-}
+const failNextLoad = (page: Page) => withFault(FAILED_QUERY, () => loadLayer(page));
 
 export const buildDashboard = inPage(async (run, page) => {
   const charts = ["rank", "enabled", "condition"].map((field) => `<honua-chart group-by="${field}"></honua-chart>`);
@@ -158,7 +171,7 @@ export const buildDashboard = inPage(async (run, page) => {
     enabledCount: await countAfterChoosing(page, "enabled", /^(?:true|yes)$/i),
   }));
   await run.step("unknown", async () => ({ unknownCount: await countAfterChoosing(page, "condition", /^unknown$/i) }));
-  await run.step("late response", () => holdEarlierFilter(page));
+  await run.step("late response", () => overtakeFilter(page));
   await run.step("failed load", async () => {
     await failNextLoad(page);
     if (await page.locator("honua-indicator .honua-error").count()) return { failedLoadState: "error" };
@@ -300,8 +313,7 @@ export const saveOnce = inPage(async (run, page) => {
         geometry,
         properties,
       });
-    await armFault(LOST_REPLY);
-    await clickSave(page);
+    await withFault(LOST_REPLY, () => clickSave(page));
     await clickSave(page);
     const isWaiting = await page
       .locator("honua-editor")

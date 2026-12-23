@@ -8,10 +8,11 @@ export default class CompleteRun {
 
   onTestRunEnd(modules) {
     const tests = modules.flatMap((module) => [...module.children.allTests()]);
-    const skipped = this.#isSelection ? [] : tests.filter((test) => test.result().state === "skipped");
-    if (tests.length > 0 && skipped.length === 0) return;
-    for (const { fullName } of skipped) console.error(`Skipped: ${fullName}`);
-    console.error(tests.length > 0 ? `${skipped.length} tests did not run` : "The suite has no tests");
+    const skipped = tests.filter((test) => test.result().state === "skipped");
+    const isEmpty = skipped.length === tests.length;
+    if (!isEmpty && (this.#isSelection || skipped.length === 0)) return;
+    if (!this.#isSelection) for (const { fullName } of skipped) console.error(`Skipped: ${fullName}`);
+    console.error(isEmpty ? "No test ran" : `${skipped.length} tests did not run`);
     process.exitCode = 1;
   }
 }

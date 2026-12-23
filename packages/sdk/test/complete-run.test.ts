@@ -36,10 +36,13 @@ it.each([
   expect(stderr).toMatch(/Skipped: .*waits/);
 });
 
-it("fails when the suite has no tests", () => {
-  const { hasPassed, stderr } = runSuite(PASSES, "another-file");
+it.each([
+  ["a file", ["another-file"]],
+  ["a name", ["--testNamePattern", "another name"]],
+])("fails when no test matches %s", (_kind, options) => {
+  const { hasPassed, stderr } = runSuite(PASSES, ...options);
   expect(hasPassed).toBe(false);
-  expect(stderr).toContain("The suite has no tests");
+  expect(stderr).toContain("No test ran");
 });
 
 it("lets a developer run a selection", () => {

@@ -17,8 +17,12 @@ export interface OpenedPage {
   readonly problems: string[];
 }
 
+const QUIET_MS = 500;
+/** Longer than the fault proxy holds a reply. */
+const TRAFFIC_DEADLINE_MS = 45_000;
+
 /** Wait until the page has had no request under way for a while. Its load state says nothing about later requests. */
-export async function trafficSettles(page: Page, action: () => Promise<void>, quietMilliseconds = 500): Promise<void> {
+export async function trafficSettles(page: Page, action: () => Promise<void>): Promise<void> {
   const underWay = new Set<Request>();
   let lastChange = Date.now();
   const start = (request: Request) => {
@@ -32,7 +36,12 @@ export async function trafficSettles(page: Page, action: () => Promise<void>, qu
   page.on("request", start).on("requestfinished", end).on("requestfailed", end);
   try {
     await action();
-    while (underWay.size > 0 || Date.now() - lastChange < quietMilliseconds) await page.waitForTimeout(50);
+    lastChange = Date.now();
+    const deadline = lastChange + TRAFFIC_DEADLINE_MS;
+    while (underWay.size > 0 || Date.now() - lastChange < QUIET_MS) {
+      if (Date.now() > deadline) throw new Error(`The page still waits for ${[...underWay].map((r) => r.url())}`);
+      await page.waitForTimeout(50);
+    }
   } finally {
     page.off("request", start).off("requestfinished", end).off("requestfailed", end);
   }
