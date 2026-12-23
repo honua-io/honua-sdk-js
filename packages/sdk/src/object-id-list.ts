@@ -12,16 +12,16 @@ const isLongIdList = (term: FilterExpr): term is InList =>
 export async function splitObjectIds(
   query: HonuaQuery,
   readField: () => Promise<string | undefined>,
-): Promise<{ readonly query: HonuaQuery; readonly objectIds: readonly string[] }> {
+): Promise<{ readonly query: HonuaQuery; readonly ids: readonly string[] }> {
   const { filter } = query;
   const terms = filter?.op === "and" ? filter.exprs : filter ? [filter] : [];
   const candidates = terms.filter(isLongIdList);
   const field = candidates.length ? (await readField())?.toLowerCase() : undefined;
   const list = candidates.find((term) => term.field.toLowerCase() === field);
-  if (!list) return { query, objectIds: [] };
+  if (!list) return { query, ids: [] };
   const exprs = terms.filter((term) => term !== list);
   return {
     query: { ...query, filter: exprs.length ? { op: "and", exprs } : undefined },
-    objectIds: list.values.map(String),
+    ids: list.values.map(String),
   };
 }

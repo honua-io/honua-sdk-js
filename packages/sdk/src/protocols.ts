@@ -30,6 +30,8 @@ export interface QueryContext {
   readonly isStatic: boolean;
   readonly isNextPage?: boolean;
   readonly geometryProperty?: string;
+  /** Object ids to select beside the conditions of the query. */
+  readonly ids?: readonly string[];
   /** Conformance classes that an OGC API server declares, read once. */
   readonly conformance: () => Promise<readonly string[]>;
 }
@@ -118,8 +120,9 @@ function setGeoServicesSpatial(query: HonuaQuery, id: string, set: SetParam): vo
   set("spatialRel", `esriSpatialRel${relation}`);
 }
 
-function setGeoServices(query: HonuaQuery, id: string, set: SetParam): void {
+function setGeoServices(query: HonuaQuery, { id, ids }: QueryContext, set: SetParam): void {
   set("f", "geojson");
+  if (ids?.length) set("objectIds", ids.join(","), "filter");
   if (query.includeGeometry === false) set("returnGeometry", "false");
   if (query.time) set("time", query.time.map(toEpochMs).join(","), "time");
   setGeoServicesSpatial(query, id, set);
@@ -137,7 +140,7 @@ export function buildQueryUrl(
   const pushdown: string[] = [];
   const set: SetParam = (k, v, tag) => {
     parsed.searchParams.set(k, v);
-    if (tag) pushdown.push(tag);
+    if (tag && !pushdown.includes(tag)) pushdown.push(tag);
   };
   setFilters(query, context, set);
   setOrder(query, protocol, set);
@@ -145,7 +148,7 @@ export function buildQueryUrl(
     parsed.searchParams.delete("typeName");
     setWfs(query, wfsTypeName, set);
   } else if (protocol === "geoservices") {
-    setGeoServices(query, context.id, set);
+    setGeoServices(query, context, set);
   }
   return { url: parsed.toString(), pushdown };
 }

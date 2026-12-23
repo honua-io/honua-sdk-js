@@ -96,12 +96,8 @@ function continuation(
 }
 
 async function buildLayerRequest(query: HonuaQuery, ctx: PageContext) {
-  const { query: conditions, objectIds } = await splitObjectIds(query, ctx.readObjectIdField);
-  const { url, pushdown } = buildQueryUrl(conditions, ctx);
-  if (!objectIds.length) return { url, pushdown };
-  const address = new URL(url);
-  address.searchParams.set("objectIds", objectIds.join(","));
-  return { url: address.href, pushdown: [...new Set(["filter", ...pushdown])] };
+  const { query: conditions, ids } = await splitObjectIds(query, ctx.readObjectIdField);
+  return buildQueryUrl(conditions, { ...ctx, ids });
 }
 
 function buildRequest(query: HonuaQuery, ctx: PageContext, state: PageState) {

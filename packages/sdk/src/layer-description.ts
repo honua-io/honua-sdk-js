@@ -3,6 +3,11 @@ import { loadOnce } from "./page-tracker.js";
 import type { OpenOptions } from "./types.js";
 
 export interface LayerDescription {
+  readonly rowLimit?: number;
+  readonly objectIdField?: string;
+}
+
+interface ServiceLayer {
   readonly maxRecordCount?: number;
   readonly objectIdField?: string;
 }
@@ -13,7 +18,7 @@ export function layerDescription(url: string, transport: HttpTransport, options:
     const address = new URL(url);
     address.searchParams.set("f", "json");
     const { headers, signal } = options;
-    const layer = await transport.json<LayerDescription>(address.href, { headers, headersFor: url, signal });
-    return { maxRecordCount: layer.maxRecordCount, objectIdField: layer.objectIdField };
+    const layer = await transport.json<ServiceLayer>(address.href, { headers, headersFor: url, signal });
+    return { rowLimit: layer.maxRecordCount, objectIdField: layer.objectIdField };
   });
 }

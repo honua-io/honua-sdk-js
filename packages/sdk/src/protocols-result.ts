@@ -86,7 +86,9 @@ function withIsoDates(attributes: Record<string, unknown>, dateFields: readonly 
 
 function dateFieldsOf(fields: unknown): string[] {
   if (!Array.isArray(fields)) return [];
-  return fields.flatMap((field) => (field?.type === "esriFieldTypeDate" && isStr(field.name) ? [field.name] : []));
+  return fields.flatMap((field) =>
+    String(field?.type).endsWith("FieldTypeDate") && isStr(field.name) ? [field.name] : [],
+  );
 }
 
 export function extractFeatures<P extends Record<string, unknown>>(payload: unknown): Feature<Geometry | null, P>[] {

@@ -90,7 +90,7 @@ type Mode = "query" | "count" | "extent";
 /** Learn the largest page after the server refused a larger one. */
 async function exceedsPageLimit(limit: number, error: unknown, { describe, pageLimit }: GrpcContext) {
   if (!isHonuaError(error) || error.code !== INVALID_ARGUMENT || pageLimit.maximum) return false;
-  pageLimit.maximum = (await describe().catch(() => undefined))?.maxRecordCount;
+  pageLimit.maximum = (await describe().catch(() => undefined))?.rowLimit;
   return pageLimit.maximum !== undefined && limit > pageLimit.maximum;
 }
 
@@ -109,7 +109,7 @@ async function execute(query: HonuaQuery, ctx: GrpcContext, mode: Mode): Promise
 async function send(query: HonuaQuery, ctx: GrpcContext, mode: Mode) {
   if (query.time) throw new HonuaCapabilityNotSupportedError("time", "grpc", ctx.id);
   const readField = async () => ctx.options.objectIdField ?? (await ctx.describe()).objectIdField;
-  const { query: conditions, objectIds } = await splitObjectIds(query, readField);
+  const { query: conditions, ids } = await splitObjectIds(query, readField);
   const {
     layer: { serviceId, layerId, baseUrl },
     transport,
@@ -119,7 +119,7 @@ async function send(query: HonuaQuery, ctx: GrpcContext, mode: Mode) {
     serviceId,
     layerId,
     where: buildWhereClause(conditions, "sql") ?? "",
-    objectIds: objectIds.map(BigInt),
+    objectIds: ids.map(BigInt),
     spatialFilter: spatialFilter(query, ctx.id),
     orderBy: query.orderBy?.map(({ field, dir = "asc" }) => `${field} ${dir.toUpperCase()}`).join(","),
     outFields: [...(query.fields ?? [])],
