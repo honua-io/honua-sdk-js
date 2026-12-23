@@ -106,11 +106,21 @@ async function listenToEvents({ url, transport, options, signal, cursor }: Strea
   });
 }
 
-function listenToSocket({ url, signal, cursor }: StreamTarget, listener: Listener): Promise<void> {
+/** A WebSocket carries no headers, and an address with a credential in it ends up in logs. */
+function socketAddress({ url, transport, options }: StreamTarget): URL {
+  const address = new URL(url);
+  address.protocol = address.protocol.replace("ws", "http");
+  if (transport.identifiesCaller(address.href, options.headers))
+    throw new HonuaCapabilityNotSupportedError('sign-in (use the stream transport "sse")', "websocket");
+  address.protocol = address.protocol.replace("http", "ws");
+  return address;
+}
+
+function listenToSocket(target: StreamTarget, listener: Listener): Promise<void> {
+  const { url, signal, cursor } = target;
   signal.throwIfAborted();
   if (typeof WebSocket === "undefined") throw new HonuaCapabilityNotSupportedError("websocket", "stream");
-  const address = new URL(url);
-  address.protocol = address.protocol.replace("http", "ws");
+  const address = socketAddress(target);
   const resumeFrom = cursor();
   if (resumeFrom) address.searchParams.set("cursor", resumeFrom);
   return new Promise((resolve, reject) => {

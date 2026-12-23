@@ -1,5 +1,5 @@
 import { type CallLimit, limitCall } from "./call-limit.js";
-import { headersWithinOrigin, sameOrigin, withinPageOrigin } from "./credential-scope.js";
+import { headersWithinOrigin, identifyingHeaders, sameOrigin, withinPageOrigin } from "./credential-scope.js";
 import { HonuaError, HonuaNetworkError, HonuaValidationError, parseRetryAfterMs } from "./errors.js";
 import { fetchWithinScope } from "./redirects.js";
 import { type RequestContext, readRefusal, readReply } from "./server-reply.js";
@@ -53,6 +53,8 @@ export interface HttpTransport {
   readonly timeoutMs: number;
   readonly retries: number;
   resolveUrl(pathOrUrl: string): string;
+  /** Whether a request to this address, with these headers of its own, says who sends it. */
+  identifiesCaller(url: string, headers?: Readonly<Record<string, string>>): boolean;
   request<T = Response>(url: string, options?: HttpRequestOptions, consume?: ResponseReader<T>): Promise<T>;
   json<T = unknown>(url: string, options?: HttpRequestOptions): Promise<T>;
 }
@@ -184,6 +186,12 @@ export function createHttpTransport(options: HonuaOptions = {}): HttpTransport {
       ...(token ? { Authorization: bearer(token) } : {}),
     });
 
+  const receivesSignIn = (target: string): boolean =>
+    baseUrl ? sameOrigin(target, baseUrl) : withinPageOrigin(target);
+
+  const identifiesCaller: HttpTransport["identifiesCaller"] = (url, headers) =>
+    identifyingHeaders({ ...headers, ...(receivesSignIn(url) && signInHeaders(options.token && "?")) }).length > 0;
+
   /** Ask for a token to replace a refused one; without another token the refusal stands. */
   async function replacementToken(refusal: HonuaError, rejectedToken = ""): Promise<string> {
     const next = await askToken({ rejectedToken });
@@ -200,7 +208,7 @@ export function createHttpTransport(options: HonuaOptions = {}): HttpTransport {
     }
     const headersFor = async (target: string) => {
       const own = headersWithinOrigin(req.headers, req.headersFor ?? requested, target);
-      const signsIn = baseUrl ? sameOrigin(target, baseUrl) : withinPageOrigin(target);
+      const signsIn = receivesSignIn(target);
       sent.url = target;
       if (signsIn && !signsInItself(own) && !("token" in session)) session.token = await askToken();
       sent.headers = signsIn ? overriding(signInHeaders(session.token), own) : { ...own };
@@ -274,6 +282,7 @@ export function createHttpTransport(options: HonuaOptions = {}): HttpTransport {
     timeoutMs,
     retries,
     resolveUrl,
+    identifiesCaller,
     request: executeRequest,
     json,
   };

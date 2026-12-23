@@ -1,8 +1,9 @@
 import type { BBox, Feature, Geometry } from "geojson";
-import { crsName, declaredCrs, requestedEpsg, resultCrs } from "./crs.js";
+import { CRS84, crsName, declaredCrs, requestedEpsg, resultCrs } from "./crs.js";
 import { HonuaValidationError } from "./errors.js";
+import { parseFeatureJson } from "./feature-json.js";
 import { computeFeaturesBBox } from "./filter.js";
-import { countedRows, readPartPages, splitLongList, sumParts, unionBBox } from "./list-parts.js";
+import { readPartPages, splitLongList, splitMatches, sumParts, unionBBox } from "./list-parts.js";
 import { answerInMemory } from "./memory-query.js";
 import { splitObjectIds } from "./object-id-list.js";
 import { rowToFeature } from "./odata/codec.js";
@@ -23,7 +24,7 @@ interface Reply {
 interface PageContext extends QueryContext {
   readonly objectIdField?: string;
   readonly readObjectIdField: () => Promise<string | undefined>;
-  readonly getJson: (url: string, signal?: AbortSignal) => Promise<Reply>;
+  readonly getJson: (url: string, signal?: AbortSignal, parse?: (text: string) => unknown) => Promise<Reply>;
   readonly signal?: AbortSignal;
 }
 
@@ -61,7 +62,14 @@ const COUNT_PARAMS: Partial<Record<SourceProtocol, Readonly<Record<string, strin
   odata: { $count: "true", $top: "0" },
   ogc: { limit: "1" },
   stac: { limit: "1" },
+  wfs: { resultType: "hits" },
 };
+
+/** Read a number of matches, which a WFS may give in XML whatever format was asked for. */
+function parseCount(text: string): unknown {
+  if (!text.trimStart().startsWith("<")) return parseFeatureJson(text);
+  return { numberMatched: /\snumber(?:Matched|OfFeatures)="(\d+)"/.exec(text)?.[1] };
+}
 
 function pageTarget(url: string, ctx: PageContext, state: PageState) {
   const target = new URL(state.link ?? url);
@@ -78,7 +86,11 @@ async function fetchPage(url: string, ctx: PageContext, state: PageState) {
     return { payload, effectiveUrl, contentCrs: null, seen: undefined, requested: url };
   }
   const { target, seen } = pageTarget(url, ctx, state);
-  const { payload, url: effectiveUrl, contentCrs } = await ctx.getJson(target.href, ctx.signal);
+  const {
+    payload,
+    url: effectiveUrl,
+    contentCrs,
+  } = await ctx.getJson(target.href, ctx.signal, state.countOnly && ctx.protocol === "wfs" ? parseCount : undefined);
   if (effectiveUrl !== target.href && seen.has(effectiveUrl))
     throw new HonuaValidationError("Repeated pagination link");
   return { payload, effectiveUrl, contentCrs, seen, requested: target.href };
@@ -185,14 +197,13 @@ export const readQuery = <P extends Record<string, unknown>>(query: HonuaQuery, 
   readPartPages<P>(splitLongList(query, ctx.protocol), async (part) => (await readPage<P>(part, ctx)).result);
 
 export const readCount = (query: HonuaQuery, ctx: PageContext): Promise<number> =>
-  sumParts(splitLongList(query, ctx.protocol), (part) => countRows(part, ctx));
+  sumParts(splitMatches(query, ctx.protocol), (part) => countRows(part, ctx));
 
 async function countRows(query: HonuaQuery, ctx: PageContext): Promise<number> {
-  const counted = countedRows(query);
-  const { result, total } = await readPage(counted, ctx, { countOnly: true });
+  const { result, total } = await readPage(query, ctx, { countOnly: true });
   if (total !== undefined) return total;
   const isProbe = !ctx.isStatic && ctx.protocol in COUNT_PARAMS;
-  let page = isProbe ? (await readPage(counted, ctx)).result : result;
+  let page = isProbe ? (await readPage(query, ctx)).result : result;
   let count = 0;
   for (;;) {
     count += page.features.length;
@@ -201,12 +212,34 @@ async function countRows(query: HonuaQuery, ctx: PageContext): Promise<number> {
   }
 }
 
-export async function readExtent(query: HonuaQuery, ctx: PageContext): Promise<BBox | null> {
+/** Ask a feature layer for the extent of its matching rows. Undefined when the server does not say. */
+async function askExtent(query: HonuaQuery, ctx: PageContext): Promise<BBox | null | undefined> {
+  const { url } = await buildLayerRequest({ ...query, includeGeometry: undefined }, ctx);
+  const target = new URL(url);
+  target.searchParams.set("returnExtentOnly", "true");
+  target.searchParams.set("f", "json");
+  const { payload } = await ctx.getJson(target.href, ctx.signal);
+  if (Array.isArray(payload.features)) return undefined;
+  if (payload.count === 0) return null;
+  const { xmin, ymin, xmax, ymax } = (payload.extent ?? {}) as Readonly<Record<string, unknown>>;
+  const bbox = [xmin, ymin, xmax, ymax];
+  const crs = declaredCrs(payload.extent) ?? declaredCrs(payload) ?? CRS84;
+  const isUsable = bbox.every(Number.isFinite) && crs === requestedCrs(query);
+  return isUsable ? (bbox as BBox) : undefined;
+}
+
+async function extentOfRows(query: HonuaQuery, ctx: PageContext): Promise<BBox | null> {
   let bbox: BBox | null = null;
-  let page = await readQuery(query, ctx);
+  let page = await readQuery({ ...query, orderBy: undefined, offset: undefined, limit: undefined }, ctx);
   for (;;) {
     bbox = unionBBox(bbox, computeFeaturesBBox(page.features));
     if (!page.nextPage) return bbox;
     page = await page.nextPage();
   }
+}
+
+export async function readExtent(query: HonuaQuery, ctx: PageContext): Promise<BBox | null> {
+  const [matches] = splitMatches(query, ctx.protocol);
+  const answer = ctx.protocol === "geoservices" ? await askExtent(matches, ctx) : undefined;
+  return answer === undefined ? extentOfRows(query, ctx) : answer;
 }

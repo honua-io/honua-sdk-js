@@ -159,6 +159,7 @@ export interface SourceMetadata {
   readonly protocol: SourceProtocol;
   readonly url?: string;
   readonly crs?: string;
+  /** The area that the server declares, which may be an estimate. `extent()` gives the exact one. */
   readonly bbox?: BBox;
   readonly featureCount?: number;
   readonly fields: readonly SourceField[];
@@ -347,6 +348,7 @@ export interface StreamStateChange {
 export interface StreamOptions {
   /** Another address with the server's feature stream, such as a proxy. A layer knows its own. */
   readonly url?: string;
+  /** A WebSocket cannot send headers, so it is refused where the server is to receive a sign-in. Use `sse` there. */
   readonly transport?: "auto" | "sse" | "websocket";
   /** Resume after this cursor of an earlier stream. */
   readonly cursor?: string;
@@ -401,10 +403,12 @@ export interface HonuaSource<P extends Record<string, unknown> = Record<string, 
   readonly url?: string;
   inspect(options?: { readonly refresh?: boolean; readonly signal?: AbortSignal }): Promise<SourceMetadata>;
   query(query?: HonuaQuery, options?: { readonly signal?: AbortSignal }): Promise<QueryResult<P>>;
+  /** The exact number of matching rows. The rows are read only where the server does not say. */
   count(
     query?: Pick<HonuaQuery, "where" | "filter" | "bbox" | "intersects" | "within" | "contains" | "time">,
     options?: { readonly signal?: AbortSignal },
   ): Promise<number>;
+  /** The exact area of the matching rows. The rows are read only where the server or its protocol has no such request. */
   extent(
     query?: Pick<HonuaQuery, "where" | "filter">,
     options?: { readonly signal?: AbortSignal },
