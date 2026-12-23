@@ -60,6 +60,9 @@ it("draws the visualization of the caller with the values that the archive descr
   map.setVisualization({ kind: "categorical", field: "floors" });
   expect(JSON.stringify(fillOf("zones"))).toMatch(/"1","#\w+","9","#\w+","#/);
 
+  map.setVisualization({ kind: "categorical", field: "value" });
+  expect(JSON.stringify(fillOf("zones"))).toMatch(/\["to-string",\["get","value"\]\],"3","#\w+","#/);
+
   map.setVisualization({ kind: "choropleth", field: "value", classes: 4, classification: "equal-interval" });
   expect(library.layers).toHaveLength(6);
   expect(JSON.stringify(fillOf("zones"))).toMatch(/250,"#\w+",500,"#\w+",750,/);
@@ -72,6 +75,15 @@ it("refuses a visualization that the tiles cannot give, and keeps what is drawn"
   expect(() => map.setVisualization(clusters)).toThrow(expect.objectContaining(unsupported));
   expect(library.layers).toHaveLength(6);
   await expect(mountArchive({ metadata: METADATA }, { visualization: clusters })).rejects.toMatchObject(unsupported);
+
+  const { serve } = rangeServer({ "/city.pmtiles": archiveWithOneTile(TILE) });
+  const honua = createHonua({ fetch: serve });
+  const second = await honua.open(`${ADDRESS}?retry`, { id: "again" });
+  await expect(map.addLayer(second, { visualization: clusters })).rejects.toMatchObject(unsupported);
+  await map.addLayer(second);
+  // An archive that is still open keeps its address, and the next one gets a number.
+  const [address] = library.sources.get("again")?.tiles as string[];
+  expect(address).toBe(`honua-pmtiles://${ADDRESS}?retry/{z}/{x}/{y}`);
 
   const images = await mountArchive({ tileType: PNG_TILES, metadata: {} });
   const byUse = { kind: "categorical", field: "use" } as const;
@@ -89,6 +101,7 @@ it("draws the images of a raster archive", async () => {
 it.each([
   ["an unknown type of tiles", { tileType: 0 }],
   ["vector tiles without a list of layers", { metadata: {} }],
+  ["vector tiles without a description", { metadata: null }],
 ])("rejects the mount call for %s", async (_what, archive) => {
   await expect(mountArchive(archive)).rejects.toMatchObject({ code: "honua.capability.unsupported" });
 });

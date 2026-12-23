@@ -288,10 +288,11 @@ export async function mountMap(
     if (typeof map.addLayer !== "function") return ids;
     const labelBeforeId = findFirstLabelLayerId(map);
     const specs = tileLayers
-      ? tileLayers.flatMap(({ tileLayer, features }) =>
-          buildVisualizationLayers(`${sourceId}-${tileLayer}`, hydratePresetFromFeatures(preset, features)).map(
-            (spec) => ({ ...spec, source: sourceId, "source-layer": tileLayer }),
-          ),
+      ? tileLayers.flatMap(({ tileLayer, listed, spread }) =>
+          buildVisualizationLayers(
+            `${sourceId}-${tileLayer}`,
+            hydratePresetFromFeatures(preset, preset?.kind === "categorical" ? listed : spread),
+          ).map((spec) => ({ ...spec, source: sourceId, "source-layer": tileLayer })),
         )
       : buildVisualizationLayers(sourceId, hydratePresetFromFeatures(preset, lastFc?.features));
     for (const spec of specs as readonly Record<string, unknown>[]) {
@@ -335,11 +336,16 @@ export async function mountMap(
     const tiles = await openArchiveTiles(maplibre, source.url!, sourceAccess(source) ?? { transport });
     lifetime.closeWithMap(tiles.close);
     entry.tileLayers = tiles.layers ?? [];
-    requireDrawable(entry, entry.preset);
-    if (mustFit(source)) fitTo(tiles.bounds ?? null);
-    if (!tiles.layers) return showImages(source.id, entry, tiles.source);
-    map.addSource?.(source.id, tiles.source);
-    drawLayers(source.id, entry);
+    try {
+      requireDrawable(entry, entry.preset);
+      if (mustFit(source)) fitTo(tiles.bounds ?? null);
+      if (!tiles.layers) return showImages(source.id, entry, tiles.source);
+      map.addSource?.(source.id, tiles.source);
+      drawLayers(source.id, entry);
+    } catch (error) {
+      tiles.close();
+      throw error;
+    }
   }
 
   async function mountRasterTiles(source: HonuaSource<any>, entry: MountedSource): Promise<void> {

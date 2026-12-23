@@ -17,7 +17,10 @@ interface ProtocolHost {
 /** One layer of a vector archive, with rows that stand for the values its description names. */
 export interface ArchiveLayer {
   readonly tileLayer: string;
-  readonly features: readonly Feature[];
+  /** Values that occur in the layer, which can be only the first ones. */
+  readonly listed: readonly Feature[];
+  /** Values over the whole range of each number. */
+  readonly spread: readonly Feature[];
 }
 
 export interface ArchiveTiles {
@@ -84,25 +87,31 @@ interface ArchiveMetadata {
 
 const RAMP_STEPS = 100;
 
-/** Every value of an attribute, or the range of a number when only its first values are listed. */
-function valuesOf({ values = [], count, min, max }: AttributeStatistics): readonly unknown[] {
+const listedValues = ({ values = [] }: AttributeStatistics) => values;
+
+/** Every value of an attribute, or steps over the range of a number when only its first values are listed. */
+function spreadValues({ values = [], count, min, max }: AttributeStatistics): readonly unknown[] {
   if (values.length === count || typeof min !== "number" || typeof max !== "number") return values;
   return Array.from({ length: RAMP_STEPS + 1 }, (_, step) => min + ((max - min) * step) / RAMP_STEPS);
 }
 
-const rowWith = (name: string, value: unknown): Feature => ({
-  type: "Feature",
-  geometry: null as never,
-  properties: { [name]: value },
-});
+const rowsWith = (
+  attributes: readonly AttributeStatistics[],
+  valuesOf: (statistics: AttributeStatistics) => readonly unknown[],
+): Feature[] =>
+  attributes.flatMap((statistics) =>
+    valuesOf(statistics).map((value) => ({
+      type: "Feature" as const,
+      geometry: null as never,
+      properties: { [statistics.attribute]: value },
+    })),
+  );
 
 function layersOf({ vector_layers = [], tilestats }: ArchiveMetadata): ArchiveLayer[] {
-  return vector_layers.map(({ id }) => ({
-    tileLayer: id,
-    features: (tilestats?.layers?.find(({ layer }) => layer === id)?.attributes ?? []).flatMap((statistics) =>
-      valuesOf(statistics).map((value) => rowWith(statistics.attribute, value)),
-    ),
-  }));
+  return vector_layers.map(({ id }) => {
+    const { attributes = [] } = tilestats?.layers?.find(({ layer }) => layer === id) ?? {};
+    return { tileLayer: id, listed: rowsWith(attributes, listedValues), spread: rowsWith(attributes, spreadValues) };
+  });
 }
 
 /** The `pmtiles` peer reads addresses with its own scheme only, which an app may have given to a handler of its own. */
@@ -157,14 +166,17 @@ export async function openArchiveTiles(
   const archive = new peer.PMTiles(archiveReader({ url, key }, access, peer));
   const protocol = new peer.Protocol();
   protocol.add(archive);
-  openArchives.set(key, protocol.tile.bind(protocol));
-  const close = () => void openArchives.delete(key);
+  const read: TileHandler = protocol.tile.bind(protocol);
+  openArchives.set(key, read);
+  const close = () => {
+    if (openArchives.get(key) === read) openArchives.delete(key);
+  };
   try {
     const header: ArchiveHeader = await archive.getHeader();
     const format = TILE_TYPE_NAMES[header.tileType] ?? "unknown";
     if (format === "unknown") throw cannot(`tiles of type ${header.tileType}`);
     const isVector = format === "mvt";
-    const layers = isVector ? layersOf(await archive.getMetadata()) : undefined;
+    const layers = isVector ? layersOf((await archive.getMetadata()) ?? {}) : undefined;
     if (layers?.length === 0) throw cannot("drawing (the archive does not name its layers)");
 
     const bounds = boundsOf(header);

@@ -181,6 +181,7 @@ it("joins the buffers of the parts of a collection", async () => {
 it("gives an empty polygon when nothing is left", async () => {
   const inward = await buffer(elbow(-157, 21, [0.01, 0.001]), -RADIUS);
   expect(inward).toEqual({ type: "Polygon", coordinates: [] });
+  expect(await buffer({ type: "LineString", coordinates: [] }, RADIUS)).toEqual(inward);
 });
 
 it("gives a circle of the number of steps with and without the package", async () => {
@@ -222,5 +223,9 @@ it("refuses a shape too large to measure in one projection, and a distance that 
   for (const shape of [acrossTheOcean, acrossTheDateLine]) {
     await expect(buffer(shape, RADIUS)).rejects.toMatchObject({ code: "honua.capability.unsupported" });
   }
+  await expect(buffer(elbow(-160, 0, [40, 30]), -RADIUS * 1000)).rejects.toMatchObject({
+    code: "honua.capability.unsupported",
+  });
+  await expect(buffer({ type: "Point", coordinates: [-157, 21] }, Number.NaN)).rejects.toThrow("radiusMeters");
   await expect(buffer(acrossTheOcean, Number.NaN)).rejects.toThrow("radiusMeters");
 });

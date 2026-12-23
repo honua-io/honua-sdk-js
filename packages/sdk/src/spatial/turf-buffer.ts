@@ -1,4 +1,4 @@
-import type { Feature, FeatureCollection, Geometry, MultiPolygon, Polygon } from "geojson";
+import type { BBox, Feature, FeatureCollection, Geometry, MultiPolygon, Polygon } from "geojson";
 import { HonuaCapabilityNotSupportedError, HonuaValidationError } from "../errors.js";
 import { computeGeometryBBox, visitPositions } from "../filter.js";
 import { bufferPoint, haversineDistanceMeters } from "../geometry/points.js";
@@ -56,11 +56,10 @@ export function invokeUnionTurfOp(
 /** A buffer is computed in a projection around the middle of the shape, which is true to 1% up to this far from it. */
 const MAX_PROJECTED_METERS = 1_500_000;
 
-function requireMeasurable(geometry: Geometry, radiusMeters: number): void {
-  const [west, south, east, north] = computeGeometryBBox(geometry) ?? [0, 0, 0, 0];
+function requireMeasurable(geometry: Geometry, [west, south, east, north]: BBox, radiusMeters: number): void {
   const middle = [(west + east) / 2, (south + north) / 2];
   visitPositions(geometry, (position) => {
-    if (haversineDistanceMeters(middle, position) + radiusMeters > MAX_PROJECTED_METERS)
+    if (haversineDistanceMeters(middle, position) + Math.abs(radiusMeters) > MAX_PROJECTED_METERS)
       throw new HonuaCapabilityNotSupportedError("buffer of a shape wider than 3000 km", "spatial");
   });
 }
@@ -68,7 +67,7 @@ function requireMeasurable(geometry: Geometry, radiusMeters: number): void {
 export function bufferWithTurf(
   turf: TurfModuleLike | undefined,
   input: Geometry | Feature,
-  { radiusMeters, steps }: SpatialBufferOptions,
+  { radiusMeters, steps = 48 }: SpatialBufferOptions,
 ): Feature<Polygon | MultiPolygon> {
   if (!Number.isFinite(radiusMeters)) throw new HonuaValidationError("`radiusMeters` must be a number");
   const { geometry, properties } = toFeature(input);
@@ -76,16 +75,19 @@ export function bufferWithTurf(
     ({ type: "Feature", geometry: shape, properties: { ...properties } }) as const;
   if (geometry.type === "Point") return asFeature(bufferPoint(geometry.coordinates, radiusMeters, steps));
   if (!turf?.buffer) throw missingTurfCapability("buffer", "buffer");
-  requireMeasurable(geometry, radiusMeters);
+  const nothing = asFeature({ type: "Polygon", coordinates: [] });
+  const extent = computeGeometryBBox(geometry);
+  if (!extent) return nothing;
+  requireMeasurable(geometry, extent, radiusMeters);
 
-  const stepsOfQuarter = steps === undefined ? {} : { steps: Math.max(2, Math.ceil(steps / 4)) };
   const result: Feature<Polygon | MultiPolygon> | FeatureCollection<Polygon | MultiPolygon> | undefined = turf.buffer(
     toFeature(input),
     radiusMeters / 1000,
-    { units: "kilometers", ...stepsOfQuarter },
+    { units: "kilometers", steps: Math.max(2, Math.ceil(steps / 4)) },
   );
-  if (!result) return asFeature({ type: "Polygon", coordinates: [] });
+  if (!result) return nothing;
   if (!isFc(result)) return result;
-  if (!turf.union) throw missingTurfCapability("buffer of a collection", "union");
-  return asFeature(invokeUnionTurfOp(turf.union, result.features)?.geometry ?? { type: "Polygon", coordinates: [] });
+  if (result.features.length > 1 && !turf.union) throw missingTurfCapability("buffer of a collection", "union");
+  const joined = invokeUnionTurfOp(turf.union!, result.features);
+  return joined ? asFeature(joined.geometry) : nothing;
 }
