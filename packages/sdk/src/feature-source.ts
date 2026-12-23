@@ -1,4 +1,5 @@
 import type { BBox, FeatureCollection, Geometry } from "geojson";
+import { CRS84 } from "./crs.js";
 import { HonuaValidationError } from "./errors.js";
 import { applyQueryInMemory, computeFeaturesBBox } from "./filter.js";
 import { type HttpTransport, operationPath, withSourceAccess } from "./http.js";
@@ -23,7 +24,6 @@ import { loadOnce } from "./page-tracker.js";
 import { readReply } from "./server-reply.js";
 import { DEFAULT_CAPS, remoteCapabilities, requireCap } from "./source-capabilities.js";
 
-const CRS84 = "OGC:CRS84";
 const isStr = (v: unknown): v is string => typeof v === "string";
 const isObj = (v: unknown): v is Record<string, unknown> => Boolean(v && typeof v === "object");
 
@@ -236,7 +236,7 @@ function remoteReader(base: string, transport: HttpTransport, options: RemoteOpt
   const accept = isItems ? "application/geo+json, application/json;q=0.9" : "application/json";
   let objectIdField = options.objectIdField ?? "OBJECTID";
   const getJson = async (u: string, signal?: AbortSignal) => {
-    const { payload: p, url } = await transport.request(
+    const { payload: p, ...reply } = await transport.request(
       u,
       {
         headers: { Accept: accept, ...options.headers },
@@ -247,13 +247,13 @@ function remoteReader(base: string, transport: HttpTransport, options: RemoteOpt
         const payload = isFile
           ? parseFeatureJson(await response.text())
           : await readReply<Record<string, unknown>>(response, request, parseFeatureJson);
-        return { payload, url: response.url || u };
+        return { payload, url: response.url || u, contentCrs: response.headers.get("Content-Crs") };
       },
     );
     const field = p.objectIdFieldName ?? p.objectIdField;
     if (isGs && !options.objectIdField && isStr(field) && field) objectIdField = field;
     const payload = isGs && Array.isArray(p.features) ? { ...p, objectIdFieldName: objectIdField } : p;
-    return { payload, url };
+    return { ...reply, payload };
   };
   return { getJson, isGs, field: () => objectIdField };
 }

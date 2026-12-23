@@ -1,3 +1,4 @@
+import { requestedEpsg } from "./crs.js";
 import { HonuaCapabilityNotSupportedError, HonuaHttpError } from "./errors.js";
 import { operationUrl } from "./http.js";
 import { type QueryContext, buildWhereClause } from "./protocols.js";
@@ -16,6 +17,7 @@ const REQUIRED_CLASSES = {
   contains: [...CQL2_FILTER, /\/conf\/spatial-functions$/],
   fields: [/\/conf\/properties-parameter$/],
   orderBy: [new RegExp(`/conf/sorting$|${HONUA_EXTENSIONS}`)],
+  crs: [/\/ogcapi-features-2\/[\d.]+\/conf\/crs$/],
   offset: [new RegExp(HONUA_EXTENSIONS)],
 } as const;
 type Extension = keyof typeof REQUIRED_CLASSES;
@@ -82,6 +84,10 @@ export async function buildItemsRequest(query: HonuaQuery, ctx: QueryContext) {
   if (order?.length) await requireDeclared("orderBy");
   // A STAC API declares no class for the offset that its own next links may carry.
   if (query.offset && ctx.protocol === "ogc") await requireDeclared("offset");
+  // Items come as longitude and latitude by default, and asking for EPSG:4326 would turn the axes round.
+  const epsg = requestedEpsg(query);
+  if (epsg !== 4326) await requireDeclared("crs");
+  set("crs", epsg === 4326 ? undefined : `http://www.opengis.net/def/crs/EPSG/0/${epsg}`);
   set("limit", query.limit);
   set("offset", query.offset || undefined);
   set("bbox", query.bbox);

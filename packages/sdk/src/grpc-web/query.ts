@@ -9,6 +9,7 @@ import type {
   Geometry as WireGeometry,
 } from "@honua/geospatial-grpc/geospatial/v1/spatial_types_pb.js";
 import type { BBox, Feature, Geometry } from "geojson";
+import { crsName, declaredCrs, requestedEpsg } from "../crs.js";
 import { HonuaCapabilityNotSupportedError, HonuaValidationError } from "../errors.js";
 import { moreRowsRemain } from "../page-signals.js";
 import { loadOnce } from "../page-tracker.js";
@@ -79,7 +80,7 @@ function pageNumber(value = 0) {
 }
 
 async function execute(query: HonuaQuery, ctx: GrpcContext, mode: "query" | "count" | "extent") {
-  for (const key of ["time", "bbox", "intersects", "within", "contains", "crs"] as const) {
+  for (const key of ["time", "bbox", "intersects", "within", "contains"] as const) {
     if (query[key] !== undefined) throw new HonuaCapabilityNotSupportedError(key, "grpc", ctx.id);
   }
   const {
@@ -93,7 +94,7 @@ async function execute(query: HonuaQuery, ctx: GrpcContext, mode: "query" | "cou
     where: buildWhereClause(query, "sql") ?? "",
     orderBy: query.orderBy?.map(({ field, dir = "asc" }) => `${field} ${dir.toUpperCase()}`).join(","),
     outFields: [...(query.fields ?? [])],
-    outSr: { wkid: 4326 },
+    outSr: { wkid: requestedEpsg(query) },
     returnGeometry: mode === "query" && query.includeGeometry !== false,
     resultOffsetLong: pageNumber(query.offset),
     resultRecordCountLong: pageNumber(query.limit),
@@ -118,11 +119,12 @@ export async function queryFeatures<P extends Record<string, unknown>>(
   const meta = { sourceId: ctx.id, protocol: "grpc" as const, start: performance.now(), pushdown };
   if (query.limit === 0) return makeQueryResult<P>(meta, { features: [], truncated: false });
   const response = await execute(query, ctx, "query");
+  const crs = declaredCrs(response) ?? crsName(requestedEpsg(query));
   const features = response.features.map(toFeature<P>);
   const truncated = moreRowsRemain({ exceededTransferLimit: response.exceededTransferLimit });
   if (truncated && !features.length) throw new HonuaValidationError("Pagination did not advance");
   const nextOffset = truncated ? (query.offset ?? 0) + features.length : undefined;
-  const page = makeQueryResult(meta, { features, truncated, nextOffset });
+  const page = makeQueryResult({ ...meta, crs }, { features, truncated, nextOffset });
   if (!truncated) return page;
   return { ...page, nextPage: loadOnce(() => queryFeatures<P>({ ...query, offset: nextOffset }, ctx)) };
 }

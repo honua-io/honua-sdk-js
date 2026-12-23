@@ -195,6 +195,7 @@ export interface HonuaQuery {
   readonly limit?: number;
   readonly offset?: number;
   readonly includeGeometry?: boolean;
+  /** EPSG code of the coordinates to return, as a number, `EPSG:<code>`, or an OGC URN or address. */
   readonly crs?: number | string;
 }
 
@@ -213,6 +214,8 @@ export type QueryFeature<P = GeoJsonProperties> = Feature<Geometry | null, P>;
 
 export interface QueryResult<P extends Record<string, unknown> = Record<string, unknown>>
   extends FeatureCollection<Geometry | null, P> {
+  /** Coordinate system of the geometries, such as `EPSG:3857`; `null` when the file leaves it undefined. */
+  readonly crs: string | null;
   readonly truncated: boolean;
   readonly nextOffset?: number;
   /** Follow the server continuation, including opaque cursors, with the original request options. */

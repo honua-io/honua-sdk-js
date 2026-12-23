@@ -1,5 +1,6 @@
 import type { BBox, Feature, Geometry } from "geojson";
-import { HonuaValidationError } from "./errors.js";
+import { crsName, declaredCrs, requestedEpsg } from "./crs.js";
+import { HonuaCapabilityNotSupportedError, HonuaValidationError } from "./errors.js";
 import { applyQueryInMemory, computeFeaturesBBox } from "./filter.js";
 import { rowToFeature } from "./odata/codec.js";
 import { buildItemsRequest } from "./ogc-items.js";
@@ -9,9 +10,16 @@ import { extractFeatures, makeQueryResult } from "./protocols-result.js";
 import { type QueryContext, buildQueryUrl } from "./protocols.js";
 import type { HonuaQuery, QueryResult, SourceProtocol } from "./types.js";
 
+interface Reply {
+  readonly payload: Record<string, unknown>;
+  readonly url: string;
+  /** Coordinate system that the reply names in its headers. */
+  readonly contentCrs?: string | null;
+}
+
 interface PageContext extends QueryContext {
   readonly objectIdField?: string;
-  readonly getJson: (url: string, signal?: AbortSignal) => Promise<{ payload: Record<string, unknown>; url: string }>;
+  readonly getJson: (url: string, signal?: AbortSignal) => Promise<Reply>;
   readonly signal?: AbortSignal;
 }
 
@@ -62,13 +70,13 @@ function pageTarget(url: string, ctx: PageContext, state: PageState) {
 async function fetchPage(url: string, ctx: PageContext, state: PageState) {
   if (ctx.isStatic) {
     const { payload, url: effectiveUrl } = await ctx.getJson(url, ctx.signal);
-    return { payload, effectiveUrl, seen: undefined, requested: url };
+    return { payload, effectiveUrl, contentCrs: null, seen: undefined, requested: url };
   }
   const { target, seen } = pageTarget(url, ctx, state);
-  const { payload, url: effectiveUrl } = await ctx.getJson(target.href, ctx.signal);
+  const { payload, url: effectiveUrl, contentCrs } = await ctx.getJson(target.href, ctx.signal);
   if (effectiveUrl !== target.href && seen.has(effectiveUrl))
     throw new HonuaValidationError("Repeated pagination link");
-  return { payload, effectiveUrl, seen, requested: target.href };
+  return { payload, effectiveUrl, contentCrs, seen, requested: target.href };
 }
 
 function continuation(
@@ -102,6 +110,14 @@ function trimFeature<P extends Record<string, unknown>>(
   };
 }
 
+/** Name the system the server used. Coordinates in another one than the query asked for are never passed on. */
+function resultCrs(query: HonuaQuery, ctx: PageContext, named: string | undefined): string {
+  const wanted = crsName(requestedEpsg(query));
+  if (named && query.crs !== undefined && named !== wanted)
+    throw new HonuaCapabilityNotSupportedError(`crs ${wanted}`, ctx.protocol, ctx.id);
+  return named ?? wanted;
+}
+
 export async function readPage<P extends Record<string, unknown>>(
   query: HonuaQuery,
   ctx: PageContext,
@@ -111,7 +127,7 @@ export async function readPage<P extends Record<string, unknown>>(
   const { url, pushdown } = await buildRequest(query, ctx, state);
   const meta = { sourceId: ctx.id, protocol: ctx.protocol, start, pushdown };
   if (query.limit === 0) return { result: makeQueryResult<P>(meta, { features: [], truncated: false }) };
-  const { payload, effectiveUrl, seen, requested } = await fetchPage(url, ctx, state);
+  const { payload, effectiveUrl, contentCrs, seen, requested } = await fetchPage(url, ctx, state);
   const rows = await pageFeatures<P>(payload, effectiveUrl, ctx);
   seen?.add(requested).add(effectiveUrl);
   if (ctx.isStatic) return { result: makeQueryResult(meta, applyQueryInMemory(rows, query)) };
@@ -129,7 +145,9 @@ export async function readPage<P extends Record<string, unknown>>(
   const isSharedLimit = ctx.protocol === "odata" && query.limit !== undefined;
   const wanted = isSharedLimit ? { ...query, limit: Math.max(0, query.limit - delivered) } : query;
   const { offset, truncated, nextOffset } = continuation(payload, wanted, { link, received, matched });
-  const result = makeQueryResult(meta, { features, truncated, nextOffset });
+  const rowCrs = declaredCrs(rows.find(({ geometry }) => geometry)?.geometry);
+  const crs = resultCrs(query, ctx, declaredCrs(payload) ?? (contentCrs ? crsName(contentCrs) : rowCrs));
+  const result = makeQueryResult({ ...meta, crs }, { features, truncated, nextOffset });
   const track = state.track ?? trackPages(offset);
   track(result);
   if (!truncated) return { result, total };

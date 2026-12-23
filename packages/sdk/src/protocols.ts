@@ -1,4 +1,5 @@
 import type { Geometry } from "geojson";
+import { requestedEpsg } from "./crs.js";
 import { HonuaCapabilityNotSupportedError } from "./errors.js";
 import { compileFilter } from "./filter.js";
 import { operationUrl } from "./http.js";
@@ -45,7 +46,6 @@ function requireSupportedQuery(query: HonuaQuery, { protocol, id }: QueryContext
     if (query.intersects) reject("intersects");
     if (query.time) reject("time");
     if (protocol === "odata" && query.bbox) reject("bbox");
-    if (protocol === "odata" && query.crs !== undefined) reject("crs");
   } else if (query.orderBy?.length) reject("orderBy");
 }
 
@@ -88,13 +88,14 @@ function setWfs(query: HonuaQuery, typeName: string, set: SetParam): void {
   set("request", "GetFeature");
   set("typeNames", typeName);
   set("outputFormat", "application/json");
-  const crs = typeof query.crs === "number" ? `EPSG:${query.crs}` : (query.crs ?? "EPSG:4326");
-  set("srsName", crs, query.crs !== undefined ? "crs" : undefined);
+  set("srsName", `EPSG:${requestedEpsg(query)}`, query.crs !== undefined ? "crs" : undefined);
 }
 
 function setGeoServicesSpatial(query: HonuaQuery, id: string, set: SetParam): void {
-  const hasCrs = query.crs !== undefined;
-  set("outSR", hasCrs ? String(query.crs).replace(/^EPSG:/i, "") : "4326", hasCrs ? "crs" : undefined);
+  const code = requestedEpsg(query);
+  set("outSR", String(code), query.crs !== undefined ? "crs" : undefined);
+  // GeoJSON replies stay in longitude and latitude, whatever outSR asks for.
+  if (code !== 4326) set("f", "json");
   const shape = query.intersects ?? query.within ?? query.contains;
   if (!shape && !query.bbox) return;
   const [xmin, ymin, xmax, ymax] = query.bbox ?? [];

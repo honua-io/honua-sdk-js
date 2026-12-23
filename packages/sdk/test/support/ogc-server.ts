@@ -25,6 +25,8 @@ interface ServerOptions {
   /** Parameters the server takes besides those of the core standard. */
   readonly extensions?: readonly string[];
   readonly pageSize?: number;
+  /** Coordinate system that the replies name. */
+  readonly contentCrs?: string;
 }
 
 function itemsReply(url: URL, pageSize: number): Response {
@@ -48,7 +50,8 @@ function itemsReply(url: URL, pageSize: number): Response {
 }
 
 /** An OGC API Features server that refuses, as the standard asks, every parameter it does not define. */
-export function strictOgcServer({ classes = CORE_CLASSES, extensions = [], pageSize = 2 }: ServerOptions = {}) {
+export function strictOgcServer(options: ServerOptions = {}) {
+  const { classes = CORE_CLASSES, extensions = [], pageSize = 2, contentCrs } = options;
   const requests: URL[] = [];
   const known = new Set([...CORE, "cursor", ...extensions]);
   const fetch = async (input: RequestInfo | URL): Promise<Response> => {
@@ -57,7 +60,11 @@ export function strictOgcServer({ classes = CORE_CLASSES, extensions = [], pageS
     const unknown = [...url.searchParams.keys()].filter((name) => !known.has(name));
     if (unknown.length) return Response.json({ title: "Unknown parameter", detail: unknown.join() }, { status: 400 });
     if (url.pathname === "/api/conformance") return Response.json({ conformsTo: classes });
-    if (url.pathname.endsWith("/items")) return itemsReply(url, pageSize);
+    if (url.pathname.endsWith("/items")) {
+      const reply = itemsReply(url, pageSize);
+      if (contentCrs) reply.headers.set("Content-Crs", `<${contentCrs}>`);
+      return reply;
+    }
     return Response.json({ id: "roads", title: "Roads", extent: { spatial: { bbox: [[1, 10, 3, 10]] } } });
   };
   const itemRequests = () => requests.filter(({ pathname }) => pathname.endsWith("/items"));
