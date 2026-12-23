@@ -34,6 +34,28 @@ dependency without changing its text.
   against a real server. Licensed realtime scenarios and UI interactions
   require their own evidence.
 
+## Testing in a real browser and with real files
+
+**Real browser** builds the packages, bundles a page for production and opens it in
+Chromium with the real map library. `packages/ui/test/browser/` checks what the map
+draws, holds and tells the page, from its start to its removal. Every console error and
+every unhandled rejection fails the test.
+
+**Real format files** reads small files with the real drivers over HTTP range requests:
+GeoParquet, FlatGeobuf, PMTiles and COG, and GeoParquet with the in-browser SQL engine.
+`packages/sdk/test/fixtures/formats/generate.py` writes the files with Arrow and GDAL.
+
+```sh
+npx playwright install --only-shell chromium
+npm run test:browser
+npm run test:formats
+```
+
+**SDK verified** has to pass before a merge. It waits for these two jobs, for **Real
+server** and for the workspace checks, and fails when one of them fails or does not run.
+A suite fails when a test is skipped or when it has no tests. A case that the SDK still
+gets wrong is an expected failure (`it.fails`), which fails the suite once it passes.
+
 ## Testing against a real server
 
 Every pull request starts the server image, the database and the fault proxy that
@@ -47,8 +69,8 @@ job fails until the case leaves that list. A failed job uploads the server log.
 
 **SDK conformance** packs both packages, installs them in an empty project, bundles
 the runner for production and plays every scenario that the suite lists for this
-SDK. The suite decides from the observations what passed. Known gaps are listed in
-honua-server only.
+SDK. The dashboard, map and edit form scenarios run in Chromium. The suite decides
+from the observations what passed. Known gaps are listed in honua-server only.
 
 To run them, start the environment from a honua-server checkout as its
 `tests/sdk-conformance/README.md` describes, then use the `environment.json` in its

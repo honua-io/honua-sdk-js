@@ -1,0 +1,326 @@
+import type { HonuaClient, HonuaSource } from "@honua/sdk";
+import type { HonuaExplorationElement, HonuaMapElement } from "@honua/ui";
+import type { HonuaEditorElement } from "@honua/ui/editor";
+import { type Page, type Response, chromium } from "@playwright/test";
+import type { GeoJSONSource, Map as MapLibreMap } from "maplibre-gl";
+import { openPage, trafficSettles } from "../../../../ui/test/browser/open-page.js";
+import type {} from "../../../../ui/test/browser/page.js";
+import { LOST_REPLY, rowNamed } from "../edit-cases.js";
+import { type LayerName, environment, expected, layerUrl, storedCount, storedRows } from "../environment.js";
+import { EDIT_REQUESTS, type Fault, armFault, clearFaults, editRequests } from "../fault-proxy.js";
+import { idsHash } from "../sources.js";
+import type { Scenario, ScenarioRun } from "./scenario-run.js";
+
+type MapElement = Omit<HonuaMapElement, "map"> & { readonly map: MapLibreMap };
+type BoundingBox = readonly [number, number, number, number];
+type LoadedRow = { readonly id: number; readonly properties: Readonly<Record<string, unknown>> };
+type SentRow = { readonly attributes: Readonly<Record<string, unknown>> };
+
+/** The names that the scenarios use inside the page. */
+declare global {
+  var app: { client: HonuaClient; source: HonuaSource; failures: string[] };
+}
+
+const QUERY = /\/query$/;
+const PARTIAL = /\b(?:partial|incomplete|not all)\b/i;
+const FAILED_QUERY: Fault = {
+  kind: "respond",
+  times: "until-cleared",
+  status: 503,
+  body: { error: { code: 503, message: "Unavailable" } },
+  match: { path: QUERY.source },
+};
+
+/** Run a scenario in a page of the same origin as the server, and report what the page could not handle. */
+const inPage =
+  (scenario: (run: ScenarioRun, page: Page) => Promise<void>): Scenario =>
+  async (run) => {
+    const directory = process.env.SDK_CONFORMANCE_PAGE;
+    if (!directory) throw new Error("Set SDK_CONFORMANCE_PAGE to the directory of the bundled page");
+    const browser = await chromium.launch();
+    try {
+      const { page, problems } = await openPage(browser, new URL(environment.proxyUrl).origin, directory);
+      page.setDefaultTimeout(15_000);
+      await scenario(run, page);
+      const uncaught = problems.filter((problem) => problem.startsWith("uncaught"));
+      run.problems.push(...uncaught);
+    } finally {
+      await browser.close();
+    }
+  };
+
+/** Put the elements on the page around one layer. The page keeps every load failure that it is told about. */
+async function showLayer(page: Page, layer: LayerName, html: string): Promise<void> {
+  await page.evaluate(
+    async ([baseUrl, apiKey, url, content]) => {
+      document.body.innerHTML = `<honua-exploration>${content}</honua-exploration>`;
+      const { context } = document.querySelector<HonuaExplorationElement>("honua-exploration")!;
+      const client = honua.createHonua({ baseUrl, apiKey });
+      const failures: string[] = [];
+      globalThis.app = { client, source: await client.open({ url, protocol: "geoservices" }), failures };
+      let shown: string | null = null;
+      context.subscribe(({ error }) => {
+        if (error && error !== shown) failures.push(error);
+        shown = error;
+      });
+    },
+    [environment.proxyUrl, environment.apiKey, layerUrl(layer), html] as const,
+  );
+  await loadLayer(page);
+}
+
+const loadLayer = (page: Page) =>
+  page
+    .locator("honua-exploration")
+    .evaluate((element) => (element as HonuaExplorationElement).context.attachSource(app.source));
+
+const addressOf = (response: Response) =>
+  decodeURIComponent(`${response.url()} ${response.request().postData() ?? ""}`.replaceAll("+", " "));
+const isQuery = (response: Response) => QUERY.test(new URL(response.url()).pathname);
+
+async function responsesDuring(page: Page, action: () => Promise<void>): Promise<Response[]> {
+  const responses: Response[] = [];
+  const record = (response: Response) => void responses.push(response);
+  page.on("response", record);
+  try {
+    await action();
+  } finally {
+    page.off("response", record);
+  }
+  return responses;
+}
+
+/** The distinct rows in every query response that arrives until the action has ended. */
+async function rowsLoadedBy(page: Page, action: () => Promise<void>): Promise<LoadedRow[]> {
+  const responses = (await responsesDuring(page, action)).filter(isQuery);
+  const pages: { features?: LoadedRow[] }[] = await Promise.all(responses.map((response) => response.json()));
+  const rows = pages.flatMap(({ features = [] }) => features);
+  return [...new Map(rows.map((row) => [row.id, row])).values()];
+}
+
+const saysPartial = async (page: Page) => PARTIAL.test(await page.locator("body").innerText());
+
+const readTotal = async (page: Page, stat: string): Promise<number> =>
+  Number((await page.locator(`honua-indicator[stat="${stat}"] .honua-kpi-value`).innerText()).replaceAll(",", ""));
+const readTotals = async (page: Page) => ({ count: await readTotal(page, "count"), sum: await readTotal(page, "sum") });
+
+async function countAfterChoosing(page: Page, field: string, label: RegExp): Promise<number> {
+  const entry = page.locator(`honua-chart[group-by="${field}"] button[data-category]`).filter({
+    has: page.locator(".honua-chart-cat").getByText(label),
+  });
+  await trafficSettles(page, () => entry.click());
+  const count = await readTotal(page, "count");
+  await trafficSettles(page, () => entry.click());
+  return count;
+}
+
+async function withFault(fault: Fault, action: () => Promise<void>): Promise<void> {
+  await armFault(fault);
+  try {
+    await action();
+  } finally {
+    await clearFaults();
+  }
+}
+
+const HOLD_EARLIER_FILTER: Fault = {
+  kind: "hold",
+  times: "until-cleared",
+  match: { query: "rank ?= ?5" },
+  releaseAfter: { query: "rank ?= ?7" },
+};
+
+async function overtakeFilter(page: Page) {
+  const chooseRanks = async () => {
+    for (const rank of [5, 7]) {
+      await page.locator("honua-exploration").evaluate((element, value) => {
+        const { context } = element as HonuaExplorationElement;
+        context.setFilter("rank", honua.filter.eq("rank", value));
+      }, rank);
+    }
+  };
+  const responses = await responsesDuring(page, () =>
+    withFault(HOLD_EARLIER_FILTER, () => trafficSettles(page, chooseRanks)),
+  );
+  const answered = responses.map(addressOf);
+  const later = answered.findIndex((address) => /rank ?= ?7/.test(address));
+  const late = later < 0 ? [] : answered.slice(later + 1).filter((address) => /rank ?= ?5/.test(address));
+  const { count, sum } = await readTotals(page);
+  return { lateResponseCount: late.length, settledCount: count, settledAmountSum: sum };
+}
+
+const failNextLoad = (page: Page) => withFault(FAILED_QUERY, () => loadLayer(page));
+
+export const buildDashboard = inPage(async (run, page) => {
+  const charts = ["rank", "enabled", "condition"].map((field) => `<honua-chart group-by="${field}"></honua-chart>`);
+  const html = `<honua-indicator stat="count"></honua-indicator>
+    <honua-indicator stat="sum" field="amount"></honua-indicator>${charts.join("")}`;
+  await run.step("load", async () => {
+    const rows = await rowsLoadedBy(page, () => showLayer(page, "points_50k", html));
+    const { count, sum } = await readTotals(page);
+    return {
+      shownCount: count,
+      shownAmountSum: sum,
+      saysPartial: await saysPartial(page),
+      loadedRowCount: rows.length,
+      loadedAmountSum: rows.reduce((total, { properties }) => total + Number(properties.amount), 0),
+    };
+  });
+  await run.step("rank 3", async () => ({ rank3Count: await countAfterChoosing(page, "rank", /^3$/) }));
+  await run.step("enabled", async () => ({
+    enabledCount: await countAfterChoosing(page, "enabled", /^(?:true|yes)$/i),
+  }));
+  await run.step("unknown", async () => ({ unknownCount: await countAfterChoosing(page, "condition", /^unknown$/i) }));
+  await run.step("late response", () => overtakeFilter(page));
+  await run.step("failed load", async () => {
+    await failNextLoad(page);
+    if (await page.locator("honua-indicator .honua-error").count()) return { failedLoadState: "error" };
+    return { failedLoadState: (await readTotal(page, "count")) ? "value" : "empty" };
+  });
+});
+
+async function mapIsStill(page: Page): Promise<void> {
+  await page.waitForFunction(() => {
+    const map = document.querySelector<MapElement>("honua-map")?.map;
+    return map?.getSource("honua-primary") && map.loaded() && !map.isMoving();
+  });
+}
+
+const heldRows = (page: Page, bounds?: BoundingBox) =>
+  page.locator("honua-map").evaluate(async (element, box) => {
+    const data = await (element as MapElement).map.getSource<GeoJSONSource>("honua-primary")!.getData();
+    const features = data.type === "FeatureCollection" ? data.features : [];
+    const held = features.filter(({ geometry }) => {
+      if (!box || geometry.type !== "Point") return !box;
+      const [x, y] = geometry.coordinates;
+      return x >= box[0] && y >= box[1] && x <= box[2] && y <= box[3];
+    });
+    return [...new Set(held.map(({ properties }) => properties?.objectid as number))].map((id) => ({ id }));
+  }, bounds);
+
+const readView = (page: Page) =>
+  page.locator("honua-map").evaluate((element) => {
+    const { map } = element as MapElement;
+    return JSON.stringify([map.getCenter().toArray(), map.getZoom()]);
+  });
+
+async function filterPanAndChangeBasemap(page: Page) {
+  const { group3InView } = expected.queries;
+  await page.locator("honua-map").evaluate((element, [west, south, east, north]) => {
+    const { context } = element.closest<HonuaExplorationElement>("honua-exploration")!;
+    context.setFilter("category", honua.filter.eq("category", "group-3"));
+    (element as MapElement).map.fitBounds([west, south, east, north], { duration: 0 });
+  }, group3InView.bbox as BoundingBox);
+  await mapIsStill(page);
+  const before = await readView(page);
+  await page.locator("honua-map").evaluate((element) => {
+    const { map } = element as MapElement;
+    const isReplaced = new Promise<void>((resolve) => void map.once("style.load", () => resolve()));
+    element.setAttribute("basemap", "dark");
+    return isReplaced;
+  });
+  await mapIsStill(page);
+  return {
+    filteredViewIdsSha256: idsHash(await heldRows(page, group3InView.bbox)),
+    viewKept: (await readView(page)) === before,
+  };
+}
+
+/** Drag the thumb with the mouse from the last value to the one before it. */
+async function dragSliderOneStep(page: Page): Promise<number> {
+  const slider = page.locator("honua-time-slider [data-time-range]");
+  const readSlider = () => slider.evaluate((input: HTMLInputElement) => [Number(input.value), Number(input.max)]);
+  const [start, max] = await readSlider();
+  const { x, y, width, height } = (await slider.boundingBox())!;
+  const thumb = 16;
+  const positionOf = (value: number) => x + thumb / 2 + ((width - thumb) * value) / max;
+  await page.mouse.move(positionOf(start), y + height / 2);
+  await page.mouse.down();
+  await page.mouse.move(positionOf(start - 1), y + height / 2, { steps: 8 });
+  await page.mouse.up();
+  return Math.abs((await readSlider())[0] - start);
+}
+
+export const driveMap = inPage(async (run, page) => {
+  const map = '<honua-map style="display: block; width: 800px; height: 500px"></honua-map>';
+  await run.step("default options", async () => {
+    await showLayer(page, "points_filtered", map);
+    await mapIsStill(page);
+    return { defaultDrawnCount: (await heldRows(page)).length };
+  });
+  await run.step("large layer", async () => {
+    const slider = '<honua-time-slider field="rank"></honua-time-slider>';
+    const rows = await rowsLoadedBy(page, async () => {
+      await showLayer(page, "points_50k", `${map}${slider}`);
+      await mapIsStill(page);
+    });
+    return {
+      largeDrawnCount: (await heldRows(page)).length,
+      loadedRowCount: rows.length,
+      saysPartial: await saysPartial(page),
+    };
+  });
+  await run.step("filter, pan and basemap", () => filterPanAndChangeBasemap(page));
+  await run.step("slider", async () => ({ sliderSteps: await dragSliderOneStep(page) }));
+  await run.step("failed query", async () => {
+    await failNextLoad(page);
+    return { errorEventCount: await page.evaluate(() => app.failures.length) };
+  });
+});
+
+const FIRST_ROW = `objectid = ${expected.layers.editable.firstRow.id}`;
+
+async function clickSave(page: Page): Promise<void> {
+  await trafficSettles(page, () => page.locator("[data-editor-save]").click());
+  await page.locator("honua-editor .honua-panel-meta", { hasText: "Saving…" }).waitFor({ state: "detached" });
+}
+
+/** The attribute names in an edit request, without the object id that says which row it changes. */
+function sentFields(body: string | null): string[] {
+  const updates: SentRow[] = JSON.parse(new URLSearchParams(body ?? "").get("updates") ?? "[]");
+  return updates
+    .flatMap(({ attributes }) => Object.keys(attributes))
+    .filter((name) => name !== "objectid")
+    .sort();
+}
+
+export const saveOnce = inPage(async (run, page) => {
+  const bodies: (string | null)[] = [];
+  page.on("request", (request) => {
+    if (EDIT_REQUESTS.test(new URL(request.url()).pathname)) bodies.push(request.postData());
+  });
+  await run.step("save", async () => {
+    await showLayer(page, "editable", "<honua-editor></honua-editor>");
+    await page.locator("honua-editor").evaluate((element, id) => {
+      Object.assign(element, { source: app.source });
+      const { context } = element.closest<HonuaExplorationElement>("honua-exploration")!;
+      context.selectFeature(context.getSnapshot().allFeatures.find((row) => row.properties?.objectid === id)!);
+    }, expected.layers.editable.firstRow.id);
+    await page.locator('[data-editor-field="status"]').fill("closed");
+    await clickSave(page);
+    const [stored] = await storedRows("editable", FIRST_ROW);
+    return {
+      saveRequestCount: (await editRequests()).length,
+      sentFields: sentFields(bodies[0]),
+      savedStatus: stored.attributes.status,
+    };
+  });
+  await run.step("create", async () => {
+    const { geometry, properties } = rowNamed("saved once");
+    await page
+      .locator("honua-editor")
+      .evaluate((element, row) => (element as HonuaEditorElement).startCreate(row.geometry, row.properties), {
+        geometry,
+        properties,
+      });
+    await withFault(LOST_REPLY, () => clickSave(page));
+    await clickSave(page);
+    const isWaiting = await page
+      .locator("honua-editor")
+      .evaluate((element) => (element as HonuaEditorElement).isCreating);
+    return {
+      createdRowCount: await storedCount("editable", "name = 'saved once'"),
+      queuedCreateCount: isWaiting ? 1 : 0,
+    };
+  });
+});

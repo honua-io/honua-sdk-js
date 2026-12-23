@@ -1,8 +1,9 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { copyFileSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { build } from "esbuild";
+import { bundlePage } from "./lib/page-bundle.mjs";
 import { prepareConsumer } from "./prepare-consumer.mjs";
 
 const root = resolve(import.meta.dirname, "..");
@@ -23,11 +24,24 @@ const installedPackages = (consumer) => ({
   },
 });
 
+/** The browser driver is a tool of the runner, not a part of what is tested. */
+const workspaceBrowser = {
+  name: "workspace-browser",
+  setup(bundle) {
+    const path = import.meta.resolve("@playwright/test");
+    bundle.onResolve({ filter: /^@playwright\/test$/ }, () => ({ path, external: true }));
+  },
+};
+
 const directory = mkdtempSync(join(tmpdir(), "honua-conformance-"));
 try {
   const consumer = mkdtempSync(join(directory, "consumer-"));
-  prepareConsumer(consumer, ["sdk", "ui"], ["flatgeobuf", "hyparquet"]);
+  prepareConsumer(consumer, ["sdk", "ui"], ["flatgeobuf", "hyparquet", "maplibre-gl"]);
   execFileSync("npm", ["ci", "--ignore-scripts", "--offline"], { cwd: consumer, stdio: "inherit" });
+  const page = join(directory, "page");
+  const entry = join(consumer, "page.ts");
+  copyFileSync(join(root, "packages/ui/test/browser/page.ts"), entry);
+  await bundlePage({ entry, root: consumer, outDir: page });
   // The production bundle sits outside the consumer, so it only works with what was bundled.
   const outfile = join(directory, "conformance.mjs");
   await build({
@@ -39,11 +53,11 @@ try {
     format: "esm",
     target: "node22",
     external: ["maplibre-gl"],
-    plugins: [installedPackages(consumer)],
+    plugins: [installedPackages(consumer), workspaceBrowser],
   });
   execFileSync(process.execPath, [outfile, resolve(resultsPath), ...only], {
     stdio: "inherit",
-    env: { ...process.env, SDK_CONFORMANCE_ENVIRONMENT: resolve(environmentPath) },
+    env: { ...process.env, SDK_CONFORMANCE_ENVIRONMENT: resolve(environmentPath), SDK_CONFORMANCE_PAGE: page },
   });
 } finally {
   rmSync(directory, { recursive: true, force: true });
