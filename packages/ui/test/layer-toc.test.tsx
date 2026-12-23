@@ -284,6 +284,24 @@ it("renders inline legendItems and description, filters when searchable, and kee
   expect(exp.context.getSnapshot().layers.find((l) => l.id === "shelters")?.visible).toBe(true);
 });
 
+it("keeps the buttons and the slider of a layer while other things change", async () => {
+  document.body.innerHTML = `<honua-exploration source="toc-sites"><honua-layer-list id="toc"></honua-layer-list></honua-exploration>`;
+  await flush();
+  const { context } = document.querySelector<HonuaExplorationElement>("honua-exploration")!;
+  const toc = document.querySelector<HTMLElement>("#toc")!;
+  toc.querySelector<HTMLButtonElement>('[data-layer-expand="flood-zones"]')!.click();
+  const part = (selector: string) => toc.querySelector<HTMLInputElement>(selector)!;
+  const [eye, slider] = ['[data-layer-toggle="flood-zones"]', '[data-layer-opacity="flood-zones"]'].map(part);
+  slider.focus();
+  context.toggleLayer("shelters", false);
+  context.setLayerOpacity("flood-zones", 0.4);
+  await flush();
+  expect(part('[data-layer-toggle="flood-zones"]')).toBe(eye);
+  expect(document.activeElement).toBe(slider);
+  expect(slider.value).toBe("40");
+  expect(toc.querySelector('[data-opacity-readout="flood-zones"]')?.textContent).toBe("40%");
+});
+
 it("normalizes padded layer group names when toggling visibility", async () => {
   document.body.innerHTML = `<honua-exploration source="toc-sites"><honua-layer-list id="toc"></honua-layer-list></honua-exploration>`;
   await flush();

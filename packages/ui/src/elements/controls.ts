@@ -5,9 +5,7 @@ import {
   type SnapshotLegend,
   type SnapshotLegendItem,
   buildLegendModel,
-  buildTocStructKey,
   captureMapSnapshot,
-  clampLayerOpacity,
   filterFeaturesBySearch,
   legendCategoryField,
   renderTocBodyHtml,
@@ -30,7 +28,7 @@ import {
   renderPartialPill,
   swatchHtml,
 } from "../format.js";
-import type { ExplorationSnapshot, LayerEntry, ReadingStatus } from "../types.js";
+import type { ExplorationSnapshot, ReadingStatus } from "../types.js";
 import { BaseHTMLElement, HONUA_COUPLING_ATTRIBUTES, HonuaBaseElement } from "./base.js";
 import {
   type LayerAction,
@@ -123,11 +121,10 @@ export class HonuaLayerListElement extends HonuaBaseElement {
   #e = new Set<string>();
   #q = "";
   #d: string | null = null;
-  #k = "";
   #s: ExplorationSnapshot | null = null;
   #b = false;
   #ac: LayerActionsCallback | null = null;
-  #av = 0;
+  /** The markup of the page's own actions, which the first list replaces. */
   #sl = "";
   #am = new Map<string, LayerAction>();
 
@@ -141,14 +138,16 @@ export class HonuaLayerListElement extends HonuaBaseElement {
 
   set layerActions(fn: LayerActionsCallback | null) {
     this.#ac = fn;
-    this.#av += 1;
-    this.#k = "";
     if (this.isConnected && this.#s) this.render(this.#s);
   }
 
   #bn(): void {
     if (this.#b) return;
     this.#b = true;
+    this.#sl =
+      this.querySelector<HTMLTemplateElement>("template[data-layer-actions]")?.innerHTML ??
+      this.querySelector<HTMLElement>('[slot="layer-actions"]')?.outerHTML ??
+      "";
     this.addEventListener("click", (ev) => this.#ck(ev));
     this.addEventListener("change", (ev) => {
       const el = ev.target as HTMLInputElement | null;
@@ -157,26 +156,6 @@ export class HonuaLayerListElement extends HonuaBaseElement {
     this.addEventListener("input", (ev) => this.#ip(ev));
     for (const t of ["dragstart", "dragover", "dragleave", "drop", "dragend"] as const)
       this.addEventListener(t, (ev) => this.#dg(ev as DragEvent));
-  }
-
-  #sh(title: string): void {
-    const search = isTruthyAttr(this, "searchable");
-    if (!this.querySelector(".honua-toc-list") || Boolean(this.querySelector(".honua-toc-search")) !== search) {
-      this.#sl ||=
-        this.querySelector<HTMLTemplateElement>("template[data-layer-actions]")?.innerHTML ??
-        this.querySelector<HTMLElement>('[slot="layer-actions"]')?.outerHTML ??
-        "";
-      this.innerHTML = panelHtml(
-        `${ICONS.layers}<span data-toc-title>${escapeHtml(title)}</span>`,
-        `${search ? `<div class="honua-toc-search"><span class="honua-search-icon">${ICONS.search}</span><input type="search" class="honua-input" data-toc-search placeholder="Filter layers…" aria-label="Filter layers" value="${escapeHtml(this.#q)}"/></div>` : ""}<div class="honua-toc-list"></div>`,
-        `<span class="honua-panel-meta" data-toc-count></span>`,
-        "honua-layer-items",
-      );
-      this.#k = "";
-      return;
-    }
-    const te = this.querySelector("[data-toc-title]");
-    if (te && te.textContent !== title) te.textContent = title;
   }
 
   #tg(snap: ExplorationSnapshot, gTog: string): void {
@@ -270,67 +249,46 @@ export class HonuaLayerListElement extends HonuaBaseElement {
     }
   }
 
-  #op(snapshot: ExplorationSnapshot): void {
-    for (const el of this.querySelectorAll<HTMLInputElement>("input[data-layer-opacity]")) {
-      const l = snapshot.layers.find((x) => x.id === el.dataset.layerOpacity);
-      if (!l) continue;
-      const pct = Math.round(clampLayerOpacity(l.opacity ?? 1) * 100);
-      if (document.activeElement !== el) el.value = String(pct);
-      if (el.nextElementSibling?.hasAttribute("data-opacity-readout")) el.nextElementSibling.textContent = `${pct}%`;
-    }
-  }
-
   protected override render(snapshot: ExplorationSnapshot): void {
     this.#s = snapshot;
-    const boolAttr = (name: string) => this.ga(name) !== "false" && this.ga(name) !== "0";
-    const allowReorder = boolAttr("allow-reorder");
-    const allowZoom = this.canPublish("camera");
-    const showOpacity = boolAttr("show-opacity");
     this.#bn();
-    this.#sh(this.ga("label") ?? "Layers");
-    const ce = this.querySelector("[data-toc-count]");
-    const hasLayers = snapshot.layers.length > 0;
+    const { layers } = snapshot;
     const loadBody = this.rowsBody(snapshot);
-    const partialPill = renderPartialPill(snapshot.loadedRows);
-    const visibleCount = snapshot.layers.filter((l) => l.visible).length;
-    if (ce) ce.textContent = loadBody && !hasLayers ? "" : `${visibleCount}/${snapshot.layers.length}`;
-    const opts = {
-      primaryCount: matchingRows(snapshot),
-      query: this.#q,
-      collapsedGroups: this.#c,
-      expandedLayers: this.#e,
-      allowReorder,
-      allowZoom,
-      showOpacity,
-    };
-    const key = `${buildTocStructKey(snapshot.layers, opts)}\u001d${snapshot.layers.map((l) => (l as NestedLayerEntry).parentGroup ?? "").join("|")}\u001d${this.#av}\u001d${loadBody}\u001d${partialPill}`;
-    if (key === this.#k) {
-      this.#op(snapshot);
-      return;
-    }
-    this.#k = key;
-    const list = this.querySelector(".honua-toc-list");
-    if (!list) return;
-    if (!hasLayers && loadBody) {
-      list.innerHTML = loadBody;
-      return;
-    }
-    this.#drawLayers(snapshot.layers, opts);
-    list.insertAdjacentHTML("afterbegin", loadBody + partialPill);
+    const hidden = loadBody && !layers.length;
+    const search = isTruthyAttr(this, "searchable")
+      ? `<div class="honua-toc-search"><span class="honua-search-icon">${ICONS.search}</span><input type="search" class="honua-input" data-toc-search placeholder="Filter layers…" aria-label="Filter layers" value="${escapeHtml(this.#q)}"/></div>`
+      : "";
+    this.paint(
+      panelHtml(
+        `${ICONS.layers}<span>${escapeHtml(this.ga("label") ?? "Layers")}</span>`,
+        `${search}<div class="honua-toc-list">${loadBody}${hidden ? "" : renderPartialPill(snapshot.loadedRows) + this.#layersHtml(snapshot)}</div>`,
+        metaHtml(hidden ? "" : `${layers.filter((l) => l.visible).length}/${layers.length}`),
+        "honua-layer-items",
+      ),
+    );
   }
 
-  #drawLayers(layers: readonly LayerEntry[], options: Omit<Parameters<typeof renderTocBodyHtml>[1], "icons">): void {
-    const list = this.querySelector(".honua-toc-list")!;
-    const hasN = layers.some((l) => layerPath(l as NestedLayerEntry).length > 1);
-    const norm = hasN
-      ? layers.map((l) => {
-          const p = layerPath(l as NestedLayerEntry).join(" / ");
-          return p ? { ...l, group: p } : l;
-        })
-      : layers;
-    list.innerHTML = renderTocBodyHtml(norm, { ...options, icons: ICONS });
-    if (hasN) nestTocGroups(list, layers as readonly NestedLayerEntry[], this.#c);
+  #layersHtml(snapshot: ExplorationSnapshot): string {
+    const layers: readonly NestedLayerEntry[] = snapshot.layers;
+    const isOn = (name: string) => this.ga(name) !== "false" && this.ga(name) !== "0";
+    const isNested = layers.some((l) => layerPath(l).length > 1);
+    const list = document.createElement("div");
+    list.innerHTML = renderTocBodyHtml(
+      isNested ? layers.map((l) => ({ ...l, group: layerPath(l).join(" / ") || l.group })) : layers,
+      {
+        primaryCount: matchingRows(snapshot),
+        query: this.#q,
+        collapsedGroups: this.#c,
+        expandedLayers: this.#e,
+        allowReorder: isOn("allow-reorder"),
+        allowZoom: this.canPublish("camera"),
+        showOpacity: isOn("show-opacity"),
+        icons: ICONS,
+      },
+    );
+    if (isNested) nestTocGroups(list, layers, this.#c);
     this.#am = mountLayerActions({ list, layers, cb: this.#ac, sl: this.#sl });
+    return list.innerHTML;
   }
 }
 

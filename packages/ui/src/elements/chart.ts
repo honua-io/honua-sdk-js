@@ -182,10 +182,6 @@ export class HonuaChartElement extends HonuaBaseElement {
     return formatMetricValue(n, { format: f });
   }
 
-  #fc(n: number): string {
-    return formatTick(n);
-  }
-
   get #rst(): string {
     return btnHtml("honua-btn-ghost honua-btn-sm", "data-chart-reset", "Clear");
   }
@@ -235,7 +231,7 @@ export class HonuaChartElement extends HonuaBaseElement {
       getId: getFeatureId,
     });
     const pts: readonly ScatterPointItem[] = sm?.points ?? [];
-    const tk = (n: number) => escapeHtml(this.#fc(n));
+    const tk = (n: number) => escapeHtml(formatTick(n));
     const body = !sm
       ? emptyHtml(`No numeric pairs for ${escapeHtml(formatLabel(c.xf))} & ${escapeHtml(formatLabel(c.yf))}.`)
       : `<svg class="honua-scatter" viewBox="0 0 240 128" role="img" aria-label="${escapeHtml(c.l)}"><path class="honua-scatter-ax" d="M36 8V104H230" fill="none"/><text class="honua-scatter-tick" x="32" y="15" text-anchor="end">${tk(sm.maxY)}</text><text class="honua-scatter-tick" x="32" y="104" text-anchor="end">${tk(sm.minY)}</text><text class="honua-scatter-tick" x="36" y="117">${tk(sm.minX)}</text><text class="honua-scatter-tick" x="133" y="117" text-anchor="middle">${tk((sm.minX + sm.maxX) / 2)}</text><text class="honua-scatter-tick" x="230" y="117" text-anchor="end">${tk(sm.maxX)}</text>${pts
@@ -323,7 +319,7 @@ export class HonuaChartElement extends HonuaBaseElement {
     return raw.map((b, i) => {
       const expr = filter.and(filter.gte(c.nf, b.min), (i === raw.length - 1 ? filter.lte : filter.lt)(c.nf, b.max));
       return {
-        lbl: `${this.#fc(b.min)}–${this.#fc(b.max)}`,
+        lbl: `${formatTick(b.min)}–${formatTick(b.max)}`,
         count: b.count,
         pct: Math.max(4, Math.round((b.count / mx) * 100)),
         active: !!ac && JSON.stringify(ac.expr) === JSON.stringify(expr),

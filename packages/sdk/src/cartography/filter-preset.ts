@@ -3,7 +3,7 @@ import { HONUA_PALETTES, type HonuaPaletteName } from "../style.js";
 import type { FilterExpr, VisualizationPreset } from "../types.js";
 import { parseCsvNumbers } from "./color.js";
 
-const FILTER_OPERATORS = [">=", "<=", "!=", "<>", "=", ">", "<", "~"] as const;
+const FILTER_CLAUSE = /^([a-z_][\w.-]*)\s*(>=|<=|!=|<>|[=><~])(.*)$/is;
 
 function stripOuterQuotes(value: string): string {
   const s = value.trim();
@@ -21,22 +21,8 @@ function coerceFilterScalar(token: string): string | number | boolean {
 }
 
 function parseFilterClauseParts(clause: string): { field: string; op: string; rawVal: string } | null {
-  const trimmed = clause.trim();
-  if (!trimmed) return null;
-  let end = 0;
-  while (end < trimmed.length) {
-    const ch = trimmed.charCodeAt(end);
-    const alpha = (ch >= 65 && ch <= 90) || (ch >= 97 && ch <= 122) || ch === 95;
-    const valid = alpha || (end > 0 && ((ch >= 48 && ch <= 57) || ch === 46 || ch === 45));
-    if (!valid) break;
-    end += 1;
-  }
-  if (end === 0) return null;
-  const field = trimmed.slice(0, end);
-  const rest = trimmed.slice(end).trimStart();
-  const op = FILTER_OPERATORS.find((candidate) => rest.startsWith(candidate));
-  if (!op) return null;
-  const rawVal = stripOuterQuotes(rest.slice(op.length).trim());
+  const [, field, op, value] = FILTER_CLAUSE.exec(clause.trim()) ?? [];
+  const rawVal = stripOuterQuotes(value ?? "");
   return rawVal ? { field, op, rawVal } : null;
 }
 
@@ -84,7 +70,6 @@ export interface PresetAttributeOptions {
   readonly field?: string | null;
   readonly breaksAttr?: string | null;
   readonly paletteAttr?: string | null;
-  readonly categoryColors?: Readonly<Record<string, string>>;
   readonly classificationAttr?: string | null;
   readonly unitAttr?: string | null;
   readonly normalizeByAttr?: string | null;
@@ -135,7 +120,6 @@ export function buildPresetFromAttributes(
     return {
       kind,
       field: options.field ?? "category",
-      ...(options.categoryColors ? { categories: options.categoryColors } : {}),
       ...common,
     };
   }

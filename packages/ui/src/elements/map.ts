@@ -202,8 +202,6 @@ export class HonuaMapElement extends HonuaBaseElement {
   private ready = false;
   private svgMode = false;
   #svgZ = 1;
-  #svgX = 0;
-  #svgY = 0;
   #svgBox: BBox | null = null;
   #sc: HonuaClient | null = null;
   protected ls: ExplorationSnapshot | null = null;
@@ -537,7 +535,6 @@ export class HonuaMapElement extends HonuaBaseElement {
     if (bbox) {
       this.#svgBox = bbox;
       this.#svgZ = 1;
-      this.#svgX = this.#svgY = 0;
       if (this.canPublish("extent")) this.cx?.setExtent(bbox, this.actorId);
     }
   }
@@ -814,7 +811,7 @@ export class HonuaMapElement extends HonuaBaseElement {
           .flatMap((l) => l.features ?? []),
         ...snapshot.allFeatures,
       ]) ?? [-180, -90, 180, 90];
-    if (this.#svgZ === 1 && this.#svgX === 0 && this.#svgY === 0) return base;
+    if (this.#svgZ === 1) return base;
     const [cx, cy, hw, hh] = [
       (base[0] + base[2]) / 2,
       (base[1] + base[3]) / 2,
@@ -835,10 +832,7 @@ export class HonuaMapElement extends HonuaBaseElement {
       (h - pad * 2) / Math.max(0.001, bbox[3] - bbox[1]),
     );
     const [mx, my] = [(bbox[0] + bbox[2]) / 2, (bbox[1] + bbox[3]) / 2];
-    const proj = (x: number, y: number): [number, number] => [
-      w / 2 + (x - mx) * scale + this.#svgX,
-      h / 2 - (y - my) * scale + this.#svgY,
-    ];
+    const proj = (x: number, y: number): [number, number] => [w / 2 + (x - mx) * scale, h / 2 - (y - my) * scale];
     const fx = (n: number) => n.toFixed(1);
     const ring = (r: readonly number[][], c = true) =>
       `${r.map(([x, y], i) => `${i ? "L" : "M"}${proj(x, y).map(fx).join(",")}`).join(" ")}${c ? " Z" : ""}`;
@@ -934,8 +928,8 @@ export class HonuaMapElement extends HonuaBaseElement {
       if (rect.width > 0 && rect.height > 0) {
         this.#onPt(
           [
-            mx + (((ev.clientX - rect.left) / rect.width) * w - w / 2 - this.#svgX) / scale,
-            my - (((ev.clientY - rect.top) / rect.height) * h - h / 2 - this.#svgY) / scale,
+            mx + (((ev.clientX - rect.left) / rect.width) * w - w / 2) / scale,
+            my - (((ev.clientY - rect.top) / rect.height) * h - h / 2) / scale,
           ],
           [ev.clientX - rect.left, ev.clientY - rect.top],
         );
@@ -1070,13 +1064,10 @@ export class HonuaMapElement extends HonuaBaseElement {
     );
     this.on("[data-popup-close]", () => this.#clearSel());
     this.#posPop(feat, isNew ? "pan" : "none");
-    if (typeof requestAnimationFrame === "function") {
-      if (this.#pRf && typeof cancelAnimationFrame === "function") cancelAnimationFrame(this.#pRf);
-      this.#pRf = requestAnimationFrame(() => {
-        this.#pRf = 0;
-        if (this.isConnected && !pp.hidden) this.#posPop(feat);
-      });
-    }
+    cancelAnimationFrame(this.#pRf);
+    this.#pRf = requestAnimationFrame(() => {
+      if (this.isConnected && !pp.hidden) this.#posPop(feat);
+    });
   }
 
   #zBy(delta: number): void {
@@ -1107,7 +1098,6 @@ export class HonuaMapElement extends HonuaBaseElement {
     if (this.ml && this.ready && this.#g()?.fitData(snap)) return;
     this.#svgBox = null;
     this.#svgZ = 1;
-    this.#svgX = this.#svgY = 0;
     this.#rSvg(snap);
     if (this.canPublish("extent")) this.cx?.setExtent(this.#sBox(snap), this.actorId);
   }

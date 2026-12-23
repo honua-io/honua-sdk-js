@@ -97,10 +97,8 @@ export class HonuaExplorationElement extends BaseHTMLElement {
     if (previous) this.#context = createExplorationContext();
     this.addEventListener("context-request", this.#onContextRequest as EventListener);
     this.addEventListener("click", this.#onToggleClick);
-    if (typeof document !== "undefined") {
-      document.addEventListener("keydown", this.#onKeyDown);
-      document.addEventListener("click", this.#onDocClick);
-    }
+    document.addEventListener("keydown", this.#onKeyDown);
+    document.addEventListener("click", this.#onDocClick);
     const colorField = this.getAttribute("color-field");
     if (colorField) {
       this.#context.setColorField(colorField);
@@ -116,10 +114,8 @@ export class HonuaExplorationElement extends BaseHTMLElement {
   disconnectedCallback(): void {
     this.removeEventListener("context-request", this.#onContextRequest as EventListener);
     this.removeEventListener("click", this.#onToggleClick);
-    if (typeof document !== "undefined") {
-      document.removeEventListener("keydown", this.#onKeyDown);
-      document.removeEventListener("click", this.#onDocClick);
-    }
+    document.removeEventListener("keydown", this.#onKeyDown);
+    document.removeEventListener("click", this.#onDocClick);
     this.#sourceWait?.();
     this.#sourceWait = null;
     this.#selOff?.();
@@ -159,10 +155,8 @@ export class HonuaExplorationElement extends BaseHTMLElement {
   }
 
   #stopUrlSync(): void {
-    if (this.#urlTimer) {
-      clearTimeout(this.#urlTimer);
-      this.#urlTimer = null;
-    }
+    clearTimeout(this.#urlTimer ?? undefined);
+    this.#urlTimer = null;
     this.#urlCleanup?.();
     this.#urlCleanup = null;
   }
@@ -171,7 +165,7 @@ export class HonuaExplorationElement extends BaseHTMLElement {
     this.#stopUrlSync();
     const sync = isTruthyAttr(this, "sync-url");
     const share = isTruthyAttr(this, "share-toggle");
-    if ((!sync && !share) || typeof window === "undefined") return;
+    if (!sync && !share) return;
 
     this.#readUrl();
     if (!sync) return;
@@ -185,7 +179,7 @@ export class HonuaExplorationElement extends BaseHTMLElement {
     const unsub = this.#context.subscribe(
       (snap) => {
         if (this.#syncingUrl || !this.isConnected) return;
-        if (this.#urlTimer) clearTimeout(this.#urlTimer);
+        clearTimeout(this.#urlTimer ?? undefined);
         this.#urlTimer = setTimeout(() => {
           this.#urlTimer = null;
           this.#saveUrl(snap);
@@ -236,7 +230,6 @@ export class HonuaExplorationElement extends BaseHTMLElement {
   getShareUrl(): string {
     const q = this.#toParams(this.#context.getSnapshot()).toString();
     const hash = q ? `#${q}` : "";
-    if (typeof window === "undefined") return hash;
     return `${window.location.origin}${window.location.pathname}${window.location.search}${hash}`;
   }
 
@@ -292,7 +285,6 @@ export class HonuaExplorationElement extends BaseHTMLElement {
   }
 
   #readUrl(): void {
-    if (typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.hash.slice(1) || window.location.search.slice(1));
     if (!["basemap", "search", "cam", "filters", "draw", "viz", "sel"].some((k) => params.has(k))) return;
     this.#syncingUrl = true;
@@ -330,7 +322,6 @@ export class HonuaExplorationElement extends BaseHTMLElement {
   }
 
   #saveUrl(snap: ExplorationSnapshot): void {
-    if (typeof window === "undefined" || typeof history === "undefined") return;
     const qs = this.#toParams(snap).toString();
     const next = qs ? `#${qs}` : "";
     if (window.location.hash !== next)
@@ -417,7 +408,7 @@ export class HonuaExplorationElement extends BaseHTMLElement {
     } else if (target === "widgets") {
       this.toggleAttribute("data-widgets-hidden");
       this.#syncWidgets();
-    } else if (target === "left" || target === "right" || target === "top" || target === "bottom") {
+    } else if (target) {
       this.toggleAttribute(`data-collapsed-${target}`);
       this.#syncWidgets();
     }

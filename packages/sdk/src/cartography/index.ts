@@ -96,7 +96,6 @@ export {
 export type { MetricFormatOptions } from "./format.js";
 export {
   buildTocSections,
-  buildTocStructKey,
   clampLayerOpacity,
   computeLayerFeaturesBBox,
   renderTocBodyHtml,

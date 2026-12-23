@@ -128,31 +128,6 @@ export function buildTocSections(
   };
 }
 
-export function buildTocStructKey(
-  layers: readonly TocLayerInput[],
-  options: {
-    readonly primaryCount: number;
-    readonly query: string;
-    readonly collapsedGroups: ReadonlySet<string>;
-    readonly expandedLayers: ReadonlySet<string>;
-    readonly allowReorder: boolean;
-    readonly allowZoom?: boolean;
-    readonly showOpacity: boolean;
-  },
-): string {
-  const layerSig = layers
-    .map((l) => {
-      const cnt = l.kind === "primary" ? options.primaryCount : (l.features?.length ?? 0);
-      const leg = l.legendItems?.map((i) => `${i.label}:${i.color}`).join("|") ?? "";
-      return `${l.id}\u001f${l.label}\u001f${l.visible ? 1 : 0}\u001f${l.group ?? ""}\u001f${l.color ?? ""}\u001f${l.description ?? ""}\u001f${cnt}\u001f${leg}`;
-    })
-    .join("\u001e");
-  const col = [...options.collapsedGroups].sort().join(",");
-  const exp = [...options.expandedLayers].sort().join(",");
-  const zoomFlag = options.allowZoom === false ? 0 : 1;
-  return `${options.query}\u001d${options.allowReorder ? 1 : 0}\u001d${zoomFlag}\u001d${options.showOpacity ? 1 : 0}\u001d${col}\u001d${exp}\u001d${layerSig}`;
-}
-
 function renderTocOpacityHtml(item: TocLayerItem): string {
   const id = escapeHtml(item.layer.id);
   const pct = Math.round(item.opacity * 100);
