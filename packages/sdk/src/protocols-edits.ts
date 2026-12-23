@@ -1,4 +1,5 @@
 import { indeterminateEdit, indeterminateEditError, isLostReply, verifyReceipt } from "./edit-receipts.js";
+import { assertNotAborted } from "./errors.js";
 import { parseFeatureJson } from "./feature-json.js";
 import { type HttpTransport, operationPath } from "./http.js";
 import { toGsGeom } from "./protocols.js";
@@ -164,10 +165,11 @@ async function postWfs(
 export async function postEdits(edits: FeatureEdits, editOpts: EditOptions, ctx: EditContext): Promise<EditResult> {
   const { base, id, protocol, field, transport, options } = ctx;
   const rollbackOnFailure = editOpts.rollbackOnFailure ?? true;
+  const signal = editOpts.signal ?? options.signal;
+  assertNotAborted(signal);
   if (!edits.adds?.length && !edits.updates?.length && !edits.deletes?.length) {
     return { rollbackOnFailure, committed: true, adds: [], updates: [], deletes: [] };
   }
-  const signal = editOpts.signal ?? options.signal;
   const headers: Record<string, string> = {
     ...options.headers,
     ...(editOpts.idempotencyKey ? { "Idempotency-Key": editOpts.idempotencyKey } : {}),

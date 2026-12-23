@@ -128,6 +128,7 @@ it("opens one layer by its name and by its address", async () => {
   const rows = (await byName.query(window)).features;
   expect(rows).toHaveLength(2);
   expect((await byAddress.query(window)).features).toEqual(rows);
+  expect((await queryAll(byName, window)).features).toEqual(rows);
 });
 
 it("reads the same rows through both OData calls", async () => {
@@ -143,8 +144,10 @@ it("reads the same rows through both OData calls", async () => {
 it("finds a layer among the OGC collections", async () => {
   const address = `${environment.proxyUrl}/ogc/features/collections`;
   const response = await fetch(address, { headers: { "X-API-Key": environment.apiKey } });
+  expect(response.ok).toBe(true);
   const { collections } = (await response.json()) as { collections: { id: string }[] };
-  const { id = "" } = collections.find((collection) => collection.id === String(LAYERS.edge)) ?? {};
+  const id = String(LAYERS.edge);
+  expect(collections.map((collection) => collection.id)).toContain(id);
   const source = await client.open(`${address}/${id}`);
   expect((await source.inspect()).id).toBeTruthy();
   const { features } = await source.query({ limit: 2 });

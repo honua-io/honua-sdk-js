@@ -116,7 +116,7 @@ export async function queryFeatures<P extends Record<string, unknown>>(
 ): Promise<QueryResult<P>> {
   const pushdown = Object.keys(query).filter((k) => query[k as keyof HonuaQuery] !== undefined);
   const meta = { sourceId: ctx.id, protocol: "grpc" as const, start: performance.now(), pushdown };
-  if (query.limit === 0) return makeQueryResult<P>(meta, { features: [], truncated: true });
+  if (query.limit === 0) return makeQueryResult<P>(meta, { features: [], truncated: false });
   const response = await execute(query, ctx, "query");
   const features = response.features.map(toFeature<P>);
   const truncated = moreRowsRemain({ exceededTransferLimit: response.exceededTransferLimit });

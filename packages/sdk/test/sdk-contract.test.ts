@@ -259,5 +259,6 @@ it("answers an edit without rows itself instead of asking the server", async () 
   await expect(client.layer(parks, index).applyEdits({ deletes: [] })).resolves.toMatchObject(empty);
   const wfs = await client.open(`${baseUrl}/wfs?typeName=parks`);
   await expect(wfs.applyEdits({})).resolves.toMatchObject(empty);
+  await expect(wfs.applyEdits({}, { signal: AbortSignal.abort() })).rejects.toMatchObject({ kind: "aborted" });
   expect(fetch).not.toHaveBeenCalled();
 });

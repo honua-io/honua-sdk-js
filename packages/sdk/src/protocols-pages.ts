@@ -86,7 +86,7 @@ export async function readPage<P extends Record<string, unknown>>(
   const start = performance.now();
   const { url, pushdown } = buildQueryUrl(query, ctx);
   const meta = { sourceId: ctx.id, protocol: ctx.protocol, start, pushdown };
-  if (query.limit === 0) return { result: makeQueryResult<P>(meta, { features: [], truncated: true }) };
+  if (query.limit === 0) return { result: makeQueryResult<P>(meta, { features: [], truncated: false }) };
   const { payload, effectiveUrl, seen, requested } = await fetchPage(url, ctx, state);
   const features = await pageFeatures<P>(payload, effectiveUrl, ctx);
   seen?.add(requested).add(effectiveUrl);
