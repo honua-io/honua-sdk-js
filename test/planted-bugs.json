@@ -662,8 +662,8 @@
   {
     "name": "Each style of the app adds the click handlers of a mounted map again",
     "file": "packages/sdk/src/mount.ts",
-    "search": "    this.releaseLayers();\n    this.layerIds",
-    "replacement": "    this.layerIds",
+    "search": "    this.releaseLayers();\n    const layers",
+    "replacement": "    const layers",
     "test": {
       "file": "packages/sdk/test/visualization-presets.test.ts",
       "name": "handlers of a mounted map handles a click once after the app has changed the style five times, with features of the app"
@@ -717,6 +717,16 @@
     "test": {
       "file": "packages/ui/test/field-formats.test.ts",
       "name": "does not mix the values of rows without an id"
+    }
+  },
+  {
+    "name": "New classes go to the layer that had the id first",
+    "file": "packages/sdk/src/mount.ts",
+    "search": "this.#idsOnMap.get(id) ?? id",
+    "replacement": "id",
+    "test": {
+      "file": "packages/sdk/test/visualization-presets.test.ts",
+      "name": "colors new rows in the layer that got another id because its own was taken"
     }
   }
 ]
