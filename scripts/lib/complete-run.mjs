@@ -7,9 +7,8 @@ export default class CompleteRun {
   }
 
   onTestRunEnd(modules) {
-    if (this.#isSelection) return;
     const tests = modules.flatMap((module) => [...module.children.allTests()]);
-    const skipped = tests.filter((test) => test.result().state === "skipped");
+    const skipped = this.#isSelection ? [] : tests.filter((test) => test.result().state === "skipped");
     if (tests.length > 0 && skipped.length === 0) return;
     for (const { fullName } of skipped) console.error(`Skipped: ${fullName}`);
     console.error(tests.length > 0 ? `${skipped.length} tests did not run` : "The suite has no tests");

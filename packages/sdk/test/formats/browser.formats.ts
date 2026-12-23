@@ -11,8 +11,8 @@ import type {} from "./page.js";
 import { FIXTURES, MAPPED_PLACES, PLACES } from "./places.js";
 
 const ROOT = resolve(import.meta.dirname, "../../../..");
-/** The SDK asks the browser for this library by its bare name. */
-const IMPORT_MAP = { imports: { pmtiles: "./pmtiles.js" } };
+/** The SDK asks the browser for these libraries by their bare names. */
+const IMPORT_MAP = { imports: { geotiff: "./geotiff.js", pmtiles: "./pmtiles.js" } };
 const PAGE_HTML = `<!doctype html>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="page.css">
@@ -30,8 +30,9 @@ let problems: string[];
 beforeAll(async () => {
   await bundlePage({ entry: resolve(import.meta.dirname, "page.ts"), root: ROOT, outDir: directory });
   await build({
-    entryPoints: [join(ROOT, "node_modules/pmtiles")],
-    outfile: join(directory, "pmtiles.js"),
+    entryPoints: ["geotiff", "pmtiles"].map((name) => ({ in: name, out: name })),
+    absWorkingDir: ROOT,
+    outdir: directory,
     bundle: true,
     format: "esm",
   });
@@ -157,23 +158,46 @@ describe("tiled files", () => {
     expect(readsOf("quarters.tif").filter(({ range }) => !range)).toEqual([]);
   });
 
-  it.fails.each(["places.pmtiles", "colors.pmtiles"])("draws %s when it is mounted by its address", async (name) => {
-    const layers = await page.evaluate(
-      async ([url, style]) => {
-        const mounted = await formats.createHonua().mount("#map", {
-          maplibre: formats.maplibre,
-          source: url,
-          style,
-          center: [-156.5, 20.5],
-          zoom: 6,
-        });
-        const map = mounted.map as InstanceType<typeof formats.maplibre.Map>;
-        if (!map.areTilesLoaded()) await map.once("idle");
-        const rasters = map.getStyle().layers.filter(({ type }) => type === "raster");
-        return map.queryRenderedFeatures().length + rasters.length;
-      },
-      [addressOf(name), EMPTY_STYLE] as const,
-    );
-    expect(layers).toBeGreaterThan(0);
+  describe("when they are mounted by their address", () => {
+    /** Mount the file, wait until the map is still, and read what it drew at one place. */
+    const mountAndReadAt = (name: string, position: readonly [number, number]) =>
+      page.evaluate(
+        async ([url, style, [longitude, latitude]]) => {
+          const { map: mounted } = await formats.createHonua().mount("#map", {
+            maplibre: formats.maplibre,
+            source: url,
+            style,
+            center: [longitude, latitude],
+            zoom: 6,
+          });
+          const map = mounted as InstanceType<typeof formats.maplibre.Map>;
+          await new Promise<void>((resolve) => void map.once("idle", () => resolve()).triggerRepaint());
+          const { width, height } = map.getCanvas();
+          const color = new Uint8Array(4);
+          await new Promise<void>((resolve) => {
+            map.once("render", () => {
+              const gl = map.getCanvas().getContext("webgl2")!;
+              gl.readPixels(width / 2, height / 2, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, color);
+              resolve();
+            });
+            map.triggerRepaint();
+          });
+          const names = map.queryRenderedFeatures(map.project([longitude, latitude])).map((f) => f.properties.name);
+          return { color: [...color], names };
+        },
+        [addressOf(name), EMPTY_STYLE, position] as const,
+      );
+
+    it("draws an image", async () => {
+      expect((await mountAndReadAt("quarters.tif", [-156.5, 21])).color).toEqual([255, 255, 255, 255]);
+    });
+
+    it.fails("draws a vector archive", async () => {
+      expect((await mountAndReadAt("places.pmtiles", [-155.09, 19.72])).names).toContain("Museum");
+    });
+
+    it.fails("draws a raster archive", async () => {
+      expect((await mountAndReadAt("colors.pmtiles", [-155.09, 19.72])).color).toEqual([0, 128, 0, 255]);
+    });
   });
 });

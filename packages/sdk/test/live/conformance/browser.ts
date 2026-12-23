@@ -3,7 +3,7 @@ import type { HonuaExplorationElement, HonuaMapElement } from "@honua/ui";
 import type { HonuaEditorElement } from "@honua/ui/editor";
 import { type Page, type Response, chromium } from "@playwright/test";
 import type { GeoJSONSource, Map as MapLibreMap } from "maplibre-gl";
-import { openPage } from "../../../../ui/test/browser/open-page.js";
+import { openPage, trafficSettles } from "../../../../ui/test/browser/open-page.js";
 import type {} from "../../../../ui/test/browser/page.js";
 import { LOST_REPLY, rowNamed } from "../edit-cases.js";
 import { type LayerName, environment, expected, layerUrl, storedCount, storedRows } from "../environment.js";
@@ -100,9 +100,9 @@ async function countAfterChoosing(page: Page, field: string, label: RegExp): Pro
   const entry = page.locator(`honua-chart[group-by="${field}"] button[data-category]`).filter({
     has: page.locator(".honua-chart-cat").getByText(label),
   });
-  await entry.click();
+  await trafficSettles(page, () => entry.click());
   const count = await readTotal(page, "count");
-  await entry.click();
+  await trafficSettles(page, () => entry.click());
   return count;
 }
 
@@ -116,14 +116,16 @@ async function holdEarlierFilter(page: Page) {
   const answered: string[] = [];
   const record = (response: Response) => void answered.push(addressOf(response));
   page.on("response", record);
-  for (const rank of [5, 7]) {
-    await page.locator("honua-exploration").evaluate((element, value) => {
-      const { context } = element as HonuaExplorationElement;
-      context.setFilter("rank", honua.filter.eq("rank", value));
-    }, rank);
-  }
-  await page.waitForLoadState("networkidle");
+  await trafficSettles(page, async () => {
+    for (const rank of [5, 7]) {
+      await page.locator("honua-exploration").evaluate((element, value) => {
+        const { context } = element as HonuaExplorationElement;
+        context.setFilter("rank", honua.filter.eq("rank", value));
+      }, rank);
+    }
+  });
   page.off("response", record);
+  await clearFaults();
   const later = answered.findIndex((address) => /rank ?= ?7/.test(address));
   const late = later < 0 ? [] : answered.slice(later + 1).filter((address) => /rank ?= ?5/.test(address));
   const { count, sum } = await readTotals(page);
@@ -131,7 +133,6 @@ async function holdEarlierFilter(page: Page) {
 }
 
 async function failNextLoad(page: Page): Promise<void> {
-  await clearFaults();
   await armFault(FAILED_QUERY);
   await loadLayer(page);
   await clearFaults();
@@ -257,8 +258,7 @@ export const driveMap = inPage(async (run, page) => {
 const FIRST_ROW = `objectid = ${expected.layers.editable.firstRow.id}`;
 
 async function clickSave(page: Page): Promise<void> {
-  await page.locator("[data-editor-save]").click();
-  await page.waitForLoadState("networkidle");
+  await trafficSettles(page, () => page.locator("[data-editor-save]").click());
   await page.locator("honua-editor .honua-panel-meta", { hasText: "Saving…" }).waitFor({ state: "detached" });
 }
 

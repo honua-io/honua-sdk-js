@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import type { Browser, Page } from "@playwright/test";
+import type { Browser, Page, Request } from "@playwright/test";
 
 const PAGE_PATH = "/honua-page/";
 const PAGE_HTML = `<!doctype html>
@@ -15,6 +15,27 @@ export interface OpenedPage {
   readonly page: Page;
   /** Every console error, uncaught error and unhandled rejection since the page opened. */
   readonly problems: string[];
+}
+
+/** Wait until the page has had no request under way for a while. Its load state says nothing about later requests. */
+export async function trafficSettles(page: Page, action: () => Promise<void>, quietMilliseconds = 500): Promise<void> {
+  const underWay = new Set<Request>();
+  let lastChange = Date.now();
+  const start = (request: Request) => {
+    underWay.add(request);
+    lastChange = Date.now();
+  };
+  const end = (request: Request) => {
+    underWay.delete(request);
+    lastChange = Date.now();
+  };
+  page.on("request", start).on("requestfinished", end).on("requestfailed", end);
+  try {
+    await action();
+    while (underWay.size > 0 || Date.now() - lastChange < quietMilliseconds) await page.waitForTimeout(50);
+  } finally {
+    page.off("request", start).off("requestfinished", end).off("requestfailed", end);
+  }
 }
 
 /** Open the bundled page as a part of `origin`. Other origins only serve a basemap without places. */

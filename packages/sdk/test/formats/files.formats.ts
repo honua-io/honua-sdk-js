@@ -114,16 +114,13 @@ describe("FlatGeobuf", () => {
 
 describe("headers of tiled files", () => {
   it.each([
-    ["places.pmtiles", { vectorTiles: true, rasterTiles: false }],
-    ["colors.pmtiles", { vectorTiles: false, rasterTiles: true }],
-  ])("reads the kind of tiles and the extent of %s from its first bytes", async (name, capabilities) => {
+    ["places.pmtiles", { vectorTiles: true, rasterTiles: false }, [-157.87, 19.72, -155.09, 21.31]],
+    ["colors.pmtiles", { vectorTiles: false, rasterTiles: true }, [-180, -85.0511287, 180, 85.0511287]],
+  ])("reads the kind of tiles and the extent of %s from its first bytes", async (name, capabilities, extent) => {
     const source = await honua.open(addressOf(name));
     const { bbox, ...metadata } = await source.inspect();
     expect(metadata.capabilities).toMatchObject(capabilities);
-    const [west, south, east, north] = bbox!;
-    for (const [x, y] of MAPPED_PLACES.map(({ position }) => position!)) {
-      expect([west - 1e-5 <= x, south - 1e-5 <= y, x <= east + 1e-5, y <= north + 1e-5]).not.toContain(false);
-    }
+    expect(bbox).toEqual(extent.map((degrees) => expect.closeTo(degrees, 4)));
     expect(server.requests.filter(({ method, range }) => method === "GET" && range !== "bytes=0-126")).toEqual([]);
   });
 
