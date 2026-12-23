@@ -1,5 +1,5 @@
 import type { BBox } from "geojson";
-import { CRS84, resultCrs } from "../crs.js";
+import { CRS84, requireRowsCrs } from "../crs.js";
 import { HonuaCapabilityNotSupportedError } from "../errors.js";
 import { computeFeaturesBBox, computeGeometryBBox } from "../filter.js";
 import { type HttpTransport, clientTransport } from "../http.js";
@@ -12,7 +12,7 @@ import { timeAsFilter } from "../time-filter.js";
 import type { HonuaClient, HonuaQuery, HonuaSource, SourceMetadata } from "../types.js";
 import { type FlatGeobufFile, openFlatGeobufFile } from "./flatgeobuf-file.js";
 import { headerCrs, headerExtent, headerFields, headerMetadata } from "./flatgeobuf-header.js";
-import type { FlatGeobufDriverLike, FlatGeobufHeader, FlatGeobufOptions } from "./types.js";
+import type { FlatGeobufDriverLike, FlatGeobufOptions } from "./types.js";
 
 interface FlatGeobufSource {
   readonly id: string;
@@ -75,18 +75,12 @@ const CAPABILITIES = {
   rasterTiles: false,
 };
 
-/** The name of the coordinate system of the rows, refusing a query that asks for another one. */
-function rowsCrs({ id }: FlatGeobufSource, header: FlatGeobufHeader | undefined, wanted: HonuaQuery["crs"]) {
-  const crs = header && headerCrs(header, id);
-  if (wanted !== undefined) resultCrs({ crs: wanted }, { protocol: "flatgeobuf", id }, crs ?? "undefined");
-  return crs;
-}
-
 /** The file, and what to look for in it once the file can answer that. */
 async function openFor(source: FlatGeobufSource, query: HonuaQuery, signal?: AbortSignal) {
   const file = await openFile(source, signal);
   const { header } = file;
-  const crs = rowsCrs(source, header, query.crs);
+  const crs = header && headerCrs(header, source.id);
+  requireRowsCrs(query, { protocol: "flatgeobuf", id: source.id }, crs);
   const fields = header && headerFields(header);
   return { file, crs, wanted: timeAsFilter(query, { id: source.id, protocol: "flatgeobuf", fields }) };
 }

@@ -1,4 +1,5 @@
 import type { HonuaClient } from "@honua/sdk";
+import type { BBox } from "geojson";
 
 type TileHandler = (request: { url: string; type?: string }, abort: AbortController) => Promise<{ data: unknown }>;
 
@@ -10,8 +11,13 @@ export interface DrawnLayer {
   readonly paint?: Record<string, unknown>;
 }
 
+const cornersOf = ([west, south, east, north]: BBox) => ({
+  getSouthWest: () => ({ lng: west, lat: south }),
+  getNorthEast: () => ({ lng: east, lat: north }),
+});
+
 /** The parts of a map library that mounting raster and vector tile sources touches. */
-export function createMapLibrary() {
+export function createMapLibrary(visibleArea?: BBox) {
   const handlers = new Map<string, TileHandler>();
   const sources = new Map<string, Record<string, unknown>>();
   const layers: DrawnLayer[] = [];
@@ -27,6 +33,7 @@ export function createMapLibrary() {
         1,
       );
     fitBounds = (area: unknown) => areas.push(area);
+    getBounds = () => visibleArea && cornersOf(visibleArea);
     loaded = () => true;
     isStyleLoaded = () => true;
     on() {}

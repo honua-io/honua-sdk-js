@@ -7,6 +7,7 @@ python packages/sdk/test/fixtures/formats/generate.py
 import io
 import json
 from datetime import date, datetime, timezone
+from decimal import Decimal
 from pathlib import Path
 
 import numpy as np
@@ -33,7 +34,8 @@ SHAPES = [shapely.Point(position) if position else None for *_, position in PLAC
 
 def write_geoparquet(name, columns, **column):
     geo = {"version": "1.1.0", "primary_column": "geometry", "columns": {"geometry": column}}
-    pq.write_table(pa.table(columns, metadata={"geo": json.dumps(geo)}), HERE / name, row_group_size=2)
+    pq.write_table(pa.table(columns, metadata={"geo": json.dumps(geo)}), HERE / name, row_group_size=2,
+                   store_decimal_as_integer=True)
 
 
 def write_geoparquet_places(name, geometry, encoding):
@@ -79,6 +81,28 @@ def write_covered_places():
         "bbox": pa.array(boxes),
         "geometry": pa.array([shapely.to_wkb(shapely.Point(point)) for point in points], pa.binary()),
     }, encoding="WKB", geometry_types=["Point"], covering={"bbox": corners})
+
+
+def write_projected_places():
+    """The mapped places in meters of UTM zone 4N."""
+    crs = "EPSG:32604"
+    xs, ys = transform("EPSG:4326", crs, *zip(*[place[4] for place in MAPPED]))
+    write_geoparquet("places-utm.parquet", {
+        "name": pa.array([place[1] for place in MAPPED]),
+        "geometry": pa.array(shapely.to_wkb(shapely.points(xs, ys)), pa.binary()),
+    }, encoding="WKB", geometry_types=["Point"], crs=rasterio.CRS.from_string(crs).to_dict(projjson=True))
+
+
+def write_prices():
+    """Decimals that Parquet stores in 4, 8 and 16 bytes, on both sides of zero and of 2^53."""
+    write_geoparquet("prices.parquet", {
+        "id": pa.array([1, 2, 3], pa.int32()),
+        "price": pa.array([Decimal("12.35"), Decimal("-0.07"), None], pa.decimal128(6, 2)),
+        "total": pa.array([Decimal("90071992547409.93"), Decimal("-1.10"), None], pa.decimal128(18, 2)),
+        "units": pa.array([Decimal(2**53 + 1), Decimal(-7), None], pa.decimal128(38, 0)),
+        "share": pa.array([Decimal("0.1234567890123456789"), Decimal("-2.5"), None], pa.decimal128(38, 19)),
+        "geometry": pa.array([shapely.to_wkb(shapely.Point(-157, 21))] * 3, pa.binary()),
+    }, encoding="WKB", geometry_types=["Point"])
 
 
 LINE = [(-157, 21), (-156, 20.5), (-155, 20)]
@@ -205,6 +229,8 @@ write_geoparquet_places("places-point.parquet",
                  pa.array([place[4] and dict(zip("xy", place[4])) for place in PLACES], POINT), "point")
 write_visits()
 write_covered_places()
+write_projected_places()
+write_prices()
 write_native_shapes()
 write_flatgeobuf_visits()
 write_flatgeobuf_shapes()

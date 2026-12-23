@@ -3,11 +3,13 @@ import type { FilterExpr, HonuaSource, SourceField, SourceMetadata } from "@honu
 import { type SourceAggregationResult, createSourceAggregationProvider } from "@honua/sdk/analytics";
 import {
   type LoadMode,
+  type LoadedFeatures,
   type LoadedRows,
   type QueryFeature,
   RowLoader,
   type RowScope,
   lonLatExtent,
+  requireDrawable,
 } from "@honua/sdk/query";
 import type { BBox, Geometry } from "geojson";
 import type { WidgetAggregationProvider, WidgetAggregationRequest } from "./context-aggregation.js";
@@ -153,7 +155,22 @@ export class LayerFeed {
       return { metadata, features: [], loadedRows, isWaiting: true };
     }
     const loaded = await this.#loader.load(mode === "all" ? {} : this.#toRowScope(scope), this.#signal);
-    return loaded && { metadata, features: loaded.features, loadedRows: loaded.loadedRows, isWaiting: false };
+    if (!loaded) return null;
+    const hasMap = scope.visibleArea !== null || expectsVisibleArea();
+    if (hasMap) await requireDrawable(this.#source, loaded, this.#signal);
+    const features = hasMap ? loaded.features : await this.#withoutMisplacedShapes(loaded);
+    return { metadata, features, loadedRows: loaded.loadedRows, isWaiting: false };
+  }
+
+  /** Tables and charts need no shapes, so the rows only lose those that a map would draw at a wrong place. */
+  async #withoutMisplacedShapes(loaded: LoadedFeatures<any>): Promise<readonly QueryFeature[]> {
+    try {
+      await requireDrawable(this.#source, loaded, this.#signal);
+      return loaded.features;
+    } catch (error) {
+      console.warn("The rows are shown without their shapes", error);
+      return loaded.features.map((row) => ({ ...row, geometry: null }));
+    }
   }
 
   /** The data changed, so the totals must be read again. */

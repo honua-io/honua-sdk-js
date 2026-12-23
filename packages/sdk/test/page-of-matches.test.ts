@@ -40,11 +40,11 @@ const PAGE: HonuaQuery = {
 };
 
 describe.each(Object.entries(openers))("the matching rows of %s", (_kind, open) => {
-  it.each<[string, HonuaQuery, number, number[]]>([
-    ["every row", {}, 6, [0, 5, 5, 10]],
-    ["a filter", { filter: filter.gte("n", 2) }, 4, [2, 5, 5, 8]],
-    ["an area", { bbox: [0.5, 5.5, 4.5, 9.5] }, 4, [1, 6, 4, 9]],
-  ])("are counted and measured in full with the page of a query for %s", async (_what, matches, count, extent) => {
+  it.each<[string, HonuaQuery, { count: number; extent: number[] }]>([
+    ["every row", {}, { count: 6, extent: [0, 5, 5, 10] }],
+    ["a filter", { filter: filter.gte("n", 2) }, { count: 4, extent: [2, 5, 5, 8] }],
+    ["an area", { bbox: [0.5, 5.5, 4.5, 9.5] }, { count: 4, extent: [1, 6, 4, 9] }],
+  ])("are counted and measured in full with the page of a query for %s", async (_what, matches, { count, extent }) => {
     const source = await open();
     expect(await source.count({ ...matches, ...PAGE })).toBe(count);
     expect(await source.extent({ ...matches, ...PAGE })).toEqual(extent);

@@ -8,6 +8,7 @@ import { prepareExtensions } from "./duckdb-extension.js";
 import { type FileServer, startFileServer } from "./file-server.js";
 import type {} from "./page.js";
 import { FIXTURES, MAPPED_PLACES, PLACES } from "./places.js";
+import { PRICES } from "./prices.js";
 import { VISITS, VISIT_CASES } from "./visits.js";
 
 const ROOT = resolve(import.meta.dirname, "../../../..");
@@ -58,13 +59,13 @@ const addressOf = (name: string) => `${server.origin}/files/${name}`;
 const readsOf = (name: string) =>
   server.requests.filter((request) => request.name === name && request.method === "GET");
 
-const readTable = (sql: string) =>
+const readTable = (sql: string, file = "places-wkb.parquet") =>
   page.evaluate(
     async ([root, url, statement]) => {
       const table = await formats.openTable(root, url);
       return table.querySql(statement);
     },
-    [server.origin, addressOf("places-wkb.parquet"), sql] as const,
+    [server.origin, addressOf(file), sql] as const,
   );
 
 it("the SQL engine reads every value of a GeoParquet file", async () => {
@@ -73,6 +74,10 @@ it("the SQL engine reads every value of a GeoParquet file", async () => {
   const reads = readsOf("places-wkb.parquet");
   expect(reads.length).toBeGreaterThan(0);
   expect(reads.filter(({ range }) => !range)).toEqual([]);
+});
+
+it("the SQL engine returns decimals as every source does", async () => {
+  expect(await readTable("SELECT id, price, total, units, share FROM places", "prices.parquet")).toEqual(PRICES);
 });
 
 it("the SQL engine finds a row by a whole number above 2^53", async () => {
@@ -180,6 +185,14 @@ const mountAndReadAt = (name: string, position: readonly [number, number], visua
     },
     [addressOf(name), EMPTY_STYLE, position, visualization] as const,
   );
+
+it.each(["places-utm.parquet", "places-utm.fgb"])("mounting %s refuses to draw meters as degrees", async (name) => {
+  await expect(mountAndReadAt(name, [-155.09, 19.72])).rejects.toThrow("drawing EPSG:32604");
+});
+
+it("mounting an address draws the rows of a file", async () => {
+  expect((await mountAndReadAt("places-wkb.parquet", [-155.09, 19.72])).names).toContain("Museum");
+});
 
 it("mounting an address draws an image", async () => {
   expect((await mountAndReadAt("quarters.tif", [-156.5, 21])).color).toEqual([255, 255, 255, 255]);

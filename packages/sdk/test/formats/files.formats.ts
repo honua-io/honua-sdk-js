@@ -14,6 +14,7 @@ import type { Feature as GeoJsonFeature, Geometry } from "geojson";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from "vitest";
 import { type FileServer, startFileServer } from "./file-server.js";
 import { FIXTURES, MAPPED_PLACES, PLACES, comparable } from "./places.js";
+import { PRICES } from "./prices.js";
 
 type Feature = GeoJsonFeature<Geometry | null>;
 
@@ -156,6 +157,14 @@ it("GeoParquet: refuses the time of a query when the file has several fields wit
   await expect(source.query({ time: ["2026-01-01", "2026-02-01"] })).rejects.toThrow('"day", "seen"');
 });
 
+it("GeoParquet: reads the decimals of a column without losing digits", async () => {
+  const source = await honua.open(addressOf("prices.parquet"));
+  expect((await source.query()).features.map(({ properties }) => properties)).toEqual(PRICES);
+  const { features } = await source.query({ filter: filter.eq("units", "9007199254740993"), fields: ["total"] });
+  expect(features.map(({ properties }) => properties)).toEqual([{ total: 90071992547409.94 }]);
+  expect((await source.inspect()).fields.map(({ type }) => type)).toEqual(Object.keys(PRICES[0]).map(() => "number"));
+});
+
 it("FlatGeobuf: reads the values and places of every row", async () => {
   const source = openFlatGeobufSource(honua, addressOf("places.fgb"));
   expect(byName((await source.query()).features.map(mappedPlaceOf))).toEqual(MAPPED_BY_NAME);
@@ -178,18 +187,24 @@ it("FlatGeobuf: opens by its address alone", async () => {
   expect(byName((await source.query()).features.map(mappedPlaceOf))).toEqual(MAPPED_BY_NAME);
 });
 
-it("FlatGeobuf: names the coordinate system of the file, and refuses another one", async () => {
-  const source = await honua.open(addressOf("places-utm.fgb"));
-  const { crs, features } = await source.query();
-  expect([crs, (await source.inspect()).crs]).toEqual(["EPSG:32604", "EPSG:32604"]);
-  for (const feature of features) {
-    const [longitude, latitude] = await reprojectPoint(positionOf(feature) as [number, number], crs!, "EPSG:4326");
-    const { position } = MAPPED_PLACES.find(({ name }) => name === feature.properties?.name)!;
-    expect([longitude, latitude]).toEqual(position!.map((degrees) => expect.closeTo(degrees, 6)));
-  }
-  expect((await source.query({ crs: 32604, limit: 1 })).features).toHaveLength(1);
-  await expect(source.query({ crs: "EPSG:4326" })).rejects.toThrow("crs OGC:CRS84");
-});
+it.each(["places-utm.fgb", "places-utm.parquet"])(
+  "%s: names its coordinate system, and refuses another",
+  async (file) => {
+    const source = await honua.open(addressOf(file));
+    const { crs, features } = await source.query();
+    expect([crs, (await source.inspect()).crs]).toEqual(["EPSG:32604", "EPSG:32604"]);
+    for (const feature of features) {
+      const [longitude, latitude] = await reprojectPoint(positionOf(feature) as [number, number], crs!, "EPSG:4326");
+      const { position } = MAPPED_PLACES.find(({ name }) => name === feature.properties?.name)!;
+      expect([longitude, latitude]).toEqual(position!.map((degrees) => expect.closeTo(degrees, 6)));
+    }
+    expect((await source.query({ crs: 32604, limit: 1 })).features).toHaveLength(1);
+    const inDegrees: HonuaQuery = { crs: "EPSG:4326" };
+    await expect(source.query(inDegrees)).rejects.toThrow("crs OGC:CRS84");
+    await expect(source.count(inDegrees)).rejects.toThrow("crs OGC:CRS84");
+    await expect(source.extent(inDegrees)).rejects.toThrow("crs OGC:CRS84");
+  },
+);
 
 it("FlatGeobuf: refuses a coordinate system that has no code", async () => {
   const source = await honua.open(addressOf("local.fgb"));

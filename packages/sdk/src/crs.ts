@@ -42,6 +42,15 @@ export function resultCrs(
   return named ?? wanted;
 }
 
+/** Refuse a query for another system than the one of the rows, which a file can leave undefined. */
+export function requireRowsCrs(
+  query: { readonly crs?: string | number },
+  source: { readonly protocol: string; readonly id: string },
+  named: string | null | undefined,
+): void {
+  if (query.crs !== undefined) resultCrs(query, source, named ? crsName(named) : "undefined");
+}
+
 type Payload = Readonly<Record<string, unknown>>;
 const memberOf = (value: unknown, key: string): unknown =>
   typeof value === "object" && value !== null ? (value as Payload)[key] : undefined;

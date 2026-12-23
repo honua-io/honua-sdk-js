@@ -3,7 +3,7 @@ import { HonuaNetworkError, type HonuaSource, filter } from "@honua/sdk";
 import { RowLoader } from "@honua/sdk/query";
 import { ExplorationContext, defineHonuaElements } from "@honua/ui";
 import type { BBox } from "geojson";
-import { afterEach, beforeAll, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { openPointLayer } from "../../sdk/test/support/point-layer.js";
 import { LARGE, NUMBERS, settle, show, textOf } from "./support/dashboard.js";
 
@@ -311,4 +311,34 @@ it("stops asking for the total of an area or a filter that a newer one replaces"
   context.setFilter("rank", filter.eq("rank", 1));
   await settle();
   expect(signals.map((signal) => signal?.aborted)).toEqual([true, true, true, false]);
+});
+
+describe.each(["EPSG:32604", null])("rows with coordinates in meters, in the system %s", (crs) => {
+  const openInMeters = async () => {
+    const { source } = openPointLayer(LARGE);
+    const geometry = { type: "Point", coordinates: [909_000, 2_183_000] };
+    const features = [{ type: "Feature", id: 1, geometry, properties: { name: "Mill" } }];
+    const page = await source.query({ limit: 1 });
+    vi.spyOn(source, "query").mockResolvedValue({ ...page, crs, features } as never);
+    vi.spyOn(source, "inspect").mockRejectedValue(new Error("not public"));
+    return source;
+  };
+
+  it("are refused when a map would draw them", async () => {
+    const { context } = show("<honua-layer-list></honua-layer-list>");
+    context.expectVisibleArea();
+    await context.attachSource(await openInMeters(), { load: "page" });
+    await settle();
+    expect(textOf("honua-layer-list")).toContain(`drawing ${crs ?? "undefined"} coordinates`);
+    expect(context.getSnapshot().features).toEqual([]);
+  });
+
+  it("are shown without their shapes when there is no map", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { context } = show("<honua-layer-list></honua-layer-list>");
+    await context.attachSource(await openInMeters(), { load: "page" });
+    await settle();
+    expect(context.getSnapshot().features).toMatchObject([{ id: 1, geometry: null, properties: { name: "Mill" } }]);
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
 });
