@@ -164,6 +164,26 @@ describe("a lost connection", () => {
   });
 });
 
+describe("an id without a change", () => {
+  it("moves the place where a new connection resumes", async () => {
+    const { stream } = follow([send(change(1), "id: features:7\n\n"), stay(change(8))]);
+    expect((await take(stream, 2)).map(({ id }) => id)).toEqual([1, 8]);
+    expect(cursors()).toEqual([undefined, "features:7"]);
+  });
+
+  it("clears that place when it is empty", async () => {
+    const { stream } = follow([send(change(1), "id:\n\n"), stay(change(2))]);
+    await take(stream, 2);
+    expect(cursors()).toEqual([undefined, undefined]);
+  });
+
+  it("is a sign that the server still sends", async () => {
+    const { states } = follow([refuse(503), send("id: features:7\n\n"), stay()]);
+    await vi.waitFor(() => expect(requests).toHaveLength(3));
+    expect(states.flatMap(({ attempt }) => attempt ?? [])).toEqual([1, 1]);
+  });
+});
+
 describe("a gap in the messages", () => {
   it("is made up for when messages went missing", async () => {
     const at = (position: number, sequence: number) => change(position, { sequence });
@@ -222,12 +242,34 @@ describe("connecting again", () => {
   });
 });
 
+describe("a stream that the server finished after an event", () => {
+  it("is followed again after a pause", async () => {
+    const reconnectBaseMs = 80;
+    const arrivals: number[] = [];
+    const noting =
+      (connection: Connection): Connection =>
+      (response) => {
+        arrivals.push(performance.now());
+        connection(response);
+      };
+    const { stream } = follow([noting(send(change(1))), noting(stay(change(2)))], { reconnectBaseMs });
+    await take(stream, 2);
+    expect(arrivals[1] - arrivals[0]).toBeGreaterThanOrEqual(reconnectBaseMs - 1);
+  });
+});
+
 describe("a refusal", () => {
   it.each([400, 401, 403, 404])("with status %i ends the stream at once", async (status) => {
     const { stream, states } = follow([refuse(status)]);
     expect(await failure(stream)).toMatchObject({ status });
     expect(requests).toHaveLength(1);
     expect(states.at(-1)).toMatchObject({ state: "closed", error: { status } });
+  });
+
+  it.each([401, 403])("of the sign-in with status %i ends a stream that had been open", async (status) => {
+    const { stream } = follow([send(change(1)), refuse(status), stay()]);
+    expect(await failure(stream)).toMatchObject({ kind: "auth", status });
+    expect(requests).toHaveLength(2);
   });
 
   it("says that streaming is turned off", async () => {

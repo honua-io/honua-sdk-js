@@ -45,6 +45,16 @@ describe("a page size above the server's maximum", () => {
   });
 });
 
+describe("a count", () => {
+  it("covers every matching row, whatever page size the query asks for", async () => {
+    const { source, requests } = openGrpcLayer(({ returnCountOnly, resultRecordCountLong }) => ({
+      count: returnCountOnly ? BigInt(Math.min(TOTAL, Number(resultRecordCountLong) || TOTAL)) : 0n,
+    }));
+    expect(await source.count({ limit: 2, orderBy: [{ field: "name" }], fields: ["name"] })).toBe(TOTAL);
+    expect(requests).toMatchObject([{ resultRecordCountLong: 0n, orderBy: "", outFields: [], returnCountOnly: true }]);
+  });
+});
+
 describe("a reply that claims success but is not gRPC-Web", () => {
   it.each([
     ["error object", '{"error":{"code":498,"message":"The token has expired"}}', "The token has expired"],

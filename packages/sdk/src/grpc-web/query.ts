@@ -12,7 +12,7 @@ import type {
 import type { BBox, Feature, Geometry } from "geojson";
 import { crsName, declaredCrs, requestedEpsg, resultCrs } from "../crs.js";
 import { HonuaCapabilityNotSupportedError, HonuaValidationError, isHonuaError } from "../errors.js";
-import { readPartPages, splitLongList, sumParts, unionBBox } from "../list-parts.js";
+import { countedRows, readPartPages, splitLongList, sumParts, unionBBox } from "../list-parts.js";
 import { splitObjectIds } from "../object-id-list.js";
 import { moreRowsRemain } from "../page-signals.js";
 import { loadOnce } from "../page-tracker.js";
@@ -167,7 +167,7 @@ export const countFeatures = (query: HonuaQuery, ctx: GrpcContext): Promise<numb
   sumParts(splitLongList(query, "grpc"), (part) => countRows(part, ctx));
 
 async function countRows(query: HonuaQuery, ctx: GrpcContext) {
-  const { count } = await execute(query, ctx, "count");
+  const { count } = await execute(countedRows(query), ctx, "count");
   if (count < 0n || !Number.isSafeInteger(Number(count)))
     throw new HonuaValidationError("gRPC count outside safe integer range");
   return Number(count);
