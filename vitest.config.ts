@@ -3,6 +3,9 @@ import { configDefaults, defineConfig } from "vitest/config";
 
 const ROOT = import.meta.dirname;
 
+/** The reporters of a suite that has to run in full before a merge. */
+export const COMPLETE_RUN = ["default", resolve(ROOT, "scripts/lib/complete-run.mjs")];
+
 export default defineConfig({
   resolve: {
     alias: {
