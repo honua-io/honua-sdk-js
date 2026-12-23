@@ -99,7 +99,8 @@ export function quoteSqlLiteral(value: FilterValue): string {
   if (typeof value === "boolean") return value ? "TRUE" : "FALSE";
   if (typeof value === "number") {
     if (!Number.isFinite(value)) throw new HonuaValidationError("DuckDB SQL numeric literal must be finite");
-    return String(value);
+    // DuckDB reads a fraction without an exponent as a decimal, which can miss the number that a row holds.
+    return /^-?\d+$|e/.test(`${value}`) ? `${value}` : `${value}e0`;
   }
   if (typeof value === "string") {
     if (value.includes("\u0000")) throw new HonuaValidationError("DuckDB SQL string literal cannot contain NUL");

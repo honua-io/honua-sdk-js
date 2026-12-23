@@ -280,7 +280,6 @@ function mapMetricResult(rows: readonly Record<string, unknown>[]): DuckDbAggreg
 }
 
 const WHOLE_NUMBER_TYPE = /^(?:U?(?:TINY|SMALL|BIG|HUGE)?INT(?:EGER)?$|DECIMAL)/;
-const FRACTION_TYPE = /^(?:DOUBLE|FLOAT|DECIMAL)/;
 
 /** DuckDB writes a space before the time, and leaves out the zone of UTC and the zero minutes of another zone. */
 const readInstant = (text: string): string =>
@@ -298,9 +297,11 @@ function readStoredValue(raw: unknown, type: string): unknown {
   if (type.startsWith("TIMESTAMP")) return readInstant(raw);
   const text = type.startsWith("DECIMAL") ? raw.replace(/\.0+$|(\.\d*[1-9])0+$/, "$1") : raw;
   if (WHOLE_NUMBER_TYPE.test(type) && /^-?\d+$/.test(text)) return cellValue(BigInt(text));
-  const number = FRACTION_TYPE.test(type) ? Number(text) : Number.NaN;
-  const isExact = String(number) === text || text.replace(/\D/g, "").length <= 15;
-  return Number.isFinite(number) && isExact ? number : text;
+  const isShort = text.replace(/\D/g, "").length <= 15;
+  const isNumber = type === "FLOAT" || type === "DOUBLE" || (type.startsWith("DECIMAL") && isShort);
+  // A row holds the number of 32 bits, and not the few digits that stand for it.
+  const number = type === "FLOAT" ? Math.fround(Number(text)) : Number(text);
+  return isNumber && Number.isFinite(number) ? number : text;
 }
 
 function mapAggregationRows(

@@ -2,10 +2,11 @@ import * as duckdb from "@duckdb/duckdb-wasm";
 import * as geotiff from "geotiff";
 import * as maplibre from "maplibre-gl";
 import { openArchiveTiles } from "../../src/archive-tiles.js";
+import { storedValueFilter } from "../../src/cartography/stored-values.js";
 import { type MapLibreProtocolHost, registerCogProtocol } from "../../src/cog.js";
-import { createDuckDbVirtualTable } from "../../src/duckdb/index.js";
+import { createDuckDbAggregationProvider, createDuckDbVirtualTable } from "../../src/duckdb/index.js";
 import { clientTransport } from "../../src/http.js";
-import { createHonua, filter } from "../../src/index.js";
+import { createHonua, evaluateFilter, filter } from "../../src/index.js";
 import { VISIT_CASES } from "./visits.js";
 import "maplibre-gl/dist/maplibre-gl.css";
 
@@ -21,7 +22,25 @@ async function openTable(root: string, url: string) {
   await connection.query(`SET custom_extension_repository = '${root}/duckdb-extensions'`);
   const table = createDuckDbVirtualTable({ connection, tableName: "places", url });
   await table.register();
-  return table;
+  return Object.assign(table, { connection });
+}
+
+/** The groups of 400 numbers of a type that do not hold the rows which their filter finds, in SQL or in the rows. */
+async function readMissedGroups(root: string, url: string, type: string) {
+  const { connection } = await openTable(root, url);
+  const numbers = `SELECT CAST(i * 0.1 AS ${type}) AS v FROM range(-100, 300) t(i)`;
+  await connection.query(`CREATE TABLE measured AS ${numbers} UNION ALL ${numbers}`);
+  const provider = createDuckDbAggregationProvider({ connection, tableName: "measured" });
+  const { features: rows } = await provider.queryPage({ limit: 1000 });
+  const { groups = [] } = (await provider.aggregate({ kind: "groupBy", field: "v" })) ?? {};
+  const missed: unknown[] = [];
+  for (const { storedValues, count } of groups) {
+    const where = storedValueFilter("v", storedValues);
+    const { totalCount } = await provider.queryPage({ where });
+    const held = rows.filter(({ properties }) => evaluateFilter(properties ?? {}, where)).length;
+    if (totalCount !== count || held !== count) missed.push({ storedValues, count, totalCount, held });
+  }
+  return { groups: groups.length, missed };
 }
 
 /** The rows that the engine gives a widget for each case. */
@@ -89,6 +108,7 @@ const imports = {
   middlePixel,
   openArchive,
   openTable,
+  readMissedGroups,
   readVisitCases,
   registerCogProtocol,
 };

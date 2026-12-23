@@ -112,6 +112,15 @@ it.each([
   expect(new Set(stored)).toEqual(new Set(held.map((row) => (row as Record<string, unknown>)[field])));
 });
 
+it.each(["FLOAT", "DOUBLE", "DECIMAL(9,2)"])("the SQL engine finds each group of a %s again", async (type) => {
+  const found = await page.evaluate(([root, url, name]) => formats.readMissedGroups(root, url, name), [
+    server.origin,
+    addressOf("visits.parquet"),
+    type,
+  ] as const);
+  expect(found).toEqual({ groups: 400, missed: [] });
+});
+
 it("the SQL engine answers a widget with pages and totals", async () => {
   const answer = await page.evaluate(
     async ([root, url]) => {
