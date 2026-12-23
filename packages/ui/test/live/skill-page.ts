@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -92,10 +92,11 @@ export async function prepareSkillPages(origin: string): Promise<SkillPages> {
       }),
     );
     const tsc = fileURLToPath(import.meta.resolve("typescript/bin/tsc"));
-    execFileSync(process.execPath, [tsc, ...STRICT, "--jsx", "react-jsx", ...files], {
+    const compiled = spawnSync(process.execPath, [tsc, ...STRICT, "--jsx", "react-jsx", ...files], {
       cwd: directory,
       encoding: "utf8",
     });
+    if (compiled.status !== 0) throw new Error(`The skills do not compile:\n${compiled.stdout}${compiled.stderr}`);
     const entry = join(directory, "page.js");
     writeFileSync(entry, pageSource(files));
     const outDir = join(directory, "page");
@@ -110,7 +111,6 @@ export async function prepareSkillPages(origin: string): Promise<SkillPages> {
     return { skills, open, close };
   } catch (error) {
     await close();
-    const { stdout } = error as { stdout?: string };
-    throw stdout ? new Error(`The skills do not compile:\n${stdout}`, { cause: error }) : error;
+    throw error;
   }
 }

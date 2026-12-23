@@ -75,7 +75,7 @@ export function createAgentIndex({ checker, entries, elements, couplingAttribute
     "- Start: `createHonua({ baseUrl, apiKey })`, then `client.layer(service, layerId)`.",
     "- Take service names, Layer numbers and field names from the server. The skill `connect-data` shows how.",
     "- `query()` returns one page. `queryAll()` reads every row, and `count()` checks it.",
-    "- What a server or format cannot do throws `HonuaCapabilityNotSupportedError`. It never returns an empty result instead.",
+    "- A request that fails or is not supported throws a `HonuaError`. It is not an empty result.",
     "",
     "## Skills",
     "",
