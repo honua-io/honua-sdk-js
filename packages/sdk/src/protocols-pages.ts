@@ -2,6 +2,7 @@ import type { BBox, Feature, Geometry } from "geojson";
 import { HonuaValidationError } from "./errors.js";
 import { applyQueryInMemory, computeFeaturesBBox } from "./filter.js";
 import { rowToFeature } from "./odata/codec.js";
+import { firstCount, linkHrefs, matchedRows, moreRowsRemain, nextPageHref } from "./page-signals.js";
 import { trackPages } from "./page-tracker.js";
 import { extractFeatures, makeQueryResult } from "./protocols-result.js";
 import { type QueryContext, buildQueryUrl } from "./protocols.js";
@@ -12,21 +13,6 @@ interface PageContext extends QueryContext {
   readonly objectIdField?: string;
   readonly getJson: (url: string, signal?: AbortSignal) => Promise<{ payload: Record<string, unknown>; url: string }>;
   readonly signal?: AbortSignal;
-}
-
-const isStr = (v: unknown): v is string => typeof v === "string";
-const isTruncated = (p: Record<string, unknown>) => Boolean(p.truncated ?? p.exceededTransferLimit);
-
-function getLinkUrls(p: Record<string, unknown>, rel: string, baseUrl: string): string[] {
-  if (!Array.isArray(p.links)) return [];
-  return (p.links as Array<{ rel?: unknown; href?: unknown }>).flatMap((l) =>
-    l?.rel === rel && isStr(l.href) && l.href ? [new URL(l.href, baseUrl).toString()] : [],
-  );
-}
-
-function extractNextPageUrl(p: Record<string, unknown>, baseUrl: string): string | undefined {
-  const odataNext = p["@odata.nextLink"];
-  return isStr(odataNext) && odataNext ? new URL(odataNext, baseUrl).toString() : getLinkUrls(p, "next", baseUrl)[0];
 }
 
 interface PageState {
@@ -47,7 +33,9 @@ async function pageFeatures<P extends Record<string, unknown>>(
   }
   const raw = extractFeatures<P>(payload);
   if (ctx.protocol !== "stac" || raw.length) return raw;
-  const items = await Promise.all(getLinkUrls(payload, "item", url).map((href) => ctx.getJson(href, ctx.signal)));
+  const items = await Promise.all(
+    linkHrefs(payload, "item").map((href) => ctx.getJson(new URL(href, url).toString(), ctx.signal)),
+  );
   return items.flatMap(({ payload: it }) =>
     it?.type === "Feature" ? [it as unknown as Feature<Geometry | null, P>] : extractFeatures<P>(it),
   );
@@ -63,14 +51,6 @@ function pageTarget(url: string, ctx: PageContext, state: PageState) {
   if (seen.has(target.href)) throw new HonuaValidationError("Repeated pagination link");
   seen.add(target.href);
   return { target, seen };
-}
-
-function pageTotal(payload: Record<string, unknown>): number | undefined {
-  for (const n of [payload.numberMatched, payload.totalFeatures, payload["@odata.count"], payload.count]) {
-    const count = isStr(n) && /^\d+$/.test(n) ? Number(n) : n;
-    if (typeof count === "number" && Number.isSafeInteger(count) && count >= 0) return count;
-  }
-  return undefined;
 }
 
 async function fetchPage(url: string, ctx: PageContext, state: PageState) {
@@ -91,19 +71,10 @@ function continuation(
   query: HonuaQuery,
   { link, received, matched }: { link?: string; received: number; matched?: number },
 ) {
-  const offset = query.offset ?? 0;
-  const moreMatches = matched !== undefined && offset + received < matched;
-  const truncated =
-    !!link ||
-    moreMatches ||
-    isTruncated(payload) ||
-    (typeof payload.nextOffset === "number" && payload.nextOffset > offset);
-  const nextOffset =
-    typeof payload.nextOffset === "number"
-      ? payload.nextOffset
-      : !link && (truncated || (query.limit !== undefined && received >= query.limit))
-        ? offset + received
-        : undefined;
+  const { offset = 0, limit } = query;
+  const truncated = moreRowsRemain(payload, { offset, received, limit, knownMatches: matched });
+  const inferredOffset = truncated && !link ? offset + received : undefined;
+  const nextOffset = typeof payload.nextOffset === "number" ? payload.nextOffset : inferredOffset;
   return { offset, truncated, nextOffset };
 }
 
@@ -123,11 +94,11 @@ export async function readPage<P extends Record<string, unknown>>(
   }
   if (ctx.isStatic) return { result: makeQueryResult(meta, applyQueryInMemory(features, query)) };
 
-  const link = extractNextPageUrl(payload, effectiveUrl);
+  const nextHref = nextPageHref(payload);
+  const link = nextHref && new URL(nextHref, effectiveUrl).toString();
   if (link && seen?.has(link)) throw new HonuaValidationError("Repeated pagination link");
-  const wfs = ctx.protocol === "wfs";
-  const total = pageTotal(payload) ?? state.matched;
-  const matched = wfs ? total : undefined;
+  const matched = matchedRows(payload) ?? state.matched;
+  const total = matched ?? firstCount(payload.count);
   const { offset, truncated, nextOffset } = continuation(payload, query, { link, received: features.length, matched });
   const result = makeQueryResult(meta, { features, truncated, nextOffset });
   const track = state.track ?? trackPages(offset);

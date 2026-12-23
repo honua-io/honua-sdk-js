@@ -1,0 +1,135 @@
+import { createHonua } from "@honua/sdk";
+import { createSourceAggregationProvider } from "@honua/sdk/analytics";
+import { queryODataCollection } from "@honua/sdk/odata";
+import { queryAll } from "@honua/sdk/query";
+import { expect, it } from "vitest";
+
+const rows = [2, 5, 11].map((value, i) => ({
+  type: "Feature" as const,
+  id: i + 1,
+  properties: { value },
+  geometry: { type: "Point" as const, coordinates: [i * 10, i * 20] },
+}));
+const odataRows = rows.map(({ id, properties, geometry }) => ({ id, ...properties, Geometry: geometry }));
+const pageSize = 2;
+
+const addresses = {
+  geoservices: "https://example.test/rest/services/Roads/FeatureServer/0",
+  honua: "https://example.test/layers/roads/0",
+  ogc: "https://example.test/collections/roads",
+  stac: "https://example.test/collections/scenes",
+  wfs: "https://example.test/wfs?typeNames=roads",
+  odata: "https://example.test/odata/Roads",
+} as const;
+type Protocol = keyof typeof addresses;
+
+interface Reply {
+  readonly more: boolean;
+  readonly next: string;
+}
+const signals = {
+  "top-level transfer limit": ({ more }: Reply) => ({ exceededTransferLimit: more }),
+  "transfer limit under properties": ({ more }: Reply) => (more ? { properties: { exceededTransferLimit: true } } : {}),
+  "transfer limit beside a false truncated flag": ({ more }: Reply) => ({
+    truncated: false,
+    exceededTransferLimit: more,
+  }),
+  "next link": ({ more, next }: Reply) => ({ links: more ? [{ rel: "next", href: next }] : [] }),
+  "matched count": () => ({ numberMatched: rows.length }),
+  "total count": () => ({ totalFeatures: rows.length }),
+  "OData next link": ({ more, next }: Reply) => (more ? { "@odata.nextLink": next } : {}),
+  "OData count": () => ({ "@odata.count": rows.length }),
+};
+const cases: { protocol: Protocol; signal: keyof typeof signals }[] = [
+  ...(["geoservices", "honua"] as const).flatMap((protocol) =>
+    (
+      [
+        "top-level transfer limit",
+        "transfer limit under properties",
+        "transfer limit beside a false truncated flag",
+      ] as const
+    ).map((signal) => ({ protocol, signal })),
+  ),
+  ...(["ogc", "stac"] as const).flatMap((protocol) =>
+    (["next link", "matched count"] as const).map((signal) => ({ protocol, signal })),
+  ),
+  { protocol: "wfs", signal: "next link" },
+  { protocol: "wfs", signal: "matched count" },
+  { protocol: "wfs", signal: "total count" },
+  { protocol: "odata", signal: "OData next link" },
+  { protocol: "odata", signal: "OData count" },
+];
+
+const OFFSETS = ["resultOffset", "offset", "startIndex", "$skip"];
+const LIMITS = ["resultRecordCount", "limit", "count", "$top"];
+const readNumber = (url: URL, names: readonly string[]) => {
+  const name = names.find((key) => url.searchParams.has(key));
+  return name && Number(url.searchParams.get(name));
+};
+
+function pagedServer(protocol: Protocol, signal?: keyof typeof signals) {
+  return async (input: RequestInfo | URL) => {
+    const url = new URL(String(input));
+    if (url.searchParams.has("outStatistics")) return Response.json({ error: { code: 400, message: "Unsupported" } });
+    const start = readNumber(url, OFFSETS) || 0;
+    const end = start + Math.min(pageSize, readNumber(url, LIMITS) || pageSize);
+    const next = new URL(url);
+    next.searchParams.set("offset", String(end));
+    const reply = { more: end < rows.length, next: next.href };
+    const page =
+      protocol === "odata" ? { value: odataRows.slice(start, end) } : { type: "x", features: rows.slice(start, end) };
+    return Response.json({ ...page, ...(signal ? signals[signal](reply) : {}) });
+  };
+}
+
+it.each(cases)("reads every $protocol row when the server reports more through: $signal", async (testCase) => {
+  const { protocol, signal } = testCase;
+  await using client = createHonua({ fetch: pagedServer(protocol, signal) });
+  const source = await client.open(addresses[protocol], { protocol, geometryProperty: "Geometry" });
+  expect((await source.query()).truncated).toBe(true);
+  expect((await queryAll(source)).features.map((row) => row.id)).toEqual([1, 2, 3]);
+  expect(await source.extent()).toEqual([0, 0, 20, 40]);
+  expect(await source.count()).toBe(3);
+  const provider = createSourceAggregationProvider(source, { enableServerStatistics: false });
+  expect((await provider.aggregate({ kind: "sum", field: "value" }))?.value).toBe(18);
+});
+
+it.each(Object.keys(addresses) as Protocol[])(
+  "treats a full %s page without any signal as unfinished and a short one as the last",
+  async (protocol) => {
+    await using client = createHonua({ fetch: pagedServer(protocol) });
+    const source = await client.open(addresses[protocol], { protocol });
+    const first = await source.query({ limit: pageSize });
+    expect(first).toMatchObject({ truncated: true, nextOffset: 2 });
+    expect(await first.nextPage?.()).toMatchObject({ truncated: false, features: [{ id: 3 }] });
+  },
+);
+
+it("treats a full page as complete when the server says nothing remains", async () => {
+  await using client = createHonua({
+    fetch: async () => Response.json({ features: rows, exceededTransferLimit: false }),
+  });
+  const source = await client.open(addresses.geoservices);
+  expect((await source.query({ limit: rows.length })).truncated).toBe(false);
+});
+
+it("does not present shortened server statistics as the whole answer", async () => {
+  const groups = [{ attributes: { value: 2, stat_count: 1 } }];
+  const read = pagedServer("geoservices", "top-level transfer limit");
+  await using client = createHonua({ fetch: read });
+  const source = await client.open(addresses.geoservices);
+  const provider = createSourceAggregationProvider(source, {
+    fetch: async () => Response.json({ features: groups, exceededTransferLimit: true }),
+  });
+  const result = await provider.aggregate({ kind: "groupBy", field: "value" });
+  expect(result?.groups).toHaveLength(3);
+  expect(result?.totalCount).toBe(3);
+});
+
+it("reports a shortened OData collection page", async () => {
+  const fetch = pagedServer("odata", "OData count");
+  const page = await queryODataCollection({ baseUrl: "https://example.test", fetch }, "Roads");
+  expect(page.truncated).toBe(true);
+  const last = await queryODataCollection({ baseUrl: "https://example.test", fetch }, "Roads", { skip: 2 });
+  expect(last.truncated).toBe(false);
+});
