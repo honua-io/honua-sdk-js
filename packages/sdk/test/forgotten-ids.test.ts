@@ -1,0 +1,97 @@
+import { HonuaRateLimitError, type HonuaSource, createHonua } from "@honua/sdk";
+import { createOfflineQueue } from "@honua/sdk/offline";
+import { describe, expect, it } from "vitest";
+import { webStorage } from "./support/web-storage.js";
+
+const LAYER = "roads";
+const well = { type: "Feature" as const, id: "well-a", geometry: null, properties: {} };
+const deleteWell = { deletes: [well.id] };
+
+function setUp() {
+  const storage = webStorage();
+  const reload = () => createOfflineQueue({ storage });
+  const queue = reload();
+  const isForgotten = (opened = queue) => opened.followCreates(LAYER, deleteWell).hasForgottenId;
+  return { storage, queue, reload, isForgotten };
+}
+
+const failingWith = async (error: Error): Promise<HonuaSource> => {
+  const source = await createHonua().open({ id: LAYER, features: [] });
+  source.applyEdits = () => Promise.reject(error);
+  return source;
+};
+
+describe("the temporary id of a batch that was removed", () => {
+  it("is forgotten, because no server has the feature", () => {
+    const { queue, isForgotten } = setUp();
+    const { id } = queue.enqueue(LAYER, { adds: [well] });
+    expect(isForgotten()).toBe(false);
+    expect(queue.remove(id)).toBe(true);
+    expect(isForgotten()).toBe(true);
+  });
+
+  it("is kept when the server may have the feature", async () => {
+    const { queue, isForgotten } = setUp();
+    queue.remove(queue.enqueue(LAYER, { adds: [well] }, { mayBeApplied: true }).id);
+    expect(isForgotten()).toBe(false);
+  });
+
+  it("is kept while the batch is on its way to the server", async () => {
+    const { queue, isForgotten } = setUp();
+    const { id } = queue.enqueue(LAYER, { adds: [well] });
+    const source = await createHonua().open({ id: LAYER, features: [] });
+    source.applyEdits = async () => {
+      queue.remove(id);
+      throw new Error("no answer");
+    };
+    await expect(queue.replay(source)).rejects.toThrow("no answer");
+    expect(isForgotten()).toBe(false);
+  });
+
+  it("is kept while another batch creates the feature", () => {
+    const { queue, isForgotten } = setUp();
+    const { id } = queue.enqueue(LAYER, { adds: [well] });
+    queue.enqueue(LAYER, { adds: [well] });
+    queue.remove(id);
+    expect(isForgotten()).toBe(false);
+    expect(queue.followCreates(LAYER, deleteWell).waitsForCreate).toBe(true);
+  });
+
+  it("is not forgotten for another source, nor after a batch that only changed the feature", () => {
+    const { queue, isForgotten } = setUp();
+    queue.remove(queue.enqueue("paths", { adds: [well] }).id);
+    queue.remove(queue.enqueue(LAYER, deleteWell).id);
+    expect(isForgotten()).toBe(false);
+  });
+});
+
+describe("a forgotten temporary id after a reload", () => {
+  it.each(["clear", "remove"] as const)("stays forgotten after %s", (discard) => {
+    const { queue, reload, isForgotten } = setUp();
+    const { id } = queue.enqueue(LAYER, { adds: [well] });
+    queue[discard](discard === "remove" ? id : LAYER);
+    const reloaded = reload();
+    expect(isForgotten(reloaded)).toBe(true);
+    expect(reloaded.list()).toEqual([]);
+    expect(reloaded.unreadable()).toEqual([]);
+  });
+
+  it("names the new feature once it is used again", () => {
+    const { queue, reload, isForgotten } = setUp();
+    queue.enqueue(LAYER, { adds: [well] });
+    queue.clear();
+    const reloaded = reload();
+    reloaded.enqueue(LAYER, { adds: [well] });
+    expect(isForgotten(reload())).toBe(false);
+  });
+});
+
+it("a batch that the server refused as one too many is known not to be applied", async () => {
+  const { queue, isForgotten } = setUp();
+  queue.enqueue(LAYER, { adds: [well] });
+  await expect(queue.replay(await failingWith(new HonuaRateLimitError("later")))).rejects.toThrow("later");
+  expect(queue.list()).toMatchObject([{ edits: { adds: [well] } }]);
+  expect(queue.list()[0]).not.toHaveProperty("mayBeApplied");
+  queue.clear();
+  expect(isForgotten()).toBe(true);
+});

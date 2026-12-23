@@ -758,5 +758,35 @@
       "file": "packages/sdk/test/local-crs.test.ts",
       "name": "a box with heights selects by its sides: GeoParquet"
     }
+  },
+  {
+    "name": "Removing a batch keeps the temporary ids that it would have created",
+    "file": "packages/sdk/src/offline/assigned-ids.ts",
+    "search": "  if (!isUnapplied(record, records)) return;",
+    "replacement": "  return;",
+    "test": {
+      "file": "packages/sdk/test/forgotten-ids.test.ts",
+      "name": "the temporary id of a batch that was removed is forgotten, because no server has the feature"
+    }
+  },
+  {
+    "name": "A batch that the server refused as one too many counts as possibly applied",
+    "file": "packages/sdk/src/offline/replay.ts",
+    "search": "error.kind === \"rate_limit\" || ",
+    "replacement": "",
+    "test": {
+      "file": "packages/sdk/test/forgotten-ids.test.ts",
+      "name": "a batch that the server refused as one too many is known not to be applied"
+    }
+  },
+  {
+    "name": "A new row in memory gets the id of a later row in the same batch",
+    "file": "packages/sdk/src/feature-source.ts",
+    "search": "    for (const { id } of edits.adds ?? []) ids.reserve(id);\n",
+    "replacement": "",
+    "test": {
+      "file": "packages/sdk/test/memory-source.test.ts",
+      "name": "ids of features that are added without one leave room for the ids that the application gives in the same batch"
+    }
   }
 ]

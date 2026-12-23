@@ -34,4 +34,23 @@ describe("ids of features that are added without one", () => {
     const { adds } = await source.applyEdits({ adds: [row("9007199254740993"), row()] });
     expect(adds.map(({ id }) => id)).toEqual(["9007199254740993", "9007199254740994"]);
   });
+
+  it("leave room for the ids that the application gives in the same batch", async () => {
+    const source = await openRows([]);
+    const { adds } = await source.applyEdits({ adds: [row(), row(1), row(), row("7")] });
+    expect(adds.map(({ id }) => id)).toEqual([8, 1, 9, "7"]);
+  });
+});
+
+describe("an addition with an id that is taken", () => {
+  it.each<[string, readonly number[], readonly Row[]]>([
+    ["by a stored row", [1], [row(1)]],
+    ["by the same batch", [], [row(1), row(1)]],
+  ])("%s fails, and nothing is stored", async (_kind, stored, adds) => {
+    const source = await openRows(stored);
+    const result = await source.applyEdits({ adds });
+    expect(result.committed).toBe(false);
+    expect(result.adds.at(-1)).toEqual({ id: 1, success: false, error: "Feature id is already in use" });
+    expect(await source.count()).toBe(stored.length);
+  });
 });

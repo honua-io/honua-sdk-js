@@ -84,20 +84,22 @@ const loadMemoryQuery = () => import("./memory-query.js");
 /** Gives a new feature the whole number after the largest one that is an id, or its digits above 2^53. */
 function createIdAllocator(store: readonly QueryFeature[]) {
   let nextId = 1n;
-  const skip = (id: unknown) => {
+  const reserve = (id: unknown) => {
     const isWhole = typeof id === "string" ? /^\d+$/.test(id) : Number.isInteger(id);
     const used = isWhole ? BigInt(id as string | number) : 0n;
     if (used >= nextId) nextId = used + 1n;
   };
-  for (const { id } of store) skip(id);
-  return (id: number | string = cellValue(nextId) as number | string) => {
-    skip(id);
+  for (const { id } of store) reserve(id);
+  const allocate = () => {
+    const id = cellValue(nextId) as number | string;
+    reserve(id);
     return id;
   };
+  return { reserve, allocate };
 }
 
 function memoryEditor<P extends Props>(store: QueryFeature<P>[]): HonuaSource<P>["applyEdits"] {
-  const allocate = createIdAllocator(store);
+  const ids = createIdAllocator(store);
   return async (input, options = {}) => {
     const rollbackOnFailure = options.rollbackOnFailure ?? true;
     const edits = resolveUpdateIds({
@@ -107,17 +109,22 @@ function memoryEditor<P extends Props>(store: QueryFeature<P>[]): HonuaSource<P>
     });
     const snapshot = rollbackOnFailure ? store.slice() : undefined;
     let failed = false;
+    const fail = (id: string | number | undefined, error: string): EditItemResult => {
+      failed = true;
+      return { id, success: false, error };
+    };
     const mutate = (id: string | number | undefined, fn: (idx: number) => void): EditItemResult => {
       const idx = store.findIndex((f) => f.id === id);
-      if (idx < 0) {
-        failed = true;
-        return { id, success: false, error: "Feature not found" };
-      }
+      if (idx < 0) return fail(id, "Feature not found");
       fn(idx);
       return { id, success: true };
     };
+    for (const { id } of edits.adds ?? []) ids.reserve(id);
+    const taken = new Set(store.map(({ id }) => id));
     const adds = (edits.adds ?? []).map((item) => {
-      const id = allocate(item.id);
+      if (item.id != null && taken.has(item.id)) return fail(item.id, "Feature id is already in use");
+      const id = item.id ?? ids.allocate();
+      taken.add(id);
       store.push({ ...item, id });
       return { id, success: true };
     });

@@ -4,7 +4,7 @@
  */
 
 import type { FeatureEdits } from "../types.js";
-import { clearQueue, followEarlierCreates, prepareUnqueued, releaseReusedIds } from "./assigned-ids.js";
+import { clearQueue, followEarlierCreates, prepareUnqueued, releaseReusedIds, removeBatch } from "./assigned-ids.js";
 import {
   type QueuedEditBatch,
   type UnreadableQueueEntry,
@@ -37,7 +37,7 @@ export interface OfflineEditQueue {
   /**
    * Prepare edits that are sent without the queue. They get the IDs that the server gave to features created through
    * the queue. While `waitsForCreate` is true, such a feature is not created yet: enqueue the edits instead. When
-   * `hasForgottenId` is true, they change a feature by a temporary ID that `clear` forgot: load the feature again. An
+   * `hasForgottenId` is true, they change a feature by a temporary ID that `clear` or `remove` forgot: load the feature again. An
    * ID is not forgotten when the server may have created the feature with it.
    */
   followCreates<P extends Record<string, unknown>>(
@@ -49,7 +49,7 @@ export interface OfflineEditQueue {
   /** Stored data that could not be read as an edit batch. */
   unreadable(): readonly UnreadableQueueEntry[];
   size(sourceId?: string): number;
-  /** Remove one batch or one unreadable entry. */
+  /** Remove one batch, and forget the features it would have created, or remove one unreadable entry. */
   remove(id: string): boolean;
   /**
    * Send every batch that does not depend on an unfinished one. A batch that fails stays queued, and the first
@@ -89,11 +89,11 @@ export function createOfflineQueue(options: OfflineQueueOptions = {}): OfflineEd
     unreadable: records.unreadable,
     size: (sourceId) => list(sourceId).length,
     remove(id) {
-      const batchKey = records.list().find(({ batch }) => batch.id === id)?.key;
-      const key = batchKey ?? records.unreadable().find((entry) => entry.id === id)?.id;
-      if (key === undefined) return false;
-      records.remove(key);
-      return true;
+      const record = records.list().find(({ batch }) => batch.id === id);
+      const isUnreadable = !record && records.unreadable().some((entry) => entry.id === id);
+      if (record) removeBatch(record, records);
+      else if (isUnreadable) records.remove(id);
+      return Boolean(record) || isUnreadable;
     },
     replay,
     flush: replay,
