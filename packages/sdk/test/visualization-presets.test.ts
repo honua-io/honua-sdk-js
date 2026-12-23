@@ -420,6 +420,21 @@ describe("rows of a mounted map", () => {
     await mounted.dispose();
   });
 
+  it("takes rows for a layer that is still being added", async () => {
+    const mock = createMockMapLibre();
+    await using honua = createHonua();
+    const mounted = await honua.mount({} as HTMLElement, { source: { id: "gauges", features: [] }, maplibre: mock });
+    const wells = await honua.open({ id: "wells", features: SAMPLE_POINTS });
+    const adding = mounted.addLayer(wells, { visualization: { kind: "choropleth", field: "rainfall" } });
+    mounted.setFeatures([SAMPLE_POINTS[1]], "wells");
+    await adding;
+    expect(mock.sources.get("wells").data.features).toEqual([SAMPLE_POINTS[1]]);
+    expect(mock.layers.has("wells-choropleth-circle")).toBe(true);
+    await mounted.dispose();
+  });
+});
+
+describe("categories of a mounted map", () => {
   it("keeps the color of a category when the rows change", async () => {
     const mock = createMockMapLibre();
     await using honua = createHonua();
@@ -436,19 +451,6 @@ describe("rows of a mounted map", () => {
     mounted.setFeatures([]);
     mounted.setFeatures(rowsOf("CCCBB"));
     expect(color()).toContain('"B","#222","C","#333"');
-    await mounted.dispose();
-  });
-
-  it("takes rows for a layer that is still being added", async () => {
-    const mock = createMockMapLibre();
-    await using honua = createHonua();
-    const mounted = await honua.mount({} as HTMLElement, { source: { id: "gauges", features: [] }, maplibre: mock });
-    const wells = await honua.open({ id: "wells", features: SAMPLE_POINTS });
-    const adding = mounted.addLayer(wells, { visualization: { kind: "choropleth", field: "rainfall" } });
-    mounted.setFeatures([SAMPLE_POINTS[1]], "wells");
-    await adding;
-    expect(mock.sources.get("wells").data.features).toEqual([SAMPLE_POINTS[1]]);
-    expect(mock.layers.has("wells-choropleth-circle")).toBe(true);
     await mounted.dispose();
   });
 });

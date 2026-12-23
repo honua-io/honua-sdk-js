@@ -190,15 +190,38 @@ function resolvePreset(options: Pick<MountOptions, "style" | "visualization">): 
 
 type LayerOptions = Omit<MountOptions, "source" | "center" | "zoom" | "basemap" | "maplibre">;
 
-interface MountedSource {
+/** What the map holds of one source: its rows, its style and its layers. */
+class MountedSource {
   rows?: MountedRows;
-  layerIds: string[];
-  layerCleanups: Array<() => void>;
+  layerIds: string[] = [];
+  layerCleanups: Array<() => void> = [];
   lastFc?: FeatureCollection;
-  preset?: VisualizationPreset;
-  /** The colors that the categories of the preset have on the map. */
-  categoryColors: CategoryColors;
-  readonly layerOpts: LayerOptions;
+  #preset: VisualizationPreset | undefined;
+  /** The colors that the categories have on the map. */
+  #categoryColors: CategoryColors = {};
+
+  constructor(
+    readonly id: string,
+    readonly layerOpts: LayerOptions,
+  ) {
+    this.#preset = resolvePreset(layerOpts);
+  }
+
+  get preset(): VisualizationPreset | undefined {
+    return this.#preset;
+  }
+
+  set preset(preset: VisualizationPreset | undefined) {
+    this.#preset = preset;
+    this.#categoryColors = {};
+  }
+
+  /** The layers for the rows that the source has now. */
+  describeLayers(): readonly Record<string, unknown>[] {
+    const preset = hydratePresetFromFeatures(this.#preset, this.lastFc?.features, this.#categoryColors);
+    if (preset && "categories" in preset && preset.categories) this.#categoryColors = preset.categories;
+    return buildVisualizationLayers(this.id, preset);
+  }
 }
 
 /** Whether the map is still there. The app can dispose it while a source is being added to it. */
@@ -264,19 +287,11 @@ export async function mountMap(
 
   const attachLayerInteractions = layerInteractions(map, maplibre, bus);
 
-  /** The layers of a source for the rows that it has now. */
-  function layersOf(sourceId: string): readonly Record<string, unknown>[] {
-    const entry = mountedSources.get(sourceId)!;
-    const preset = hydratePresetFromFeatures(entry.preset, entry.lastFc?.features, entry.categoryColors);
-    if (preset && "categories" in preset && preset.categories) entry.categoryColors = preset.categories;
-    return buildVisualizationLayers(sourceId, preset);
-  }
-
-  function addVizLayers(sourceId: string): string[] {
+  function addVizLayers(source: MountedSource): string[] {
     const ids: string[] = [];
     if (typeof map.addLayer !== "function") return ids;
     const labelBeforeId = findFirstLabelLayerId(map);
-    for (const spec of layersOf(sourceId)) {
+    for (const spec of source.describeLayers()) {
       const below = spec.type === "fill" || spec.type === "line" || spec.type === "heatmap";
       map.addLayer(spec, below ? labelBeforeId : undefined);
       ids.push(String(spec.id));
@@ -290,13 +305,7 @@ export async function mountMap(
     if (mountedSources.has(sourceId) || map.getSource?.(sourceId)) {
       throw new HonuaValidationError(`Source id "${sourceId}" is already on the map. Open the source with another id`);
     }
-    const entry: MountedSource = {
-      layerIds: [],
-      layerCleanups: [],
-      preset: resolvePreset(layerOpts),
-      categoryColors: {},
-      layerOpts,
-    };
+    const entry = new MountedSource(sourceId, layerOpts);
     mountedSources.set(sourceId, entry);
     try {
       if (source.protocol === "pmtiles" && source.url) await mountArchiveTiles(source, entry);
@@ -378,8 +387,8 @@ export async function mountMap(
   }
 
   /** Work out the classes and sizes again for the rows that the source has now. */
-  function repaint(sourceId: string): void {
-    for (const { id, paint } of layersOf(sourceId))
+  function repaint(source: MountedSource): void {
+    for (const { id, paint } of source.describeLayers())
       for (const [name, value] of Object.entries(paint ?? {})) map.setPaintProperty?.(String(id), name, value);
   }
 
@@ -391,11 +400,11 @@ export async function mountMap(
     const shown = map.getSource?.(sourceId);
     if (shown) {
       shown.setData?.(drawable);
-      if (entry.preset) repaint(sourceId);
+      if (entry.preset) repaint(entry);
       return;
     }
     map.addSource?.(sourceId, { type: "geojson", data: drawable, ...clusterOptsFor(entry.preset) });
-    entry.layerIds = addVizLayers(sourceId);
+    entry.layerIds = addVizLayers(entry);
     entry.layerCleanups = attachLayerInteractions(sourceId, entry.layerIds, entry.layerOpts);
   }
 
@@ -453,8 +462,7 @@ export async function mountMap(
       }
 
       entry.preset = nextPreset;
-      entry.categoryColors = {};
-      const nextLayerIds = addVizLayers(targetSourceId);
+      const nextLayerIds = addVizLayers(entry);
       entry.layerIds = nextLayerIds;
       entry.layerCleanups = attachLayerInteractions(targetSourceId, nextLayerIds, entry.layerOpts);
     },
