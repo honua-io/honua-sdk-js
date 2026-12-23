@@ -1,3 +1,4 @@
+import { LOOKS_LIKE_SERVER_ID } from "../edit-batches.js";
 import type { FeatureEdits } from "../types.js";
 import { HonuaOfflineStorageError, type OfflineStorageLike, type RecordStore, createRecordStore } from "./storage.js";
 
@@ -10,6 +11,8 @@ export interface QueuedEditBatch<P extends Record<string, unknown> = Record<stri
   readonly createdAt: string;
   /** Check the server state and remove this batch manually before replaying any outstanding rows. */
   readonly needsReconciliation?: boolean;
+  /** An attempt to apply this batch got no answer, so the server may hold its changes. */
+  readonly mayBeApplied?: boolean;
 }
 
 /** Stored data that is not an edit batch. It is kept as it was found until `remove(id)`. */
@@ -59,6 +62,7 @@ function createAssignedIdRecords(store: RecordStore) {
   const group = (sourceId?: string) => (sourceId ? `ids/${encodeURIComponent(sourceId)}:` : "ids/");
   const keyOf = (sourceId: string, temporaryId: string) =>
     `${store.prefix}${group(sourceId)}${encodeURIComponent(temporaryId)}`;
+  const forgottenKeys = new Set<string>();
   return {
     read(sourceId: string, temporaryId: string): AssignedId | undefined {
       const value = store.read(keyOf(sourceId, temporaryId));
@@ -70,9 +74,25 @@ function createAssignedIdRecords(store: RecordStore) {
     },
     save: (sourceId: string, temporaryId: string, assigned: AssignedId) =>
       store.write(keyOf(sourceId, temporaryId), JSON.stringify(assigned)),
-    forget: (sourceId: string, temporaryId: string) => store.remove(keyOf(sourceId, temporaryId)),
-    clear(sourceId?: string): void {
-      for (const key of store.keys(group(sourceId))) store.remove(key);
+    forget(sourceId: string, temporaryId: string): void {
+      store.remove(keyOf(sourceId, temporaryId));
+      this.reuse(sourceId, temporaryId);
+    },
+    /** Whether a cleared queue knew this temporary ID, so that no server can find the feature by it. */
+    isForgotten: (sourceId: string, temporaryId: string) => forgottenKeys.has(keyOf(sourceId, temporaryId)),
+    /** The ID names a new feature from now on. */
+    reuse: (sourceId: string, temporaryId: string) => void forgottenKeys.delete(keyOf(sourceId, temporaryId)),
+    /** Forget the created features, and those that the server certainly does not have. */
+    clear(unapplied: readonly BatchRecord[], sourceId?: string): void {
+      const unappliedKeys = unapplied.flatMap(({ batch }) =>
+        (batch.edits.adds ?? [])
+          .map(({ id }) => String(id ?? ""))
+          .filter((id) => id && !LOOKS_LIKE_SERVER_ID.test(id))
+          .map((id) => keyOf(batch.sourceId, id)),
+      );
+      const assignedKeys = store.keys(group(sourceId));
+      for (const key of assignedKeys) store.remove(key);
+      for (const key of [...unappliedKeys, ...assignedKeys]) forgottenKeys.add(key);
     },
   };
 }
@@ -99,6 +119,8 @@ export function createBatchRecords(storageKey: string, storage?: OfflineStorageL
   return {
     shared: store.shared,
     assignedIds: createAssignedIdRecords(store),
+    /** Keys of the batches that wait for an answer of the server. */
+    beingSent: new Set<string>(),
     keys: () => store.keys(),
     read,
     list,
