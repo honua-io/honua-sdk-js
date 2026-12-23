@@ -12,8 +12,8 @@ import {
 import { createSourceAggregationProvider } from "@honua/sdk/analytics";
 import { queryAll } from "@honua/sdk/query";
 import type { WidgetAggregationProvider } from "@honua/ui";
-import type { Feature, Geometry, Polygon } from "geojson";
-import { expect, it, vi } from "vitest";
+import type { BBox, Feature, Geometry, Polygon } from "geojson";
+import { describe, expect, it, vi } from "vitest";
 
 type SourceProtocol = HonuaSource["protocol"];
 
@@ -421,4 +421,69 @@ it.each([
   const provider = createSourceAggregationProvider(source);
   await expect(provider.aggregate({ kind: "sum", field: "value" })).rejects.toBeInstanceOf(expected);
   expect(query).not.toHaveBeenCalled();
+});
+
+const OTHER_POLYGON: Polygon = {
+  type: "Polygon",
+  coordinates: [
+    [
+      [-157.9, 21.2],
+      [-157.8, 21.2],
+      [-157.8, 21.3],
+      [-157.9, 21.2],
+    ],
+  ],
+};
+const twoShapes = { spatialFilters: [STUDY_POLYGON, OTHER_POLYGON] };
+const kinds = ["count", "sum", "groupBy", "histogram", "timeseries"] as const;
+
+describe("a request with several areas", () => {
+  it.each(kinds)("refuses two shapes for %s instead of dropping one", async (kind) => {
+    const fetch = vi.fn();
+    const { source, query, count } = createSpySource({ fetch });
+    const provider = createSourceAggregationProvider(source);
+    await expect(provider.aggregate({ kind, field: "value", ...twoShapes })).rejects.toMatchObject({
+      code: "honua.capability.unsupported",
+    });
+    for (const request of [fetch, query, count]) expect(request).not.toHaveBeenCalled();
+  });
+
+  it("refuses two shapes for a page of rows", async () => {
+    const { source, query } = createSpySource();
+    const provider = createSourceAggregationProvider(source);
+    await expect(provider.queryPage({ offset: 0, limit: 5, ...twoShapes })).rejects.toMatchObject({
+      code: "honua.capability.unsupported",
+    });
+    expect(query).not.toHaveBeenCalled();
+  });
+
+  it("ignores the shapes when the request ignores filters", async () => {
+    const { source } = createSpySource({ countValue: 9 });
+    const provider = createSourceAggregationProvider(source);
+    expect(await provider.aggregate({ kind: "count", ignoreFilters: true, ...twoShapes })).toMatchObject({ value: 9 });
+  });
+});
+
+describe("the area of server statistics", () => {
+  it("is not left out when an extent comes with a shape", async () => {
+    const fetch = vi.fn(async () => makeJsonResponse({ features: [{ attributes: { STAT_VALUE: 1, STAT_COUNT: 1 } }] }));
+    const { source, query } = createSpySource({ fetch });
+    const provider = createSourceAggregationProvider(source);
+    const extent: BBox = [-158, 21, -157, 22];
+    await provider.aggregate({ kind: "sum", field: "value", extent, spatialFilters: [STUDY_POLYGON] });
+    expect(fetch).not.toHaveBeenCalled();
+    expect(query.mock.calls[0][0]).toMatchObject({ bbox: extent, intersects: STUDY_POLYGON });
+  });
+
+  it.each([
+    ["an extent", { extent: [-158, 21, -157, 22] as BBox }, "esriGeometryEnvelope"],
+    ["a shape", { spatialFilters: [STUDY_POLYGON] }, "esriGeometryPolygon"],
+  ])("names the kind of shape for %s", async (_name, area, geometryType) => {
+    const fetch = vi.fn(async (_input: RequestInfo | URL) =>
+      makeJsonResponse({ features: [{ attributes: { STAT_VALUE: 1, STAT_COUNT: 1 } }] }),
+    );
+    const { source } = createSpySource({ fetch });
+    await createSourceAggregationProvider(source).aggregate({ kind: "sum", field: "value", ...area });
+    expect(new URL(String(fetch.mock.calls[0][0])).searchParams.get("geometryType")).toBe(geometryType);
+  });
 });
