@@ -8,6 +8,7 @@ import {
   buildTerrainDemSource,
   buildTerrainHillshadeLayer,
   findFirstLabelLayerId,
+  fitPresetToRows,
   geometryForPreset,
   interpolateFeatureTemplate,
   resolveFeatureCategoryMap,
@@ -27,6 +28,7 @@ const DEM_SOURCE_ID = "honua-terrain-dem";
 const HILLSHADE_LAYER_ID = "honua-terrain-hillshade";
 const DRAW_SOURCE_ID = "honua-draw-src";
 const PRIMARY_SOURCE_ID = "honua-primary";
+const INTERACTIVE_PRIMARY_LAYERS = ["fill", "extrusion", "point"].map((part) => `${PRIMARY_SOURCE_ID}-${part}`);
 const DRAW_LAYER_SPECS = [
   ["fill", "fill", ["==", ["geometry-type"], "Polygon"], { "fill-color": "#0b6e8c", "fill-opacity": 0.2 }],
   [
@@ -103,9 +105,9 @@ export class MapGlLayerManager {
     this.#host = host;
   }
 
+  /** Forget what a style had. The handlers stay with the map. */
   reset(): void {
     this.#primaryLayerIds = [];
-    this.#boundLayerIds.clear();
     this.#lastVizKey = this.#lastOrderKey = this.#terrainDemUrl = "";
     this.#clusterEnabled = false;
   }
@@ -250,22 +252,19 @@ export class MapGlLayerManager {
     const map = this.#host.ml!;
     const bridge = this.#host.glBridge;
     this.#boundLayerIds.add(layerId);
-    for (const targetLayerId of layerIds) {
-      if (!map.getLayer?.(targetLayerId)) continue;
-      map.on?.("click", targetLayerId, (event: MapEventPayload) => {
-        if (bridge.noCk()) return;
-        const hit = event?.features?.[0];
-        const featureIndex = Number((hit?.properties as Record<string, unknown> | null)?.__honuaLayerIndex);
-        const original = Number.isInteger(featureIndex)
-          ? bridge.sn()?.layers.find((entry) => entry.id === layerId)?.features?.[featureIndex]
-          : hit;
-        const coord = event?.lngLat;
-        const lngLat = coord ? ([Number(coord.lng), Number(coord.lat)] as [number, number]) : undefined;
-        if (original) this.#host.emit("honua:layer-click", { layerId, feature: original, lngLat });
-      });
-      map.on?.("mousemove", targetLayerId, () => this.#setCursor("pointer"));
-      map.on?.("mouseleave", targetLayerId, () => this.#setCursor(""));
-    }
+    map.on?.("click", layerIds, (event: MapEventPayload) => {
+      if (bridge.noCk()) return;
+      const hit = event?.features?.[0];
+      const featureIndex = Number((hit?.properties as Record<string, unknown> | null)?.__honuaLayerIndex);
+      const original = Number.isInteger(featureIndex)
+        ? bridge.sn()?.layers.find((entry) => entry.id === layerId)?.features?.[featureIndex]
+        : hit;
+      const coord = event?.lngLat;
+      const lngLat = coord ? ([Number(coord.lng), Number(coord.lat)] as [number, number]) : undefined;
+      if (original) this.#host.emit("honua:layer-click", { layerId, feature: original, lngLat });
+    });
+    map.on?.("mousemove", layerIds, () => this.#setCursor("pointer"));
+    map.on?.("mouseleave", layerIds, () => this.#setCursor(""));
   }
 
   #wrapGhostFeature(feature: Feature, index: number, wrapCtx: PrimaryWrapContext): Feature {
@@ -300,9 +299,10 @@ export class MapGlLayerManager {
   #buildPrimaryFc(
     snapshot: ExplorationSnapshot,
     syncCtx: OverlaySyncContext,
-    viz: VisualizationPreset | null,
+    preset: VisualizationPreset | null,
   ): FeatureCollection {
     const host = this.#host;
+    const viz = fitPresetToRows(preset, snapshot.allFeatures);
     const primaryLayer = snapshot.layers.find((entry) => entry.kind === "primary");
     const colorField = host.ga("color-field") ?? snapshot.colorField;
     const activeFeatures = host.followsSlice("filters") ? snapshot.features : snapshot.allFeatures;
@@ -334,7 +334,7 @@ export class MapGlLayerManager {
     const primaryFc = this.#buildPrimaryFc(snapshot, syncCtx, viz);
     if (!map.getSource?.(PRIMARY_SOURCE_ID) || this.#clusterEnabled !== wantCluster || this.#lastVizKey !== vizKey) {
       this.#rebuildPrimary(primaryFc, viz, syncCtx.theme);
-      this.#bindPrimaryEvents(this.#host.ga("tooltip"));
+      if (!this.#boundLayerIds.has(PRIMARY_SOURCE_ID)) this.#bindPrimaryEvents();
       this.syncDraw();
       this.#lastVizKey = vizKey;
     } else map.getSource?.(PRIMARY_SOURCE_ID)?.setData?.(primaryFc);
@@ -365,7 +365,8 @@ export class MapGlLayerManager {
     }
   }
 
-  #bindPrimaryEvents(tooltipTemplate: string | null): void {
+  #bindPrimaryEvents(): void {
+    this.#boundLayerIds.add(PRIMARY_SOURCE_ID);
     const host = this.#host;
     const map = host.ml!;
     const bridge = host.glBridge;
@@ -376,30 +377,28 @@ export class MapGlLayerManager {
       return id ? bridge.sn()?.features.find((feat, idx) => bridge.fid(feat, idx) === id) : undefined;
     };
     const tooltipEl = host.glDom.tt;
-    for (const layerId of ["honua-primary-fill", "honua-primary-extrusion", "honua-primary-point"]) {
-      if (!map.getLayer?.(layerId)) continue;
-      map.on?.("click", layerId, (event: MapEventPayload) => {
-        const original = bridge.noCk() ? undefined : pickFeature(event);
-        if (original) bridge.onSel(original);
-      });
-      map.on?.("mousemove", layerId, (event: MapEventPayload) => {
-        if (bridge.isDrw()) return this.#setCursor("crosshair");
-        const original = pickFeature(event);
-        if (!original) return this.#setCursor("");
-        this.#setCursor("pointer");
-        host.cx?.hoverFeature(original, host.ao);
-        if (tooltipEl && tooltipTemplate) {
-          tooltipEl.innerHTML = interpolateFeatureTemplate(tooltipTemplate, original);
-          tooltipEl.style.left = `${event.point?.x ?? 20}px`;
-          tooltipEl.style.top = `${event.point?.y ?? 20}px`;
-          tooltipEl.hidden = false;
-        }
-      });
-      map.on?.("mouseleave", layerId, () => {
-        this.#setCursor("");
-        if (tooltipEl) tooltipEl.hidden = true;
-        host.cx?.hoverFeature(null, host.ao);
-      });
-    }
+    map.on?.("click", INTERACTIVE_PRIMARY_LAYERS, (event: MapEventPayload) => {
+      const original = bridge.noCk() ? undefined : pickFeature(event);
+      if (original) bridge.onSel(original);
+    });
+    map.on?.("mousemove", INTERACTIVE_PRIMARY_LAYERS, (event: MapEventPayload) => {
+      if (bridge.isDrw()) return this.#setCursor("crosshair");
+      const original = pickFeature(event);
+      if (!original) return this.#setCursor("");
+      this.#setCursor("pointer");
+      host.cx?.hoverFeature(original, host.ao);
+      const template = host.ga("tooltip");
+      if (tooltipEl && template) {
+        tooltipEl.innerHTML = interpolateFeatureTemplate(template, original);
+        tooltipEl.style.left = `${event.point?.x ?? 20}px`;
+        tooltipEl.style.top = `${event.point?.y ?? 20}px`;
+        tooltipEl.hidden = false;
+      }
+    });
+    map.on?.("mouseleave", INTERACTIVE_PRIMARY_LAYERS, () => {
+      this.#setCursor("");
+      if (tooltipEl) tooltipEl.hidden = true;
+      host.cx?.hoverFeature(null, host.ao);
+    });
   }
 }

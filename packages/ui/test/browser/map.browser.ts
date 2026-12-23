@@ -2,8 +2,10 @@ import type { HonuaExplorationElement, HonuaMapElement } from "@honua/ui";
 import type { Page } from "@playwright/test";
 import type { Map as MapLibreMap } from "maplibre-gl";
 import { beforeEach, expect, it } from "vitest";
+import { pointLayer } from "../../../sdk/test/support/point-layer.js";
+import { openDashboard } from "./dashboard-page.js";
 import { BACKGROUND_LAYER } from "./open-page.js";
-import { ORIGIN, openPageForEachTest } from "./page-suite.js";
+import { ORIGIN, openPageForEachTest, serveLayer } from "./page-suite.js";
 import type {} from "./page.js";
 
 type Position = [number, number];
@@ -270,4 +272,117 @@ it("releases the map when it leaves the page and starts again when it returns", 
   await clickAt(PLACES.Station);
   await expect.poll(async () => (await snapshot()).selected).toBe("Station");
   expect(await eventsNamed("honua:map-click")).toHaveLength(1);
+});
+
+/** What the map shows of a style: for each amount, the value that the map gives its symbols. */
+const drawnByAmount = (property: "__honuaColor" | "__honuaRadius") =>
+  page.locator("honua-map").evaluate((element, name) => {
+    const { map } = element as MapElement;
+    const drawn = map.queryRenderedFeatures({ layers: ["honua-primary-point"] });
+    return Object.fromEntries(drawn.map(({ properties }) => [properties.amount, properties[name]]));
+  }, property);
+
+async function showRemoteLayer(attributes: string, rowCount = 600): Promise<void> {
+  await serveLayer(page, pointLayer(rowCount));
+  await openDashboard(page, `<honua-map style="${MAP_STYLE}" ${attributes}></honua-map>`);
+  await mapIsStill();
+}
+
+it("colors a remote layer by the classes of its own rows", async () => {
+  await showRemoteLayer('preset="choropleth" field="amount" palette="#111111,#222222,#333333,#444444,#555555"');
+  const colors = await drawnByAmount("__honuaColor");
+  // Every amount from 0 to 99 is as frequent as the others, so that the classes begin at 20, 40, 60 and 80.
+  expect([0, 19, 20, 39, 40, 59, 60, 79, 80, 99].map((amount) => colors[amount])).toEqual([
+    ..."1122334455".split("").map((digit) => `#${digit.repeat(6)}`),
+  ]);
+});
+
+it("works out the sizes again when other rows arrive", async () => {
+  await showRemoteLayer('preset="proportional-symbol" field="amount"');
+  const sizes = await drawnByAmount("__honuaRadius");
+  expect([sizes[0], sizes[99]]).toEqual([5, 22]);
+  await page.evaluate(() => {
+    const features = [1_000, 2_000].map((amount, index) => ({
+      type: "Feature" as const,
+      id: index,
+      geometry: { type: "Point" as const, coordinates: [index * 10, 0] },
+      properties: { amount },
+    }));
+    dashboard.context.setFeatures(features);
+  });
+  await expect.poll(() => drawnByAmount("__honuaRadius")).toEqual({ 1000: 5, 2000: 22 });
+});
+
+it("shows the world until there is data, and then the data", async () => {
+  await page.evaluate((style) => {
+    document.body.innerHTML = `<honua-exploration><honua-map style="${style}"></honua-map></honua-exploration>`;
+  }, MAP_STYLE);
+  await mapIsStill();
+  const view = () => inMap(({ map }) => [...map.getCenter().toArray(), map.getZoom()].map(Math.round));
+  expect(await view()).toEqual([0, 0, 0]);
+  await page.locator("honua-exploration").evaluate((element) => {
+    const at = (id: number, coordinates: Position) => ({
+      type: "Feature" as const,
+      id,
+      geometry: { type: "Point" as const, coordinates },
+      properties: {},
+    });
+    (element as HonuaExplorationElement).context.setFeatures([at(1, [10, 50]), at(2, [12, 51])]);
+  });
+  await expect.poll(async () => (await view()).slice(0, 2)).toEqual([11, 51]);
+});
+
+it("keeps the camera of the caller when the data arrives", async () => {
+  await showRemoteLayer('center="20,10" zoom="6"');
+  expect(await inMap(({ map }) => [...map.getCenter().toArray(), map.getZoom()])).toEqual([20, 10, 6]);
+});
+
+it("sends one event for a click after many changes of style and place", async () => {
+  await showMap('on-select="notify:info:Chosen" center="11,50.4" zoom="7"');
+  const readings = () =>
+    page.locator("honua-exploration").evaluate((element) => {
+      const { alerts } = (element as HonuaExplorationElement).context.getSnapshot();
+      return { chosen: alerts.length, clicks: (globalThis as any).layerClicks };
+    });
+  await page.locator("honua-exploration").evaluate((element) => {
+    Object.assign(globalThis, { layerClicks: 0 });
+    document.addEventListener("honua:layer-click", () => {
+      (globalThis as any).layerClicks += 1;
+    });
+    const square: Position[] = [
+      [10.2, 50.2],
+      [10.8, 50.2],
+      [10.8, 50.8],
+      [10.2, 50.8],
+      [10.2, 50.2],
+    ];
+    const zone = { type: "Feature" as const, geometry: { type: "Polygon" as const, coordinates: [square] } };
+    const { context } = element as HonuaExplorationElement;
+    context.registerLayer({
+      id: "zone",
+      label: "Zone",
+      kind: "zone",
+      visible: true,
+      interactive: true,
+      features: [{ ...zone, properties: {} }],
+    });
+  });
+  for (const basemap of ["dark", "light", "dark", "light", "dark"]) {
+    const before = (await eventsNamed("honua-style-ready")).length;
+    await inMap((element) => {
+      const parent = element.parentElement!;
+      element.remove();
+      parent.append(element);
+    });
+    await expect.poll(async () => (await eventsNamed("honua-style-ready")).length).toBeGreaterThan(before);
+    await page.locator("honua-map").evaluate((element, name) => element.setAttribute("basemap", name), basemap);
+    await expect.poll(async () => (await eventsNamed("honua-style-ready")).length).toBeGreaterThan(before + 1);
+    await mapIsStill();
+  }
+  await clickAt(EMPTY_SPOT);
+  await expect.poll(readings).toEqual({ chosen: 0, clicks: 1 });
+  await clickAt(PLACES.Market);
+  await expect.poll(async () => (await snapshot()).selected).toBe("Market");
+  await page.waitForTimeout(300);
+  expect(await readings()).toEqual({ chosen: 1, clicks: 1 });
 });

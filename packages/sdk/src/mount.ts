@@ -1,5 +1,6 @@
 import type { BBox, Feature, FeatureCollection } from "geojson";
 import { basemapReady } from "./basemap-ready.js";
+import { fitPresetToRows } from "./cartography/color.js";
 import { HonuaValidationError } from "./errors.js";
 import { type HonuaEventBus, createChildBus } from "./events.js";
 import { computeFeaturesBBox, hasGeometry } from "./filter.js";
@@ -160,26 +161,7 @@ function hydratePresetFromFeatures(
       return { ...preset, categories: buildTopCategories(counts, preset.palette, MAX_QUALITATIVE_CATEGORIES) };
     }
   }
-  if ((preset.kind === "choropleth" || preset.kind === "extrusion") && !preset.breaks?.length && !preset.values) {
-    const field = preset.kind === "choropleth" ? preset.field : (preset.colorField ?? preset.heightField);
-    const normalizeBy = preset.kind === "choropleth" ? preset.normalizeBy : undefined;
-    const vals: number[] = [];
-    for (const f of features) {
-      const props = f.properties as Record<string, unknown> | null;
-      const raw = props?.[field];
-      const num =
-        typeof raw === "number" ? raw : raw === null || raw === undefined || raw === "" ? Number.NaN : Number(raw);
-      if (!Number.isFinite(num)) continue;
-      if (normalizeBy) {
-        const denom = Number(props?.[normalizeBy]);
-        if (Number.isFinite(denom) && denom > 0) vals.push(num / denom);
-      } else {
-        vals.push(num);
-      }
-    }
-    if (vals.length > 0) return { ...preset, values: vals };
-  }
-  return preset;
+  return fitPresetToRows(preset, features);
 }
 
 function clusterOptsFor(preset?: VisualizationPreset): Record<string, unknown> {
@@ -350,6 +332,13 @@ export async function mountMap(
     );
   }
 
+  /** Work out the classes and sizes again for the rows that the source has now. */
+  function repaint(sourceId: string, { preset, lastFc }: MountedSource): void {
+    if (!preset) return;
+    for (const { id, paint } of buildVisualizationLayers(sourceId, hydratePresetFromFeatures(preset, lastFc?.features)))
+      for (const [name, value] of Object.entries(paint ?? {})) map.setPaintProperty?.(String(id), name, value);
+  }
+
   /** Replace the features of a source, or add the source and its layers when the map does not have it yet. */
   function showFeatures(sourceId: string, drawable: FeatureCollection): void {
     const entry = mountedSources.get(sourceId);
@@ -358,6 +347,7 @@ export async function mountMap(
     const shown = map.getSource?.(sourceId);
     if (shown) {
       shown.setData?.(drawable);
+      repaint(sourceId, entry);
       return;
     }
     map.addSource?.(sourceId, { type: "geojson", data: drawable, ...clusterOptsFor(entry.preset) });
@@ -393,6 +383,7 @@ export async function mountMap(
       entry?.rows?.release();
       if (entry) entry.lastFc = fc;
       map.getSource?.(targetSourceId)?.setData?.(fc);
+      if (entry) repaint(targetSourceId, entry);
     },
 
     async setFilter(expr: FilterExpr | null, targetSourceId = primarySource.id) {

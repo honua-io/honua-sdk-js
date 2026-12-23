@@ -251,11 +251,10 @@ export class HonuaStoryElement extends HonuaBaseElement {
     const fA = a("filter");
     const pf = parseDeclarativeFilter(fA);
     ctx.setFilter("story", pf, { ...o, label: pf ? `Chapter: ${fA?.trim()}` : undefined });
-    const preset = buildPresetFromAttributes(a("preset"), snap.allFeatures, {
+    const preset = buildPresetFromAttributes(a("preset"), {
       field: a("field") ?? snap.colorField,
       breaksAttr: a("breaks"),
       paletteAttr: a("palette"),
-      categoryColors: snap.categoryColors,
     });
     if (preset) ctx.setVisualization(preset, o);
     const lA = a("layers");

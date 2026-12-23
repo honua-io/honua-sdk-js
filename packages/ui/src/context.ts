@@ -122,7 +122,7 @@ export class ExplorationContext implements Disposable {
   #colorField: string | null;
   #categoryColors: Record<string, string> = {};
   #storedValues = new Map<string, StoredValue>();
-  #compiledRules = compileInteractions([]);
+  #rules: readonly InteractionRule[] = [];
   #version = 0;
   #disposed = false;
   #alertSeq = 0;
@@ -170,7 +170,7 @@ export class ExplorationContext implements Disposable {
     this.#state = initialState(options);
     if (options.camera) this.#state.camera = { ...options.camera, seq: ++this.#cameraSeq };
     if (options.baseFilter) this.#setBaseFilter(options.baseFilter);
-    if (options.rules?.length) this.#compiledRules = compileInteractions(options.rules);
+    this.#rules = options.rules ?? [];
     this.#buildCategoryColors();
     this.#snapshot = this.#buildSnapshot();
   }
@@ -208,10 +208,12 @@ export class ExplorationContext implements Disposable {
     return this.#propertyCache.get(featureId);
   }
   setRules(rules: readonly InteractionRule[]): void {
-    this.#compiledRules = compileInteractions(rules);
+    this.#rules = rules;
   }
-  addRules(rules: readonly InteractionRule[]): void {
-    this.setRules([...this.#compiledRules.rules, ...rules]);
+  /** Add rules, and get a function that removes them again. */
+  addRules(rules: readonly InteractionRule[]): () => void {
+    this.#rules = [...this.#rules, ...rules];
+    return () => this.setRules(this.#rules.filter((rule) => !rules.includes(rule)));
   }
 
   setColorField(field: string | null, options?: MutationOptions): void {
@@ -790,7 +792,8 @@ export class ExplorationContext implements Disposable {
   }
 
   dispatchInteraction(payload: InteractionEventPayload): void {
-    if (!this.#disposed) for (const rule of this.#compiledRules.match(payload)) this.executeRule(rule, payload);
+    if (!this.#disposed)
+      for (const rule of compileInteractions(this.#rules).match(payload)) this.executeRule(rule, payload);
   }
 
   executeRule(rule: InteractionRule, payload: InteractionEventPayload): void {

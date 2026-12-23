@@ -12,6 +12,7 @@ import {
   resolveNullColor,
   resolveProportionalRadius,
   resolveThreeStops,
+  resolveValueRange,
 } from "./color.js";
 import { storedValueFilter } from "./stored-values.js";
 
@@ -118,7 +119,7 @@ function buildChoroplethItems(
   const sp = samplePalette(pal, br.length + 1);
   const { counts, nulls } = countChoroplethBins(ctx.scopeFeatures, field, { breaks: br, normalizeBy });
   const fl = ctx.opts.formatLabel(field);
-  const items: LegendInteractiveItem[] = counts.map((count, i) => {
+  const items: LegendInteractiveItem[] = (br.length ? counts : []).map((count, i) => {
     const [lo, hi] = [i ? br[i - 1] : null, i < br.length ? br[i] : null];
     const [label, expr] =
       lo === null && hi !== null
@@ -222,8 +223,8 @@ function buildProportionalLegend(
   viz: Extract<VisualizationPreset, { kind: "proportional-symbol" }>,
 ): Pick<LegendModel, "subtitle" | "dots" | "dotsNoData" | "dotsMeta"> {
   const { field, normalizeBy: nb } = viz;
-  const [aMin, aMax] = computeNumericMinMax(ctx.snapshot.allFeatures, field, nb);
-  const [minV, maxV, color] = [viz.minValue ?? aMin, viz.maxValue ?? aMax, viz.color ?? "#0072b2"];
+  const [minV, maxV] = resolveValueRange(viz, ctx.snapshot.allFeatures);
+  const color = viz.color ?? "#0072b2";
   const pal = viz.palette ? resolveThreeStops(viz.palette, [color]) : null;
   const nulls = ctx.scopeFeatures.filter((f) => extractNumericValue(f, field, nb) === null).length;
   return {

@@ -1,7 +1,7 @@
 import { filter } from "../filter.js";
 import { HONUA_PALETTES, type HonuaPaletteName } from "../style.js";
-import type { FilterExpr, QueryFeature, VisualizationPreset } from "../types.js";
-import { computeAutoBreaks, computeNumericMinMax, parseCsvNumbers } from "./color.js";
+import type { FilterExpr, VisualizationPreset } from "../types.js";
+import { parseCsvNumbers } from "./color.js";
 
 const FILTER_OPERATORS = [">=", "<=", "!=", "<>", "=", ">", "<", "~"] as const;
 
@@ -102,54 +102,21 @@ function parsePaletteAttr(paletteAttr?: string | null): readonly string[] | unde
     .filter(Boolean);
 }
 
-function buildChoroplethPreset(
-  features: readonly QueryFeature[],
-  opts: PresetAttributeOptions,
-  palette: readonly string[] | undefined,
-): VisualizationPreset {
-  const field = opts.field ?? "value";
-  const normalizeBy = opts.normalizeByAttr?.trim() || undefined;
-  const unit = opts.unitAttr?.trim() || undefined;
-  const explicitBreaks = parseCsvNumbers(opts.breaksAttr ?? null);
-  const method = (["equal-interval", "jenks", "manual", "quantile"] as const).includes(opts.classificationAttr as never)
-    ? (opts.classificationAttr as "equal-interval" | "jenks" | "manual" | "quantile")
-    : "quantile";
+const CLASSIFICATIONS = ["equal-interval", "jenks", "manual", "quantile"] as const;
+
+function buildChoroplethPreset(opts: PresetAttributeOptions): VisualizationPreset {
+  const breaks = parseCsvNumbers(opts.breaksAttr ?? null);
+  const classification = CLASSIFICATIONS.find((method) => method === opts.classificationAttr) ?? "quantile";
   return {
     kind: "choropleth",
-    field,
-    breaks: explicitBreaks.length
-      ? explicitBreaks
-      : computeAutoBreaks(features, field, { buckets: palette?.length ?? 5, method, normalizeBy, palette }),
-    classification: explicitBreaks.length ? "manual" : method,
-    ...(normalizeBy ? { normalizeBy } : {}),
-    ...(palette ? { palette } : {}),
-    ...(unit ? { unit } : {}),
+    field: opts.field ?? "value",
+    ...(breaks.length ? { breaks, classification: "manual" } : { classification }),
   };
 }
 
-function buildProportionalPreset(
-  features: readonly QueryFeature[],
-  options: PresetAttributeOptions,
-  palette: readonly string[] | undefined,
-): VisualizationPreset {
-  const field = options.field ?? "value";
-  const normalizeBy = options.normalizeByAttr?.trim() || undefined;
-  const unit = options.unitAttr?.trim() || undefined;
-  const [minValue, maxValue] = computeNumericMinMax(features, field, normalizeBy);
-  return {
-    kind: "proportional-symbol",
-    field,
-    minValue,
-    maxValue,
-    ...(normalizeBy ? { normalizeBy } : {}),
-    ...(palette?.length === 1 ? { color: palette[0] } : palette ? { palette } : {}),
-    ...(unit ? { unit } : {}),
-  };
-}
-
+/** Describe a style. The classes and sizes that no attribute gives follow from the rows, whenever those change. */
 export function buildPresetFromAttributes(
   presetKind: string | null,
-  features: readonly QueryFeature[],
   options: PresetAttributeOptions = {},
 ): VisualizationPreset | null {
   if (!presetKind) return null;
@@ -157,8 +124,13 @@ export function buildPresetFromAttributes(
   const palette = parsePaletteAttr(options.paletteAttr);
   const unit = options.unitAttr?.trim() || undefined;
   const common = { ...(palette ? { palette } : {}), ...(unit ? { unit } : {}) };
-  if (kind === "choropleth") return buildChoroplethPreset(features, options, palette);
-  if (kind === "proportional-symbol") return buildProportionalPreset(features, options, palette);
+  const normalizeBy = options.normalizeByAttr?.trim();
+  const normalized = { ...common, ...(normalizeBy ? { normalizeBy } : {}) };
+  if (kind === "choropleth") return { ...buildChoroplethPreset(options), ...normalized } as VisualizationPreset;
+  if (kind === "proportional-symbol") {
+    const symbol = { kind, field: options.field ?? "value", ...normalized } as const;
+    return palette?.length === 1 ? { ...symbol, palette: undefined, color: palette[0] } : symbol;
+  }
   if (kind === "categorical") {
     return {
       kind,

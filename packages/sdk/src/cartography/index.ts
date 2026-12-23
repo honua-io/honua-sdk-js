@@ -26,6 +26,7 @@ export {
   computeAutoBreaks,
   computeNumericMinMax,
   extractNumericValue,
+  fitPresetToRows,
   groupCategoriesWithOverflow,
   isCategoricalField,
   isDivergingPalette,

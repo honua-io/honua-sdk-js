@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { filter } from "@honua/sdk";
+import { resolveChoroplethBreaks } from "@honua/sdk/cartography";
 import {
   HONUA_ELEMENT_ATTRIBUTES,
   HONUA_THEME_CSS,
@@ -188,10 +189,9 @@ describe("Round 6A UI capabilities: mobile canvas CSS, 3D globe, playback speeds
     expect(viz?.kind).toBe("choropleth");
     if (viz?.kind === "choropleth") {
       expect(viz.palette).toEqual(["#1f5a8a", "#6ba3c9", "#e2e5e9", "#d98254", "#a63a1e"]);
-      expect(viz.breaks && viz.breaks.length >= 3).toBe(true);
-      if (viz.breaks) {
-        expect(viz.breaks[0]).toBe(-viz.breaks[viz.breaks.length - 1]);
-      }
+      const breaks = resolveChoroplethBreaks(viz, exp.context.getSnapshot().allFeatures, 5);
+      expect(breaks.length).toBeGreaterThanOrEqual(3);
+      expect(breaks[0]).toBe(-breaks[breaks.length - 1]);
     }
     const legendText = document.querySelector("honua-legend")?.textContent ?? "";
     expect(legendText).toContain("Anomaly");

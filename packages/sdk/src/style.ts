@@ -32,8 +32,6 @@ export const DEFAULT_NULL_COLOR_DARK = "#475569";
 export const DEFAULT_OTHER_COLOR = "#94a3b8";
 export const MAX_QUALITATIVE_CATEGORIES = 9;
 
-const DEFAULT_CHOROPLETH_BREAKS = [25, 50, 75, 100];
-
 export interface MutedBasemapPalette {
   readonly bg: string;
   readonly land: string;
@@ -359,7 +357,7 @@ function computeJenksBreaks(sorted: readonly number[], classes: number): number[
 
 /**
  * Computes clean, rounded class breaks from numeric values using `"quantile"`, `"equal-interval"`,
- * or `"jenks"` natural breaks. Returns `classes - 1` upper/threshold break values.
+ * or `"jenks"` natural breaks. Returns `classes - 1` upper/threshold break values, and none without values.
  */
 export function classifyBreaks(
   values: readonly number[],
@@ -368,7 +366,7 @@ export function classifyBreaks(
   palette?: readonly string[] | string | boolean,
 ): readonly number[] {
   const finite = values.filter((v) => Number.isFinite(v));
-  if (finite.length === 0) return DEFAULT_CHOROPLETH_BREAKS;
+  if (finite.length === 0) return [];
   const sorted = [...finite].sort((a, b) => a - b);
   const min = sorted[0];
   const max = sorted[sorted.length - 1];
@@ -502,16 +500,14 @@ function buildStepColorExpr(
   const breaks =
     opts.breaks && opts.breaks.length > 0
       ? opts.breaks
-      : opts.values && opts.values.length > 0 && opts.classification !== "manual"
-        ? classifyBreaks(opts.values, opts.classification ?? "quantile", opts.classes ?? palette.length, opts.palette)
-        : DEFAULT_CHOROPLETH_BREAKS;
+      : classifyBreaks(opts.values ?? [], opts.classification, opts.classes ?? palette.length, opts.palette);
   const sampled = samplePalette(palette, breaks.length + 1);
   const { valueExpr, validCond } = buildValueExpression(field, opts.normalizeBy);
   const stepExpr: unknown[] = ["step", valueExpr, sampled[0]];
   for (let i = 0; i < breaks.length; i += 1) {
     stepExpr.push(breaks[i], sampled[Math.min(i + 1, sampled.length - 1)]);
   }
-  return ["case", validCond, stepExpr, opts.nullColor ?? DEFAULT_NULL_COLOR];
+  return ["case", validCond, breaks.length ? stepExpr : sampled[0], opts.nullColor ?? DEFAULT_NULL_COLOR];
 }
 
 function buildCategoryColorExpr(

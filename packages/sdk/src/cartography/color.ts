@@ -182,6 +182,7 @@ export function resolveChoroplethBreaks(
   palLen: number,
 ): readonly number[] {
   if (viz.breaks?.length) return viz.breaks;
+  if (viz.values?.length) return classifyBreaks(viz.values, viz.classification, viz.classes ?? palLen, viz.palette);
   const f = viz.kind === "choropleth" ? viz.field : (viz.colorField ?? viz.heightField);
   const normalizeBy = viz.kind === "choropleth" ? viz.normalizeBy : undefined;
   return computeAutoBreaks(allFeatures, f, {
@@ -190,6 +191,30 @@ export function resolveChoroplethBreaks(
     normalizeBy,
     palette: viz.palette,
   });
+}
+
+type SymbolPreset = Extract<VisualizationPreset, { kind: "proportional-symbol" }>;
+
+/** The values of the smallest and the largest symbol. */
+export function resolveValueRange(viz: SymbolPreset, rows: readonly QueryFeature[]): readonly [number, number] {
+  const { minValue, maxValue } = viz;
+  if (minValue !== undefined && maxValue !== undefined) return [minValue, maxValue];
+  const [min, max] = computeNumericMinMax(rows, viz.field, viz.normalizeBy);
+  return [minValue ?? min, maxValue ?? max];
+}
+
+/** Complete a style with the classes or sizes that these rows give, so that they are worked out once for all rows. */
+export function fitPresetToRows<Preset extends VisualizationPreset | null | undefined>(
+  viz: Preset,
+  rows: readonly QueryFeature[],
+): Preset {
+  if (!rows.length) return viz;
+  if (viz?.kind === "proportional-symbol") {
+    const [minValue, maxValue] = resolveValueRange(viz, rows);
+    return { ...viz, minValue, maxValue };
+  }
+  if (viz?.kind !== "choropleth" && viz?.kind !== "extrusion") return viz;
+  return { ...viz, breaks: resolveChoroplethBreaks(viz, rows, resolvePalette(viz.palette, "blues").length) };
 }
 
 export function resolveChoroplethColor(
@@ -304,15 +329,14 @@ export interface FeatureFillColorOptions {
 function resolveProportionalFill(
   feature: QueryFeature,
   allFeatures: readonly QueryFeature[],
-  ctx: { readonly viz: Extract<VisualizationPreset, { kind: "proportional-symbol" }>; readonly theme: MapTheme },
+  ctx: { readonly viz: SymbolPreset; readonly theme: MapTheme },
 ): string {
   const { viz, theme } = ctx;
   const val = extractNumericValue(feature, viz.field, viz.normalizeBy);
   if (val === null) return resolveNullColor(viz.nullColor, theme);
   if (!viz.palette) return viz.color ?? "#0072b2";
   const pal = resolvePalette(viz.palette, "blues");
-  const [aMin, aMax] = computeNumericMinMax(allFeatures, viz.field, viz.normalizeBy);
-  const [minV, maxV] = [viz.minValue ?? aMin, viz.maxValue ?? aMax];
+  const [minV, maxV] = resolveValueRange(viz, allFeatures);
   const t = maxV > minV ? Math.max(0, Math.min(1, (val - minV) / (maxV - minV))) : 0.5;
   return pal[Math.min(pal.length - 1, Math.round(t * (pal.length - 1)))] ?? viz.color ?? "#0072b2";
 }
@@ -384,10 +408,9 @@ export function resolveFeatureSymbolRadius(
   viz: VisualizationPreset | null,
 ): number {
   if (viz?.kind !== "proportional-symbol") return 6.5;
-  const [aMin, aMax] = computeNumericMinMax(allFeatures, viz.field, viz.normalizeBy);
   return resolveProportionalRadius(
     extractNumericValue(feature, viz.field, viz.normalizeBy),
-    [viz.minValue ?? aMin, viz.maxValue ?? aMax],
+    resolveValueRange(viz, allFeatures),
     [viz.minRadius ?? 5, viz.maxRadius ?? 22],
   );
 }

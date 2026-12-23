@@ -3,6 +3,7 @@ import type { HonuaClient, MountedMap, VisualizationPreset } from "@honua/sdk";
 import {
   applyMapCameraState,
   findFirstLabelLayerId,
+  fitPresetToRows,
   resolveFeatureCategoryMap,
   resolveFeatureFillColor,
   resolveFeatureSymbolRadius,
@@ -216,7 +217,6 @@ export class HonuaMapElement extends HonuaBaseElement {
   protected extCam = false;
   protected startExtCam = false;
   #lVz: VisualizationPreset | null = null;
-  #iPr = false;
   #dTl: "off" | "polygon" | "line" = "off";
   #dPt: Array<[number, number]> = [];
   #dCl = false;
@@ -394,7 +394,8 @@ export class HonuaMapElement extends HonuaBaseElement {
     this.#mkDom();
     const cx = this.cx;
     const onSel = this.ga("on-select");
-    if (onSel && cx) cx.addRules(parseDeclarativeActionString("feature.selected", onSel, this.actorId));
+    if (onSel && cx)
+      this.addCleanup(cx.addRules(parseDeclarativeActionString("feature.selected", onSel, this.actorId)));
     const cf = this.ga("color-field");
     if (cf && cx) cx.setColorField(cf, this.ao);
     const bm = this.ga("basemap");
@@ -430,7 +431,6 @@ export class HonuaMapElement extends HonuaBaseElement {
   protected override render(snapshot: ExplorationSnapshot): void {
     this.ls = snapshot;
     this.#mkDom();
-    if (!this.#iPr && this.ga("preset") && snapshot.allFeatures.length > 0) this.#attrP(false);
     const dg = snapshot.filterClauses.draw?.geometry;
     if (this.#pDw && !dg) {
       this.#pDw = false;
@@ -496,22 +496,17 @@ export class HonuaMapElement extends HonuaBaseElement {
     const cx = this.cx;
     if (!cx) return;
     const snap = cx.getSnapshot();
-    if (!fromAttrChange && fViz && snap.visualization !== null) {
-      this.#iPr = true;
-      return;
-    }
-    const preset = buildPresetFromAttributes(pAttr, snap.allFeatures, {
+    if (!fromAttrChange && fViz && snap.visualization !== null) return;
+    const preset = buildPresetFromAttributes(pAttr, {
       field: a("field") ?? snap.colorField,
       breaksAttr: a("breaks"),
       paletteAttr: a("palette"),
-      categoryColors: snap.categoryColors,
       classificationAttr: a("classification"),
       unitAttr: a("unit"),
       normalizeByAttr: a("normalize-by"),
       colorFieldAttr: a("color-field"),
     });
     if (preset) {
-      this.#iPr = snap.allFeatures.length > 0;
       if (!fViz || !this.canPublish("visualization")) this.#lVz = preset;
       else cx.setVisualization(preset, this.ao);
     }
@@ -783,12 +778,14 @@ export class HonuaMapElement extends HonuaBaseElement {
       const bm = this.#bmK(initSnap);
       this.lBm = bm;
       glMod ??= await import("./map-gl.js");
-      const ct = parseCsvNumbers(this.ga("center"));
+      const attribute = parseCsvNumbers(this.ga("center"));
+      const [lng, lat] = ic?.center ?? (attribute.length === 2 ? attribute : []);
+      const hasCenter = lng !== undefined;
       const ok = await glMod.getMapGl(this.#host()).init({
         container: this.glDom.cv,
         basemap: bm,
-        center: ic?.center ? [ic.center[0], ic.center[1]] : ct.length === 2 ? [ct[0], ct[1]] : [-156.45, 20.82],
-        zoom: ic?.zoom ?? numA("zoom") ?? 10,
+        center: hasCenter ? [lng, lat] : [0, 0],
+        zoom: ic?.zoom ?? numA("zoom") ?? (hasCenter ? 10 : 0),
         pitch: ic?.pitch ?? numA("pitch"),
         bearing: ic?.bearing ?? numA("bearing"),
         scaleUnit: this.#scUnit(),
@@ -816,7 +813,7 @@ export class HonuaMapElement extends HonuaBaseElement {
           .filter((l) => l.kind !== "primary" && l.visible && l.features)
           .flatMap((l) => l.features ?? []),
         ...snapshot.allFeatures,
-      ]) ?? [-156.7, 20.6, -156.0, 21.0];
+      ]) ?? [-180, -90, 180, 90];
     if (this.#svgZ === 1 && this.#svgX === 0 && this.#svgY === 0) return base;
     const [cx, cy, hw, hh] = [
       (base[0] + base[2]) / 2,
@@ -878,7 +875,8 @@ export class HonuaMapElement extends HonuaBaseElement {
         `<defs><clipPath id="honua-clip-before"><rect width="${fx(sx)}" height="${h}"/></clipPath><clipPath id="honua-clip-after"><rect x="${fx(sx)}" width="${fx(w - sx)}" height="${h}"/></clipPath></defs>`,
       );
     }
-    const [viz, followFilters] = [this.#gViz(snapshot), this.followsSlice("filters")];
+    const viz = fitPresetToRows(this.#gViz(snapshot), snapshot.allFeatures);
+    const followFilters = this.followsSlice("filters");
     const cf = this.ga("color-field") ?? snapshot.colorField;
     const catMap = resolveFeatureCategoryMap(snapshot.allFeatures, snapshot.features, {
       viz,

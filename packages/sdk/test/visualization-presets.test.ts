@@ -66,6 +66,9 @@ function createMockMapLibre() {
     getLayer(id: string) {
       return layers.get(id);
     }
+    setPaintProperty(id: string, name: string, value: unknown) {
+      layers.get(id).paint[name] = value;
+    }
     fitBounds = vi.fn();
     on(event: string, layerOrFn: any, fn?: any) {
       const key = typeof layerOrFn === "string" ? `${event}:${layerOrFn}` : event;
@@ -119,6 +122,31 @@ describe("@honua/sdk cartographic visualization presets", () => {
     expect(satStyle.version).toBe(8);
     expect(satStyle.glyphs).toBe("https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf");
     expect(satStyle.sources).toHaveProperty("honua-satellite-imagery");
+  });
+
+  it("works out the classes and sizes of a mounted map again when it gets other rows", async () => {
+    const mock = createMockMapLibre();
+    await using honua = createHonua();
+    const rowsWith = (values: readonly number[]) =>
+      values.map((rainfall, id) => ({ ...SAMPLE_POINTS[0], id, properties: { rainfall } }));
+    const mounted = await honua.mount({} as HTMLElement, {
+      source: { id: "gauges", features: rowsWith([]) },
+      maplibre: mock,
+      visualization: { kind: "choropleth", field: "rainfall", palette: ["#111", "#222"] },
+    });
+    const color = () => mock.layers.get("gauges-choropleth-circle").paint["circle-color"][2];
+    expect(color()).toBe("#222");
+    mounted.setFeatures(rowsWith([1, 2, 3, 4]));
+    expect(color()).toEqual(["step", ["to-number", ["get", "rainfall"]], "#111", 3, "#222"]);
+    mounted.setFeatures(rowsWith([1_000, 2_000, 3_000, 4_000]));
+    expect(color()).toEqual(["step", ["to-number", ["get", "rainfall"]], "#111", 3_000, "#222"]);
+
+    mounted.setVisualization({ kind: "proportional-symbol", field: "rainfall" });
+    const radius = () => JSON.stringify(mock.layers.get("gauges-prop-circle").paint["circle-radius"]);
+    expect(radius()).toContain('["coalesce",["to-number",["get","rainfall"]],1000]');
+    mounted.setFeatures(rowsWith([5, 25]));
+    expect(radius()).toContain('["coalesce",["to-number",["get","rainfall"]],5]');
+    await mounted.dispose();
   });
 
   it("switches mounted maps cleanly across all 5 presets via setVisualization()", async () => {
