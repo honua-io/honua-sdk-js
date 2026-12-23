@@ -129,14 +129,17 @@ export class HonuaTimeSliderElement extends HonuaBaseElement {
     if (this.cx) this.render(this.cx.getSnapshot());
   }
 
-  pause(): void {
-    if (this.#timer) {
-      clearInterval(this.#timer);
-      this.#timer = null;
-    }
-    if (!this.#playing) return;
+  /** False when nothing was playing. */
+  #stopTimer(): boolean {
+    clearInterval(this.#timer ?? undefined);
+    this.#timer = null;
+    const wasPlaying = this.#playing;
     this.#playing = false;
-    if (this.isConnected && this.cx) this.render(this.cx.getSnapshot());
+    return wasPlaying;
+  }
+
+  pause(): void {
+    if (this.#stopTimer() && this.isConnected && this.cx) this.render(this.cx.getSnapshot());
   }
 
   reset(): void {
@@ -182,6 +185,7 @@ export class HonuaTimeSliderElement extends HonuaBaseElement {
     const nextDomain = domain.values;
     const loadBody = this.#pendingBody(snapshot, domain);
     if (loadBody) {
+      if (snapshot.error || domain.status === "failed") this.#stopTimer();
       this.innerHTML = panelHtml(escapeHtml(label), loadBody, "", "honua-time-body");
       return;
     }

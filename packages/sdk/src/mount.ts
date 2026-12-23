@@ -1,6 +1,6 @@
 import type { BBox, Feature, FeatureCollection } from "geojson";
 import { basemapReady } from "./basemap-ready.js";
-import { HonuaValidationError } from "./errors.js";
+import { HonuaAbortError, HonuaValidationError } from "./errors.js";
 import { type HonuaEventBus, createChildBus } from "./events.js";
 import { computeFeaturesBBox, hasGeometry } from "./filter.js";
 import { type HttpTransport, sourceAccess } from "./http.js";
@@ -249,6 +249,7 @@ export async function mountMap(
     ...(options.zoom !== undefined ? { zoom: options.zoom } : {}),
   });
 
+  let disposed = false;
   let cleanups: Array<() => void> = [];
   const mountedSources = new Map<string, MountedSource>();
 
@@ -266,7 +267,19 @@ export async function mountMap(
     return ids;
   }
 
+  /** The app can dispose the map while a source is still being added to it. */
+  function requireMap(): void {
+    if (disposed) throw new HonuaAbortError("The map was disposed");
+  }
+
+  function closeWithMap(close: () => void): void {
+    if (disposed) close();
+    requireMap();
+    cleanups.push(close);
+  }
+
   async function mountSingleSource(source: HonuaSource<any>, layerOpts: LayerOptions): Promise<string> {
+    requireMap();
     const sourceId = source.id;
     if (mountedSources.has(sourceId) || map.getSource?.(sourceId)) {
       throw new HonuaValidationError(`Source id "${sourceId}" is already on the map. Open the source with another id`);
@@ -277,8 +290,10 @@ export async function mountMap(
       if (source.protocol === "pmtiles" && source.url) await mountArchiveTiles(source, entry);
       else if (source.protocol === "cog" && source.url) await mountRasterTiles(source, entry);
       else await mountRows(source, layerOpts);
+      requireMap();
       return sourceId;
     } catch (error) {
+      requireMap();
       entry.rows?.dispose();
       mountedSources.delete(sourceId);
       throw error;
@@ -288,7 +303,7 @@ export async function mountMap(
   async function mountArchiveTiles(source: HonuaSource<any>, { layerIds }: MountedSource): Promise<void> {
     const { openArchiveTiles } = await import("./pmtiles.js");
     const tiles = await openArchiveTiles(maplibre, source.url!, sourceAccess(source) ?? { transport });
-    cleanups.push(tiles.close);
+    closeWithMap(tiles.close);
     map.addSource?.(source.id, { type: "vector", url: tiles.url });
     if (typeof map.addLayer !== "function") return;
     const id = `${source.id}-vector`;
@@ -307,7 +322,7 @@ export async function mountMap(
     if (!/\{[zxy]\}/i.test(tileUrl)) {
       const { openCogTiles } = await import("./cog.js");
       const tiles = await openCogTiles(maplibre, tileUrl, sourceAccess(source) ?? { transport });
-      cleanups.push(tiles.close);
+      closeWithMap(tiles.close);
       tileUrl = tiles.url;
     }
     map.addSource?.(source.id, { type: "raster", tiles: [tileUrl], tileSize: 256 });
@@ -370,8 +385,6 @@ export async function mountMap(
     bus.emit("map.ready", { sourceId: primarySource.id }, { sourceId: primarySource.id });
   });
 
-  let disposed = false;
-
   const mounted: MountedMap = {
     get map() {
       return map;
@@ -380,6 +393,7 @@ export async function mountMap(
     sourceId: primarySource.id,
 
     async addLayer(nextSource, layerOpts = {}) {
+      requireMap();
       const resolved = isHonuaSource(nextSource) ? nextSource : await resolveSource(nextSource);
       return mountSingleSource(resolved, layerOpts);
     },
@@ -389,6 +403,7 @@ export async function mountMap(
         "features" in features
           ? { ...features, features: features.features.filter(hasGeometry) }
           : { type: "FeatureCollection", features: features.filter(hasGeometry) };
+      if (disposed) return;
       const entry = mountedSources.get(targetSourceId);
       entry?.rows?.release();
       if (entry) entry.lastFc = fc;
@@ -425,6 +440,7 @@ export async function mountMap(
     },
 
     fitBounds(bbox: BBox, fitOpts) {
+      if (disposed) return;
       map.fitBounds?.(
         [
           [bbox[0], bbox[1]],

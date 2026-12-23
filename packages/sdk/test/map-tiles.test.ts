@@ -126,6 +126,29 @@ it("stops serving a disposed map's tiles and gives a later map the current clien
   }
 });
 
+it.each(FORMATS)("stops serving $file when the map is disposed as soon as its tiles are open", async (format) => {
+  const { serve } = rangeServer({ [format.file]: await format.build(), "/base.tif": await elevation() });
+  const library = createMapLibrary();
+  const client = createHonua({ baseUrl: "https://gis.example.org", fetch: serve });
+  const map = await mountOn(client, library, "https://gis.example.org/base.tif");
+  const register = library.addProtocol;
+  library.addProtocol = (scheme, handler) => {
+    void map.dispose();
+    return register(scheme, handler);
+  };
+  const url = `https://gis.example.org${format.file}`;
+  await expect(map.addLayer({ url, id: "late" })).rejects.toMatchObject({ code: "honua.aborted" });
+  expect(library.sources.has("late")).toBe(false);
+  expect([...library.handlers.keys()].filter((scheme) => scheme !== "pmtiles")).toEqual([]);
+
+  library.addProtocol = register;
+  const later = await mountOn(client, library, url);
+  const [source] = [...library.sources.values()].slice(-1);
+  // An archive that is still open keeps its address, and the next one gets a number.
+  expect(format.address(source)).not.toContain("#2");
+  await later.dispose();
+});
+
 it("keeps imagery an app registered itself apart from a mounted source", async () => {
   const { requests, serve } = rangeServer({ "/dem.tif": await elevation() });
   const library = createMapLibrary();
