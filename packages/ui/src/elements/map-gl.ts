@@ -28,6 +28,8 @@ export interface InitMapGlParams {
   readonly pitch?: number;
   readonly bearing?: number;
   readonly scaleUnit: "metric" | "imperial" | "nautical";
+  /** Whether the map left the page since this start, so that nothing may be drawn. */
+  readonly isStale: () => boolean;
 }
 
 const safeRun = (callback?: () => void): void => {
@@ -324,7 +326,7 @@ export class MapGlController {
       | (MapLibreModule & { default?: MapLibreModule })
       | null;
     const mapLibre = loaded?.default ?? loaded;
-    if (!mapLibre || typeof mapLibre.Map !== "function" || !host.isConnected) return false;
+    if (!mapLibre || typeof mapLibre.Map !== "function" || params.isStale()) return false;
     ensureWorkerUrl(mapLibre);
     const map: MapLibreLike = new mapLibre.Map({
       container: params.container,

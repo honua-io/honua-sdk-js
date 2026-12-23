@@ -768,5 +768,25 @@
       "file": "packages/ui/test/table-virtual-and-paging.test.ts",
       "name": "shows exactly page-size rows of loaded rows on each page"
     }
+  },
+  {
+    "name": "A map that moves in the page while it loads starts twice",
+    "file": "packages/ui/src/elements/map-gl.ts",
+    "search": " || params.isStale()) return false;",
+    "replacement": " || !host.isConnected) return false;",
+    "test": {
+      "file": "packages/ui/test/browser/map.browser.ts",
+      "name": "draws one map when the page moves it while it loads"
+    }
+  },
+  {
+    "name": "A time slider without dates starts in 1970",
+    "file": "packages/sdk/src/cartography/format.ts",
+    "search": "if (!count) return statisticOfNothing(stat);",
+    "replacement": "if (!count) return 0;",
+    "test": {
+      "file": "packages/ui/test/load-state.test.ts",
+      "name": "shows no date in the time slider when no row has one and the server computes no statistics"
+    }
   }
 ]

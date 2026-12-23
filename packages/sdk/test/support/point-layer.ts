@@ -70,9 +70,12 @@ function matches(where: string, attributes: Attributes): boolean {
 }
 
 function summarize(rows: readonly Row[], { statisticType, onStatisticField }: Statistic): number | null {
-  if (statisticType === "count") return rows.length;
-  if (!rows.length) return null;
-  const values = rows.map(({ attributes }) => Number(attributes[onStatisticField]));
+  if (statisticType === "count" && onStatisticField === "*") return rows.length;
+  const values = rows
+    .map(({ attributes }) => attributes[onStatisticField])
+    .flatMap((v) => (v === null ? [] : Number(v)));
+  if (statisticType === "count") return values.length;
+  if (!values.length) return null;
   const sum = values.reduce((total, value) => total + value, 0);
   if (statisticType === "sum") return sum;
   if (statisticType === "avg") return sum / values.length;
@@ -144,9 +147,12 @@ function readPage(selected: readonly Row[], parameters: URLSearchParams) {
   return { type: "FeatureCollection", features, properties: { exceededTransferLimit }, exceededTransferLimit };
 }
 
-/** A layer that pages, counts, filters and summarizes the way a GeoServices REST server does. */
-export function pointLayer(rowCount: number): PointLayer {
-  const rows = Array.from({ length: rowCount }, (_, index) => rowAt(index));
+/** A layer that pages, counts, filters and summarizes the way a GeoServices REST server does. All rows have `same`. */
+export function pointLayer(rowCount: number, same: Attributes = {}): PointLayer {
+  const rows = Array.from({ length: rowCount }, (_, index) => rowAt(index)).map(({ attributes, geometry }) => ({
+    attributes: { ...attributes, ...same },
+    geometry,
+  }));
   const requests: URL[] = [];
   const answer = (address: string | URL): unknown => {
     const url = new URL(address);
@@ -167,8 +173,8 @@ const isRowRequest = ({ pathname, searchParams }: URL) =>
 export const rowRequests = ({ requests }: PointLayer): URL[] => requests.filter(isRowRequest);
 
 /** Open a layer of this many rows through the SDK, without a network. */
-export function openPointLayer(rowCount: number) {
-  const layer = pointLayer(rowCount);
+export function openPointLayer(rowCount: number, same?: Attributes) {
+  const layer = pointLayer(rowCount, same);
   const client = createHonua({
     baseUrl: "https://layers.test",
     fetch: async (address) => Response.json(layer.answer(address instanceof Request ? address.url : address)),

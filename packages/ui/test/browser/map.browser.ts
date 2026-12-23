@@ -117,6 +117,22 @@ it("starts with the real map library and draws every feature at its place", asyn
   expect(namesAtPlaces).toEqual(EVERY_PLACE.map((name) => [name]));
 });
 
+it("draws one map when the page moves it while it loads", async () => {
+  await placeMap();
+  await page.evaluate(async () => {
+    const dashboard = document.querySelector("honua-exploration")!;
+    for (let moves = 0; moves < 20; moves += 1) {
+      const place = document.body.appendChild(document.createElement("div"));
+      place.append(dashboard);
+      await new Promise((resolve) => setTimeout(resolve, moves % 5));
+    }
+  });
+  await mapIsStill();
+  expect(await drawnNames()).toEqual(EVERY_PLACE);
+  expect(await page.locator(".maplibregl-canvas").count()).toBe(1);
+  expect(await page.locator("honua-map .honua-map-canvas > svg").count()).toBe(0);
+});
+
 it("zooms with its buttons and returns to the data", async () => {
   await showMap();
   const zoom = () => inMap(({ map }) => map.getZoom());

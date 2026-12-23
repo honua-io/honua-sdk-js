@@ -205,7 +205,8 @@ export class HonuaMapElement extends HonuaBaseElement {
   #svgBox: BBox | null = null;
   #sc: HonuaClient | null = null;
   protected ls: ExplorationSnapshot | null = null;
-  #iSt = false;
+  /** The start that is under way or done. A map that leaves the page has none, so a start that it interrupted ends. */
+  #start: object | null = null;
   #giveNoArea: (() => void) | null = null;
   #setUpCx: ExplorationContext | null = null;
   #presetCx: ExplorationContext | null = null;
@@ -438,7 +439,7 @@ export class HonuaMapElement extends HonuaBaseElement {
     this.scCtrl = null;
     this.pCam = null;
     this.ready = this.iLd = false;
-    this.#iSt = false;
+    this.#start = null;
     if (this.#sc) {
       void this.#sc.dispose();
       this.#sc = null;
@@ -776,8 +777,10 @@ export class HonuaMapElement extends HonuaBaseElement {
   }
 
   async #initR(): Promise<void> {
-    if (this.#iSt || !this.glDom.cv) return;
-    this.#iSt = true;
+    if (this.#start || !this.glDom.cv) return;
+    const start = {};
+    this.#start = start;
+    const isStale = () => this.#start !== start;
     const enterSvg = () => {
       this.svgMode = true;
       this.#giveNoArea?.();
@@ -795,6 +798,7 @@ export class HonuaMapElement extends HonuaBaseElement {
       const bm = this.#bmK(initSnap);
       this.lBm = bm;
       glMod ??= await import("./map-gl.js");
+      if (isStale()) return;
       const attribute = parseCsvNumbers(this.ga("center"));
       const [lng, lat] = ic?.center ?? (attribute.length === 2 ? attribute : []);
       const hasCenter = lng !== undefined;
@@ -806,10 +810,11 @@ export class HonuaMapElement extends HonuaBaseElement {
         pitch: ic?.pitch ?? numA("pitch"),
         bearing: ic?.bearing ?? numA("bearing"),
         scaleUnit: this.#scUnit(),
+        isStale,
       });
-      if (!ok) enterSvg();
+      if (!ok && !isStale()) enterSvg();
     } catch {
-      this.#toSvg();
+      if (!isStale()) this.#toSvg();
     }
   }
 
