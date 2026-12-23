@@ -157,6 +157,21 @@ it.each(["state", "delta"] as const)("ends a WebSocket when a %s handler throws"
   expect(socket.isClosed).toBe(true);
 });
 
+it("delivers nothing that a WebSocket receives after its error", async () => {
+  vi.stubGlobal("WebSocket", FakeWebSocket);
+  const stream = await openStream(fetch, { transport: "websocket", reconnect: false });
+  const heard = vi.fn();
+  stream.on("delta", heard);
+  const drained = drain(stream);
+  const socket = await vi.waitUntil(() => FakeWebSocket.last);
+  socket.receive(1);
+  socket.dispatchEvent(new Event("error"));
+  socket.receive(2);
+  expect(await drained).toMatchObject({ ids: [1], error: { kind: "network" } });
+  expect(heard).toHaveBeenCalledOnce();
+  expect(socket.isClosed).toBe(true);
+});
+
 it("ends the iterator with an error where WebSocket is missing", async () => {
   vi.stubGlobal("WebSocket", undefined);
   const { error } = await drain(await openStream(fetch, { transport: "websocket" }));

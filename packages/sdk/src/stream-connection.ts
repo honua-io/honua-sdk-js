@@ -109,25 +109,27 @@ function listenToSocket({ url, signal, cursor }: StreamTarget, listener: Listene
     const socket = new WebSocket(address);
     const disconnect = () => socket.close();
     signal.addEventListener("abort", disconnect, { once: true });
-    const fail = (reason: string) => reject(new HonuaNetworkError(reason, { url }));
     let hasFailed = false;
+    const fail = (error: unknown) => {
+      hasFailed = true;
+      reject(error);
+      socket.close();
+    };
     const hear = (action: () => void) => {
       if (signal.aborted || hasFailed) return;
       try {
         action();
       } catch (error) {
-        hasFailed = true;
-        reject(error);
-        socket.close();
+        fail(error);
       }
     };
     socket.addEventListener("open", () => hear(listener.opened));
     socket.addEventListener("message", ({ data }) => hear(() => listener.message({ data: String(data) })));
-    socket.addEventListener("error", () => fail("WebSocket stream error"));
+    socket.addEventListener("error", () => fail(new HonuaNetworkError("WebSocket stream error", { url })));
     socket.addEventListener("close", ({ code, wasClean }) => {
       signal.removeEventListener("abort", disconnect);
       if (wasClean) resolve();
-      else fail(`WebSocket stream closed with code ${code}`);
+      else fail(new HonuaNetworkError(`WebSocket stream closed with code ${code}`, { url }));
     });
   });
 }
