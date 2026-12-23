@@ -89,7 +89,7 @@ export type {
   VisibleFeaturesOptions,
 } from "./types.js";
 
-export const HONUA_UI_VERSION = "1.0.0-alpha.0";
+export const HONUA_UI_VERSION = "1.0.0-alpha.0"; // x-release-please-version
 
 // Auto-define custom elements when imported in a browser / DOM environment
 import { defineHonuaElements } from "./elements/register.js";

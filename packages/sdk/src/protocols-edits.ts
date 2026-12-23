@@ -1,3 +1,4 @@
+import { foldIntoCreates } from "./edit-batches.js";
 import { indeterminateEdit, indeterminateEditError, isLostReply, verifyReceipt } from "./edit-receipts.js";
 import { HonuaValidationError, assertNotAborted } from "./errors.js";
 import { parseFeatureJson } from "./feature-json.js";
@@ -157,6 +158,11 @@ async function postWfs(
 }
 
 export async function postEdits(edits: FeatureEdits, editOpts: EditOptions, ctx: EditContext): Promise<EditResult> {
+  const batch = foldIntoCreates(edits);
+  return batch.unfold(await postBatch(batch.edits, editOpts, ctx));
+}
+
+async function postBatch(edits: FeatureEdits, editOpts: EditOptions, ctx: EditContext): Promise<EditResult> {
   const { base, protocol, transport, options } = ctx;
   const rollbackOnFailure = editOpts.rollbackOnFailure ?? true;
   const signal = editOpts.signal ?? options.signal;

@@ -4,7 +4,7 @@
  */
 
 import type { FeatureEdits } from "../types.js";
-import { followEarlierCreates, releaseReusedIds } from "./assigned-ids.js";
+import { followEarlierCreates, releaseReusedIds, waitsForCreate } from "./assigned-ids.js";
 import {
   type QueuedEditBatch,
   type UnreadableQueueEntry,
@@ -32,6 +32,14 @@ export interface OfflineEditQueue {
     edits: FeatureEdits<P>,
     options?: EnqueueOptions,
   ): QueuedEditBatch<P>;
+  /**
+   * Prepare edits that are sent without the queue. They get the IDs that the server gave to features created through
+   * the queue. While `waitsForCreate` is true, such a feature is not created yet: enqueue the edits instead.
+   */
+  followCreates<P extends Record<string, unknown>>(
+    sourceId: string,
+    edits: FeatureEdits<P>,
+  ): { readonly edits: FeatureEdits<P>; readonly waitsForCreate: boolean };
   list(sourceId?: string): readonly QueuedEditBatch[];
   pending(sourceId?: string): readonly QueuedEditBatch[];
   /** Stored data that could not be read as an edit batch. */
@@ -65,6 +73,11 @@ export function createOfflineQueue(options: OfflineQueueOptions = {}): OfflineEd
       const followed = followEarlierCreates(batch as QueuedEditBatch, records);
       releaseReusedIds(followed, records);
       return records.append(followed) as QueuedEditBatch<P>;
+    },
+    followCreates<P extends Record<string, unknown>>(sourceId: string, edits: FeatureEdits<P>) {
+      const batch = { id: "", sourceId, edits, createdAt: "" } as QueuedEditBatch;
+      const followed = followEarlierCreates(batch, records).edits as FeatureEdits<P>;
+      return { edits: followed, waitsForCreate: waitsForCreate(sourceId, followed, records) };
     },
     list,
     pending: list,

@@ -12,7 +12,7 @@ import { getRegisteredHonuaSource, requestExplorationContext } from "./context-p
 import { type ExplorationContext, getFeatureId } from "./context.js";
 import { EditorDraft } from "./editor-draft.js";
 import type { SentValues } from "./editor-draft.js";
-import { notSubmitted, submitEdit } from "./editor-submit.js";
+import { createTemporaryId, notSubmitted, submitEdit } from "./editor-submit.js";
 import type {
   EditAttempt,
   EditorOfflineQueueLike,
@@ -68,7 +68,6 @@ export class HonuaEditorElement extends EditorBaseEl {
   #errors: Record<string, string> = {};
   #saving = false;
   #saveError: string | null = null;
-  #offlineSeq = 0;
 
   constructor() {
     super();
@@ -290,7 +289,7 @@ export class HonuaEditorElement extends EditorBaseEl {
     const { values, geometry } = draft;
     const properties = ed.serializeDateFields(values, draft.base, this.#activeSchema(snapshot));
     const hasId = typeof values.id === "string" || typeof values.id === "number";
-    const id = hasId ? (values.id as string | number) : `offline-${Date.now()}-${++this.#offlineSeq}`;
+    const id = hasId ? (values.id as string | number) : createTemporaryId();
     const feature = { type: "Feature" as const, id, geometry, properties };
     return {
       operation: "create",
