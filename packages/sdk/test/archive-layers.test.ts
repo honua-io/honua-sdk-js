@@ -110,6 +110,79 @@ it.each([
   expect(library.layers.length).toBeGreaterThan(0);
 });
 
+it("colors lines with the visualization of the caller", async () => {
+  const visualization = { kind: "categorical", field: "use", categories: { home: "#ff0000" } } as const;
+  const { library } = await mountArchive({ metadata: METADATA }, { visualization });
+  const line = library.layers.find((layer) => layer["source-layer"] === "roads" && layer.type === "line");
+  expect(JSON.stringify(line?.paint?.["line-color"])).toContain('"home","#ff0000"');
+});
+
+it("refuses to raise the areas of an archive that has none", async () => {
+  const raised = { kind: "extrusion", heightField: "floors" } as const;
+  const describe = (geometry: string) => ({
+    vector_layers: [{ id: "roads" }],
+    tilestats: { layers: [{ layer: "roads", geometry }] },
+  });
+  await expect(mountArchive({ metadata: describe("LineString") }, { visualization: raised })).rejects.toMatchObject({
+    code: "honua.capability.unsupported",
+  });
+  const { library } = await mountArchive({ metadata: describe("Polygon") }, { visualization: raised });
+  expect(library.layers.map(({ type }) => type)).toEqual(["fill-extrusion"]);
+});
+
+it("gives every layer of an archive the same classes", async () => {
+  const layerWith = (layer: string, max: number, use: string) => ({
+    layer,
+    attributes: [
+      { attribute: "value", count: 500, values: [0], min: 0, max },
+      { attribute: "use", count: 1, values: [use] },
+    ],
+  });
+  const metadata = {
+    vector_layers: [{ id: "low" }, { id: "high" }, { id: "undescribed" }],
+    tilestats: { layers: [layerWith("low", 10, "home"), layerWith("high", 1000, "shop")] },
+  };
+  const { library, map } = await mountArchive(
+    { metadata },
+    { visualization: { kind: "choropleth", field: "value", classification: "equal-interval" } },
+  );
+  const fills = () =>
+    library.layers.filter(({ type }) => type === "fill").map(({ paint }) => JSON.stringify(paint?.["fill-color"]));
+  expect(new Set(fills()).size).toBe(1);
+  expect(fills()[0]).toMatch(/200,"#\w+",400,"#\w+",600,"#\w+",800,/);
+
+  map.setVisualization({ kind: "categorical", field: "use" });
+  expect(new Set(fills()).size).toBe(1);
+  expect(fills()[0]).toMatch(/"home","#\w+","shop","#\w+"/);
+});
+
+it("draws a source that is still loading with the last visualization", async () => {
+  const { library, map } = await mountArchive({ metadata: METADATA });
+  const { serve } = rangeServer({ "/city.pmtiles": archiveWithOneTile(TILE) });
+  const second = await createHonua({ fetch: serve }).open(ADDRESS, { id: "second" });
+  const added = map.addLayer(second);
+  map.setVisualization({ kind: "heatmap" }, "second");
+  await added;
+  expect(library.layers.filter(({ source }) => source === "second").map(({ id }) => id)).toEqual([
+    "second-parcels-heatmap",
+  ]);
+});
+
+it("replaces the layers when the visualization changes right after they are drawn", async () => {
+  const { library, map } = await mountArchive({ metadata: METADATA });
+  const { serve } = rangeServer({ "/city.pmtiles": archiveWithOneTile(TILE) });
+  const second = await createHonua({ fetch: serve }).open(ADDRESS, { id: "second" });
+  const { set } = library.sources;
+  library.sources.set = (id, source) => {
+    queueMicrotask(() => map.setVisualization({ kind: "heatmap" }, "second"));
+    return set.call(library.sources, id, source);
+  };
+  await map.addLayer(second);
+  expect(library.layers.filter(({ source }) => source === "second").map(({ id }) => id)).toEqual([
+    "second-parcels-heatmap",
+  ]);
+});
+
 it("draws the images of a raster archive", async () => {
   const { library } = await mountArchive({ tileType: PNG_TILES, metadata: {} });
   expect(library.sources.get("city")).toMatchObject({ type: "raster", maxzoom: 0 });

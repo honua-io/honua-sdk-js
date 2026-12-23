@@ -14,10 +14,12 @@ interface ProtocolHost {
   addProtocol?: (scheme: string, handler: TileHandler) => void;
 }
 
-/** One layer of a vector archive, with rows that stand for the values its description names. */
-export interface ArchiveLayer {
-  readonly tileLayer: string;
-  /** Values that occur in the layer, which can be only the first ones. */
+/** The layers of a vector archive, with rows that stand for the values its description names. */
+export interface ArchiveLayers {
+  readonly names: readonly string[];
+  /** False when the description gives every layer a type and none is an area. */
+  readonly mayHaveAreas: boolean;
+  /** Values that occur in the layers, which can be only the first ones. */
   readonly listed: readonly Feature[];
   /** Values over the whole range of each number. */
   readonly spread: readonly Feature[];
@@ -27,7 +29,7 @@ export interface ArchiveTiles {
   /** The source to add to the map. */
   readonly source: Readonly<Record<string, unknown>>;
   /** Absent when the tiles are images. */
-  readonly layers?: readonly ArchiveLayer[];
+  readonly layers?: ArchiveLayers;
   readonly bounds?: BBox;
   close(): void;
 }
@@ -81,7 +83,11 @@ interface AttributeStatistics {
 interface ArchiveMetadata {
   readonly vector_layers?: readonly { readonly id: string }[];
   readonly tilestats?: {
-    readonly layers?: readonly { readonly layer: string; readonly attributes?: readonly AttributeStatistics[] }[];
+    readonly layers?: readonly {
+      readonly layer: string;
+      readonly geometry?: string;
+      readonly attributes?: readonly AttributeStatistics[];
+    }[];
   };
 }
 
@@ -107,11 +113,16 @@ const rowsWith = (
     })),
   );
 
-function layersOf({ vector_layers = [], tilestats }: ArchiveMetadata): ArchiveLayer[] {
-  return vector_layers.map(({ id }) => {
-    const { attributes = [] } = tilestats?.layers?.find(({ layer }) => layer === id) ?? {};
-    return { tileLayer: id, listed: rowsWith(attributes, listedValues), spread: rowsWith(attributes, spreadValues) };
-  });
+function layersOf({ vector_layers = [], tilestats }: ArchiveMetadata): ArchiveLayers {
+  const names = vector_layers.map(({ id }) => id);
+  const described = names.map((name) => tilestats?.layers?.find(({ layer }) => layer === name));
+  const attributes = described.flatMap((layer) => layer?.attributes ?? []);
+  return {
+    names,
+    mayHaveAreas: described.some((layer) => !layer?.geometry || layer.geometry.endsWith("Polygon")),
+    listed: rowsWith(attributes, listedValues),
+    spread: rowsWith(attributes, spreadValues),
+  };
 }
 
 /** The `pmtiles` peer reads addresses with its own scheme only, which an app may have given to a handler of its own. */
@@ -188,7 +199,7 @@ export async function openArchiveTiles(
     const format = TILE_TYPE_NAMES[header.tileType] ?? "unknown";
     if (format === "unknown") throw cannot(`tiles of type ${header.tileType}`);
     const layers = format === "mvt" ? layersOf((await archive.getMetadata()) ?? {}) : undefined;
-    if (layers?.length === 0) throw cannot("drawing (the archive does not name its layers)");
+    if (layers?.names.length === 0) throw cannot("drawing (the archive does not name its layers)");
 
     maplibre.addProtocol(SCHEME, readTile);
     return { source: mapSourceOf(header, key), layers, bounds: boundsOf(header), close };

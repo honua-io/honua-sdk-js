@@ -202,6 +202,13 @@ it("mounting an address colors an archive the way the caller asks", async () => 
   expect((await mountAndReadAt("areas.pmtiles", [-157.5, 21], visualization)).color).toEqual([255, 0, 0, 255]);
 });
 
+it("mounting an address colors the lines of an archive the way the caller asks", async () => {
+  const categories = { west: "#ff0000", east: "#0000ff" };
+  const visualization = { kind: "categorical", field: "kind", categories, opacity: 1 } as const;
+  const { color } = await mountAndReadAt("paths.pmtiles", [-156, 20.5], visualization);
+  expect(color[0]).toBeGreaterThan(color[2] + 50);
+});
+
 it("mounting an address draws a raster archive", async () => {
   expect((await mountAndReadAt("colors.pmtiles", [-155.09, 19.72])).color).toEqual([0, 128, 0, 255]);
 });

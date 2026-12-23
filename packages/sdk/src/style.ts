@@ -584,7 +584,11 @@ function buildThemedVectorLayers(
     ),
     makeLayer(
       { sourceId, suffix: `${prefix}-outline`, type: "line", filter: LINE_FILTER },
-      { "line-color": "#0f172a", "line-opacity": 0.34, "line-width": zoomLinear(0.5, 1.1, 2.0) },
+      {
+        "line-color": ["case", POLYGON_FILTER, "#0f172a", opts.colorExpr],
+        "line-opacity": ["case", POLYGON_FILTER, 0.34, opts.opacity ?? 0.9],
+        "line-width": zoomLinear(0.5, 1.1, 2.0),
+      },
     ),
     makeLayer(
       { sourceId, suffix: `${prefix}-circle`, type: "circle", filter: POINT_FILTER },

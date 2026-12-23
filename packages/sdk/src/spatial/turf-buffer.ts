@@ -1,4 +1,4 @@
-import type { BBox, Feature, FeatureCollection, Geometry, MultiPolygon, Polygon } from "geojson";
+import type { BBox, Feature, FeatureCollection, Geometry, MultiPolygon, Polygon, Position } from "geojson";
 import { HonuaCapabilityNotSupportedError, HonuaValidationError } from "../errors.js";
 import { computeGeometryBBox, visitPositions } from "../filter.js";
 import { bufferPoint, haversineDistanceMeters } from "../geometry/points.js";
@@ -55,8 +55,11 @@ export function invokeUnionTurfOp(
 
 /** A buffer is computed in a projection around the middle of the shape, which is true to 1% up to this far from it. */
 const MAX_PROJECTED_METERS = 1_500_000;
+const HALF_TURN = 180;
 
 function requireMeasurable(geometry: Geometry, [west, south, east, north]: BBox, radiusMeters: number): void {
+  if (east - west > HALF_TURN)
+    throw new HonuaCapabilityNotSupportedError("buffer of a shape with longitudes on both sides of 180°", "spatial");
   const middle = [(west + east) / 2, (south + north) / 2];
   visitPositions(geometry, (position) => {
     if (haversineDistanceMeters(middle, position) + Math.abs(radiusMeters) > MAX_PROJECTED_METERS)
@@ -64,11 +67,37 @@ function requireMeasurable(geometry: Geometry, [west, south, east, north]: BBox,
   });
 }
 
-/** The members that have a position. Turf cannot find the middle of an empty one. */
-const filledMembers = (geometry: Geometry): Geometry[] => {
-  if (geometry.type === "GeometryCollection") return geometry.geometries.flatMap(filledMembers);
-  return computeGeometryBBox(geometry) ? [geometry] : [];
-};
+type Coordinates = Position | readonly Coordinates[];
+
+const isPosition = (coordinates: Coordinates): coordinates is Position => typeof coordinates[0] === "number";
+const hasPosition = (coordinates: Coordinates): boolean =>
+  isPosition(coordinates) || coordinates.some((part) => hasPosition(part as Coordinates));
+
+function moveCoordinates(coordinates: Coordinates, degrees: number): Coordinates {
+  if (isPosition(coordinates)) return [coordinates[0] + degrees, ...coordinates.slice(1)];
+  return (coordinates as readonly Coordinates[]).filter(hasPosition).map((part) => moveCoordinates(part, degrees));
+}
+
+/** The shape at other longitudes, without its empty parts. Turf cannot find the middle of an empty one. */
+function moveEast<G extends Geometry>(geometry: G, degrees: number): G {
+  if (geometry.type !== "GeometryCollection")
+    return { ...geometry, coordinates: moveCoordinates(geometry.coordinates, degrees) };
+  const members = geometry.geometries.filter(computeGeometryBBox);
+  return { ...geometry, geometries: members.map((member) => moveEast(member, degrees)) };
+}
+
+/** An outline around a pole has no inside on a flat map. */
+function requireFlatOutline(shape: Polygon | MultiPolygon): void {
+  const rings = shape.type === "Polygon" ? shape.coordinates : shape.coordinates.flat();
+  if (rings.some((ring) => ring.some(([longitude], n) => n > 0 && Math.abs(longitude - ring[n - 1][0]) > HALF_TURN)))
+    throw new HonuaCapabilityNotSupportedError("buffer around a pole", "spatial");
+}
+
+function joinParts(turf: TurfModuleLike, result: ReturnType<NonNullable<TurfModuleLike["buffer"]>>) {
+  if (!result || !isFc(result)) return result;
+  if (result.features.length > 1 && !turf.union) throw missingTurfCapability("buffer of a collection", "union");
+  return invokeUnionTurfOp(turf.union!, result.features as Feature<Polygon | MultiPolygon>[]);
+}
 
 export function bufferWithTurf(
   turf: TurfModuleLike | undefined,
@@ -87,16 +116,16 @@ export function bufferWithTurf(
   if (!turf?.buffer) throw missingTurfCapability("buffer", "buffer");
   requireMeasurable(geometry, extent, radiusMeters);
 
-  const filled: Geometry =
-    geometry.type === "GeometryCollection" ? { ...geometry, geometries: filledMembers(geometry) } : geometry;
-  const result: Feature<Polygon | MultiPolygon> | FeatureCollection<Polygon | MultiPolygon> | undefined = turf.buffer(
-    { type: "Feature", geometry: filled, properties },
+  // Turf keeps longitudes within 180° of zero, so the shape is measured there and an outline can pass 180° unbroken.
+  const middle = (extent[0] + extent[2]) / 2;
+  const measured = turf.buffer(
+    { type: "Feature", geometry: moveEast(geometry, -middle), properties },
     radiusMeters / 1000,
     { units: "kilometers", steps: Math.max(2, Math.ceil(steps / 4)) },
   );
-  if (!result) return nothing;
-  if (!isFc(result)) return result;
-  if (result.features.length > 1 && !turf.union) throw missingTurfCapability("buffer of a collection", "union");
-  const joined = invokeUnionTurfOp(turf.union!, result.features);
-  return joined ? asFeature(joined.geometry) : nothing;
+  const joined = joinParts(turf, measured);
+  if (!joined) return nothing;
+  requireFlatOutline(joined.geometry);
+  const outline = moveEast(joined.geometry, middle);
+  return isFc(measured) ? asFeature(outline) : { ...joined, geometry: outline };
 }

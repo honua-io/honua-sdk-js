@@ -1,5 +1,5 @@
 import type { BBox, Feature, FeatureCollection } from "geojson";
-import type { ArchiveLayer } from "./archive-tiles.js";
+import type { ArchiveLayers, ArchiveTiles } from "./archive-tiles.js";
 import { basemapReady } from "./basemap-ready.js";
 import { HonuaAbortError, HonuaCapabilityNotSupportedError, HonuaValidationError } from "./errors.js";
 import { type HonuaEventBus, createChildBus } from "./events.js";
@@ -215,12 +215,12 @@ interface MountedSource extends DrawnLayers {
   rows?: MountedRows;
   lastFc?: FeatureCollection;
   preset?: VisualizationPreset;
-  /** The layers of an archive, or an empty list when the tiles are images. */
-  tileLayers?: readonly ArchiveLayer[];
+  /** The layers of an archive, or "images" when the tiles have none. Absent for rows. */
+  tileLayers?: ArchiveLayers | "images";
   readonly layerOpts: LayerOptions;
 }
 
-const presetForTiles = (preset: VisualizationPreset | undefined, { listed, spread }: ArchiveLayer) =>
+const presetForTiles = (preset: VisualizationPreset | undefined, { listed, spread }: ArchiveLayers) =>
   hydratePresetFromFeatures(preset, preset?.kind === "categorical" ? listed : spread);
 
 /** Whether the preset colors by the values of a field and nothing tells its classes. */
@@ -239,23 +239,25 @@ function lacksClasses(preset: VisualizationPreset | undefined): boolean {
 function requireDrawable({ source: { protocol, id }, tileLayers }: MountedSource, preset?: VisualizationPreset): void {
   if (!tileLayers || !preset) return;
   const visualization = `visualization "${preset.kind}"`;
-  if (!tileLayers.length || preset.kind === "cluster")
+  const hasNothingToRaise = preset.kind === "extrusion" && tileLayers !== "images" && !tileLayers.mayHaveAreas;
+  if (tileLayers === "images" || preset.kind === "cluster" || hasNothingToRaise)
     throw new HonuaCapabilityNotSupportedError(visualization, protocol, id);
-  if (tileLayers.every((layer) => lacksClasses(presetForTiles(preset, layer))))
+  if (lacksClasses(presetForTiles(preset, tileLayers)))
     throw new HonuaCapabilityNotSupportedError(`${visualization} without \`breaks\` or \`categories\``, protocol, id);
 }
 
 /** Draw the rows of a source, or every layer of its archive. */
 function addVizLayers(map: HonuaMapLike, sourceId: string, { preset, tileLayers, lastFc }: MountedSource): string[] {
   const ids: string[] = [];
-  if (typeof map.addLayer !== "function") return ids;
+  if (typeof map.addLayer !== "function" || tileLayers === "images") return ids;
   const labelBeforeId = findFirstLabelLayerId(map);
+  const tilePreset = tileLayers && presetForTiles(preset, tileLayers);
   const specs = tileLayers
-    ? tileLayers.flatMap((layer) =>
-        buildVisualizationLayers(`${sourceId}-${layer.tileLayer}`, presetForTiles(preset, layer)).map((spec) => ({
+    ? tileLayers.names.flatMap((name) =>
+        buildVisualizationLayers(`${sourceId}-${name}`, tilePreset).map((spec) => ({
           ...spec,
           source: sourceId,
-          "source-layer": layer.tileLayer,
+          "source-layer": name,
         })),
       )
     : buildVisualizationLayers(sourceId, hydratePresetFromFeatures(preset, lastFc?.features));
@@ -348,12 +350,17 @@ export async function mountMap(
     const preset = resolvePreset(layerOpts);
     const isImage = source.protocol === "cog" && Boolean(source.url);
     const entry: MountedSource = { source, layerIds: [], layerCleanups: [], preset, layerOpts };
-    if (isImage) entry.tileLayers = [];
+    if (isImage) entry.tileLayers = "images";
     mountedSources.set(sourceId, entry);
     try {
-      if (source.protocol === "pmtiles" && source.url) Object.assign(entry, await mountArchiveTiles(entry));
-      else if (isImage) entry.layerIds = await mountRasterTiles(entry);
-      else await mountRows(source, layerOpts);
+      if (source.protocol === "pmtiles" && source.url) {
+        const tiles = await openArchive(source);
+        Object.assign(entry, drawArchive(entry, tiles));
+      } else if (isImage) {
+        requireDrawable(entry, preset);
+        const tiles = await imageTilesOf(source);
+        entry.layerIds = addImageLayers(map, sourceId, { type: "raster", tiles, tileSize: 256 });
+      } else await mountRows(source, layerOpts);
       lifetime.requireMap();
       return sourceId;
     } catch (error) {
@@ -364,16 +371,20 @@ export async function mountMap(
     }
   }
 
-  async function mountArchiveTiles(entry: Readonly<MountedSource>): Promise<Partial<MountedSource>> {
-    const { source } = entry;
+  async function openArchive(source: HonuaSource<any>): Promise<ArchiveTiles> {
     const { openArchiveTiles } = await import("./archive-tiles.js");
     const tiles = await openArchiveTiles(maplibre, source.url!, sourceAccess(source) ?? { transport });
     lifetime.closeWithMap(tiles.close);
-    const opened = { ...entry, tileLayers: tiles.layers ?? [] };
+    return tiles;
+  }
+
+  function drawArchive(entry: Readonly<MountedSource>, tiles: ArchiveTiles): Partial<MountedSource> {
+    const { source, preset } = entry;
+    const tileLayers: MountedSource["tileLayers"] = tiles.layers ?? "images";
+    const opened = { ...entry, tileLayers };
     try {
-      requireDrawable(opened, entry.preset);
+      requireDrawable(opened, preset);
       if (mustFit(source)) fitTo(tiles.bounds ?? null);
-      const { tileLayers } = opened;
       if (!tiles.layers) return { tileLayers, layerIds: addImageLayers(map, source.id, tiles.source) };
       map.addSource?.(source.id, tiles.source);
       return { tileLayers, ...drawLayers(source.id, opened) };
@@ -383,17 +394,12 @@ export async function mountMap(
     }
   }
 
-  async function mountRasterTiles(entry: Readonly<MountedSource>): Promise<string[]> {
-    const { source } = entry;
-    requireDrawable(entry, entry.preset);
-    let tileUrl = source.url!;
-    if (!/\{[zxy]\}/i.test(tileUrl)) {
-      const { openCogTiles } = await import("./cog.js");
-      const tiles = await openCogTiles(maplibre, tileUrl, sourceAccess(source) ?? { transport });
-      lifetime.closeWithMap(tiles.close);
-      tileUrl = tiles.url;
-    }
-    return addImageLayers(map, source.id, { type: "raster", tiles: [tileUrl], tileSize: 256 });
+  async function imageTilesOf(source: HonuaSource<any>): Promise<string[]> {
+    if (/\{[zxy]\}/i.test(source.url!)) return [source.url!];
+    const { openCogTiles } = await import("./cog.js");
+    const tiles = await openCogTiles(maplibre, source.url!, sourceAccess(source) ?? { transport });
+    lifetime.closeWithMap(tiles.close);
+    return [tiles.url];
   }
 
   const mustFit = (source: HonuaSource<any>): boolean =>
@@ -489,7 +495,11 @@ export async function mountMap(
       if (!entry) return;
       const nextPreset = preset ?? undefined;
       requireDrawable(entry, nextPreset);
-      if (entry.tileLayers?.length === 0) return;
+      if (entry.tileLayers === "images") return;
+      if (map.getSource && !map.getSource(targetSourceId)) {
+        entry.preset = nextPreset;
+        return;
+      }
 
       entry.layerCleanups = runCleanups(entry.layerCleanups);
       for (const lid of entry.layerIds) {

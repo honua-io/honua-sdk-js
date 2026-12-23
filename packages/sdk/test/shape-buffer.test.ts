@@ -204,6 +204,45 @@ it("gives a circle of the number of steps with and without the package", async (
   expect(ringsOf(await buffer(pair, RADIUS, 24)).map((ring) => ring.length)).toEqual([25, 25]);
 });
 
+it.each([
+  ["reaches the date line", 179.98, 0.015],
+  ["crosses the date line", 179.9, 0.2],
+  ["reaches the date line from the east", -179.995, 0.015],
+])("measures a shape that %s like the same shape elsewhere", async (_what, west, size) => {
+  const shapeAt = (longitude: number): Polygon => ({ type: "Polygon", coordinates: [square(longitude, -17, size)] });
+  const there = await buffer(shapeAt(west), 2 * RADIUS);
+  const here = await buffer(shapeAt(10), 2 * RADIUS);
+  expect(geodesicAreaSqMeters(there) / geodesicAreaSqMeters(here)).toBeCloseTo(1, 6);
+  expect(pointInPolygon([0, -17 + size / 2], there.coordinates as Position[][])).toBe(false);
+});
+
+it.each([
+  ["on both sides of the date line", [-179, 86], [179, 86.1]],
+  ["next to a pole", [10, 89.99], [11, 89.995]],
+])("refuses a shape %s, which has no outline on a flat map", async (_what, from, to) => {
+  const line: Geometry = { type: "LineString", coordinates: [from, to] };
+  await expect(buffer(line, 2 * RADIUS)).rejects.toMatchObject({ code: "honua.capability.unsupported" });
+});
+
+it("ignores the empty parts of a shape", async () => {
+  const path = [
+    [-157, 21],
+    [-156.9, 21],
+  ];
+  const area = [square(-157, 21, 0.1)];
+  const alone = {
+    lines: { type: "MultiLineString", coordinates: [path] },
+    areas: { type: "MultiPolygon", coordinates: [area] },
+  };
+  const mixed = {
+    lines: { type: "MultiLineString", coordinates: [[], path] },
+    areas: { type: "MultiPolygon", coordinates: [[], [[]], area] },
+  };
+  for (const kind of ["lines", "areas"] as const) {
+    expect(await buffer(mixed[kind] as Geometry, RADIUS)).toEqual(await buffer(alone[kind] as Geometry, RADIUS));
+  }
+});
+
 it("names the package to install when it is missing, and still buffers a point", async () => {
   vi.doMock("@turf/turf", () => Promise.reject(new Error("The optional package is not installed")));
   const shape = elbow(-157, 21, [0.1, 0.02]);
