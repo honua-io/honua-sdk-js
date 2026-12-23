@@ -434,7 +434,23 @@ describe("rows of a mounted map", () => {
   });
 });
 
-describe("categories of a mounted map", () => {
+describe("style of a mounted map", () => {
+  it.each<VisualizationPreset>([
+    { kind: "choropleth", field: "rainfall" },
+    { kind: "choropleth", field: "rainfall", breaks: [50] },
+    { kind: "cluster" },
+  ])("leaves the paint that the app set when the rows change, with %o", async (visualization) => {
+    const mock = createMockMapLibre();
+    await using honua = createHonua();
+    const source = { id: "gauges", features: SAMPLE_POINTS };
+    const mounted = await honua.mount({} as HTMLElement, { source, maplibre: mock, visualization });
+    const layer = [...mock.layers.values()].find(({ type }) => type === "circle");
+    mounted.map.setPaintProperty?.(layer.id, "circle-stroke-width", 7);
+    mounted.setFeatures([SAMPLE_POINTS[1]]);
+    expect(layer.paint["circle-stroke-width"]).toBe(7);
+    await mounted.dispose();
+  });
+
   it("keeps the color of a category when the rows change", async () => {
     const mock = createMockMapLibre();
     await using honua = createHonua();

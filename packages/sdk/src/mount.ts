@@ -190,6 +190,11 @@ function resolvePreset(options: Pick<MountOptions, "style" | "visualization">): 
 
 type LayerOptions = Omit<MountOptions, "source" | "center" | "zoom" | "basemap" | "maplibre">;
 
+type PaintValue = readonly [layerId: string, name: string, value: unknown];
+
+const paintOf = ({ id, paint }: Record<string, unknown>): PaintValue[] =>
+  Object.entries(paint ?? {}).map(([name, value]) => [String(id), name, value]);
+
 /** What the map holds of one source: its rows, its style and its layers. */
 class MountedSource {
   rows?: MountedRows;
@@ -199,6 +204,7 @@ class MountedSource {
   #preset: VisualizationPreset | undefined;
   /** The colors that the categories have on the map. */
   #categoryColors: CategoryColors = {};
+  #describedPaint: ReadonlySet<string> = new Set();
 
   constructor(
     readonly id: string,
@@ -220,7 +226,17 @@ class MountedSource {
   describeLayers(): readonly Record<string, unknown>[] {
     const preset = hydratePresetFromFeatures(this.#preset, this.lastFc?.features, this.#categoryColors);
     if (preset && "categories" in preset && preset.categories) this.#categoryColors = preset.categories;
-    return buildVisualizationLayers(this.id, preset);
+    const layers = buildVisualizationLayers(this.id, preset);
+    this.#describedPaint = new Set(layers.flatMap(paintOf).map((value) => JSON.stringify(value)));
+    return layers;
+  }
+
+  /** The paint that other rows change. The app may have set the rest of it on the map. */
+  changedPaint(): PaintValue[] {
+    const earlier = this.#describedPaint;
+    return this.describeLayers()
+      .flatMap(paintOf)
+      .filter((value) => !earlier.has(JSON.stringify(value)));
   }
 }
 
@@ -386,12 +402,6 @@ export async function mountMap(
     );
   }
 
-  /** Work out the classes and sizes again for the rows that the source has now. */
-  function repaint(source: MountedSource): void {
-    for (const { id, paint } of source.describeLayers())
-      for (const [name, value] of Object.entries(paint ?? {})) map.setPaintProperty?.(String(id), name, value);
-  }
-
   /** Replace the features of a source, or add the source and its layers when the map does not have it yet. */
   function showFeatures(sourceId: string, drawable: FeatureCollection): void {
     const entry = mountedSources.get(sourceId);
@@ -400,7 +410,7 @@ export async function mountMap(
     const shown = map.getSource?.(sourceId);
     if (shown) {
       shown.setData?.(drawable);
-      if (entry.preset) repaint(entry);
+      for (const [layerId, name, value] of entry.changedPaint()) map.setPaintProperty?.(layerId, name, value);
       return;
     }
     map.addSource?.(sourceId, { type: "geojson", data: drawable, ...clusterOptsFor(entry.preset) });
