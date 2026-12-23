@@ -72,21 +72,23 @@ describe("sign-in details", () => {
     expectSignedIn(configured);
     expect(configured.requests.some(({ path }) => !path.startsWith("/stay"))).toBe(true);
   });
+});
 
-  it("are not asked of the token callback for another host", async () => {
+describe("the configured origin", () => {
+  it("is the only one that asks the token callback", async () => {
     const token = vi.fn(() => "secret-token");
     await using client = createHonua({ baseUrl: configured.origin, token });
     await (await client.open(`${other.origin}/places.geojson`)).query();
     expect(token).not.toHaveBeenCalled();
   });
 
-  it("go nowhere by absolute address when no server is configured", async () => {
+  it("matches no absolute address when no server is configured", async () => {
     await using client = createHonua(SIGN_IN);
     await (await client.open(`${other.origin}/places.geojson`)).query();
     expectNoSecrets(other);
   });
 
-  it("stay off an address that only starts like the configured server", async () => {
+  it("does not match an address that only starts like it", async () => {
     const urls: string[] = [];
     const secrets: boolean[] = [];
     const fetchImpl: typeof fetch = async (url, init) => {
@@ -128,6 +130,11 @@ describe("headers set on one source", () => {
     expectSourceHeaders(other);
   });
 
+  it("travel with server statistics", async () => {
+    await withSourceHeaders("server statistics", other.origin);
+    expect(other.requests.map(({ path }) => path)).toEqual([expect.stringContaining("outStatistics")]);
+  });
+
   it.each(sourceHeaderReads)("stay off a redirect of %s to another host", async (name) => {
     await withSourceHeaders(name, `${configured.origin}/moved`);
     expectSourceHeaders(configured);
@@ -139,7 +146,9 @@ describe("headers set on one source", () => {
     expectSourceHeaders(configured);
     expectNoSecrets(other);
   });
+});
 
+describe("headers set on a catalogue or bundle", () => {
   it("reach an asset on another host when they are set on that asset", async () => {
     const catalog = await openStaticCatalog(`${configured.origin}/linked/catalog.json`, { includeDocs: false });
     const source = await catalog.openAsset(catalog.assets[0], undefined, { headers: SOURCE_HEADERS });
@@ -156,11 +165,6 @@ describe("headers set on one source", () => {
     await (await openLayerBundle({ assets }, undefined, { headers: SOURCE_HEADERS })).query();
     expectSourceHeaders(configured);
     expectNoSecrets(other);
-  });
-
-  it("travel with server statistics", async () => {
-    await withSourceHeaders("server statistics", other.origin);
-    expect(other.requests.map(({ path }) => path)).toEqual([expect.stringContaining("outStatistics")]);
   });
 
   it("stay separate from the client that opens a catalogue entry", async () => {

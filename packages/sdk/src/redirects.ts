@@ -15,19 +15,20 @@ export interface ScopedRequest {
 }
 
 interface Exchange {
+  readonly method: string;
   readonly url: string;
   readonly headers: Record<string, string>;
   readonly response: Response;
 }
 
-function refuseRedirect(reason: string, { url, headers, response }: Exchange, method: string, cause?: unknown): never {
+function refuseRedirect(reason: string, { method, url, headers, response }: Exchange, cause?: unknown): never {
   const status = response.status || undefined;
   const code = "honua.http.redirect_refused";
   const receipt = createFailureReceipt({ kind: "http", code, status, url, method, headers });
   throw new HonuaError(`Redirect refused: ${reason}`, { receipt, cause });
 }
 
-function redirectTarget(exchange: Exchange, method: string): string | undefined {
+function redirectTarget(exchange: Exchange): string | undefined {
   const { url, response } = exchange;
   const location = REDIRECT_STATUSES.has(response.status) ? response.headers.get("location") : null;
   if (!location) return undefined;
@@ -35,9 +36,9 @@ function redirectTarget(exchange: Exchange, method: string): string | undefined 
     const target = new URL(location, response.url || url);
     if (/^https?:$/.test(target.protocol)) return target.href;
   } catch (cause) {
-    refuseRedirect("the new address is not valid", exchange, method, cause);
+    refuseRedirect("the new address is not valid", exchange, cause);
   }
-  return refuseRedirect("the new address is not HTTP or HTTPS", exchange, method);
+  return refuseRedirect("the new address is not HTTP or HTTPS", exchange);
 }
 
 /**
@@ -54,14 +55,13 @@ async function followInBrowser(request: ScopedRequest, exchange: Exchange): Prom
     refuseRedirect(
       "a browser cannot follow it with an API key or custom headers. Request the final address, sign in with a bearer token, or serve the app from the same origin",
       exchange,
-      init.method,
     );
   }
   try {
     return await fetchImpl(url, { ...follow, mode: "same-origin" });
   } catch (cause) {
     if (init.signal?.aborted) throw cause;
-    return refuseRedirect("it could not be followed within this origin", exchange, init.method, cause);
+    return refuseRedirect("it could not be followed within this origin", exchange, cause);
   }
 }
 
@@ -72,13 +72,13 @@ export async function fetchWithinScope(request: ScopedRequest): Promise<Response
   let { url, headers } = request;
   for (let redirects = 0; ; redirects += 1) {
     const response = await fetchImpl(url, { ...init, headers, redirect: "manual" });
-    const exchange = { url, headers, response };
+    const exchange = { method: init.method, url, headers, response };
     const hidden = response.type === "opaqueredirect";
-    const target = hidden ? undefined : redirectTarget(exchange, init.method);
+    const target = hidden ? undefined : redirectTarget(exchange);
     if (!hidden && !target) return response;
-    if (!reads) refuseRedirect(`${init.method} is not sent again. Use the final address`, exchange, init.method);
+    if (!reads) refuseRedirect(`${init.method} is not sent again. Use the final address`, exchange);
     if (hidden) return followInBrowser(request, exchange);
-    if (redirects === MAX_REDIRECTS) refuseRedirect("too many redirects", exchange, init.method);
+    if (redirects === MAX_REDIRECTS) refuseRedirect("too many redirects", exchange);
     await response.body?.cancel();
     url = target as string;
     headers = await request.headersFor(url);

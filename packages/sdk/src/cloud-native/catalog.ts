@@ -4,6 +4,7 @@ import { HonuaValidationError } from "../errors.js";
 import type { HttpRequestOptions, HttpTransport } from "../http.js";
 import type { HonuaClient, HonuaOptions } from "../types.js";
 import {
+  type LayerBundleAccess,
   normalizeAssetList,
   openClassifiedAsset,
   openLayerBundleWithAccess,
@@ -171,13 +172,31 @@ async function loadCompanionDocs(
   return { readme, agents, versions };
 }
 
+interface CatalogDocuments {
+  readonly rootUrl: string;
+  readonly docs: { readonly readme?: string; readonly agents?: string; readonly versions?: unknown };
+}
+
+function catalogBundleOpener(
+  { rootUrl, docs }: CatalogDocuments,
+  fetchImpl: StaticCatalogOptions["fetch"],
+  catalogHeaders: LayerBundleAccess["headersFor"],
+): StaticCatalogHandle["openBundle"] {
+  return (itemOrCollection, client, bundleOpts) => {
+    const baseUrl = "url" in itemOrCollection ? itemOrCollection.url : rootUrl;
+    const options = { ...bundleOpts, baseUrl, fetch: fetchImpl, ...docs };
+    const headersFor = (href: string) => ({
+      ...catalogHeaders(href),
+      ...headersWithinOrigin(bundleOpts?.headers, baseUrl, href),
+    });
+    return openLayerBundleWithAccess(itemOrCollection, options, { client, headersFor });
+  };
+}
+
 function buildStaticCatalogHandle(
   root: StacNodeSummary | null,
   state: CatalogWalkState,
-  meta: {
-    readonly rootUrl: string;
-    readonly docs: { readonly readme?: string; readonly agents?: string; readonly versions?: unknown };
-  },
+  meta: CatalogDocuments,
 ): StaticCatalogHandle {
   const { rootUrl, docs } = meta;
   const { catalogUrl, options } = state;
@@ -199,20 +218,7 @@ function buildStaticCatalogHandle(
         fetch: options.fetch,
         headers: { ...catalogHeaders(asset.href), ...openOpts?.headers },
       }),
-    openBundle: (itemOrCollection, client, bundleOpts) => {
-      const baseUrl = "url" in itemOrCollection ? itemOrCollection.url : rootUrl;
-      return openLayerBundleWithAccess(
-        itemOrCollection,
-        { ...bundleOpts, baseUrl, fetch: options.fetch, ...docs },
-        {
-          client,
-          headersFor: (href) => ({
-            ...catalogHeaders(href),
-            ...headersWithinOrigin(bundleOpts?.headers, baseUrl, href),
-          }),
-        },
-      );
-    },
+    openBundle: catalogBundleOpener(meta, options.fetch, catalogHeaders),
   };
 }
 

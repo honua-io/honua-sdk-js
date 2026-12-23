@@ -71,10 +71,12 @@ const expectNoSecrets = () => {
   expect(other.requests.filter(carriesSecret)).toEqual([]);
 };
 
-describe.each([
+const PAGE_SERVERS: [string, () => RecordingServer][] = [
   ["the configured server", () => configured],
   ["another origin", () => app],
-])("a page served from %s", (_label, pageServer) => {
+];
+
+describe.each(PAGE_SERVERS)("a page served from %s", (_label, pageServer) => {
   it.each(clientKinds)("signs in %s", async (name) => {
     expect(await send(pageServer(), { name, root: configured.origin, credentials: "all" })).toBeNull();
     expectSignedIn();
@@ -91,7 +93,9 @@ describe.each([
     expectSignedIn();
     expectNoSecrets();
   });
+});
 
+describe.each(PAGE_SERVERS)("a redirect to another host on a page served from %s", (_label, pageServer) => {
   it.each(clientReads)("does not follow a redirect of %s to another host with an API key", async (name) => {
     const error = await send(pageServer(), { name, root: `${configured.origin}/moved`, credentials: "all" });
     expect(error).toMatch(/redirect/i);
