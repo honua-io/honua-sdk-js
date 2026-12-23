@@ -17,46 +17,42 @@
       ],
       "tag-separator": "-",
       "include-component-in-tag": true,
+      "versioning": "prerelease",
+      "prerelease": true,
+      "prerelease-type": "alpha",
       "bump-minor-pre-major": true,
       "bump-patch-for-minor-pre-major": true,
       "draft": true,
       "extra-files": [
         {
           "type": "json",
-          "path": "samples/contract/v1/fixtures/sample-evidence.fixture.json",
-          "jsonpath": "$.sdk.version"
+          "path": "packages/sdk/package.json",
+          "jsonpath": "$.version"
         },
         {
           "type": "json",
-          "path": "samples/contract/v1/fixtures/sample-evidence.live.json",
-          "jsonpath": "$.sdk.version"
+          "path": "packages/ui/package.json",
+          "jsonpath": "$.version"
         },
         {
           "type": "json",
-          "path": "samples/contract/v1/fixtures/sample-evidence.skipped.json",
-          "jsonpath": "$.sdk.version"
+          "path": "packages/ui/package.json",
+          "jsonpath": "$.dependencies['@honua/sdk']"
         },
         {
           "type": "json",
-          "path": "bench/cross-sdk/corpus.json",
-          "jsonpath": "$.references[0].package.version"
-        },
-        {
-          "type": "generic",
-          "path": "README.md"
-        },
-        {
-          "type": "generic",
-          "path": "docs/quickstart.md"
-        },
-        {
-          "type": "generic",
-          "path": "docs/create-honua-app.md"
+          "path": "package-lock.json",
+          "jsonpath": "$.packages['packages/sdk'].version"
         },
         {
           "type": "json",
-          "path": "support/projections/sdk-support.v1.json",
-          "jsonpath": "$.sdk.version"
+          "path": "package-lock.json",
+          "jsonpath": "$.packages['packages/ui'].version"
+        },
+        {
+          "type": "json",
+          "path": "package-lock.json",
+          "jsonpath": "$.packages['packages/ui'].dependencies['@honua/sdk']"
         },
         {
           "type": "json",
@@ -65,30 +61,19 @@
         },
         {
           "type": "json",
+          "path": "config/sdk-coverage.v1.json",
+          "jsonpath": "$.ui.version"
+        },
+        {
+          "type": "json",
           "path": "config/protocol-certification.v1.json",
           "jsonpath": "$.clientVersion"
         },
         {
           "type": "generic",
-          "path": "src/cli/main.ts"
+          "path": "packages/ui/src/index.ts"
         }
       ],
-      "changelog-sections": [
-        { "type": "feat", "section": "Features" },
-        { "type": "fix", "section": "Bug Fixes" },
-        { "type": "perf", "section": "Performance" },
-        { "type": "deps", "section": "Dependencies" },
-        { "type": "docs", "section": "Documentation" },
-        { "type": "chore", "section": "Miscellaneous", "hidden": true }
-      ]
-    },
-    "mcp": {
-      "release-type": "node",
-      "component": "mcp-server",
-      "tag-separator": "-",
-      "include-component-in-tag": true,
-      "bump-minor-pre-major": true,
-      "bump-patch-for-minor-pre-major": true,
       "changelog-sections": [
         { "type": "feat", "section": "Features" },
         { "type": "fix", "section": "Bug Fixes" },

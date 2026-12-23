@@ -8,10 +8,9 @@ const PARTIAL_EXPLANATION_PATTERN =
 const MAX_DISPOSITIONS = 20;
 const MAX_EXPLANATION_LENGTH = 160;
 const SHA_PATTERN = /^[0-9a-f]{40}$/u;
-const RELEASE_PLEASE_COMPONENT_HEAD =
-  /^release-please--branches--trunk--components--(js-sdk|mcp-server|create-honua-app)$/u;
+const RELEASE_PLEASE_COMPONENT_HEAD = /^release-please--branches--trunk--components--(js-sdk|create-honua-app)$/u;
 const RELEASE_PLEASE_COMPONENT_TITLE =
-  /^chore\(trunk\): release (js-sdk|mcp-server|create-honua-app) ([0-9]+\.[0-9]+\.[0-9]+)$/u;
+  /^chore\(trunk\): release (js-sdk|create-honua-app) ([0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?)$/u;
 const DERIVED_ARTIFACT_BRANCH_PATTERN = /^automation\/derived-artifacts-[1-9][0-9]*-[1-9][0-9]*$/u;
 const MCP_CERTIFICATION_BRANCH_PATTERN = /^automation\/mcp-certification-[1-9][0-9]*-[1-9][0-9]*$/u;
 const KEPLER_AUDIT_RENEWAL_BRANCH_PATTERN = /^automation\/kepler-audit-renewal-\d{4}-\d{2}-\d{2}$/u;
