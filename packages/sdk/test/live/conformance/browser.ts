@@ -292,7 +292,7 @@ export const saveOnce = inPage(async (run, page) => {
   await run.step("save", async () => {
     await showLayer(page, "editable", "<honua-editor></honua-editor>");
     await page.locator("honua-editor").evaluate((element, id) => {
-      (element as HonuaEditorElement).source = app.source;
+      Object.assign(element, { source: app.source });
       const { context } = element.closest<HonuaExplorationElement>("honua-exploration")!;
       context.selectFeature(context.getSnapshot().allFeatures.find((row) => row.properties?.objectid === id)!);
     }, expected.layers.editable.firstRow.id);
