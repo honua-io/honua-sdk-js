@@ -18,7 +18,7 @@ const MIN_CONDITION_DELTA_PCT = 0.5;
 /** How the value compares with the whole, and out of how many rows it comes when that is known. */
 function describeMetric(metric: MetricResult, { isInView, deltaLabel, hasCondition }: MetricContext) {
   const { count, totalCount, deltaPct } = metric;
-  const isCounted = !Number.isNaN(totalCount);
+  const isCounted = Number.isFinite(count) && Number.isFinite(totalCount);
   const isSubset = isCounted && count !== totalCount;
   const scopePillHtml = isCounted ? renderScopePill(isInView, count, totalCount) : "";
   const subsetText = `${count} of ${totalCount} ${isInView ? "in view" : "active"}`;

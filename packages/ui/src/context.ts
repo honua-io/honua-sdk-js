@@ -825,9 +825,9 @@ export class ExplorationContext implements Disposable {
   ): MetricResult {
     const query = { kind: stat, field, stat, ...options };
     const answer = this.aggregateWidget(query);
-    const value = Number.isFinite(answer?.value) ? answer!.value! : null;
-    const status = this.#statusOf(query, value);
-    if (answer && value !== null) return { status, ...metricOfAnswer(stat, value, answer) };
+    const isUnusable = answer?.value != null && !Number.isFinite(answer.value);
+    const status = isUnusable ? "failed" : this.#statusOf(query, answer?.value);
+    if (answer?.value != null && !isUnusable) return { status, ...metricOfAnswer(stat, answer.value, answer) };
     if (status !== "ready") return { status, ...UNKNOWN_METRIC };
     return { status, ...metricOfRows(query, this.getVisibleFeatures(options), this.#allFeatures) };
   }

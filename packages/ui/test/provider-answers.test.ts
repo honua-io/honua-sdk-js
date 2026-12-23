@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { filter } from "@honua/sdk";
 import { ExplorationContext, type WidgetAggregationResult, defineHonuaElements } from "@honua/ui";
-import { afterEach, beforeAll, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { openPointLayer } from "../../sdk/test/support/point-layer.js";
 import { LARGE, NUMBERS, settle, show, textOf } from "./support/dashboard.js";
 
@@ -109,15 +109,26 @@ it("shows no count of rows that the provider of the app did not give", async () 
   expect(sum?.textContent).toBe("");
 });
 
-it.each(["42" as unknown as number, Number.NaN, Number.POSITIVE_INFINITY])(
-  "shows an error, and no number from the loaded rows, for the answer %s",
-  async (value) => {
-    const { context } = show("<honua-indicator></honua-indicator>", { aggregate: () => ({ value }) });
-    await context.attachSource(openPointLayer(LARGE).source);
-    await settle();
-    expect(document.querySelector("honua-indicator .honua-error")).not.toBeNull();
-  },
-);
+describe.each(["42" as unknown as number, Number.NaN, Number.POSITIVE_INFINITY])("the answer %s", (value) => {
+  it.each([0, 420, LARGE])(
+    "is an error for a layer of %d rows, not a number from the loaded rows",
+    async (rowCount) => {
+      const { context } = show("<honua-indicator></honua-indicator>", { aggregate: () => ({ value }) });
+      if (rowCount > 0) await context.attachSource(openPointLayer(rowCount).source);
+      await settle();
+      expect(document.querySelector("honua-indicator .honua-error")).not.toBeNull();
+    },
+  );
+});
+
+it("compares no numbers of rows when the provider gives only one of them", async () => {
+  show('<honua-indicator stat="sum" field="amount"></honua-indicator>', {
+    aggregate: () => ({ value: 500, totalCount: 1_000 }),
+  });
+  await settle();
+  expect(textOf("honua-indicator .honua-kpi-value")).toBe("500");
+  expect(textOf("honua-indicator")).not.toContain("NaN");
+});
 
 it.each([4_000, LARGE])(
   "compares a condition with the rows of the filter, for a layer of %d rows",
