@@ -715,7 +715,7 @@ function createTiffCache(geotiff: GeoTiffDriver<GeoTiffHandleLike>, access: Sour
 
 const mountedSchemes = new WeakMap<object, Set<string>>();
 
-/** Serve one opened file under a scheme of its own, so two sources on one map library never share a sign-in. */
+/** Serve one opened file under a scheme of its own, apart from other sources and from `registerCogProtocol`. */
 export async function openCogTiles(
   maplibregl: MapLibreProtocolHost,
   url: string,
@@ -723,8 +723,8 @@ export async function openCogTiles(
 ): Promise<{ readonly url: string; close(): void }> {
   const taken = mountedSchemes.get(maplibregl) ?? new Set<string>();
   mountedSchemes.set(maplibregl, taken);
-  let protocol = "cog";
-  for (let n = 2; taken.has(protocol); n += 1) protocol = `cog-${n}`;
+  let protocol = "honua-cog";
+  for (let n = 2; taken.has(protocol); n += 1) protocol = `honua-cog-${n}`;
   taken.add(protocol);
   try {
     const unregister = await registerCogTiles(maplibregl, access, { protocol });

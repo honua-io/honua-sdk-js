@@ -1,4 +1,5 @@
 import { HonuaAbortError, HonuaAuthError, type HonuaOptions, HonuaTimeoutError, createHonua } from "@honua/sdk";
+import { openStaticCatalog } from "@honua/sdk/cloud-native";
 import { createGeocoder } from "@honua/sdk/geocoding";
 import { expect, it, vi } from "vitest";
 import { kindNames, sendRequestKind } from "./support/request-kinds.js";
@@ -71,4 +72,26 @@ it("keeps one client's settings apart from another's", async () => {
   const clients = ["first", "second"].map((apiKey) => createHonua({ baseUrl: ROOT, apiKey, fetch: reply }));
   for (const client of clients) await createGeocoder(client).forward("park");
   expect(seen).toEqual(["first", "second"]);
+});
+
+it("stops opening a catalogue that is cancelled while its companion documents load", async () => {
+  const controller = new AbortController();
+  const fetch: typeof globalThis.fetch = async (url, init) => {
+    if (String(url).endsWith("catalog.json")) return Response.json({ id: "parks", type: "Catalog", links: [] });
+    controller.abort();
+    return stalledBody(url, init);
+  };
+  const opening = openStaticCatalog(createHonua({ fetch }), `${ROOT}/catalog.json`, { signal: controller.signal });
+  await expect(opening).rejects.toBeInstanceOf(HonuaAbortError);
+});
+
+it("leaves no listener on the caller's signal after a finished request", async () => {
+  const { signal } = new AbortController();
+  const added = vi.spyOn(signal, "addEventListener");
+  const removed = vi.spyOn(signal, "removeEventListener");
+  const fetch: typeof globalThis.fetch = async () =>
+    new Response("tiny", { headers: { "Accept-Ranges": "bytes", "Content-Length": "4" } });
+  await failure("GeoParquet ranges", { fetch }, signal);
+  expect(added).toHaveBeenCalled();
+  expect(removed.mock.calls.length).toBe(added.mock.calls.length);
 });

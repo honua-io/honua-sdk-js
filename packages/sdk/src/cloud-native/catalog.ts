@@ -1,6 +1,7 @@
 import type { BBox } from "geojson";
-import { HonuaValidationError } from "../errors.js";
+import { HonuaValidationError, assertNotAborted } from "../errors.js";
 import { type HttpTransport, clientTransport } from "../http.js";
+import { readReply } from "../server-reply.js";
 import type { HonuaClient } from "../types.js";
 import { normalizeAssetList, openClassifiedAsset, openLayerBundleOver, resolveLayerBundle } from "./bundle.js";
 import type {
@@ -51,6 +52,7 @@ async function fetchOptionalText(
   try {
     return await transport.request(url, { signal }, (response) => response.text());
   } catch {
+    assertNotAborted(signal);
     return undefined;
   }
 }
@@ -71,8 +73,8 @@ async function fetchStacNode(
   url: string,
 ): Promise<{ doc: Record<string, unknown>; finalUrl: string }> {
   const request = { headers: { Accept: "application/json" }, signal: options.signal };
-  return transport.request(url, request, async (response) => ({
-    doc: (await response.json()) as Record<string, unknown>,
+  return transport.request(url, request, async (response, context) => ({
+    doc: await readReply<Record<string, unknown>>(response, context),
     finalUrl: response.url || url,
   }));
 }

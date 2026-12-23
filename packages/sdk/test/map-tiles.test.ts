@@ -1,4 +1,5 @@
 import { type HonuaClient, createHonua } from "@honua/sdk";
+import { registerCogProtocol } from "@honua/sdk/cog";
 import { writeArrayBuffer } from "geotiff";
 import { expect, it, vi } from "vitest";
 
@@ -123,6 +124,24 @@ it("stops serving a disposed map's tiles and gives a later map the current clien
     await map.dispose();
     expect(library.handlers.size).toBe(0);
   }
+});
+
+it("keeps imagery an app registered itself apart from a mounted source", async () => {
+  const { requests, serve } = rangeServer({ "/dem.tif": await elevation() });
+  const library = createMapLibrary();
+  const [app, other] = ["app", "other"].map((apiKey) =>
+    createHonua({ baseUrl: "https://gis.example.org", apiKey, fetch: serve }),
+  );
+  const unregister = await registerCogProtocol(app, library);
+  const map = await mountOn(other, library, "https://gis.example.org/dem.tif");
+  const ownTile = `cog://${encodeURIComponent("https://gis.example.org/dem.tif")}/0/0/0`;
+  requests.length = 0;
+  await library.readTile(ownTile);
+  expect(new Set(requests.map(({ key }) => key))).toEqual(new Set(["app"]));
+  await map.dispose();
+  await library.readTile(ownTile);
+  unregister();
+  expect(library.handlers.size).toBe(0);
 });
 
 it("reads an archive again when it changed on the server", async () => {

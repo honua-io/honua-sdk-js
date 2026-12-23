@@ -129,9 +129,9 @@ it("does not present shortened server statistics as the whole answer", async () 
 });
 
 it("reports a shortened OData collection page", async () => {
-  const fetch = pagedServer("odata", "OData count");
-  const page = await queryODataCollection({ baseUrl: "https://example.test", fetch }, "Roads");
+  const client = createHonua({ baseUrl: "https://example.test", fetch: pagedServer("odata", "OData count") });
+  const page = await queryODataCollection(client, "Roads");
   expect(page.truncated).toBe(true);
-  const last = await queryODataCollection({ baseUrl: "https://example.test", fetch }, "Roads", { skip: 2 });
+  const last = await queryODataCollection(client, "Roads", { skip: 2 });
   expect(last.truncated).toBe(false);
 });

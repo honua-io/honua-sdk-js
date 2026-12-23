@@ -8,11 +8,12 @@ import {
   isHonuaError,
 } from "@honua/sdk";
 import { createAdminClient } from "@honua/sdk/admin";
+import { openStaticCatalog } from "@honua/sdk/cloud-native";
 import { fetchCoverageSubset } from "@honua/sdk/coverages";
 import { callGrpcWebUnary } from "@honua/sdk/grpc-web";
 import { queryODataCollection } from "@honua/sdk/odata";
 import { queryAll } from "@honua/sdk/query";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { findUnreadHttpErrors } from "../../../scripts/lib/request-path.mjs";
 import { createDuckDbAggregationProvider } from "../src/duckdb/index.js";
 import { ERROR_REPLIES, type ErrorReply, GRPC_ERRORS, grpcReply, replyWith } from "./support/error-replies.js";
@@ -86,6 +87,9 @@ it("leaves replies alone that only resemble an error", async () => {
     { services: [], error: null },
     { services: [], code: 404, message: "3 services" },
     { services: [], status: "ok", title: "Services" },
+    { code: "US", description: "United States" },
+    { code: null, title: "Untitled" },
+    { status: "ok", code: "HEALTHY" },
   ];
   for (const reply of replies) {
     const client = createHonua({ baseUrl, fetch: async () => Response.json(reply) });
@@ -94,6 +98,33 @@ it("leaves replies alone that only resemble an error", async () => {
   const file = { type: "FeatureCollection", features: [], error: "measured in metres" };
   const client = createHonua({ baseUrl, fetch: async () => Response.json(file) });
   expect((await (await client.open(`${baseUrl}/parks.geojson`)).query()).features).toEqual([]);
+});
+
+it("does not take a server's small error number for a refused sign-in", async () => {
+  const fetch = vi.fn<typeof globalThis.fetch>(async () =>
+    Response.json({ error: { code: 1, message: "Geometry invalid" } }),
+  );
+  const token = vi.fn(() => String(token.mock.calls.length));
+  const error = await rejection(createHonua({ baseUrl, token, fetch }).layer("parks", 0).query());
+  expect(error).toMatchObject({ kind: "http", status: 500, serverCode: "1", message: "Geometry invalid" });
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
+
+it("reads any XML quoting and numbered entities, also in a hostile report", async () => {
+  const send = async (body: string) =>
+    rejection(createAdminClient(createHonua({ baseUrl, fetch: async () => new Response(body) })).listServices());
+  const report = "<ExceptionReport><Exception exceptionCode='MissingParameterValue'>Say &#39;f&#x27;</Exception>";
+  expect(await send(report)).toMatchObject({ serverCode: "MissingParameterValue", message: "Say 'f'" });
+  const start = performance.now();
+  await send(`<ExceptionReport><Exception>${"<![CDATA[".repeat(100_000)}</Exception>`);
+  expect(performance.now() - start).toBeLessThan(500);
+});
+
+it("explains a refused health check and catalogue sent with 200", async () => {
+  const refusal = { error: { code: 498, message: "Invalid token." } };
+  const client = createHonua({ baseUrl, fetch: async () => Response.json(refusal) });
+  expect(await rejection(createAdminClient(client).health())).toMatchObject({ kind: "auth" });
+  expect(await rejection(openStaticCatalog(client, `${baseUrl}/catalog.json`))).toMatchObject({ kind: "auth" });
 });
 
 it("removes credentials from the server's text", async () => {

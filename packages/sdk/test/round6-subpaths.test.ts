@@ -1,7 +1,6 @@
 import { createHonua, parseGeoParquetMetadata } from "@honua/sdk";
 import type { VisualizationPreset } from "@honua/sdk";
 import { HonuaOfflineStorageError, createOfflineQueue } from "@honua/sdk/offline";
-import type { OfflineStorageLike } from "@honua/sdk/offline";
 import type { Feature, Point } from "geojson";
 import { describe, expect, it, vi } from "vitest";
 import { buildVisualizationPreset, classifyBreaks } from "../src/style.js";

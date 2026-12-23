@@ -17,8 +17,7 @@ function describesFailure(body: unknown): boolean {
   const keys = Object.keys(body);
   if (error) return typeof error === "object" || keys.every((key) => key.startsWith("error"));
   if (status === "error") return Boolean(messages ?? message);
-  const failed = code === undefined ? Number(status) >= 400 : !/^(?:0|2\d\d|ok|success)$/i.test(String(code));
-  return failed && keys.every((key) => PROBLEM_KEYS.has(key));
+  return Number(code ?? status) >= 400 && keys.every((key) => PROBLEM_KEYS.has(key));
 }
 
 /** Reject a failure that the server sent with a successful status. */

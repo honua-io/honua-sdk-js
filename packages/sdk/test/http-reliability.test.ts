@@ -142,6 +142,36 @@ it.each<[string, Step, HonuaOptions["token"]]>([
   expect(server.requests).toHaveLength(1);
 });
 
+it.each([0, 1])("reports a token callback that fails after %i tokens without sending more", async (tokens) => {
+  const cause = new Error("Refresh service unavailable");
+  const token = vi.fn(async () => {
+    if (token.mock.calls.length > tokens) throw cause;
+    return "stale";
+  });
+  const call = await send([REFUSED, OK], { token });
+  await finish(call);
+  expect(call.error).toMatchObject({ kind: "auth", code: "honua.auth.token_unavailable", retryable: false, cause });
+  expect(token).toHaveBeenCalledTimes(tokens + 1);
+  expect(server.requests).toHaveLength(tokens);
+});
+
+it("does not renew the client's token for a request with a sign-in of its own", async () => {
+  const token = vi.fn((refused?: object) => (refused ? "fresh" : "stale"));
+  const call = await send([REFUSED, OK], { token }, { headers: { Authorization: "Bearer own" } });
+  await finish(call);
+  expect(kindOf(call)).toBe("auth");
+  expect(server.requests).toHaveLength(1);
+});
+
+it("does not ask again when reading the reply fails", async () => {
+  server = await startScriptedServer([OK, OK]);
+  const transport = createHttpTransport({ baseUrl: server.origin });
+  const call = track(transport.request("/answer", {}, async () => new DataView(new ArrayBuffer(1)).getUint32(0)));
+  await finish(call);
+  expect(call.error).toMatchObject({ code: "honua.reply.unreadable", retryable: false });
+  expect(server.requests).toHaveLength(1);
+});
+
 it.each<[string, Step]>([
   ["does not answer", "hang"],
   ["stops halfway through its reply", "half-hang"],

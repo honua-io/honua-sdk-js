@@ -33,7 +33,6 @@ interface SentRequest {
 /** The token of one call, asked for once and replaced at most once. */
 interface SignInSession {
   token?: string;
-  used?: boolean;
   renewed?: boolean;
   retried?: number;
   refusal?: HonuaError;
@@ -106,7 +105,8 @@ function asHonuaError(cause: unknown, { sent, limit }: Call): HonuaError {
   if (cause instanceof HonuaError) return cause;
   if (limit.signal.aborted) return limit.signal.reason;
   const text = cause instanceof Error ? cause.message : "Network request failed";
-  if (!(cause instanceof SyntaxError)) return new HonuaNetworkError(text, { ...sent, cause });
+  if (!(cause instanceof SyntaxError || cause instanceof RangeError))
+    return new HonuaNetworkError(text, { ...sent, cause });
   return new HonuaError(`Unreadable reply: ${text}`, { ...sent, cause, code: "honua.reply.unreadable" });
 }
 
@@ -154,9 +154,19 @@ export function createHttpTransport(options: HonuaOptions = {}): HttpTransport {
     return `${baseUrl}/${trimLeadingSlashes(pathOrUrl)}`;
   }
 
-  async function signInHeaders(session: SignInSession): Promise<Record<string, string>> {
+  async function askToken(...refused: [{ readonly rejectedToken: string }?]): Promise<string | undefined> {
     const { token } = options;
-    session.token ??= typeof token === "function" ? await token() : token;
+    if (typeof token !== "function") return token;
+    try {
+      return await token(...refused);
+    } catch (cause) {
+      const code = "honua.auth.token_unavailable";
+      throw new HonuaError("The token callback failed", { kind: "auth", code, cause });
+    }
+  }
+
+  async function signInHeaders(session: SignInSession): Promise<Record<string, string>> {
+    session.token ??= await askToken();
     return {
       ...options.headers,
       ...(options.apiKey ? { "X-API-Key": options.apiKey } : {}),
@@ -169,7 +179,7 @@ export function createHttpTransport(options: HonuaOptions = {}): HttpTransport {
     session.refusal = undefined;
     session.renewed = true;
     const rejectedToken = session.token as string;
-    const next = typeof options.token === "function" ? await options.token({ rejectedToken }) : undefined;
+    const next = await askToken({ rejectedToken });
     if (!next || next === rejectedToken) throw refusal;
     session.token = next;
   }
@@ -181,7 +191,6 @@ export function createHttpTransport(options: HonuaOptions = {}): HttpTransport {
       const signIn = (baseUrl ? sameOrigin(target, baseUrl) : withinPageOrigin(target))
         ? await signInHeaders(session)
         : undefined;
-      session.used = !!signIn;
       sent.url = target;
       sent.headers = { ...signIn, ...headersWithinOrigin(req.headers, req.headersFor ?? requested, target) };
       return sent.headers;
@@ -196,8 +205,9 @@ export function createHttpTransport(options: HonuaOptions = {}): HttpTransport {
   }
 
   /** Decide whether a failed attempt is followed by another one, and wait for it. */
-  async function prepareRetry(error: HonuaError, retriesLeft: number, { session, limit }: Call): Promise<number> {
-    const canRenew = typeof options.token === "function" && session.used && session.token && !session.renewed;
+  async function prepareRetry(error: HonuaError, retriesLeft: number, { session, limit, sent }: Call): Promise<number> {
+    const sentToken = !!session.token && sent.headers.Authorization === bearer(session.token);
+    const canRenew = typeof options.token === "function" && sentToken && !session.renewed;
     if (canRenew && TOKEN_REFUSALS.has(error.status ?? 0)) {
       session.refusal = error;
       return retriesLeft;

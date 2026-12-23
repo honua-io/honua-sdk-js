@@ -27,7 +27,7 @@ interface Explanation extends Pick<HonuaHttpErrorOptions, "correlationId" | "req
 }
 
 const MAX_TEXT_LENGTH = 1_000;
-const MAX_XML_LENGTH = 50_000;
+const MAX_XML_LENGTH = 10_000;
 /** HTTP equivalents of gRPC statuses 0 to 16. */
 const GRPC_HTTP_STATUSES = [200, 499, 500, 400, 504, 404, 409, 403, 429, 400, 409, 400, 501, 500, 503, 500, 401];
 const [GRPC_CANCELLED, GRPC_ABORTED] = [1, 10];
@@ -51,7 +51,6 @@ function statusOfCode(code: string | undefined): number | undefined {
   if (!code) return undefined;
   const number = Number(code);
   if (number >= 400 && number < 600) return number;
-  if (number > 0 && number < GRPC_HTTP_STATUSES.length) return GRPC_HTTP_STATUSES[number];
   if (/not.?supported|not.?implemented/i.test(code)) return 501;
   if (/not.?found|not.?defined/i.test(code)) return 404;
   return /^(?:invalid|missing|bad)/i.test(code) ? 400 : undefined;
@@ -108,7 +107,7 @@ function explainJson(body: Json): Explanation {
     requestId,
     correlationId: pick("correlationId") ?? requestId,
     retryable: typeof failure.retryable === "boolean" ? failure.retryable : undefined,
-    retryAfterMs: typeof waitSeconds === "number" ? waitSeconds * 1000 : undefined,
+    retryAfterMs: typeof waitSeconds === "number" && waitSeconds >= 0 ? waitSeconds * 1000 : undefined,
     details: receiptDetails(body),
   };
 }
@@ -118,7 +117,9 @@ const XML_ENTITIES: Readonly<Record<string, string>> = { lt: "<", gt: ">", quot:
 function xmlText(markup: string): string {
   return markup
     .replace(/<!\[CDATA\[([\s\S]*?)\]\]>|<[^>]*>/g, (_tag, text = " ") => text.replaceAll("&", "&amp;"))
-    .replace(/&(\w+);/g, (entity, name) => XML_ENTITIES[name] ?? entity)
+    .replace(/&(?:#(x?)([\da-f]{1,5})|(\w+));/gi, (entity, hex, digits, name) =>
+      digits ? String.fromCodePoint(Number.parseInt(digits, hex ? 16 : 10) || 0xfffd) : (XML_ENTITIES[name] ?? entity),
+    )
     .replace(/\s+/g, " ")
     .trim();
 }
@@ -128,8 +129,8 @@ function explainXml(text: string): Explanation {
   const exceptions = [...text.slice(0, MAX_XML_LENGTH).matchAll(pattern)];
   const attribute = (name: RegExp) => exceptions.map(([, attributes]) => name.exec(attributes)?.[1]).find(Boolean);
   const [headline, ...others] = exceptions.map(([, , content = ""]) => xmlText(content)).filter(Boolean);
-  const locator = attribute(/\blocator="([^"]*)"/);
-  const code = attribute(/\b(?:exceptionCode|code)="([^"]*)"/);
+  const locator = attribute(/\blocator=["']([^"']*)["']/);
+  const code = attribute(/\b(?:exceptionCode|code)=["']([^"']*)["']/);
   return {
     headline,
     serverDetails: locator ? [...others, xmlText(locator)] : others,

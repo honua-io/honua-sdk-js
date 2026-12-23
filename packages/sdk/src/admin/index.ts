@@ -1,4 +1,5 @@
 import { clientTransport } from "../http.js";
+import { readReply } from "../server-reply.js";
 import type { HonuaClient } from "../types.js";
 
 export interface AdminServiceSummary {
@@ -110,14 +111,18 @@ export function createAdminClient(client: HonuaClient): HonuaAdminClient {
     },
 
     async health(reqOpts) {
-      return transport.request<AdminHealthStatus>("/healthz/ready", { signal: reqOpts?.signal }, async (response) => {
-        const contentType = response.headers.get("content-type") ?? "";
-        if (contentType.includes("json")) {
-          return (await response.json()) as AdminHealthStatus;
-        }
-        const text = (await response.text()).trim();
-        return { status: text || (response.ok ? "Ready" : "Not Ready") };
-      });
+      return transport.request<AdminHealthStatus>(
+        "/healthz/ready",
+        { signal: reqOpts?.signal },
+        async (response, request) => {
+          const contentType = response.headers.get("content-type") ?? "";
+          if (contentType.includes("json")) {
+            return readReply<AdminHealthStatus>(response, request);
+          }
+          const text = (await response.text()).trim();
+          return { status: text || (response.ok ? "Ready" : "Not Ready") };
+        },
+      );
     },
 
     async compatibility(reqOpts) {

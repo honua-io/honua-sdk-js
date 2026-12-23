@@ -368,10 +368,10 @@ it("wires direct .tif COG URLs via lazy cog:// protocol and rejects hosts missin
     source: tifSrc,
     maplibre: { ...fakeWithProtocol.peer, addProtocol },
   });
-  expect(addProtocol).toHaveBeenCalledWith("cog", expect.any(Function));
+  expect(addProtocol).toHaveBeenCalledWith("honua-cog", expect.any(Function));
   expect(fakeWithProtocol.getSources().get("maui-dem")).toMatchObject({
     type: "raster",
-    tiles: [`cog://${encodeURIComponent("https://cdn.example.com/dem/maui.tif")}/{z}/{x}/{y}`],
+    tiles: [`honua-cog://${encodeURIComponent("https://cdn.example.com/dem/maui.tif")}/{z}/{x}/{y}`],
     tileSize: 256,
   });
   await mountedCog.dispose();

@@ -207,9 +207,13 @@ async function openParquetFile(
 ): Promise<{ readonly source: ParquetFileSource; readonly ranged: boolean }> {
   const { headers, signal } = opts;
   try {
-    const head = await transport.request(url, { method: "HEAD", headers, signal, retries: 0 });
-    const len = Number(head.headers.get("content-length"));
-    if (len > 0 && Number.isFinite(len) && /\bbytes\b/i.test(head.headers.get("accept-ranges") ?? "")) {
+    const head = await transport.request(
+      url,
+      { method: "HEAD", headers, signal, retries: 0 },
+      async (response) => response.headers,
+    );
+    const len = Number(head.get("content-length"));
+    if (len > 0 && Number.isFinite(len) && /\bbytes\b/i.test(head.get("accept-ranges") ?? "")) {
       return { source: createRangeFetcher(url, transport, { byteLength: len, headers }), ranged: true };
     }
   } catch (err) {
