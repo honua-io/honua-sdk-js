@@ -1,18 +1,28 @@
 import { execFileSync } from "node:child_process";
-import { copyFileSync, mkdtempSync, rmSync } from "node:fs";
+import { copyFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { parseArgs } from "node:util";
 import { build } from "esbuild";
 import { bundlePage } from "./lib/page-bundle.mjs";
-import { prepareConsumer } from "./prepare-consumer.mjs";
+import { prepareConsumer, preparePublishedConsumer } from "./prepare-consumer.mjs";
 
+const WORKSPACES = ["sdk", "ui"];
+const PEERS = ["flatgeobuf", "hyparquet", "maplibre-gl"];
 const root = resolve(import.meta.dirname, "..");
-const [environmentPath, resultsPath, ...only] = process.argv.slice(2);
+const {
+  values: { published },
+  positionals: [environmentPath, resultsPath, ...only],
+} = parseArgs({ allowPositionals: true, options: { published: { type: "string" } } });
 if (!environmentPath || !resultsPath) {
-  throw new Error("Usage: node scripts/run-conformance.mjs <environment.json> <results.json> [scenario,...]");
+  throw new Error(
+    "Usage: node scripts/run-conformance.mjs [--published <version>] <environment.json> <results.json> [scenario,...]",
+  );
 }
+const { tier } = JSON.parse(readFileSync(environmentPath, "utf8"));
+if (tier === "candidate" && !published) throw new Error("The tier candidate tests published packages: use --published");
 
-/** Take every package from the consumer, where the packed tarballs are installed, and never from this workspace. */
+/** Take every package from the consumer, where the packages to test are installed, and never from this workspace. */
 const installedPackages = (consumer) => ({
   name: "installed-packages",
   setup(bundle) {
@@ -33,11 +43,16 @@ const workspaceBrowser = {
   },
 };
 
+const installedVersion = (consumer) =>
+  JSON.parse(readFileSync(join(consumer, "node_modules/@honua/sdk/package.json"), "utf8")).version;
+
 const directory = mkdtempSync(join(tmpdir(), "honua-conformance-"));
 try {
   const consumer = mkdtempSync(join(directory, "consumer-"));
-  prepareConsumer(consumer, ["sdk", "ui"], ["flatgeobuf", "hyparquet", "maplibre-gl"]);
-  execFileSync("npm", ["ci", "--ignore-scripts", "--offline"], { cwd: consumer, stdio: "inherit" });
+  if (published) preparePublishedConsumer(consumer, WORKSPACES, { version: published, peers: PEERS });
+  else prepareConsumer(consumer, WORKSPACES, PEERS);
+  const install = published ? ["install", "--ignore-scripts"] : ["ci", "--ignore-scripts", "--offline"];
+  execFileSync("npm", install, { cwd: consumer, stdio: "inherit" });
   const page = join(directory, "page");
   const entry = join(consumer, "page.ts");
   copyFileSync(join(root, "packages/ui/test/browser/page.ts"), entry);
@@ -57,7 +72,12 @@ try {
   });
   execFileSync(process.execPath, [outfile, resolve(resultsPath), ...only], {
     stdio: "inherit",
-    env: { ...process.env, SDK_CONFORMANCE_ENVIRONMENT: resolve(environmentPath), SDK_CONFORMANCE_PAGE: page },
+    env: {
+      ...process.env,
+      SDK_CONFORMANCE_ENVIRONMENT: resolve(environmentPath),
+      SDK_CONFORMANCE_PAGE: page,
+      ...(published && { SDK_CONFORMANCE_PACKAGE_VERSION: installedVersion(consumer) }),
+    },
   });
 } finally {
   rmSync(directory, { recursive: true, force: true });

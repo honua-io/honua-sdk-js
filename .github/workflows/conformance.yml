@@ -1,0 +1,104 @@
+name: SDK conformance
+
+# Plays every scenario that the conformance suite in honua-server lists for this SDK: at the tier pr when ci.yml
+# calls it, at the tier nightly on a schedule, and at the tier candidate when it is dispatched on a release tag.
+run-name: SDK conformance (${{ inputs.tier || 'nightly' }})
+
+on:
+  workflow_call:
+    inputs:
+      tier:
+        required: true
+        type: string
+  schedule:
+    - cron: "17 9 * * *"
+  pull_request:
+    paths:
+      - .github/workflows/conformance.yml
+  workflow_dispatch:
+    inputs:
+      tier:
+        description: What to test. Dispatch candidate on the tag of the release.
+        type: choice
+        options: [nightly, candidate]
+        default: nightly
+      server-image:
+        description: "candidate: digest of the server image, sha256:... or a full reference that ends in one"
+        required: false
+        type: string
+      package-version:
+        description: "candidate: published version of @honua/sdk and @honua/ui"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: "22.23.3"
+
+jobs:
+  scenarios:
+    name: Scenarios
+    # The job "Last nightly conformance" in ci.yml reads the runs on the default branch, so no candidate runs there.
+    if: inputs.tier != 'candidate' || github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install dependencies
+        run: |
+          npm ci
+          npx playwright install --with-deps --only-shell chromium
+
+      - name: Start Honua Server with its data
+        id: server
+        timeout-minutes: 5
+        uses: honua-io/honua-server/.github/actions/sdk-conformance@3db5a41aba1e67a76e60e493b26b2095a81db730
+        with:
+          tier: ${{ inputs.tier || 'nightly' }}
+          server-image: ${{ inputs.tier == 'candidate' && inputs.server-image || '' }}
+
+      - name: Build the packages to pack
+        if: inputs.tier != 'candidate'
+        run: npm run build
+
+      - name: Run every scenario on the installed packages
+        run: >
+          node scripts/run-conformance.mjs ${PACKAGE_VERSION:+--published "$PACKAGE_VERSION"}
+          "$ENVIRONMENT" "$RUNNER_TEMP/results.json"
+        env:
+          ENVIRONMENT: ${{ steps.server.outputs.environment-path }}
+          PACKAGE_VERSION: ${{ inputs.tier == 'candidate' && inputs.package-version || '' }}
+
+      - name: Save the server log
+        if: always() && steps.server.outcome == 'success'
+        run: |
+          jq -r '.containers[]' "$RUNNER_TEMP/sdk-conformance/resources.json" | while read -r container; do
+            docker logs "$container" > "$RUNNER_TEMP/$container.log" 2>&1
+          done
+
+      - name: Upload the server log
+        if: always() && steps.server.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: conformance-server-log
+          path: ${{ runner.temp }}/sdk-conformance-*.log
+          if-no-files-found: error
+
+      - name: Check the results
+        if: always()
+        uses: honua-io/honua-server/.github/actions/sdk-conformance/verify@3db5a41aba1e67a76e60e493b26b2095a81db730
+        with:
+          sdk: js
+          tier: ${{ steps.server.outputs.tier }}
+          results-path: ${{ runner.temp }}/results.json
+          expected-path: ${{ steps.server.outputs.expected-path }}
