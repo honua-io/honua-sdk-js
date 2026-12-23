@@ -184,7 +184,7 @@ function buildTimeseriesSvg(host: TimeseriesRenderHost, model: TsPlotModel): str
         `<circle class="honua-ts-pt" cx="${x}" cy="${y}" r="2.8" stroke="none"><title>${escapeHtml(`${p[2] ?? model.formatTime(p[0])}: ${formatMetricValue(p[1], { format: host.format })}`)}</title></circle>`,
     )
     .join("");
-  return `<svg class="honua-scatter honua-ts-svg" viewBox="0 0 240 128" role="img" aria-label="${escapeHtml(host.label)}"><path class="honua-scatter-ax" d="M36 8V104H230" fill="none"/><text class="honua-scatter-tick" x="32" y="15" text-anchor="end">${escapeHtml(formatTick(model.maxV))}</text><text class="honua-scatter-tick" x="32" y="104" text-anchor="end">${escapeHtml(formatTick(model.minV))}</text><text class="honua-scatter-tick" x="36" y="117">${escapeHtml(startLabel)}</text><text class="honua-scatter-tick" x="230" y="117" text-anchor="end">${escapeHtml(endLabel)}</text><g style="color:var(--honua-accent)" fill="currentColor" stroke="currentColor"><path class="honua-ts-area" d="${lineD} L${model.coords.at(-1)![0]} 104 L${model.coords[0][0]} 104 Z" fill-opacity=".18" stroke="none"/><path class="honua-ts-line" d="${lineD}" fill="none" stroke-width="1.8"/><rect class="honua-ts-brush" x="${model.bx0}" y="10" width="${brushW}" height="94" fill-opacity=".22"/>${circles}</g></svg>`;
+  return `<svg class="honua-scatter honua-ts-svg"${canBrush(host, model) ? " data-ts-brush" : ""} viewBox="0 0 240 128" role="img" aria-label="${escapeHtml(host.label)}"><path class="honua-scatter-ax" d="M36 8V104H230" fill="none"/><text class="honua-scatter-tick" x="32" y="15" text-anchor="end">${escapeHtml(formatTick(model.maxV))}</text><text class="honua-scatter-tick" x="32" y="104" text-anchor="end">${escapeHtml(formatTick(model.minV))}</text><text class="honua-scatter-tick" x="36" y="117">${escapeHtml(startLabel)}</text><text class="honua-scatter-tick" x="230" y="117" text-anchor="end">${escapeHtml(endLabel)}</text><g style="color:var(--honua-accent)" fill="currentColor" stroke="currentColor"><path class="honua-ts-area" d="${lineD} L${model.coords.at(-1)![0]} 104 L${model.coords[0][0]} 104 Z" fill-opacity=".18" stroke="none"/><path class="honua-ts-line" d="${lineD}" fill="none" stroke-width="1.8"/><rect class="honua-ts-brush" x="${model.bx0}" y="10" width="${brushW}" height="94" fill-opacity=".22"/>${circles}</g></svg>`;
 }
 
 function buildRangeSliders(host: TimeseriesRenderHost, model: TsPlotModel): string {
@@ -196,6 +196,8 @@ function buildRangeSliders(host: TimeseriesRenderHost, model: TsPlotModel): stri
   const fieldLabel = escapeHtml(formatLabel(host.field));
   return `<div class="honua-range-sliders"><span class="honua-range-track"><span class="honua-range-fill" style="left:${lp.toFixed(1)}%;width:${Math.max(0, hp - lp).toFixed(1)}%"></span></span><input type="range" class="honua-range-in" data-ts-thumb="min" min="${model.minT}" max="${model.maxT}" step="${stepAttr}" value="${model.curLo}" aria-label="Minimum ${fieldLabel}"${dis}/><input type="range" class="honua-range-in" data-ts-thumb="max" min="${model.minT}" max="${model.maxT}" step="${stepAttr}" value="${model.curHi}" aria-label="Maximum ${fieldLabel}"${dis}/></div>`;
 }
+
+const canBrush = (host: TimeseriesRenderHost, { minT, maxT }: TsPlotModel): boolean => host.crossFilter && maxT > minT;
 
 function bindSliderEvents(host: TimeseriesRenderHost, apply: ApplyRangeFn): void {
   const read = (end: "min" | "max") =>
@@ -265,7 +267,7 @@ function bindSvgBrushEvents(host: TimeseriesRenderHost, model: TsPlotModel, appl
     rectEl.setAttribute("width", "0");
     for (const type of winEvents) window.addEventListener(type, onWin);
   };
-  host.on(".honua-ts-svg", (_svg, ev) => onDown(ev as PointerEvent), "pointerdown");
+  host.on("[data-ts-brush]", (_svg, ev) => onDown(ev as PointerEvent), "pointerdown");
 }
 
 function toRenderHost(cfg: TimeseriesChartCfg, rt: TimeseriesRenderRuntime): TimeseriesRenderHost {
@@ -308,7 +310,7 @@ export function renderTimeseriesChart(cfg: TimeseriesChartCfg, rt: TimeseriesRen
     `${buildTimeseriesSvg(host, model)}${buildRangeSliders(host, model)}`,
     model.hasActive ? resetBtn : `<span class="honua-panel-meta">${points.length} pts</span>`,
   );
-  if (!host.crossFilter || model.maxT <= model.minT) return;
+  if (!canBrush(host, model)) return;
   const encodeTime = (t: number) =>
     model.timeFormat.numeric ? t : new Date(t).toISOString().slice(0, model.timeFormat.dateOnly ? 10 : 24);
   const apply: ApplyRangeFn = (a, b) => {

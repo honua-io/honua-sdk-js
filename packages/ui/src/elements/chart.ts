@@ -49,8 +49,7 @@ interface Cfg {
 const ST_RE = /^(count|sum|avg|min|max)$/;
 
 /** Tells the groups of a chart apart, also those that share a label. */
-const groupKey = ({ storedValues }: ChartGroupDatum): string =>
-  storedValues.map((value) => `${typeof value} ${value}`).join("|");
+const groupKey = ({ storedValues }: ChartGroupDatum): string => `${typeof storedValues[0]} ${storedValues[0]}`;
 
 /**
  * `<honua-chart>` — Interactive bar chart, histogram (`type="histogram"`),
@@ -212,7 +211,7 @@ export class HonuaChartElement extends HonuaBaseElement {
             ev.preventDefault();
           }
           const pt = pts[Number(el.getAttribute("data-scatter-idx"))];
-          if (!pt || !this.cx) return;
+          if (!pt || !this.cx || !this.canPublish("selection")) return;
           this.cx.selectFeature(pt.feature, { ...this.ao, openDrawer: true });
           this.cx.dispatchInteraction({
             type: "chart.selected",
@@ -246,7 +245,7 @@ export class HonuaChartElement extends HonuaBaseElement {
           })
           .join("")}</svg>`;
     this.#paint(c, body, metaHtml(`${pts.length} pts`));
-    if (this.canPublish("selection")) this.#bindScatterEvents(pts);
+    this.#bindScatterEvents(pts);
   }
 
   #applyRange({ min, max }: NumericBinsModel, c: Cfg): void {
