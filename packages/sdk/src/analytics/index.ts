@@ -1,3 +1,8 @@
+/**
+ * Totals, groups and table pages of a Layer, and clusters, joins and buffers that the server computes.
+ * @packageDocumentation
+ */
+
 import type { BBox, FeatureCollection, Geometry } from "geojson";
 import { HonuaValidationError } from "../errors.js";
 import { compileFilter } from "../filter.js";

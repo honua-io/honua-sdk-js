@@ -1,3 +1,8 @@
+/**
+ * Turn a sentence into a filter with your own translator or endpoint, and apply it.
+ * @packageDocumentation
+ */
+
 import type { BBox, Feature } from "geojson";
 import { HonuaCapabilityNotSupportedError, HonuaValidationError } from "../errors.js";
 import { clientTransport } from "../http.js";

@@ -1,3 +1,8 @@
+/**
+ * React hooks for the shared state, and JSX types for the elements.
+ * @packageDocumentation
+ */
+
 import type { FilterExpr, VisualizationPreset } from "@honua/sdk";
 import type { LoadMode, QueryFeature } from "@honua/sdk/query";
 import { createContext, createElement, useCallback, useContext, useMemo, useSyncExternalStore } from "react";

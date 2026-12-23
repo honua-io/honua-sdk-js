@@ -1,3 +1,8 @@
+/**
+ * Cloud Optimized GeoTIFF: statistics, rendering and map tiles.
+ * @packageDocumentation
+ */
+
 export {
   computeRasterStats,
   createCogSource,

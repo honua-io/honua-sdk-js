@@ -24,7 +24,7 @@ function parseSourceLocator(endpoint: string | null, src: string): string | { se
 }
 
 /**
- * THE ONE declarative exploration & dashboard container (`<honua-exploration>`).
+ * `<honua-exploration>` — Container that opens a Layer and shares its filters, selection and visible area.
  * - Owns ONE `ExplorationContext` provided to descendants via W3C `context-request` (zero MutationObserver).
  * - Auto-hydrates from `endpoint` + `source`, registered local datasets, or inline JSON `<script>` blocks.
  * - Automatically disposes its context and SDK client on `disconnectedCallback()`.

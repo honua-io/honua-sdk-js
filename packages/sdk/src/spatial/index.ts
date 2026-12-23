@@ -1,3 +1,8 @@
+/**
+ * Spatial operations on features in memory, with `@turf/turf` as an optional engine.
+ * @packageDocumentation
+ */
+
 export {
   convexHull,
   lineLengthMeters,

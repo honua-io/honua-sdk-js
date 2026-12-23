@@ -122,9 +122,9 @@ for (const file of trademarkFiles) {
   }
 }
 
-// 2d. Docs freshness & zero vendor trademark names in README.md
-// (llms.txt and docs/bundle-sizes.md are trunk/release-owned derived files.)
-for (const docRel of ["README.md"]) {
+// 2d. Docs freshness & zero vendor trademark names in README.md and in the generated documents named as arguments
+// (The committed llms.txt and docs/bundle-sizes.md are trunk/release-owned derived files.)
+for (const docRel of ["README.md", ...process.argv.slice(2)]) {
   const docPath = resolve(process.cwd(), docRel);
   if (!existsSync(docPath)) {
     console.error(`[FAIL] Missing required doc file: ${docRel}`);

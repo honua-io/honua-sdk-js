@@ -1,3 +1,8 @@
+/**
+ * Totals and pages from files and tables in DuckDB.
+ * @packageDocumentation
+ */
+
 import type { Feature, Geometry } from "geojson";
 import { type GroupSummary, mergeAnswers } from "../cartography/stored-values.js";
 import { cellValue, dayText, instantText, utcText } from "../cell-value.js";

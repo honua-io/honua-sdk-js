@@ -1,4 +1,7 @@
-// @honua/ui — ONE Unified Composable Web Component Kit + ONE ExplorationContext
+/**
+ * The elements, their shared `ExplorationContext` and the registry for local rows.
+ * @packageDocumentation
+ */
 
 export { escapeHtml } from "@honua/sdk";
 export { HONUA_THEME_CSS, ensureHonuaTheme } from "./theme.js";
