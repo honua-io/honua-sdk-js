@@ -346,6 +346,7 @@ export interface StreamStateChange {
 export interface StreamOptions {
   /** Another address with the server's feature stream, such as a proxy. A layer knows its own. */
   readonly url?: string;
+  /** A WebSocket cannot send headers, so it is refused where the server is to receive a sign-in. Use `sse` there. */
   readonly transport?: "auto" | "sse" | "websocket";
   /** Resume after this cursor of an earlier stream. */
   readonly cursor?: string;
