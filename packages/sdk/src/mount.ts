@@ -365,8 +365,9 @@ export async function mountMap(
         Object.assign(entry, drawArchive(entry, tiles));
       } else if (isImage) {
         requireDrawable(entry, preset);
-        const tiles = await imageTilesOf(source);
-        entry.layerIds = addImageLayers(map, sourceId, { type: "raster", tiles, tileSize: 256 });
+        const { url, bounds } = await openImage(source, layerOpts.signal);
+        if (bounds && mustFit(source)) fitTo(bounds);
+        entry.layerIds = addImageLayers(map, sourceId, { type: "raster", tiles: [url], tileSize: 256 });
       } else await mountRows(source, layerOpts);
       lifetime.requireMap();
       return sourceId;
@@ -401,12 +402,15 @@ export async function mountMap(
     }
   }
 
-  async function imageTilesOf(source: HonuaSource<any>): Promise<string[]> {
-    if (/\{[zxy]\}/i.test(source.url!)) return [source.url!];
+  async function openImage(
+    source: HonuaSource<any>,
+    signal?: AbortSignal,
+  ): Promise<{ readonly url: string; readonly bounds?: BBox }> {
+    if (/\{[zxy]\}/i.test(source.url!)) return { url: source.url! };
     const { openCogTiles } = await import("./cog.js");
-    const tiles = await openCogTiles(maplibre, source.url!, sourceAccess(source) ?? { transport });
+    const tiles = await openCogTiles(maplibre, { url: source.url!, signal }, sourceAccess(source) ?? { transport });
     lifetime.closeWithMap(tiles.close);
-    return [tiles.url];
+    return tiles;
   }
 
   const mustFit = (source: HonuaSource<any>): boolean =>

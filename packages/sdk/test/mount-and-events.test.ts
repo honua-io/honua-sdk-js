@@ -389,10 +389,10 @@ it("mounts COG raster tile templates directly on MapLibre", async () => {
 it("wires direct .tif COG URLs via lazy cog:// protocol and rejects hosts missing addProtocol", async () => {
   const fakeWithoutProtocol = createFakeMapLibre();
   await using honua = createHonua();
-  const tifSrc = await honua.open({
+  const tifSrc = await honua.open("https://cdn.example.com/dem/maui.tif", {
     id: "maui-dem",
-    url: "https://cdn.example.com/dem/maui.tif",
     protocol: "cog",
+    driver: { fromCustomClient: async () => ({ getImage: async () => ({}) }) },
   });
   await expect(honua.mount({} as HTMLElement, { source: tifSrc, maplibre: fakeWithoutProtocol.peer })).rejects.toThrow(
     HonuaCapabilityNotSupportedError,
