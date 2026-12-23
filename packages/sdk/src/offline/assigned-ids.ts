@@ -18,8 +18,10 @@ function readAssignedIds({ adds = [] }: FeatureEdits, result: EditResult, idFiel
   if (!result.committed) return ids;
   for (const [index, { id: temporaryId }] of adds.entries()) {
     const { success, id } = result.adds[index];
-    if (!success || id === undefined || temporaryId === undefined || String(id) === String(temporaryId)) continue;
-    ids.set(String(temporaryId), { id, idField });
+    if (temporaryId === undefined) continue;
+    if (success && id !== undefined && String(id) !== String(temporaryId))
+      ids.set(String(temporaryId), { id, idField });
+    else ids.delete(String(temporaryId));
   }
   return ids;
 }

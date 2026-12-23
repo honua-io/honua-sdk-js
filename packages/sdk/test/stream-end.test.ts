@@ -128,3 +128,26 @@ it("ends the iterator with an error where WebSocket is missing", async () => {
   const { error } = await drain(await openStream(fetch, { transport: "websocket" }));
   expect(error).toBeInstanceOf(HonuaCapabilityNotSupportedError);
 });
+
+it("reads a JSON or XML answer as no event stream, also when a blank line ends it", async () => {
+  const answers = {
+    "application/json": '{"error":"The token has expired","code":498}\n\n',
+    "Application/XML": "<ExceptionReport><Exception>The token has expired</Exception></ExceptionReport>\n\n",
+  };
+  for (const [type, body] of Object.entries(answers)) {
+    const fetch = async () => new Response(body, { headers: { "Content-Type": type } });
+    const { error } = await drain(await openStream(fetch, { reconnect: false }));
+    expect(error).toMatchObject({ message: "The token has expired" });
+  }
+});
+
+it("does not ask again when the address answers with data that is no event stream", async () => {
+  let requests = 0;
+  const fetch = async () => {
+    requests += 1;
+    return requests > 1 ? new Response("", { status: 403 }) : Response.json({ features: [] });
+  };
+  const stream = await openStream(fetch, { reconnect: true, maxReconnectAttempts: 0 });
+  expect(await drain(stream)).toEqual({ ids: [] });
+  expect(requests).toBe(1);
+});

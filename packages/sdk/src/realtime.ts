@@ -3,7 +3,7 @@ import { HonuaCapabilityNotSupportedError, HonuaNetworkError } from "./errors.js
 import { createEventBus } from "./events.js";
 import { createGeofences } from "./geofences.js";
 import type { HttpTransport } from "./http.js";
-import { type RequestContext, parseBody, rejectFailure } from "./server-reply.js";
+import { type RequestContext, isStructured, parseBody, readBytes, rejectFailure } from "./server-reply.js";
 import type { FeatureDelta, HonuaEvent, HonuaStream, StreamOptions } from "./types.js";
 
 interface Waiter<T> {
@@ -178,6 +178,10 @@ export function createFeatureStream<P extends Record<string, unknown> = Record<s
           return;
         }
         const request = { url: response.url || streamUrl, method: "GET", headers };
+        if (isStructured(response)) {
+          await readBytes(response, request);
+          break;
+        }
         if (!response.body) {
           await processLastChunk(await response.text(), request);
           break;

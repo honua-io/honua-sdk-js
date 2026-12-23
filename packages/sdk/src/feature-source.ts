@@ -228,7 +228,7 @@ async function readFile(response: Response, request: RequestContext): Promise<Re
   const text = await response.text();
   if (isExceptionReport(text)) await rejectFailure(text, request);
   const file = parseFeatureJson(text);
-  if (!Array.isArray(file.features)) await rejectFailure(file, request);
+  if (file?.type !== "FeatureCollection") await rejectFailure(file, request);
   return file;
 }
 

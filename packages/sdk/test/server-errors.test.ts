@@ -236,6 +236,20 @@ it.each([
   expect(await rejection(read(client))).toMatchObject({ message: "Layer is offline" });
 });
 
+it.each([
+  { success: false, detail: "Layer is offline" },
+  { error: true, title: "Layer is offline" },
+])("rejects a reply that says it failed and only explains why: %j", async (body) => {
+  const client = createHonua({ baseUrl, retries: 0, fetch: async () => Response.json(body) });
+  expect(await rejection(createAdminClient(client).listServices())).toMatchObject({ message: "Layer is offline" });
+});
+
+it("explains an error that a GeoJSON file address sends with an empty feature list", async () => {
+  const body = { ...bareRefusal, features: [] };
+  const client = createHonua({ baseUrl, retries: 0, fetch: async () => Response.json(body) });
+  expect(await rejection(FILE_READERS["a GeoJSON file"](client))).toMatchObject({ message: bareRefusal.error });
+});
+
 it.each([undefined, "exact"])("explains an error sent in place of a map tile (content length: %s)", async (length) => {
   const text = JSON.stringify(bareRefusal);
   const headers = { "Content-Type": "application/json", ...(length ? { "Content-Length": String(text.length) } : {}) };

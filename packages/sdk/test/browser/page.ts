@@ -35,6 +35,8 @@ async function readTwice({ root, credentials }: Omit<PageRequest, "name">): Prom
     return [(await events.next()).value.cursor, (await events.next()).value.cursor];
   } catch (error) {
     return String(error);
+  } finally {
+    stream.close();
   }
 }
 

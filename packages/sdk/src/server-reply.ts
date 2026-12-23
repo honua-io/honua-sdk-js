@@ -38,8 +38,9 @@ function describesFailure(body: unknown): boolean {
     if (typeof error === "string" && (namesErrorStatus || (onlyDescribes && !claimsSuccess))) return true;
   }
   if (status === "error") return Boolean(messages ?? message);
-  if (message && (success === false || error === true)) return true;
-  return Boolean(title || detail || description || message) && namesErrorStatus && onlyDescribes;
+  const saysFailed = success === false || error === true;
+  if (message && saysFailed) return true;
+  return Boolean(title || detail || description || message) && (saysFailed || namesErrorStatus) && onlyDescribes;
 }
 
 /** The error behind a body that describes a failure although it came with a successful status. */
@@ -67,7 +68,7 @@ export async function readReply<T>(
 
 /** Set aside a reply of which the data is of no use, unless it explains a failure. */
 export async function discardReply(response: Response, request: RequestContext): Promise<void> {
-  if (isTextual(response)) await readData(response, request);
+  if (isStructured(response)) await readData(response, request);
   else await response.body?.cancel();
 }
 
@@ -79,8 +80,10 @@ export function parseBody(text: string): unknown {
   }
 }
 
-const isTextual = (response: Response): boolean =>
-  /json|xml|^text\//.test(response.headers.get("content-type")?.toLowerCase() ?? "");
+const contentType = (response: Response): string => response.headers.get("content-type")?.toLowerCase() ?? "";
+/** Labelled as JSON or XML. A large binary file is often labelled as plain text, but not as either of these. */
+export const isStructured = (response: Response): boolean => /json|xml/.test(contentType(response));
+const isTextual = (response: Response): boolean => isStructured(response) || contentType(response).startsWith("text/");
 
 /** Read a reply that may be binary. `body` is set when the server labelled it as text. */
 export async function readData(

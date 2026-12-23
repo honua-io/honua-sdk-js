@@ -204,3 +204,21 @@ it("follows a create that was accepted while another row of its batch was refuse
   await queue.flush(source, { rollbackOnFailure: false });
   expect(names()).toEqual({ 40: "existing", 41: "second" });
 });
+
+it("keeps edits on a temporary ID that a refused create of the same batch still needs", async () => {
+  const { source, queue } = await setUp();
+  const oneOfTwo: HonuaSource = {
+    ...source,
+    applyEdits: async () => ({
+      rollbackOnFailure: false,
+      committed: true,
+      adds: [{ id: 41, success: true }, { success: false }],
+      updates: [],
+      deletes: [],
+    }),
+  };
+  queue.enqueue(source.id, { adds: [...create("one").adds, ...create("two").adds] });
+  queue.enqueue(source.id, update("two changed"));
+  await queue.flush(oneOfTwo, { rollbackOnFailure: false });
+  expect(queue.pending().at(-1)?.edits.updates).toMatchObject([{ id: TEMPORARY_ID }]);
+});
