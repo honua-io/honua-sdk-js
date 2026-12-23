@@ -37,6 +37,7 @@ export interface SpatialJoinLocalOptions {
 
 export interface SpatialBufferOptions {
   readonly radiusMeters: number;
+  /** The number of corners of a full circle. */
   readonly steps?: number;
 }
 
@@ -98,6 +99,7 @@ export interface LoadTurfSpatialEngineOptions extends CreateSpatialEngineOptions
 }
 
 export interface SpatialEngine {
+  /** Every place within a distance. A geometry other than a point needs Turf. */
   buffer(input: Geometry | Feature, options: SpatialBufferOptions): Feature<Polygon | MultiPolygon>;
   union(
     features: readonly PolygonInput[] | FeatureCollection<Polygon | MultiPolygon>,

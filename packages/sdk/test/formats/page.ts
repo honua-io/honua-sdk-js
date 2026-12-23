@@ -1,11 +1,11 @@
 import * as duckdb from "@duckdb/duckdb-wasm";
 import * as geotiff from "geotiff";
 import * as maplibre from "maplibre-gl";
+import { openArchiveTiles } from "../../src/archive-tiles.js";
 import { type MapLibreProtocolHost, registerCogProtocol } from "../../src/cog.js";
 import { createDuckDbVirtualTable } from "../../src/duckdb/index.js";
 import { clientTransport } from "../../src/http.js";
 import { createHonua, filter } from "../../src/index.js";
-import { openArchiveTiles } from "../../src/pmtiles.js";
 import { VISIT_CASES } from "./visits.js";
 import "maplibre-gl/dist/maplibre-gl.css";
 
@@ -49,13 +49,13 @@ class TileHost {
   }
 }
 
-/** Give a map library the tiles of an archive, the way a mounted map does, and return their address. */
+/** Give a map library the tiles of an archive, the way a mounted map does, and return the source to add. */
 const openArchive = async (host: object, url: string) =>
   (
     await openArchiveTiles(host as Parameters<typeof openArchiveTiles>[0], url, {
       transport: clientTransport(createHonua()),
     })
-  ).url;
+  ).source as { type: "vector"; tiles: [string] };
 
 /** The color and opacity in the middle of a tile. */
 async function middlePixel(tile: ArrayBuffer | Uint8Array | ImageBitmap): Promise<number[]> {

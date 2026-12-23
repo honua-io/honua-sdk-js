@@ -23,9 +23,8 @@ const readers: Record<string, Reader> = {
   "places.fgb": async (address) => (await (await honua.open(address)).query()).features.length,
   "places.pmtiles": async (address) => {
     const map = await mountMap(address);
-    map.addLayer({ id: "dots", type: "circle", source: "places", "source-layer": "places" });
     await map.once("idle");
-    return map.queryRenderedFeatures({ layers: ["dots"] }).length;
+    return map.queryRenderedFeatures().length;
   },
   "quarters.tif": async (address) => {
     const map = await mountMap(address);
