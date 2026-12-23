@@ -114,6 +114,43 @@ describe("honua.mount() source handling", () => {
     expect(fake.isRemoved()).toBe(true);
   });
 
+  it("refuses a source id that is on the map", async () => {
+    const fake = createFakeMapLibre();
+    await using honua = createHonua();
+    const source = await honua.open({ id: "parcels", features: [] });
+    const mounted = await honua.mount({} as HTMLElement, { source, maplibre: fake.peer });
+    await expect(mounted.addLayer(source)).rejects.toThrow("already on the map");
+    await mounted.dispose();
+  });
+
+  it("narrows the filter of the mount options and returns to it", async () => {
+    const fake = createFakeMapLibre();
+    await using honua = createHonua();
+    const places = [
+      ["a", 1],
+      ["a", 2],
+      ["b", 2],
+    ].map(([zone, rank], id) => ({
+      type: "Feature" as const,
+      id,
+      geometry: { type: "Point" as const, coordinates: [0, 0] },
+      properties: { zone, rank },
+    }));
+    const source = await honua.open({ id: "places", features: places });
+    const query = { filter: filter.eq("zone", "a") };
+    const mounted = await honua.mount({} as HTMLElement, { source, query, maplibre: fake.peer });
+    const drawn = () =>
+      fake
+        .getSources()
+        .get("places")
+        .data.features.map(({ id }: Feature) => id);
+    await mounted.setFilter(filter.eq("rank", 2));
+    expect(drawn()).toEqual([1]);
+    await mounted.setFilter(null);
+    expect(drawn()).toEqual([0, 1]);
+    await mounted.dispose();
+  });
+
   it("retains rows without geometry for queries and skips them on map load and refresh", async () => {
     const fake = createFakeMapLibre();
     await using honua = createHonua({

@@ -32,7 +32,7 @@ export async function mountCartographyMap(el: HTMLElement): Promise<void> {
     visualization: { kind: "choropleth", field: "delta_pct", palette: "ink-vermilion", unit: "%", nullColor: "#475569" },
     popup: { title: "Parcel {tmk}", fields: ["zone", "assessed_value"] },
     tooltip: "{tmk} ({zone})",
-    viewportQuery: { limit: 2_000, debounceMs: 180 },
+    load: "viewport", // page | viewport | all; without it, up to 10,000 rows load whole and larger Layers by visible area
   });
   const presets: VisualizationPreset[] = [
     { kind: "categorical", field: "zone", maxCategories: 9, categories: { "R-1": "#0072b2", AG: "#009e73" } },
@@ -96,3 +96,4 @@ export function bindMapStudio(exp: HonuaExplorationElement, mapEl: HonuaMapEleme
 - **3D terrain, sky, swipe & deck.gl:** Add `terrain`, `terrain-exaggeration`, `sky` on `<honua-map>` (`basemap="terrain"` auto-adds hillshade); use `mapEl.registerCustomLayers(fn)` for style-switch-safe imperative layers; call `swipeEl.attachMaps(left, right)` for raster/vector-tile curtain clipping. Any named palette works on presets and `@honua/sdk/deck` (`paletteToRgba`, `arcLayer`, `tripsLayer`, `h3Layer`, `quadbinLayer`, `hexbinLayer`, `createTripsAnimator`, `bindDeckToContext`).
 - **Honest encoding & publication exports:** `proportional-symbol` uses zoom-adaptive `Math.sqrt` area scaling; null values render in `nullColor` with a `"No data"` swatch; `<honua-map>` defaults to `filter-mode="dim"` (ghost opacity `0.16`); `<honua-export formats="png">` composites the active legend card and cartouche bar.
 - **Motion, XSS & receipts:** `prefers-reduced-motion: reduce` switches `flyTo` to `jumpTo` and pauses `createTripsAnimator`; dispose via `mounted.dispose()` / `honua.dispose()`; `escapeHtml` is exported from both `@honua/sdk` and `@honua/ui`; catch `HonuaError` (`isHonuaError(err)` -> `err.kind`, `err.receipt`).
+- **Scope, failures & partial data:** `query.filter` of `mount()` is the scope of the map: `setFilter(expr)` narrows it and `setFilter(null)` returns to it. `mount()` rejects when the basemap does not load within `basemapTimeoutMs` or the source id is already on the map. A failed refresh keeps the rows and emits `layer.error` (`honua.on("layer.error", …)`). `mounted.loadedRows()` gives `{ rowsLoaded, rowsTotal, partialReason }`; tell the user when `partialReason` is set.

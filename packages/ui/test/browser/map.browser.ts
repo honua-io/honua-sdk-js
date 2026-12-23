@@ -1,18 +1,14 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
 import type { HonuaExplorationElement, HonuaMapElement } from "@honua/ui";
-import { type Browser, type Page, chromium } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import type { Map as MapLibreMap } from "maplibre-gl";
-import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from "vitest";
-import { bundlePage } from "../../../../scripts/lib/page-bundle.mjs";
-import { BACKGROUND_LAYER, openPage } from "./open-page.js";
+import { beforeEach, expect, it } from "vitest";
+import { BACKGROUND_LAYER } from "./open-page.js";
+import { ORIGIN, openPageForEachTest } from "./page-suite.js";
 import type {} from "./page.js";
 
 type Position = [number, number];
 type MapElement = Omit<HonuaMapElement, "map"> & { readonly map: MapLibreMap };
 
-const ORIGIN = "https://app.test";
 const PLACES = {
   Harbor: [10, 50],
   Market: [11, 50],
@@ -23,26 +19,11 @@ const EVERY_PLACE = Object.keys(PLACES);
 const EMPTY_SPOT: Position = [10.5, 50.5];
 const MAP_STYLE = "display: block; width: 800px; height: 500px";
 
-const directory = mkdtempSync(join(tmpdir(), "honua-page-"));
-let browser: Browser;
+const opened = openPageForEachTest();
 let page: Page;
 let problems: string[];
-
-beforeAll(async () => {
-  const root = resolve(import.meta.dirname, "../../../..");
-  await bundlePage({ entry: resolve(import.meta.dirname, "page.ts"), root, outDir: directory });
-  browser = await chromium.launch();
-}, 60_000);
-afterAll(async () => {
-  await browser?.close();
-  rmSync(directory, { recursive: true, force: true });
-});
-beforeEach(async () => {
-  ({ page, problems } = await openPage(browser, ORIGIN, directory));
-});
-afterEach(async () => {
-  await page.close();
-  expect(problems).toEqual([]);
+beforeEach(() => {
+  ({ page, problems } = opened);
 });
 
 /** Show a map of the places, wait until it is drawn and record the events it sends to the page. */
