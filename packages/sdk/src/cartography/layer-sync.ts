@@ -1,8 +1,9 @@
 import type { BBox, Geometry } from "geojson";
 import { computeGeometryCentroid } from "../geometry/index.js";
+import { LINE_FILTER, POINT_FILTER, POLYGON_FILTER, makeLayer } from "../style.js";
 import type { VisualizationPreset } from "../types.js";
 import type { MapTheme } from "./color.js";
-import { IS_GHOST, IS_SEL, LINE_FILTER, POLY_FILTER, PT_FILTER, findFirstLabelLayerId } from "./layers.js";
+import { IS_GHOST, IS_SEL, findFirstLabelLayerId } from "./layers.js";
 import { type TocLayerInput, clampLayerOpacity } from "./toc.js";
 
 export interface MapCameraTarget {
@@ -59,12 +60,9 @@ function buildOverlayPointSpec(
   const isZ = layer.kind === "zone";
   return {
     underLabel: false,
-    spec: {
-      id: `${srcId}-point`,
-      type: "circle",
-      source: srcId,
-      filter: PT_FILTER,
-      paint: {
+    spec: makeLayer(
+      { sourceId: srcId, suffix: "point", type: "circle", filter: POINT_FILTER },
+      {
         "circle-radius": isZ ? 7 : 7.5,
         "circle-color": layer.color ?? (isZ ? "#f2555a" : "#f59e0b"),
         "circle-opacity": circleOpacity,
@@ -72,7 +70,7 @@ function buildOverlayPointSpec(
         "circle-stroke-opacity": circleOpacity,
         "circle-stroke-width": 2,
       },
-    },
+    ),
   };
 }
 
@@ -94,11 +92,11 @@ export function buildOverlayLayerSpecs(
   const out: Array<{ readonly spec: Record<string, unknown>; readonly underLabel: boolean }> = [
     {
       underLabel: true,
-      spec: { id: `${srcId}-fill`, type: "fill", source: srcId, filter: POLY_FILTER, paint: fillPaint },
+      spec: makeLayer({ sourceId: srcId, suffix: "fill", type: "fill", filter: POLYGON_FILTER }, fillPaint),
     },
     {
       underLabel: true,
-      spec: { id: `${srcId}-line`, type: "line", source: srcId, filter: LINE_FILTER, paint: linePaint },
+      spec: makeLayer({ sourceId: srcId, suffix: "line", type: "line", filter: LINE_FILTER }, linePaint),
     },
   ];
   if (isZ || isO) out.push(buildOverlayPointSpec(srcId, layer, op.circle));

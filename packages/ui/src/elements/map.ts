@@ -30,6 +30,7 @@ import {
   resolveBasemapPalette,
 } from "../cartography.js";
 import { getRegisteredHonuaSource, hydrateSourceInput } from "../context-protocol.js";
+import { isReadingRows } from "../context-state.js";
 import { type ExplorationContext, createExplorationContext, getFeatureId } from "../context.js";
 import {
   ICONS,
@@ -949,14 +950,14 @@ export class HonuaMapElement extends HonuaBaseElement {
 
   #uStat(snapshot: ExplorationSnapshot): void {
     if (!this.#stEl) return;
-    const { loading, refreshing, error, loadedRows } = snapshot;
+    const { error, loadedRows } = snapshot;
     const shown = snapshot.features.length;
     const count = partialText(loadedRows) || `${shown} / ${snapshot.allFeatures.length} features`;
     const inView = snapshot.extent ? snapshot.extentFeatures.length : shown;
     const af = Object.keys(snapshot.filterClauses).filter((k) => k !== "base").length + (snapshot.searchText ? 1 : 0);
     const viz = this.#gViz(snapshot);
     const items = [
-      error ? `Could not load: ${error}` : loading || refreshing ? "Loading features…" : count,
+      error ? `Could not load: ${error}` : isReadingRows(snapshot) ? "Loading features…" : count,
       ...(snapshot.extent && inView !== shown ? [`${inView} in view`] : []),
       ...(af ? [`${af} active filter${af > 1 ? "s" : ""}`] : []),
       ...(viz ? [viz.kind] : []),

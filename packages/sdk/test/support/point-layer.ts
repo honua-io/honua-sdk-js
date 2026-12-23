@@ -34,6 +34,7 @@ const rowAt = (index: number): Row => ({
 
 const LITERAL = `(?:'[^']*'|-?[\\d.]+|TRUE|FALSE|NULL)`;
 const COMPARISON = new RegExp(`"?(\\w+)"? (=|<=|>=|LIKE|IS|IN) (\\((?:${LITERAL}(?:, ?)?)+\\)|${LITERAL})`, "g");
+const RANGE = new RegExp(`("?\\w+"?) BETWEEN (${LITERAL}) AND (${LITERAL})`, "g");
 const WORDS: Readonly<Record<string, boolean | null>> = { TRUE: true, FALSE: false, NULL: null };
 function readLiteral(text: string) {
   if (text in WORDS) return WORDS[text];
@@ -43,17 +44,19 @@ function readLiteral(text: string) {
 /** The `AND` and `OR` combinations of comparisons that these tests send. */
 function matches(where: string, attributes: Attributes): boolean {
   if (where === "1=1") return true;
-  const outcome = where.replace(COMPARISON, (_match, ...comparison: string[]) => {
-    const [field, operator, literal] = comparison;
-    const value = attributes[field] as string;
-    if (operator === "IN") {
-      return String((literal.match(new RegExp(LITERAL, "g")) ?? []).some((one) => value === readLiteral(one)));
-    }
-    const wanted = readLiteral(literal) as string;
-    if (operator === "LIKE") return String(String(value).includes(String(wanted).replaceAll("%", "")));
-    if (operator === "=" || operator === "IS") return String(value === wanted);
-    return String(operator === "<=" ? value <= wanted : value >= wanted);
-  });
+  const outcome = where
+    .replace(RANGE, "($1 >= $2 AND $1 <= $3)")
+    .replace(COMPARISON, (_match, ...comparison: string[]) => {
+      const [field, operator, literal] = comparison;
+      const value = attributes[field] as string;
+      if (operator === "IN") {
+        return String((literal.match(new RegExp(LITERAL, "g")) ?? []).some((one) => value === readLiteral(one)));
+      }
+      const wanted = readLiteral(literal) as string;
+      if (operator === "LIKE") return String(String(value).includes(String(wanted).replaceAll("%", "")));
+      if (operator === "=" || operator === "IS") return String(value === wanted);
+      return String(operator === "<=" ? value <= wanted : value >= wanted);
+    });
   let reduced = outcome;
   for (let previous = ""; previous !== reduced; ) {
     previous = reduced;
@@ -66,8 +69,9 @@ function matches(where: string, attributes: Attributes): boolean {
   return reduced === "true";
 }
 
-function summarize(rows: readonly Row[], { statisticType, onStatisticField }: Statistic): number {
+function summarize(rows: readonly Row[], { statisticType, onStatisticField }: Statistic): number | null {
   if (statisticType === "count") return rows.length;
+  if (!rows.length) return null;
   const values = rows.map(({ attributes }) => Number(attributes[onStatisticField]));
   const sum = values.reduce((total, value) => total + value, 0);
   if (statisticType === "sum") return sum;

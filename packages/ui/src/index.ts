@@ -1,4 +1,4 @@
-// @honua/ui — ONE Unified Composable Web Component Kit + ONE ExplorationContext (<45 KB gz)
+// @honua/ui — ONE Unified Composable Web Component Kit + ONE ExplorationContext
 
 export { escapeHtml } from "@honua/sdk";
 export { HONUA_THEME_CSS, ensureHonuaTheme } from "./theme.js";

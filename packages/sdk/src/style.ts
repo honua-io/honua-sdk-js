@@ -472,18 +472,6 @@ function buildValueExpression(
   };
 }
 
-const zScale = (a: unknown, b: unknown, c: unknown): unknown[] => [
-  "interpolate",
-  ["linear"],
-  ["zoom"],
-  3,
-  a,
-  10,
-  b,
-  16,
-  c,
-];
-
 function buildStepColorExpr(
   field: string,
   opts: {
@@ -536,15 +524,49 @@ function buildCategoryColorExpr(
   ];
 }
 
-const POLY_F = ["==", ["geometry-type"], "Polygon"];
-const LINE_F = ["in", ["geometry-type"], ["literal", ["Polygon", "LineString"]]];
-const PT_F = ["==", ["geometry-type"], "Point"];
+export const POLYGON_FILTER = ["==", ["geometry-type"], "Polygon"];
+export const LINE_FILTER = ["in", ["geometry-type"], ["literal", ["Polygon", "LineString", "MultiLineString"]]];
+export const POINT_FILTER = ["==", ["geometry-type"], "Point"];
 
-const threeStops = (pal: readonly string[], fb: readonly string[]): readonly [string, string, string] => [
-  pal[0] ?? fb[0],
-  pal[Math.floor(pal.length / 2)] ?? fb[1],
-  pal[pal.length - 1] ?? fb[2],
+export const zoomLinear = (a: unknown, b: unknown, c: unknown): unknown[] => [
+  "interpolate",
+  ["linear"],
+  ["zoom"],
+  3,
+  a,
+  10,
+  b,
+  16,
+  c,
 ];
+
+export function makeLayer(
+  meta: { readonly sourceId: string; readonly suffix: string; readonly type: string; readonly filter?: unknown },
+  paint: Record<string, unknown>,
+  layout?: Record<string, unknown>,
+): Record<string, unknown> {
+  return {
+    id: `${meta.sourceId}-${meta.suffix}`,
+    type: meta.type,
+    source: meta.sourceId,
+    ...(meta.filter ? { filter: meta.filter } : {}),
+    paint,
+    ...(layout ? { layout } : {}),
+  };
+}
+
+export function resolveThreeStops(
+  palette: readonly string[] | string | undefined,
+  fallback: readonly string[],
+  defaultName: HonuaPaletteName = "blues",
+): readonly [string, string, string] {
+  const r = palette ? resolvePalette(palette, defaultName) : fallback;
+  return [
+    r[0] ?? fallback[0],
+    r[Math.floor(r.length / 2)] ?? fallback[1] ?? fallback[0],
+    r[r.length - 1] ?? fallback[2] ?? fallback[0],
+  ];
+}
 
 function buildThemedVectorLayers(
   sourceId: string,
@@ -552,33 +574,24 @@ function buildThemedVectorLayers(
   opts: { readonly colorExpr: unknown; readonly opacity?: number },
 ): readonly Record<string, unknown>[] {
   return [
-    {
-      id: `${sourceId}-${prefix}-fill`,
-      type: "fill",
-      source: sourceId,
-      filter: POLY_F,
-      paint: { "fill-color": opts.colorExpr, "fill-opacity": opts.opacity ?? 0.76 },
-    },
-    {
-      id: `${sourceId}-${prefix}-outline`,
-      type: "line",
-      source: sourceId,
-      filter: LINE_F,
-      paint: { "line-color": "#0f172a", "line-opacity": 0.34, "line-width": zScale(0.5, 1.1, 2.0) },
-    },
-    {
-      id: `${sourceId}-${prefix}-circle`,
-      type: "circle",
-      source: sourceId,
-      filter: PT_F,
-      paint: {
+    makeLayer(
+      { sourceId, suffix: `${prefix}-fill`, type: "fill", filter: POLYGON_FILTER },
+      { "fill-color": opts.colorExpr, "fill-opacity": opts.opacity ?? 0.76 },
+    ),
+    makeLayer(
+      { sourceId, suffix: `${prefix}-outline`, type: "line", filter: LINE_FILTER },
+      { "line-color": "#0f172a", "line-opacity": 0.34, "line-width": zoomLinear(0.5, 1.1, 2.0) },
+    ),
+    makeLayer(
+      { sourceId, suffix: `${prefix}-circle`, type: "circle", filter: POINT_FILTER },
+      {
         "circle-color": opts.colorExpr,
-        "circle-radius": zScale(3.5, 6.5, 10),
+        "circle-radius": zoomLinear(3.5, 6.5, 10),
         "circle-opacity": opts.opacity ?? 0.9,
         "circle-stroke-color": "#ffffff",
-        "circle-stroke-width": zScale(0.8, 1.5, 2.2),
+        "circle-stroke-width": zoomLinear(0.8, 1.5, 2.2),
       },
-    },
+    ),
   ];
 }
 
@@ -588,35 +601,26 @@ export function buildVisualizationPreset(
 ): readonly Record<string, unknown>[] {
   if (!preset) {
     return [
-      {
-        id: `${sourceId}-fill`,
-        type: "fill",
-        source: sourceId,
-        filter: POLY_F,
-        paint: { "fill-color": "#0072b2", "fill-opacity": 0.34 },
-      },
-      {
-        id: `${sourceId}-line`,
-        type: "line",
-        source: sourceId,
-        filter: LINE_F,
-        paint: {
+      makeLayer(
+        { sourceId, suffix: "fill", type: "fill", filter: POLYGON_FILTER },
+        { "fill-color": "#0072b2", "fill-opacity": 0.34 },
+      ),
+      makeLayer(
+        { sourceId, suffix: "line", type: "line", filter: LINE_FILTER },
+        {
           "line-color": "#005a8d",
           "line-width": ["interpolate", ["linear"], ["zoom"], 6, 0.9, 11, 1.4, 15, 2.2],
         },
-      },
-      {
-        id: `${sourceId}-circle`,
-        type: "circle",
-        source: sourceId,
-        filter: PT_F,
-        paint: {
+      ),
+      makeLayer(
+        { sourceId, suffix: "circle", type: "circle", filter: POINT_FILTER },
+        {
           "circle-radius": 6,
           "circle-color": "#0072b2",
           "circle-stroke-color": "#ffffff",
           "circle-stroke-width": 1.6,
         },
-      },
+      ),
     ];
   }
 
@@ -660,72 +664,54 @@ export function buildVisualizationPreset(
     }
     const colorExpr: unknown[] = ["case", validCond, activeColor, preset.nullColor ?? DEFAULT_NULL_COLOR];
     return [
-      {
-        id: `${sourceId}-prop-fill`,
-        type: "fill",
-        source: sourceId,
-        filter: POLY_F,
-        paint: { "fill-color": colorExpr, "fill-opacity": (preset.opacity ?? 0.72) * 0.35 },
-      },
-      {
-        id: `${sourceId}-prop-outline`,
-        type: "line",
-        source: sourceId,
-        filter: LINE_F,
-        paint: { "line-color": colorExpr, "line-width": zScale(0.6, 1.3, 2.2), "line-opacity": 0.7 },
-      },
-      {
-        id: `${sourceId}-prop-circle`,
-        type: "circle",
-        source: sourceId,
-        filter: PT_F,
-        paint: {
-          "circle-radius": zScale(["*", sqrtR, 0.65], sqrtR, ["*", sqrtR, 1.25]),
+      makeLayer(
+        { sourceId, suffix: "prop-fill", type: "fill", filter: POLYGON_FILTER },
+        { "fill-color": colorExpr, "fill-opacity": (preset.opacity ?? 0.72) * 0.35 },
+      ),
+      makeLayer(
+        { sourceId, suffix: "prop-outline", type: "line", filter: LINE_FILTER },
+        { "line-color": colorExpr, "line-width": zoomLinear(0.6, 1.3, 2.2), "line-opacity": 0.7 },
+      ),
+      makeLayer(
+        { sourceId, suffix: "prop-circle", type: "circle", filter: POINT_FILTER },
+        {
+          "circle-radius": zoomLinear(["*", sqrtR, 0.65], sqrtR, ["*", sqrtR, 1.25]),
           "circle-color": colorExpr,
           "circle-opacity": preset.opacity ?? 0.8,
           "circle-stroke-color": "#ffffff",
-          "circle-stroke-width": zScale(0.8, 1.6, 2.4),
+          "circle-stroke-width": zoomLinear(0.8, 1.6, 2.4),
         },
-      },
+      ),
     ];
   }
 
   if (preset.kind === "cluster") {
     const fb = [preset.color ?? "#0072b2", "#125c96", "#083661"];
-    const [c0, c1, c2] = threeStops(preset.palette ? resolvePalette(preset.palette, "blues") : fb, fb);
+    const [c0, c1, c2] = resolveThreeStops(preset.palette, fb);
     return [
-      {
-        id: `${sourceId}-clusters`,
-        type: "circle",
-        source: sourceId,
-        filter: ["has", "point_count"],
-        paint: {
+      makeLayer(
+        { sourceId, suffix: "clusters", type: "circle", filter: ["has", "point_count"] },
+        {
           "circle-color": ["step", ["get", "point_count"], c0, 25, c1, 100, c2],
           "circle-radius": ["step", ["get", "point_count"], 16, 25, 22, 100, 28],
           "circle-stroke-color": "#ffffff",
           "circle-stroke-width": 2,
         },
-      },
-      {
-        id: `${sourceId}-cluster-count`,
-        type: "symbol",
-        source: sourceId,
-        filter: ["has", "point_count"],
-        layout: { "text-field": ["get", "point_count_abbreviated"], "text-size": 12 },
-        paint: { "text-color": "#ffffff" },
-      },
-      {
-        id: `${sourceId}-unclustered`,
-        type: "circle",
-        source: sourceId,
-        filter: ["!", ["has", "point_count"]],
-        paint: {
+      ),
+      makeLayer(
+        { sourceId, suffix: "cluster-count", type: "symbol", filter: ["has", "point_count"] },
+        { "text-color": "#ffffff" },
+        { "text-field": ["get", "point_count_abbreviated"], "text-size": 12 },
+      ),
+      makeLayer(
+        { sourceId, suffix: "unclustered", type: "circle", filter: ["!", ["has", "point_count"]] },
+        {
           "circle-color": preset.color ?? c0,
           "circle-radius": 6,
           "circle-stroke-color": "#ffffff",
           "circle-stroke-width": 1.6,
         },
-      },
+      ),
     ];
   }
 
@@ -737,12 +723,9 @@ export function buildVisualizationPreset(
         : buildStepColorExpr(colorField, preset)
       : (preset.color ?? resolvePalette(preset.palette, "blues")[2] ?? "#3587be");
     return [
-      {
-        id: `${sourceId}-extrusion`,
-        type: "fill-extrusion",
-        source: sourceId,
-        filter: POLY_F,
-        paint: {
+      makeLayer(
+        { sourceId, suffix: "extrusion", type: "fill-extrusion", filter: POLYGON_FILTER },
+        {
           "fill-extrusion-color": colorExpr,
           "fill-extrusion-height": [
             "*",
@@ -752,21 +735,16 @@ export function buildVisualizationPreset(
           "fill-extrusion-base": preset.baseField ? ["coalesce", ["to-number", ["get", preset.baseField]], 0] : 0,
           "fill-extrusion-opacity": preset.opacity ?? 0.85,
         },
-      },
+      ),
     ];
   }
 
   const weightField = preset.weightField ?? preset.field;
-  const [h0, h1, h2] = threeStops(
-    preset.palette ? resolvePalette(preset.palette, "viridis") : DEFAULT_HEATMAP_PALETTE,
-    DEFAULT_HEATMAP_PALETTE,
-  );
+  const [h0, h1, h2] = resolveThreeStops(preset.palette, DEFAULT_HEATMAP_PALETTE, "viridis");
   return [
-    {
-      id: `${sourceId}-heatmap`,
-      type: "heatmap",
-      source: sourceId,
-      paint: {
+    makeLayer(
+      { sourceId, suffix: "heatmap", type: "heatmap" },
+      {
         "heatmap-radius": preset.radius ?? 24,
         "heatmap-intensity": preset.intensity ?? 1,
         ...(weightField ? { "heatmap-weight": ["coalesce", ["to-number", ["get", weightField]], 1] } : {}),
@@ -784,7 +762,7 @@ export function buildVisualizationPreset(
           h2,
         ],
       },
-    },
+    ),
   ];
 }
 

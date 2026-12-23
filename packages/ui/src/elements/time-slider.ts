@@ -35,7 +35,8 @@ function readDomain(cx: ExplorationContext, field: string, step: number | null):
   const [first, last] = (["min", "max"] as const).map((stat) => cx.computeMetric(stat, field, everyRow));
   const statuses = [first.status, last.status];
   const status = statuses.find((one) => one === "failed") ?? statuses.find((one) => one === "loading") ?? "ready";
-  const ticks = status === "ready" ? spreadTicks(first.value, last.value, step) : [];
+  const hasValues = status === "ready" && first.count !== 0;
+  const ticks = hasValues ? spreadTicks(first.value, last.value, step) : [];
   return { status, values: type === "date" ? ticks.map((tick) => new Date(tick).toISOString()) : ticks };
 }
 
@@ -130,14 +131,17 @@ export class HonuaTimeSliderElement extends HonuaBaseElement {
     if (this.cx) this.render(this.cx.getSnapshot());
   }
 
-  pause(): void {
-    if (this.#timer) {
-      clearInterval(this.#timer);
-      this.#timer = null;
-    }
-    if (!this.#playing) return;
+  /** False when nothing was playing. */
+  #stopTimer(): boolean {
+    clearInterval(this.#timer ?? undefined);
+    this.#timer = null;
+    const wasPlaying = this.#playing;
     this.#playing = false;
-    if (this.isConnected && this.cx) this.render(this.cx.getSnapshot());
+    return wasPlaying;
+  }
+
+  pause(): void {
+    if (this.#stopTimer() && this.isConnected && this.cx) this.render(this.cx.getSnapshot());
   }
 
   reset(): void {
@@ -183,6 +187,7 @@ export class HonuaTimeSliderElement extends HonuaBaseElement {
     const nextDomain = domain.values;
     const loadBody = this.#pendingBody(snapshot, domain);
     if (loadBody) {
+      if (snapshot.error || domain.status === "failed") this.#stopTimer();
       this.paint(panelHtml(escapeHtml(label), loadBody, "", "honua-time-body"));
       return;
     }

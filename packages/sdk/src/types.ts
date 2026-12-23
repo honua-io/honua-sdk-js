@@ -590,7 +590,10 @@ export interface MountedMap extends AsyncDisposable {
   readonly map: HonuaMapLike;
   readonly ready: Promise<void>;
   readonly sourceId: string;
-  /** Show another source. Its id must differ from the ones that are already mounted. */
+  /**
+   * Show another source. Its id must differ from the ones that are already mounted. Rejects with `HonuaAbortError`
+   * when the map was disposed, also while the source was being added.
+   */
   addLayer(
     source: string | SourceLocator | HonuaSource<any>,
     options?: Omit<MountOptions, "source" | "center" | "zoom" | "basemap" | "maplibre">,

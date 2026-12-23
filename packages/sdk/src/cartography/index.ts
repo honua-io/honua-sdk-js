@@ -18,6 +18,7 @@ export {
   resolveBasemapStyle,
   resolveMutedBasemapPalette,
   resolvePalette,
+  resolveThreeStops,
   samplePalette,
 } from "../style.js";
 export type { HonuaPaletteName, MutedBasemapPalette, ResolveBasemapOptions } from "../style.js";
@@ -41,7 +42,6 @@ export {
   resolveFeatureSymbolRadius,
   resolveNullColor,
   resolveProportionalRadius,
-  resolveThreeStops,
 } from "./color.js";
 export type {
   AutoBreaksOptions,

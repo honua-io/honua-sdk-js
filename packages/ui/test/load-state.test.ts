@@ -2,6 +2,7 @@
 import { HonuaNetworkError, type HonuaSource, filter } from "@honua/sdk";
 import { RowLoader } from "@honua/sdk/query";
 import { ExplorationContext, defineHonuaElements } from "@honua/ui";
+import type { BBox } from "geojson";
 import { afterEach, beforeAll, expect, it, vi } from "vitest";
 import { openPointLayer } from "../../sdk/test/support/point-layer.js";
 import { LARGE, NUMBERS, settle, show, textOf } from "./support/dashboard.js";
@@ -125,6 +126,19 @@ it("offers the dates of the whole layer as dates in the time slider", async () =
   await dashboard.context.attachSource(openPointLayer(LARGE).source);
   await vi.waitFor(() => expect(textOf("honua-time-slider")).toContain("2026-01-01T00:00:00.000Z"));
   expect(textOf("honua-time-slider")).toContain("2026-01-30T00:00:00.000Z");
+});
+
+it.each([
+  ["observed", "page"],
+  ["observed", "viewport"],
+  ["observed", "all"],
+  ["amount", "page"],
+] as const)("shows in the time slider that an empty layer has no %s, loaded as %s", async (field, load) => {
+  const dashboard = show(`<honua-time-slider field="${field}"></honua-time-slider>`);
+  await dashboard.context.attachSource(openPointLayer(0).source, { load });
+  await vi.waitFor(() => expect(textOf("honua-time-slider")).toContain("No temporal data"));
+  expect(textOf("honua-time-slider")).not.toContain("1970");
+  expect(document.querySelectorAll("honua-time-slider :is(input,[data-time-toggle]):not(:disabled)")).toHaveLength(0);
 });
 
 it("opens a source again when the dashboard is put back before it was open", async () => {
@@ -276,4 +290,25 @@ it("stops asking for the totals of a source that was left", async () => {
   expect(signals.length).toBeGreaterThan(1);
   expect(signals.map((signal) => signal?.aborted)).not.toContain(false);
   expect(signals).not.toContain(undefined);
+});
+
+it("stops asking for the total of an area or a filter that a newer one replaces", async () => {
+  const { source } = openPointLayer(LARGE);
+  const { context } = show("<honua-indicator follow-extent></honua-indicator>");
+  await context.attachSource(source);
+  await settle();
+  const signals: (AbortSignal | undefined)[] = [];
+  vi.spyOn(source, "count").mockImplementation((query, options) => {
+    if (query?.bbox) signals.push(options?.signal);
+    return new Promise(() => {});
+  });
+  const areas = [-140, -130, -120].map((east): BBox => [-150, -40, east, -30]);
+  for (const area of areas) {
+    context.setExtent(area);
+    await settle();
+  }
+  expect(signals.map((signal) => signal?.aborted)).toEqual([true, true, false]);
+  context.setFilter("rank", filter.eq("rank", 1));
+  await settle();
+  expect(signals.map((signal) => signal?.aborted)).toEqual([true, true, true, false]);
 });

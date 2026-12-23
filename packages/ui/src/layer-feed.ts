@@ -201,16 +201,17 @@ export class LayerFeed {
 
   /**
    * A value compares with that of the whole Layer, and a condition of the widget with the rows that the filters leave.
-   * It runs until the source is left. An answer to an earlier filter is small, and its reader drops it.
+   * Widgets share the values of the whole Layer, so those run until the source is left.
    */
   async #summarize(aggregate: Aggregate, request: WidgetAggregationRequest): Promise<SourceAggregationResult | null> {
     const { kind, field, valueField, stat, where, extent, spatialFilters = [], searchText = "" } = request;
+    const signal = request.signal ? AbortSignal.any([request.signal, this.#signal]) : this.#signal;
     this.#refuseTwoAreas(spatialFilters.length, extent);
     const expr = allOf([request.filter, searchedBy(searchText, this.#fields)]);
     const isNarrowed = Boolean(expr || extent || spatialFilters.length);
     const askWhole = (question: Question) => this.#summarizeUnfiltered(aggregate, question);
     const askScope = (question: Question) =>
-      isNarrowed ? aggregate({ ...question, filter: expr, extent, spatialFilters }) : askWhole(question);
+      isNarrowed ? aggregate({ ...question, filter: expr, extent, spatialFilters, signal }) : askWhole(question);
     const question = { kind, field, valueField, stat, where, signal: this.#signal };
     if (kind === "groupBy") return askScope(question);
     const [answer, whole, rows] = await Promise.all([

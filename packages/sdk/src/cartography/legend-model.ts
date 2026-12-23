@@ -1,5 +1,11 @@
 import { filter } from "../filter.js";
-import { DEFAULT_HEATMAP_PALETTE, resolveMutedBasemapPalette, resolvePalette, samplePalette } from "../style.js";
+import {
+  DEFAULT_HEATMAP_PALETTE,
+  resolveMutedBasemapPalette,
+  resolvePalette,
+  resolveThreeStops,
+  samplePalette,
+} from "../style.js";
 import type { FilterExpr, QueryFeature, VisualizationPreset } from "../types.js";
 import {
   type GroupCategoriesOptions,
@@ -11,7 +17,6 @@ import {
   resolveChoroplethBreaks,
   resolveNullColor,
   resolveProportionalRadius,
-  resolveThreeStops,
   resolveValueRange,
 } from "./color.js";
 import { formatLabel, formatTick } from "./format.js";
