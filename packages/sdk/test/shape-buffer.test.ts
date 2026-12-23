@@ -1,4 +1,10 @@
-import { buffer, geodesicAreaSqMeters, haversineDistanceMeters, pointInPolygon } from "@honua/sdk/geometry";
+import {
+  buffer,
+  bufferPoint,
+  geodesicAreaSqMeters,
+  haversineDistanceMeters,
+  pointInPolygon,
+} from "@honua/sdk/geometry";
 import { createSpatialEngine, loadTurfSpatialEngine } from "@honua/sdk/spatial";
 import type { Geometry, LineString, MultiPolygon, Polygon, Position } from "geojson";
 import { afterEach, expect, it, vi } from "vitest";
@@ -178,6 +184,12 @@ it("joins the buffers of the parts of a collection", async () => {
   expect(geodesicAreaSqMeters(joined.geometry) / alone).toBeCloseTo(1, 2);
 });
 
+it("ignores the empty positions of a multipoint", async () => {
+  const pair = { type: "MultiPoint", coordinates: [[], [-157, 21]] } as const;
+  const alone: Geometry = { type: "MultiPoint", coordinates: [[-157, 21]] };
+  expect(await buffer(pair as unknown as Geometry, RADIUS)).toEqual(await buffer(alone, RADIUS));
+});
+
 it("ignores the empty members of a collection", async () => {
   const point: Geometry = { type: "Point", coordinates: [-157, 21] };
   const empty: Geometry = { type: "LineString", coordinates: [] };
@@ -277,4 +289,66 @@ it("refuses a shape too large to measure in one projection, and a distance that 
   });
   await expect(buffer({ type: "Point", coordinates: [-157, 21] }, Number.NaN)).rejects.toThrow("radiusMeters");
   await expect(buffer(acrossTheOcean, Number.NaN)).rejects.toThrow("radiusMeters");
+});
+
+it.each([
+  ["the north pole", [10, 89.99]],
+  ["the south pole", [-179, -89.99]],
+  ["the north pole itself", [0, 90]],
+])("refuses the circle of a point when it goes around %s", async (_what, coordinates) => {
+  const refused = { code: "honua.capability.unsupported", message: expect.stringContaining("around a pole") };
+  await expect(buffer({ type: "Point", coordinates }, 2 * RADIUS)).rejects.toMatchObject(refused);
+  expect(() => bufferPoint(coordinates, 2 * RADIUS)).toThrow(expect.objectContaining(refused));
+  await expect(buffer({ type: "MultiPoint", coordinates: [coordinates] }, 2 * RADIUS)).rejects.toMatchObject(refused);
+});
+
+it("refuses a collection of which one member goes around a pole", async () => {
+  const geometries: Geometry[] = [0, 20].map((longitude) => ({
+    type: "Point",
+    coordinates: [longitude, longitude ? 89 : 87],
+  }));
+  await expect(buffer({ type: "GeometryCollection", geometries }, 250 * RADIUS)).rejects.toMatchObject({
+    code: "honua.capability.unsupported",
+    message: expect.stringContaining("around a pole"),
+  });
+});
+
+it("keeps the circle of a point close to a pole at the distance", async () => {
+  for (const latitude of [89.98, -89.98]) {
+    const center = [170, latitude];
+    const circle = await buffer({ type: "Point", coordinates: center }, RADIUS);
+    for (const place of ringsOf(circle).flat())
+      expect(haversineDistanceMeters(center, place) / RADIUS).toBeCloseTo(1, 6);
+  }
+});
+
+const corner = [-157, 21];
+const side = [-156.9, 21];
+const top = [-156.9, 21.1];
+
+it.each<[string, unknown, string]>([
+  ["a line with one position", { type: "LineString", coordinates: [corner] }, "one position"],
+  ["such a line among others", { type: "MultiLineString", coordinates: [[corner, side], [side]] }, "one position"],
+  ["an open ring", { type: "Polygon", coordinates: [[corner, side, top, [-157, 21.1]]] }, "ring"],
+  ["a ring without an inside", { type: "Polygon", coordinates: [[corner, side, corner]] }, "ring"],
+  ["an open hole", { type: "MultiPolygon", coordinates: [[square(-157, 21, 0.1), [corner, side]]] }, "ring"],
+  ["a longitude that is no number", { type: "LineString", coordinates: [corner, [Number.NaN, 21]] }, "[NaN,21]"],
+  ["positions as text", { type: "LineString", coordinates: [corner, ["-156.9", "21"]] }, "position"],
+  ["a latitude past the pole", { type: "Point", coordinates: [-157, 95] }, "[-157,95]"],
+  ["a point without a number", { type: "Point", coordinates: [Number.NaN, 21] }, "[NaN,21]"],
+  ["a point without coordinates", { type: "Point" }, "undefined is not a position"],
+  ["positions that are nested too little", { type: "Polygon", coordinates: [corner, side, top, corner] }, "-157"],
+  ["a missing position", { type: "MultiPoint", coordinates: [corner, null] }, "null"],
+  ["an empty position in a line", { type: "LineString", coordinates: [[], corner] }, "[] is not a position"],
+  ["empty ends of a ring", { type: "Polygon", coordinates: [[[], corner, side, []]] }, "[] is not a position"],
+  ["a hole without a ring", { type: "Polygon", coordinates: [[], square(-157, 21, 0.1)] }, "hole"],
+  ["an unknown type", { type: "Circle", coordinates: corner }, "Circle"],
+  ["no shape", null, "null"],
+  ["a collection with an invalid member", { type: "GeometryCollection", geometries: [null] }, "null"],
+  ["a collection without members", { type: "GeometryCollection" }, "geometries"],
+])("names what is wrong with %s", async (_what, shape, problem) => {
+  await expect(buffer(shape as Geometry, RADIUS)).rejects.toMatchObject({
+    code: "honua.validation",
+    message: expect.stringContaining(problem),
+  });
 });

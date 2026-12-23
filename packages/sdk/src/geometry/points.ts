@@ -1,4 +1,5 @@
 import type { Geometry, Polygon, Position } from "geojson";
+import { HonuaCapabilityNotSupportedError } from "../errors.js";
 import { visitPositions } from "../filter.js";
 
 export const EARTH_RADIUS_M = 6_371_008.8;
@@ -64,12 +65,19 @@ export function computeConvexHullRing(points: readonly [number, number][]): [num
   return [...lower, ...upper];
 }
 
+const NORTH_POLE_LATITUDE = 90;
+
+/** An outline around a pole has no inside on a flat map. */
+export const aroundPole = () => new HonuaCapabilityNotSupportedError("buffer around a pole", "spatial");
+
 /**
- * Create a geodesic circular GeoJSON `Polygon` buffer around a `[lng, lat]` coordinate.
+ * Create a geodesic circular GeoJSON `Polygon` buffer around a `[lng, lat]` coordinate. A circle around a pole is refused.
  */
 export function bufferPoint(center: readonly number[], radiusMeters: number, steps = 48): Polygon {
   const segments = Math.max(8, Math.floor(steps));
   const r = Math.max(0, radiusMeters);
+  const metersToPole = (NORTH_POLE_LATITUDE - Math.abs(center[1])) * DEG_TO_RAD * EARTH_RADIUS_M;
+  if (r > 0 && r >= metersToPole) throw aroundPole();
   const ring: Position[] = [];
   for (let i = 0; i < segments; i += 1) {
     const bearing = (2 * Math.PI * i) / segments;
