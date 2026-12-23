@@ -91,6 +91,6 @@ export async function areasWithinReach(client: HonuaClient, origin: readonly [nu
 ## 6. Before you finish
 
 - `await client.dispose()` when the app ends. Escape values with `escapeHtml` before they go into HTML (XSS).
-- One client opens every protocol: `client.open(url)` takes the address of a feature layer or an OGC API collection; add `{ protocol: "wfs" }`, `"odata"` or `"stac"` for those.
+- One client opens every protocol: `client.open(url)` takes the address of a feature layer or an OGC API collection; add `{ protocol: "odata" }` or `"stac"` for those, and `{ protocol: "wfs", typeName }` for WFS.
 - Failures are `HonuaError`s: `isHonuaError(error)`, then `error.kind`, `error.message` and `error.receipt`. Show them; an error is not an empty result.
 - Files open the same way: `client.open(url)` for GeoParquet (install `hyparquet`), PMTiles (`pmtiles`) and COG (`geotiff`).

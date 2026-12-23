@@ -1,5 +1,5 @@
 /**
- * Server statistics for a Layer, and clusters, joins and buffers of features in memory.
+ * Totals, groups and table pages of a Layer, and clusters, joins and buffers that the server computes.
  * @packageDocumentation
  */
 

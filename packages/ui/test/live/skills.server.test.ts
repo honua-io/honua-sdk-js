@@ -47,6 +47,7 @@ const thousands = (value: number) => value.toLocaleString("en-US");
 let pages: SkillPages;
 let page: Page;
 let problems: string[];
+let refusedAddresses: string[];
 const usedExports = new Set<string>();
 const shownHtml = new Set<string>();
 
@@ -74,6 +75,15 @@ const indicator = (label: string) => page.locator(`honua-indicator[label="${labe
 const elementsReport = () =>
   page.locator("honua-exploration .honua-error, honua-exploration [role=alert]").allInnerTexts();
 
+/** The console reports every refused request. Accept these reports only for the addresses that a test expects. */
+function expectOnlyRefusals(address: RegExp): void {
+  const reports = problems.filter((problem) => problem.includes("Failed to load resource"));
+  expect(refusedAddresses.filter((refused) => !address.test(refused))).toEqual([]);
+  expect(refusedAddresses).toHaveLength(reports.length);
+  expect(reports.length).toBeGreaterThan(0);
+  problems.splice(0, problems.length, ...problems.filter((problem) => !reports.includes(problem)));
+}
+
 beforeAll(async () => {
   resetData();
   pages = await prepareSkillPages(new URL(proxyUrl).origin);
@@ -84,6 +94,10 @@ afterAll(async () => {
 });
 beforeEach(async () => {
   ({ page, problems } = await pages.open());
+  refusedAddresses = [];
+  page.on("response", (response) => {
+    if (response.status() >= 400) refusedAddresses.push(response.url());
+  });
   await page.evaluate(
     ([url, key]) => {
       globalThis.client = skills.signIn(url, key);
@@ -173,7 +187,7 @@ it("connect-data: says that this server has no places and no road network", asyn
     areas: await skills.areasWithinReach(client, [-157.8, 21.3], [5, 10]),
   }));
   expect(answers).toEqual({ places: expect.stringMatching(/geocod|suggest service/i), areas: null });
-  problems.splice(0, problems.length, ...problems.filter((problem) => !problem.includes("Failed to load resource")));
+  expectOnlyRefusals(/geocod|route|routing|suggest/i);
 });
 
 it("build-a-map-app: mounts a Layer, keeps the click handler, says what is missing and restyles", async () => {
@@ -279,8 +293,7 @@ it("build-a-dashboard: a Layer that does not exist is an error and not a total",
       ),
     SERVICE,
   );
-  expect(message).not.toBe("opened");
-  problems.splice(0, problems.length, ...problems.filter((problem) => !problem.includes("Failed to load resource")));
+  expect(message).toMatch(/not found/i);
 });
 
 it("interactive-gis-apps: the story filters each step", async () => {
@@ -303,11 +316,12 @@ it("interactive-gis-apps: follows live changes and reports an entry into a zone"
       return { rows: allFeatures.length, lastAlert: alerts[0]?.title };
     });
   await page.evaluate(
-    ([service, layerId, zones]) => {
+    async ([service, layerId, zoneLayerId]) => {
+      const zones = await skills.loadZones(client.layer(service, zoneLayerId));
       const { context } = document.querySelector("honua-exploration") as HonuaExplorationElement;
       globalThis.stop = new AbortController();
       const stream = skills.followLayer(client.layer(service, layerId), context, stop.signal);
-      skills.alertOnEntry(stream, client.layer(service, zones), context, "name");
+      skills.alertOnEntry(stream, zones, context, "name");
     },
     [SERVICE, LAYERS.editable, LAYERS.zones_utm] as const,
   );

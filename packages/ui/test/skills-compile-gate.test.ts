@@ -138,7 +138,7 @@ function validateHonuaHtmlBlocks(html: string): string[] {
 
 describe("Skill compile gate & HTML attribute validation", () => {
   it("covers all five skills", () => {
-    expect(SKILLS.map(({ name }) => name).sort()).toEqual([
+    expect(SKILLS.map(({ name }) => name)).toEqual([
       "build-a-dashboard",
       "build-a-map-app",
       "connect-data",
@@ -147,7 +147,12 @@ describe("Skill compile gate & HTML attribute validation", () => {
     ]);
   });
 
-  describe.each(SKILLS)("$name", ({ text }) => {
+  describe.each(SKILLS)("$name", ({ text, blocks }) => {
+    it("has only code that these checks read", () => {
+      expect(blocks.length * 2).toBe(text.match(/^```/gm)?.length);
+      expect(["bash", "html", "ts", "tsx"]).toEqual(expect.arrayContaining(blocks.map(({ lang }) => lang)));
+    });
+
     it("is short, has no escape hatch and documents clean-up, escaping and errors", () => {
       expect(text.split("\n").length).toBeLessThanOrEqual(100);
       const withoutListAddress = text.replace(LAYER_LIST_ADDRESS, "");

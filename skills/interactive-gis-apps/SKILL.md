@@ -34,6 +34,7 @@ With `snapshot: true` the stream sends every row first and then each change, so 
 
 ```ts
 import type { HonuaSource, HonuaStream } from "@honua/sdk";
+import { hasGeometry } from "@honua/sdk/geometry";
 import { type QueryFeature, queryAll } from "@honua/sdk/query";
 import type { ExplorationContext } from "@honua/ui";
 
@@ -48,8 +49,11 @@ export function followLayer(layer: HonuaSource, context: ExplorationContext, sig
   return stream;
 }
 
-/** `zones` can be a Layer of polygons. The first position of a feature inside a zone counts as an entry. */
-export function alertOnEntry(stream: HonuaStream, zones: HonuaSource, context: ExplorationContext, nameField: string): void {
+/** Wait for the zones before you follow the Layer. A change that arrives earlier is not compared with them. */
+export const loadZones = async (polygons: HonuaSource) => (await queryAll(polygons)).features.filter(hasGeometry);
+
+/** The first position of a feature inside a zone counts as an entry. */
+export function alertOnEntry(stream: HonuaStream, zones: Awaited<ReturnType<typeof loadZones>>, context: ExplorationContext, nameField: string): void {
   stream.onZoneEnter(zones, ({ data }) => {
     context.notify({ severity: "critical", title: `${data.feature.properties[nameField]} entered zone ${data.zoneId}` });
   });
