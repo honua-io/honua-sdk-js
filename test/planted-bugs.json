@@ -232,7 +232,7 @@
   {
     "name": "An edit made without a connection is not queued",
     "file": "packages/ui/src/editor-submit.ts",
-    "search": "isConnectionError(error) ? enqueue(attempt, destination) : {}",
+    "search": "isConnectionError(error) ? queueUnanswered(attempt, destination) : {}",
     "replacement": "{}",
     "test": {
       "file": "packages/ui/test/editor.test.ts",

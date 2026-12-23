@@ -477,6 +477,24 @@ describe("style of a mounted map", () => {
   });
 });
 
+it("colors new rows in the layer that got another id because its own was taken", async () => {
+  const mock = createMockMapLibre();
+  const taken = { id: "gauges-choropleth-circle", type: "circle", paint: { "circle-color": "#123456" } };
+  mock.layers.set(taken.id, taken);
+  await using honua = createHonua();
+  const mounted = await honua.mount({} as HTMLElement, {
+    source: { id: "gauges", features: SAMPLE_POINTS },
+    maplibre: mock,
+    visualization: { kind: "choropleth", field: "rainfall" },
+  });
+  const color = () => JSON.stringify(mock.layers.get(`${taken.id}-2`).paint["circle-color"]);
+  const before = color();
+  mounted.setFeatures(SAMPLE_POINTS.map((row, index) => ({ ...row, properties: { rainfall: 1000 + index } })));
+  expect(color()).not.toBe(before);
+  expect(taken.paint["circle-color"]).toBe("#123456");
+  await mounted.dispose();
+});
+
 describe("handlers of a mounted map", () => {
   it.each<[string, (map: MountedMap) => unknown]>([
     ["features of the app", (map) => map.setFeatures(SAMPLE_POINTS)],

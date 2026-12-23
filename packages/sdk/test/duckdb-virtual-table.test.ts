@@ -255,6 +255,7 @@ it.each([
   ["12345678901234567890.00", "DECIMAL(38,2)", "12345678901234567890"],
   ["-7.000", "DECIMAL(18,3)", -7],
   ["0.1", "FLOAT", 0.10000000149011612],
+  ["0.012345678901234", "DECIMAL(18,15)", 0.012345678901234],
   ["1.2345678901234568e-05", "DOUBLE", 1.2345678901234568e-5],
   ["Infinity", "DOUBLE", "Infinity"],
 ])("reads the stored value %s of the type %s", async (stored, type, expected) => {

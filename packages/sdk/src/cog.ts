@@ -1,7 +1,8 @@
+import type { BBox } from "geojson";
 import { type TileDstRect, type TileEncoder, blitCogTileRgba, encodeRgbaTile } from "./cog-png.js";
-import { type GeoTiffDriver, openGeoTiff } from "./cog-source.js";
-import { HonuaCapabilityNotSupportedError, HonuaValidationError } from "./errors.js";
-import { type SourceAccess, clientTransport } from "./http.js";
+import { type GeoKeyImage, type GeoTiffDriver, crsOf, openGeoTiff, resolveCogEpsg } from "./cog-source.js";
+import { HonuaCapabilityNotSupportedError, HonuaValidationError, assertNotAborted } from "./errors.js";
+import { type HttpTransport, type SourceAccess, clientTransport } from "./http.js";
 import { loadLibrary } from "./optional-peer.js";
 import type { HonuaClient } from "./types.js";
 
@@ -346,12 +347,11 @@ interface GeoTiffReadOptions {
   readonly signal?: AbortSignal;
 }
 
-interface GeoTiffImageLike {
+interface GeoTiffImageLike extends GeoKeyImage {
   getWidth?(): number;
   getHeight?(): number;
   getSamplesPerPixel?(): number;
   getBoundingBox?(): readonly number[];
-  getGeoKeys?(): Readonly<Record<string, unknown>> | null;
   getGDALNoData?(): number | null;
   readRasters(options?: GeoTiffReadOptions): Promise<RasterValueArray | readonly RasterValueArray[]>;
 }
@@ -400,17 +400,6 @@ function parseCogTileUrl(
   return { tifUrl, z, x, y, colormap };
 }
 
-function resolveCogEpsg(image: GeoTiffImageLike): number | undefined {
-  const keys = image.getGeoKeys?.();
-  if (!keys) return undefined;
-  const proj = Number(keys.ProjectedCSTypeGeoKey);
-  if (Number.isInteger(proj) && proj > 0) return proj;
-  const geo = Number(keys.GeographicTypeGeoKey);
-  if (Number.isInteger(geo) && geo > 0) return geo;
-  if (keys.GTModelTypeGeoKey === 2) return 4326;
-  return undefined;
-}
-
 function computeBandDomain(
   rasters: RasterValueArray | readonly RasterValueArray[],
   nodata: number | null,
@@ -450,6 +439,26 @@ interface ResolvedTileBounds {
   readonly epsg?: number;
 }
 
+/** The tiles of an image that names no system are drawn as if it were the one of the map. */
+const isMapSystem = (epsg: number | undefined) => epsg === undefined || epsg === 3857 || epsg === 900913;
+
+/** The outer pixels of an image of the whole world can reach over the poles, where no map can go. */
+const withinPoles = ([west, south, east, north]: BBox): BBox => [west, Math.max(-90, south), east, Math.min(90, north)];
+
+/** The area of an image in degrees. Undefined when the image does not say where it is. */
+function areaOf(image: GeoTiffImageLike, url: string): BBox | undefined {
+  const epsg = resolveCogEpsg(image);
+  const isInMeters = isMapSystem(epsg);
+  if (!isInMeters && epsg !== 4326)
+    throw new HonuaCapabilityNotSupportedError(`drawing ${crsOf(image) ?? "undefined"} coordinates`, "cog", url);
+  const bbox = safeGetBoundingBox(image) as BBox | undefined;
+  if (!bbox) return;
+  if (isInMeters) return mercatorBBoxToWgs84(bbox as [number, number, number, number]);
+  const area = withinPoles(bbox);
+  if (area[1] <= area[3]) return area;
+  throw new HonuaCapabilityNotSupportedError("drawing an image outside the world", "cog", url);
+}
+
 function resolveTileBBox(
   image: GeoTiffImageLike,
   tile: { readonly z: number; readonly x: number; readonly y: number; readonly tifUrl: string },
@@ -457,7 +466,7 @@ function resolveTileBBox(
 ): ResolvedTileBounds {
   const mercBBox = tileToMercatorBBox(tile.z, tile.x, tile.y);
   const epsg = resolveCogEpsg(image);
-  if (epsg === undefined || epsg === 3857 || epsg === 900913) return { bbox: mercBBox, mercBBox, epsg };
+  if (isMapSystem(epsg)) return { bbox: mercBBox, mercBBox, epsg };
   if (epsg === 4326) return { bbox: mercatorBBoxToWgs84(mercBBox), mercBBox, epsg };
   if (transformBBox) return { bbox: transformBBox(mercBBox, epsg), mercBBox, epsg };
   throw new HonuaCapabilityNotSupportedError(
@@ -716,29 +725,55 @@ function createTiffCache(geotiff: GeoTiffDriver<GeoTiffHandleLike>, access: Sour
 
 const mountedSchemes = new WeakMap<object, Set<string>>();
 
+/** Requests that stop with the signal until the file is open. Its tiles are read long after that. */
+function openingWith(signal: AbortSignal | undefined, access: SourceAccess) {
+  let isOpening = true;
+  const { transport } = access;
+  const request: HttpTransport["request"] = (url, options, consume) => {
+    const openSignal = isOpening ? signal : undefined;
+    return transport.request(url, { ...options, signal: options?.signal ?? openSignal }, consume);
+  };
+  return {
+    access: { ...access, transport: { ...transport, request } },
+    settle: () => {
+      isOpening = false;
+    },
+  };
+}
+
 /** Serve one opened file under a scheme of its own, apart from other sources and from `registerCogProtocol`. */
 export async function openCogTiles(
   maplibregl: MapLibreProtocolHost,
-  url: string,
+  { url, signal }: { readonly url: string; readonly signal?: AbortSignal },
   access: SourceAccess,
-): Promise<{ readonly url: string; close(): void }> {
+): Promise<{ readonly url: string; readonly bounds?: BBox; close(): void }> {
+  assertNotAborted(signal);
+  const opening = openingWith(signal, access);
   const taken = mountedSchemes.get(maplibregl) ?? new Set<string>();
   mountedSchemes.set(maplibregl, taken);
   let protocol = "honua-cog";
   for (let n = 2; taken.has(protocol); n += 1) protocol = `honua-cog-${n}`;
   taken.add(protocol);
+  let close = () => void taken.delete(protocol);
   try {
-    const unregister = await registerCogTiles(maplibregl, access, { protocol, driver: access.driver });
-    return {
-      url: `${protocol}://${encodeURIComponent(url)}/{z}/{x}/{y}`,
-      close() {
-        unregister();
-        taken.delete(protocol);
-      },
+    const { getTiff, unregister } = await registerCogTiles(maplibregl, opening.access, {
+      protocol,
+      driver: access.driver,
+    });
+    const release = close;
+    close = () => {
+      unregister();
+      release();
     };
+    const bounds = areaOf(await (await getTiff(url)).getImage(0), url);
+    assertNotAborted(signal);
+    return { url: `${protocol}://${encodeURIComponent(url)}/{z}/{x}/{y}`, bounds, close };
   } catch (error) {
-    taken.delete(protocol);
+    close();
+    assertNotAborted(signal);
     throw error;
+  } finally {
+    opening.settle();
   }
 }
 
@@ -751,14 +786,14 @@ export async function registerCogProtocol(
   maplibregl: MapLibreProtocolHost,
   options: CogProtocolOptions = {},
 ): Promise<() => void> {
-  return registerCogTiles(maplibregl, { transport: clientTransport(client) }, options);
+  return (await registerCogTiles(maplibregl, { transport: clientTransport(client) }, options)).unregister;
 }
 
 async function registerCogTiles(
   maplibregl: MapLibreProtocolHost,
   access: SourceAccess,
   options: CogProtocolOptions,
-): Promise<() => void> {
+): Promise<Pick<CogProtocolRuntime, "getTiff"> & { unregister(): void }> {
   const protocol = options.protocol ?? "cog";
   if (!maplibregl || typeof maplibregl.addProtocol !== "function") {
     throw new HonuaCapabilityNotSupportedError("cog-protocol (MapLibre instance missing addProtocol)", "cog", protocol);
@@ -779,8 +814,11 @@ async function registerCogTiles(
   maplibregl.addProtocol(protocol, (params, abortController) =>
     handleCogTileRequest(runtime, params, abortController?.signal),
   );
-  return () => {
-    maplibregl.removeProtocol?.(protocol);
-    cache.clear();
+  return {
+    getTiff: cache.getTiff,
+    unregister() {
+      maplibregl.removeProtocol?.(protocol);
+      cache.clear();
+    },
   };
 }

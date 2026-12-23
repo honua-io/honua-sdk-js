@@ -1,7 +1,8 @@
 import type { BBox, Feature, FeatureCollection, Geometry, MultiPolygon, Polygon, Position } from "geojson";
 import { HonuaCapabilityNotSupportedError, HonuaValidationError } from "../errors.js";
 import { computeGeometryBBox, visitPositions } from "../filter.js";
-import { bufferPoint, haversineDistanceMeters } from "../geometry/points.js";
+import { aroundPole, bufferPoint, haversineDistanceMeters } from "../geometry/points.js";
+import { requireValidShape } from "../geometry/valid-shape.js";
 import type { SpatialBufferOptions, TurfModuleLike } from "./types.js";
 
 export function missingTurfCapability(op: string, turfMethod: string): HonuaCapabilityNotSupportedError {
@@ -13,7 +14,7 @@ export function missingTurfCapability(op: string, turfMethod: string): HonuaCapa
 }
 
 function isFeature<G extends Geometry>(value: G | Feature<G>): value is Feature<G> {
-  return value.type === "Feature";
+  return value?.type === "Feature";
 }
 
 export function toFeature<G extends Geometry>(value: G | Feature<G>): Feature<G> {
@@ -86,15 +87,17 @@ function moveEast<G extends Geometry>(geometry: G, degrees: number): G {
   return { ...geometry, geometries: members.map((member) => moveEast(member, degrees)) };
 }
 
-/** An outline around a pole has no inside on a flat map. */
 function requireFlatOutline(shape: Polygon | MultiPolygon): void {
   const rings = shape.type === "Polygon" ? shape.coordinates : shape.coordinates.flat();
   if (rings.some((ring) => ring.some(([longitude], n) => n > 0 && Math.abs(longitude - ring[n - 1][0]) > HALF_TURN)))
-    throw new HonuaCapabilityNotSupportedError("buffer around a pole", "spatial");
+    throw aroundPole();
 }
 
 function joinParts(turf: TurfModuleLike, result: ReturnType<NonNullable<TurfModuleLike["buffer"]>>) {
-  if (!result || !isFc(result)) return result;
+  if (!result) return result;
+  const parts = isFc(result) ? result.features : [result];
+  for (const part of parts) requireFlatOutline(part.geometry as Polygon | MultiPolygon);
+  if (!isFc(result)) return result;
   if (result.features.length > 1 && !turf.union) throw missingTurfCapability("buffer of a collection", "union");
   return invokeUnionTurfOp(turf.union!, result.features as Feature<Polygon | MultiPolygon>[]);
 }
@@ -109,6 +112,9 @@ export function bufferWithTurf(
   const asFeature = (shape: Polygon | MultiPolygon) =>
     ({ type: "Feature", geometry: shape, properties: { ...properties } }) as const;
   const nothing = asFeature({ type: "Polygon", coordinates: [] });
+  const isFeatureWithoutShape = Boolean(input) && !geometry;
+  if (isFeatureWithoutShape) return nothing;
+  requireValidShape(geometry);
   const extent = computeGeometryBBox(geometry);
   if (!extent) return nothing;
   if (geometry.type === "Point")
@@ -125,7 +131,6 @@ export function bufferWithTurf(
   );
   const joined = joinParts(turf, measured);
   if (!joined) return nothing;
-  requireFlatOutline(joined.geometry);
   const outline = moveEast(joined.geometry, middle);
   return isFc(measured) ? asFeature(outline) : { ...joined, geometry: outline };
 }

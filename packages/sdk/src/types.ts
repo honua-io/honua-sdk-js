@@ -171,6 +171,15 @@ export interface SourceMetadata {
   readonly cog?: Readonly<Record<string, unknown>>;
 }
 
+/** The exact area of the matching rows. */
+export type MatchingExtent = BBox & {
+  /**
+   * True when the server has no request for it, so that the SDK read every matching row to measure it.
+   * GeoParquet, FlatGeobuf and rows in memory never have such a request, and carry no mark.
+   */
+  readonly isComputedByClient?: true;
+};
+
 export type FilterValue = string | number | boolean | null;
 
 export type FilterExpr =
@@ -413,11 +422,15 @@ export interface HonuaSource<P extends Record<string, unknown> = Record<string, 
     query?: Pick<HonuaQuery, "where" | "filter" | "bbox" | "intersects" | "within" | "contains" | "time">,
     options?: { readonly signal?: AbortSignal },
   ): Promise<number>;
-  /** The exact area of the matching rows. The rows are read only where the server or its protocol has no such request. */
+  /**
+   * The exact area of the matching rows, never the one that a server declares. GeoServices REST and gRPC measure it in
+   * one request. Every matching row is read over OGC API Features, STAC, WFS and OData, which have no such request.
+   * A file gives the area in its header when the query matches everything in it.
+   */
   extent(
     query?: Pick<HonuaQuery, "where" | "filter">,
     options?: { readonly signal?: AbortSignal },
-  ): Promise<BBox | null>;
+  ): Promise<MatchingExtent | null>;
   stream(options?: StreamOptions): HonuaStream<P>;
   applyEdits(edits: FeatureEdits<P>, options?: EditOptions): Promise<EditResult>;
 }

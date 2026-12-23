@@ -297,7 +297,7 @@ function readStoredValue(raw: unknown, type: string): unknown {
   if (type.startsWith("TIMESTAMP")) return readInstant(raw);
   const text = type.startsWith("DECIMAL") ? raw.replace(/\.0+$|(\.\d*[1-9])0+$/, "$1") : raw;
   if (WHOLE_NUMBER_TYPE.test(type) && /^-?\d+$/.test(text)) return cellValue(BigInt(text));
-  const isShort = text.replace(/\D/g, "").length <= 15;
+  const isShort = text.replace(/\D/g, "").replace(/^0+/, "").length <= 15;
   const isNumber = type === "FLOAT" || type === "DOUBLE" || (type.startsWith("DECIMAL") && isShort);
   // A row holds the number of 32 bits, and not the few digits that stand for it.
   const number = type === "FLOAT" ? Math.fround(Number(text)) : Number(text);

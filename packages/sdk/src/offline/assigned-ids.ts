@@ -98,11 +98,37 @@ export function releaseReusedIds({ sourceId, edits }: QueuedEditBatch, { assigne
   for (const { id } of edits.adds ?? []) if (id !== undefined) assignedIds.forget(sourceId, String(id));
 }
 
+const changedIds = ({ updates = [], deletes = [] }: FeatureEdits): string[] => [
+  ...updates.flatMap(({ id }) => (id === undefined ? [] : [String(id)])),
+  ...deletes.map(String),
+];
+
+export function clearQueue(records: BatchRecords, sourceId?: string): void {
+  const queued = records.list(sourceId);
+  for (const { key } of queued) records.remove(key);
+  const isUnapplied = ({ key, batch }: BatchRecord) =>
+    !batch.mayBeApplied && !batch.needsReconciliation && !records.beingSent.has(key);
+  records.assignedIds.clear(queued.filter(isUnapplied), sourceId);
+}
+
+/** The edits as the server can apply them, and whether it can apply them now. */
+export function prepareUnqueued(batch: QueuedEditBatch, records: BatchRecords) {
+  const { sourceId, edits } = followEarlierCreates(batch, records);
+  return {
+    edits,
+    waitsForCreate: waitsForCreate(sourceId, edits, records),
+    hasForgottenId: changesForgotten(sourceId, edits, records),
+  };
+}
+
+/** Whether the edits change a feature by an ID that the queue has forgotten. */
+function changesForgotten(sourceId: string, edits: FeatureEdits, { assignedIds }: BatchRecords): boolean {
+  for (const { id } of edits.adds ?? []) if (id !== undefined) assignedIds.reuse(sourceId, String(id));
+  return changedIds(edits).some((id) => assignedIds.isForgotten(sourceId, id));
+}
+
 /** Whether the edits change a feature that is still waiting to be created. */
-export function waitsForCreate(sourceId: string, { updates = [], deletes = [] }: FeatureEdits, records: BatchRecords) {
-  const changed = new Set([
-    ...updates.flatMap(({ id }) => (id === undefined ? [] : [String(id)])),
-    ...deletes.map(String),
-  ]);
+function waitsForCreate(sourceId: string, edits: FeatureEdits, records: BatchRecords) {
+  const changed = new Set(changedIds(edits));
   return records.list(sourceId).some(({ batch }) => batch.edits.adds?.some(({ id }) => changed.has(String(id))));
 }

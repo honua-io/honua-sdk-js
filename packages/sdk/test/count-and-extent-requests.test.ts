@@ -60,6 +60,62 @@ describe("the extent of a feature layer", () => {
   });
 });
 
+it.each([
+  ["the server measured", { extent: { xmin: 1, ymin: 2, xmax: 3, ymax: 4 } }, undefined],
+  ["the client measured", { features: rows }, true],
+])("says of an extent that %s it", async (_who, answer, isComputedByClient) => {
+  const extent = await (await serving(() => answer).client.open(LAYER)).extent();
+  expect(extent).toEqual([1, 2, 3, 4]);
+  expect(extent?.isComputedByClient).toBe(isComputedByClient);
+});
+
+const declared = [-180, -90, 180, 90];
+const oDataRows = rows.map(({ id, geometry }) => ({ id, geometry }));
+
+describe("the extent of a protocol that has no request for it", () => {
+  it.each([
+    ["ogc", "https://gis.test/collections/roads", { numberMatched: 2 }],
+    ["stac", "https://gis.test/stac/collections/roads", { numberMatched: 2 }],
+    ["wfs", `${WFS}?typeNames=roads`, { numberMatched: 2 }],
+    ["odata", "https://gis.test/odata/Roads", { "@odata.count": 2 }],
+  ] as const)(
+    "is measured by the client from every page of %s, and never the declared one",
+    async (protocol, url, total) => {
+      const { client, requests } = serving(() => {
+        const isLast = requests.length > 1;
+        const page = isLast ? 1 : 0;
+        const next = `${url}${url.includes("?") ? "&" : "?"}page=2`;
+        return protocol === "odata"
+          ? { value: [oDataRows[page]], ...total, ...(!isLast && { "@odata.nextLink": next }) }
+          : {
+              type: "FeatureCollection",
+              bbox: declared,
+              extent: { spatial: { bbox: [declared] } },
+              features: [rows[page]],
+              ...total,
+              links: isLast ? [] : [{ rel: "next", href: next }],
+            };
+      });
+      const extent = await (await client.open(url, { protocol })).extent();
+      expect(extent).toEqual([1, 2, 3, 4]);
+      expect(extent?.isComputedByClient).toBe(true);
+      expect(requests).toHaveLength(2);
+    },
+  );
+});
+
+it.each([
+  ["an archive", "https://gis.test/roads.pmtiles"],
+  ["an image", "https://gis.test/dem.tif"],
+])("the declared extent of %s is not given for a part of it", async (_kind, url) => {
+  const { client, requests } = serving(() => ({}));
+  const source = await client.open(url);
+  const before = requests.length;
+  for (const part of [{ bbox: [0, 0, 1, 1] as const }, { where: "lanes > 2" }])
+    await expect(source.extent(part as never)).rejects.toMatchObject({ code: "honua.capability.unsupported" });
+  expect(requests).toHaveLength(before);
+});
+
 describe("the count of a WFS type", () => {
   it.each([
     [

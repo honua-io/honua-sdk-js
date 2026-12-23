@@ -1,5 +1,6 @@
 import type { Feature, Geometry } from "geojson";
 import { compareCells } from "./cell-value.js";
+import { HonuaCapabilityNotSupportedError } from "./errors.js";
 import {
   bboxesIntersect,
   computeGeometryBBox,
@@ -10,7 +11,7 @@ import {
 } from "./filter.js";
 import { requirePageBounds } from "./query/page-bounds.js";
 import { type TimedRows, timeAsFilter } from "./time-filter.js";
-import type { HonuaQuery, QueryFeature } from "./types.js";
+import type { HonuaQuery, HonuaSource, QueryFeature } from "./types.js";
 import { compileWherePredicate } from "./where-clause.js";
 
 type Row<P> = Feature<Geometry | null, P>;
@@ -81,3 +82,8 @@ export const matchesEveryRow = (query: HonuaQuery): boolean =>
   !query.intersects &&
   !query.within &&
   !query.contains;
+
+/** Refuse a query for a part of what a source holds, where only the area of the whole is known. */
+export function requireWhole(query: HonuaQuery, { protocol, id }: Pick<HonuaSource, "protocol" | "id">): void {
+  if (!matchesEveryRow(query)) throw new HonuaCapabilityNotSupportedError("the extent of a part", protocol, id);
+}

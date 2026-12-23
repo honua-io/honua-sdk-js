@@ -82,9 +82,13 @@ class TileHost {
 /** Give a map library the tiles of an archive, the way a mounted map does, and return the source to add. */
 const openArchive = async (host: object, url: string) =>
   (
-    await openArchiveTiles(host as Parameters<typeof openArchiveTiles>[0], url, {
-      transport: clientTransport(createHonua()),
-    })
+    await openArchiveTiles(
+      host as Parameters<typeof openArchiveTiles>[0],
+      { url },
+      {
+        transport: clientTransport(createHonua()),
+      },
+    )
   ).source as { type: "vector"; tiles: [string] };
 
 /** The color and opacity in the middle of a tile. */

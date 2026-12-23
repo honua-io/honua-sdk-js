@@ -128,17 +128,130 @@ it("sizes symbols by the range that the archive describes", async () => {
   expect(described).not.toEqual(await radiusIn({ minValue: 0, maxValue: 100 }));
 });
 
-it("refuses to raise the areas of an archive that has none", async () => {
-  const raised = { kind: "extrusion", heightField: "floors" } as const;
-  const describe = (geometry: string) => ({
-    vector_layers: [{ id: "roads" }],
-    tilestats: { layers: [{ layer: "roads", geometry }] },
-  });
-  await expect(mountArchive({ metadata: describe("LineString") }, { visualization: raised })).rejects.toMatchObject({
-    code: "honua.capability.unsupported",
-  });
-  const { library } = await mountArchive({ metadata: describe("Polygon") }, { visualization: raised });
+it("raises the areas of a layer that its archive describes by its many lines", async () => {
+  const mostlyLines = {
+    vector_layers: [{ id: "sites" }],
+    tilestats: { layers: [{ layer: "sites", geometry: "LineString" }] },
+  };
+  const { library } = await mountArchive(
+    { metadata: mostlyLines },
+    { visualization: { kind: "extrusion", heightField: "floors" } },
+  );
   expect(library.layers.map(({ type }) => type)).toEqual(["fill-extrusion"]);
+});
+
+it.each([
+  ["archive", "rows"],
+  ["rows", "archive"],
+])("gives the layers of an %s and of %s with the same name ids of their own", async (first) => {
+  const { serve } = rangeServer({ "/city.pmtiles": archiveWithOneTile(TILE, { metadata: METADATA }) });
+  const honua = createHonua({ fetch: serve });
+  const archive = await honua.open(ADDRESS);
+  const place = { type: "Feature", geometry: { type: "Point", coordinates: [1, 2] }, properties: {} } as const;
+  const rows = await honua.open({ id: "city-roads", features: [place] });
+  const library = createMapLibrary();
+  const [source, other] = first === "archive" ? [archive, rows] : [rows, archive];
+  const map = await honua.mount({} as HTMLElement, { source, maplibre: library });
+  await map.addLayer(other);
+
+  const idsOf = (id: string) => library.layers.filter((layer) => layer.source === id).map((layer) => layer.id);
+  const kept = idsOf(archive.id);
+  expect(new Set(library.layers.map(({ id }) => id)).size).toBe(library.layers.length);
+  map.setVisualization({ kind: "categorical", field: "use" }, rows.id);
+  expect(idsOf(archive.id)).toEqual(kept);
+  expect(idsOf(rows.id)).toHaveLength(3);
+});
+
+const u32 = (value: number) => [value >>> 24, (value >>> 16) & 255, (value >>> 8) & 255, value & 255];
+const text = (value: string) => [...value].map((letter) => letter.charCodeAt(0));
+const png = (size: number) => [
+  137,
+  80,
+  78,
+  71,
+  13,
+  10,
+  26,
+  10,
+  ...u32(13),
+  ...text("IHDR"),
+  ...u32(size),
+  ...u32(size),
+];
+const jpeg = (size: number) => {
+  const side = [size >>> 8, size & 255];
+  return [0xff, 0xd8, 0xff, 0xe0, 0, 4, 0xff, 0xc0, 0xff, 0xc2, 0, 17, 8, ...side, ...side, 3];
+};
+const webp = (chunk: string, body: readonly number[]) => [
+  ...text("RIFF"),
+  ...u32(0),
+  ...text("WEBP"),
+  ...text(chunk),
+  ...u32(0),
+  ...body,
+];
+const lossless = 511 | (511 << 14);
+const avif = (size: number) => [
+  ...u32(24),
+  ...text("ftypavif"),
+  ...u32(20),
+  ...text("ispe"),
+  0,
+  0,
+  0,
+  0,
+  ...u32(size),
+  ...u32(size),
+];
+
+it.each([
+  ["PNG", { tileType: 2, tile: png(512) }, 512],
+  ["JPEG", { tileType: 3, tile: jpeg(1024) }, 1024],
+  ["lossy WebP", { tileType: 4, tile: webp("VP8 ", [0, 0, 0, 0x9d, 0x01, 0x2a, 0, 2, 0, 2]) }, 512],
+  ["lossless WebP", { tileType: 4, tile: webp("VP8L", [0x2f, ...u32(lossless).reverse()]) }, 512],
+  ["extended WebP", { tileType: 4, tile: webp("VP8X", [0, 0, 0, 0, 255, 1, 0, 255, 1, 0]) }, 512],
+  ["AVIF", { tileType: 5, tile: avif(512) }, 512],
+  ["unreadable", { tileType: PNG_TILES, tile: [9, 8, 7] }, 256],
+  ["placeholder", { tileType: PNG_TILES, tile: png(1) }, 256],
+])("draws %s tiles at the size that they have", async (_format, { tileType, tile }, tileSize) => {
+  const { serve } = rangeServer({
+    "/city.pmtiles": archiveWithOneTile(Uint8Array.from(tile), { tileType, metadata: {} }),
+  });
+  const library = createMapLibrary();
+  await createHonua({ fetch: serve }).mount({} as HTMLElement, { source: ADDRESS, maplibre: library });
+  expect(library.sources.get("city")).toMatchObject({ type: "raster", tileSize });
+});
+
+it("draws images at the usual size when the one that would tell it cannot be read", async () => {
+  const { serve } = rangeServer({
+    "/city.pmtiles": archiveWithOneTile(Uint8Array.from(png(512)), { tileType: PNG_TILES, metadata: {} }),
+  });
+  const library = createMapLibrary();
+  const isTile = (init?: RequestInit) => !new Headers(init?.headers).get("range")?.startsWith("bytes=0-");
+  const failing: typeof fetch = async (address, init) =>
+    isTile(init) ? new Response(null, { status: 500 }) : serve(address, init);
+  await createHonua({ fetch: failing, retries: 0 }).mount({} as HTMLElement, { source: ADDRESS, maplibre: library });
+  expect(library.sources.get("city")).toMatchObject({ type: "raster", tileSize: 256 });
+});
+
+it("stops opening an archive when the caller cancels, and reads tiles after a later cancel", async () => {
+  const { serve } = rangeServer({ "/city.pmtiles": archiveWithOneTile(TILE) });
+  const opening = new AbortController();
+  const waiting: typeof fetch = (_address, init) =>
+    new Promise((_resolve, reject) => {
+      init?.signal?.addEventListener("abort", () => reject(init.signal?.reason));
+      queueMicrotask(() => opening.abort());
+    });
+  const options = { source: ADDRESS, maplibre: createMapLibrary(), signal: opening.signal };
+  const cancelled = createHonua({ fetch: waiting, retries: 0 }).mount({} as HTMLElement, options);
+  await expect(cancelled).rejects.toMatchObject({ code: "honua.aborted" });
+
+  const late = new AbortController();
+  const library = createMapLibrary();
+  await createHonua({ fetch: serve }).mount({} as HTMLElement, { ...options, maplibre: library, signal: late.signal });
+  late.abort();
+  const [address] = library.sources.get("city")?.tiles as string[];
+  expect((await library.readTile(address.replace("{z}/{x}/{y}", "0/0/0"))).data).toEqual(TILE);
 });
 
 it("gives every layer of an archive the same classes", async () => {

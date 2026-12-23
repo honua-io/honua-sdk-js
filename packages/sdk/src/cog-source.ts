@@ -1,9 +1,11 @@
 import type { BBox } from "geojson";
+import { crsName, requireRowsCrs } from "./crs.js";
 import { HonuaCapabilityNotSupportedError, HonuaValidationError, assertNotAborted } from "./errors.js";
 import { type HttpTransport, type SourceAccess, withSourceAccess } from "./http.js";
+import { requireWhole } from "./memory-query.js";
 import { findLibrary } from "./optional-peer.js";
 import { discardReply, readBytes } from "./server-reply.js";
-import type { HonuaSource, OpenOptions, SourceCapabilities, SourceMetadata } from "./types.js";
+import type { HonuaQuery, HonuaSource, OpenOptions, SourceCapabilities, SourceMetadata } from "./types.js";
 
 export interface CogHeaderInfo {
   readonly byteOrder: "LE" | "BE";
@@ -63,6 +65,30 @@ export function validateTiffHeader(buffer: ArrayBuffer): CogHeaderInfo {
   return { byteOrder: le ? "LE" : "BE", bigTiff: magic === 43 };
 }
 
+export interface GeoKeyImage {
+  getGeoKeys?(): Readonly<Record<string, unknown>> | null;
+}
+
+/** The code of a system that a file describes itself, or leaves without a name. */
+const USER_DEFINED = 32767;
+const PROJECTED_MODEL = 1;
+const GEOGRAPHIC_MODEL = 2;
+
+const isCode = (code: unknown): code is number => Number.isInteger(code) && Number(code) > 0;
+
+export function resolveCogEpsg(image: GeoKeyImage): number | undefined {
+  const { GTModelTypeGeoKey: model, ProjectedCSTypeGeoKey, GeographicTypeGeoKey } = image.getGeoKeys?.() ?? {};
+  if (isCode(ProjectedCSTypeGeoKey)) return ProjectedCSTypeGeoKey;
+  if (model === PROJECTED_MODEL) return USER_DEFINED;
+  if (isCode(GeographicTypeGeoKey)) return GeographicTypeGeoKey;
+  return model === GEOGRAPHIC_MODEL ? 4326 : undefined;
+}
+
+export function crsOf(image: GeoKeyImage): string | undefined {
+  const epsg = resolveCogEpsg(image);
+  return epsg === undefined || epsg === USER_DEFINED ? undefined : crsName(epsg);
+}
+
 function cogCaps(bbox?: BBox): SourceCapabilities {
   return {
     query: false,
@@ -84,10 +110,12 @@ async function loadCogMeta(url: string, transport: HttpTransport, opts: CogLoadO
     { headers: { Range: "bytes=0-16383", ...opts.headers }, signal: opts.signal },
     async (...reply) => validateTiffHeader(await readBytes(...reply)),
   );
+  let crs: string | undefined;
   const mod: any = opts.driver ?? (await findLibrary("geotiff"));
   if (mod?.fromCustomClient) {
     try {
       const img = await (await openGeoTiff<any>(mod, url, { transport, headers: opts.headers })).getImage();
+      crs = crsOf(img);
       const b = img.getBoundingBox();
       h = {
         ...h,
@@ -104,7 +132,7 @@ async function loadCogMeta(url: string, transport: HttpTransport, opts: CogLoadO
     id: opts.id,
     protocol: "cog",
     url,
-    crs: "OGC:CRS84",
+    crs,
     bbox: h.bbox,
     fields: [],
     cog: h as unknown as Record<string, unknown>,
@@ -139,7 +167,12 @@ export function createCogSource(
     inspect,
     query: no("query"),
     count: no("count"),
-    extent: async (_q, opts) => (await inspect({ signal: opts?.signal })).bbox ?? null,
+    async extent(query: HonuaQuery = {}, opts?) {
+      requireWhole(query, source);
+      const { crs, bbox } = await inspect({ signal: opts?.signal });
+      requireRowsCrs(query, { protocol: "cog", id }, crs);
+      return bbox ?? null;
+    },
     stream: () => {
       throw fail("stream");
     },

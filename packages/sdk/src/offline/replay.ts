@@ -36,6 +36,7 @@ function rejectedRows(batch: QueuedEditBatch, result: EditResult): QueuedEditBat
     ...batch,
     id: createIdempotencyKey(),
     idempotencyKey: undefined,
+    mayBeApplied: undefined,
     edits: {
       adds: adds?.filter((_, i) => !result.adds[i].success),
       updates: updates?.filter((_, i) => !result.updates[i].success),
@@ -86,10 +87,15 @@ async function openSource(resolveSource: OfflineSourceResolver, sourceId: string
   return source;
 }
 
+/** The server answered that it did not apply the edits. */
+const wasRefused = (error: unknown) =>
+  isHonuaError(error) && !error.retryable && (error.status ?? 0) < 500 && error.kind !== "aborted";
+
 const isQueued = (records: BatchRecords, { key, batch }: BatchRecord) => records.read(key)?.id === batch.id;
 
 async function sendBatch(source: HonuaSource<any>, record: BatchRecord, { records, options }: ReplayRequest) {
   const { key, batch } = record;
+  records.beingSent.add(key);
   try {
     const receipt = await source.applyEdits(structuredClone(batch.edits), {
       rollbackOnFailure: options.rollbackOnFailure ?? true,
@@ -98,10 +104,13 @@ async function sendBatch(source: HonuaSource<any>, record: BatchRecord, { record
     });
     return verifyReceipt(batch.edits, receipt);
   } catch (error) {
-    if (isHonuaError(error) && error.code === INDETERMINATE_EDIT && isQueued(records, record)) {
+    if (!isQueued(records, record)) throw error;
+    if (isHonuaError(error) && error.code === INDETERMINATE_EDIT)
       records.replace(key, { ...batch, needsReconciliation: true });
-    }
+    else if (!batch.mayBeApplied && !wasRefused(error)) records.replace(key, { ...batch, mayBeApplied: true });
     throw error;
+  } finally {
+    records.beingSent.delete(key);
   }
 }
 
