@@ -243,18 +243,18 @@ it("reports a queue that could not store the edit", async () => {
   expect(editor.isDirty).toBe(true);
 });
 
-describe("a feature that was created offline", () => {
-  async function createOffline() {
-    const setup = await openEditor([]);
-    const queue = createOfflineQueue({ storage: null });
-    setup.editor.offlineQueue = queue;
-    const connection = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
-    setup.editor.startCreate(point, { name: "Well" });
-    expect(await setup.editor.save()).toMatchObject({ outcome: "queued", operation: "create" });
-    connection.mockReturnValue(true);
-    return { ...setup, queue };
-  }
+async function createOffline() {
+  const setup = await openEditor([]);
+  const queue = createOfflineQueue({ storage: null });
+  setup.editor.offlineQueue = queue;
+  const connection = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+  setup.editor.startCreate(point, { name: "Well" });
+  expect(await setup.editor.save()).toMatchObject({ outcome: "queued", operation: "create" });
+  connection.mockReturnValue(true);
+  return { ...setup, queue };
+}
 
+describe("a feature that was created offline", () => {
   it("is changed online under the id that the server gave it", async () => {
     const { server, source, editor, queue, sent } = await createOffline();
     await queue.replay(source);
@@ -264,39 +264,15 @@ describe("a feature that was created offline", () => {
     expect(server.rows.get(1)).toMatchObject({ name: "Well 2" });
   });
 
-  it.each(["online", "offline"])(
-    "repeats a change under its first key from the queue, saved again %s",
-    async (network) => {
-      const { source, editor, queue } = await createOffline();
-      await queue.replay(source);
-      const keys: (string | undefined)[] = [];
-      const applyEdits = vi.fn(async (_edits: unknown, options?: { idempotencyKey?: string }) => {
-        keys.push(options?.idempotencyKey);
-        throw new HonuaNetworkError("The reply was lost");
-      });
-      editor.source = { ...source, applyEdits };
-      editor.setFieldValue("name", "Well 2");
-      if (network === "offline") {
-        vi.spyOn(queue, "enqueue").mockImplementationOnce(() => {
-          throw new Error("Storage is full");
-        });
-        await editor.save();
-        vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
-      }
-      await editor.save();
-      const [{ id, idempotencyKey = id, edits }] = queue.pending();
-      expect(idempotencyKey).toBe(keys[0]);
-      expect(edits.updates).toMatchObject([{ id: 1 }]);
-    },
-  );
-
   it("is deleted online under the id that the server gave it", async () => {
     const { server, source, editor, queue } = await createOffline();
     await queue.replay(source);
     expect(await editor.deleteSelected()).toMatchObject({ ok: true, outcome: "saved", operation: "delete" });
     expect(server.rows.size).toBe(0);
   });
+});
 
+describe("a feature whose id from the server is not known", () => {
   it("has a change wait in the queue while its create waits there", async () => {
     const { server, source, editor, queue } = await createOffline();
     editor.setFieldValue("name", "Well 2");
@@ -316,3 +292,29 @@ describe("a feature that was created offline", () => {
     expect(editor.isDirty).toBe(true);
   });
 });
+
+it.each(["online", "offline"])(
+  "repeats a change under its first key from the queue, saved again %s",
+  async (network) => {
+    const { source, editor, queue } = await createOffline();
+    await queue.replay(source);
+    const keys: (string | undefined)[] = [];
+    const applyEdits = vi.fn(async (_edits: unknown, options?: { idempotencyKey?: string }) => {
+      keys.push(options?.idempotencyKey);
+      throw new HonuaNetworkError("The reply was lost");
+    });
+    editor.source = { ...source, applyEdits };
+    editor.setFieldValue("name", "Well 2");
+    if (network === "offline") {
+      vi.spyOn(queue, "enqueue").mockImplementationOnce(() => {
+        throw new Error("Storage is full");
+      });
+      await editor.save();
+      vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    }
+    await editor.save();
+    const [{ id, idempotencyKey = id, edits }] = queue.pending();
+    expect(idempotencyKey).toBe(keys[0]);
+    expect(edits.updates).toMatchObject([{ id: 1 }]);
+  },
+);

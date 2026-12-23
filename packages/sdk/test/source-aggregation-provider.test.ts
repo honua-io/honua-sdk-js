@@ -423,21 +423,21 @@ it.each([
   expect(query).not.toHaveBeenCalled();
 });
 
-describe("a request with several areas", () => {
-  const OTHER_POLYGON: Polygon = {
-    type: "Polygon",
-    coordinates: [
-      [
-        [-157.9, 21.2],
-        [-157.8, 21.2],
-        [-157.8, 21.3],
-        [-157.9, 21.2],
-      ],
+const OTHER_POLYGON: Polygon = {
+  type: "Polygon",
+  coordinates: [
+    [
+      [-157.9, 21.2],
+      [-157.8, 21.2],
+      [-157.8, 21.3],
+      [-157.9, 21.2],
     ],
-  };
-  const twoShapes = { spatialFilters: [STUDY_POLYGON, OTHER_POLYGON] };
-  const kinds = ["count", "sum", "groupBy", "histogram", "timeseries"] as const;
+  ],
+};
+const twoShapes = { spatialFilters: [STUDY_POLYGON, OTHER_POLYGON] };
+const kinds = ["count", "sum", "groupBy", "histogram", "timeseries"] as const;
 
+describe("a request with several areas", () => {
   it.each(kinds)("refuses two shapes for %s instead of dropping one", async (kind) => {
     const fetch = vi.fn();
     const { source, query, count } = createSpySource({ fetch });
@@ -462,8 +462,10 @@ describe("a request with several areas", () => {
     const provider = createSourceAggregationProvider(source);
     expect(await provider.aggregate({ kind: "count", ignoreFilters: true, ...twoShapes })).toMatchObject({ value: 9 });
   });
+});
 
-  it("asks for no server statistics that leave out the extent beside a shape", async () => {
+describe("the area of server statistics", () => {
+  it("is not left out when an extent comes with a shape", async () => {
     const fetch = vi.fn(async () => makeJsonResponse({ features: [{ attributes: { STAT_VALUE: 1, STAT_COUNT: 1 } }] }));
     const { source, query } = createSpySource({ fetch });
     const provider = createSourceAggregationProvider(source);
@@ -476,7 +478,7 @@ describe("a request with several areas", () => {
   it.each([
     ["an extent", { extent: [-158, 21, -157, 22] as BBox }, "esriGeometryEnvelope"],
     ["a shape", { spatialFilters: [STUDY_POLYGON] }, "esriGeometryPolygon"],
-  ])("tells the server what kind of shape %s is", async (_name, area, geometryType) => {
+  ])("names the kind of shape for %s", async (_name, area, geometryType) => {
     const fetch = vi.fn(async (_input: RequestInfo | URL) =>
       makeJsonResponse({ features: [{ attributes: { STAT_VALUE: 1, STAT_COUNT: 1 } }] }),
     );

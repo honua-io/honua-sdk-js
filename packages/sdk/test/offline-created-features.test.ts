@@ -222,10 +222,10 @@ it("keeps edits on a temporary ID that a refused create of the same batch still 
   expect(queue.pending().at(-1)?.edits.updates).toMatchObject([{ id: TEMPORARY_ID }]);
 });
 
-describe("a batch that also changes the feature it creates", () => {
-  const add = create("first").adds[0];
-  const change = { ...update("second").updates[0], geometry: { type: "Point" as const, coordinates: [1, 2] } };
+const add = create("first").adds[0];
+const change = { ...update("second").updates[0], geometry: { type: "Point" as const, coordinates: [1, 2] } };
 
+describe("a batch that also changes the feature it creates", () => {
   it("creates the feature as changed, and names no temporary id in an update", async () => {
     const { server, source, names } = await setUp();
     const result = await source.applyEdits({ adds: [add], updates: [change, update("renamed", 40).updates[0]] });
@@ -248,7 +248,9 @@ describe("a batch that also changes the feature it creates", () => {
     await source.applyEdits({ adds: [add], updates: [byAttribute] });
     expect(names()).toEqual({ 40: "existing", 41: "second" });
   });
+});
 
+describe("a batch that creates a feature and edits rows", () => {
   it("sends nothing for a feature that it also deletes", async () => {
     const { server, source, names } = await setUp();
     const other = create("other", "offline-2").adds[0];
@@ -279,8 +281,10 @@ describe("a batch that also changes the feature it creates", () => {
       updates: [{ id: TEMPORARY_ID, success: false, error: "Full" }],
     });
   });
+});
 
-  it("creates the changed feature in a WFS transaction", async () => {
+describe("the feature that a batch creates and changes", () => {
+  it("is created as changed in a WFS transaction", async () => {
     const reply =
       '<wfs:TransactionResponse xmlns:wfs="http://www.opengis.net/wfs/2.0" xmlns:fes="http://www.opengis.net/fes/2.0"><wfs:TransactionSummary><wfs:totalInserted>1</wfs:totalInserted></wfs:TransactionSummary><wfs:InsertResults><wfs:Feature><fes:ResourceId rid="roads.41"/></wfs:Feature></wfs:InsertResults></wfs:TransactionResponse>';
     const bodies: string[] = [];
