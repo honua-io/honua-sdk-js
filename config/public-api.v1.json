@@ -52,8 +52,9 @@
     "redactUrl": "da2b062bf240f2e8bf5aaf6a7fc05ed5b3e604993e6687ac94174cf6fd56771e"
   },
   "@honua/sdk/query": {
+    "CollectedFeatures": "f26092ee4b2edc47762993ac2519b3c62f9e950b06fd963bcd63b1e2df13f79c",
     "QueryFeature": "f949d091b0319d1680333e50600c0f5cbdb2e26b681745fda76fe0d751be307d",
-    "queryAll": "25d0877c82d8257e9a66fd6fa961417a289acee3d8cd7470c9ee1416fdc1cb61"
+    "queryAll": "dd40e5a78411464270b30af9b002bc6eb1ba64c25a73487df871828c5c4da1f3"
   },
   "@honua/sdk/geometry": {
     "OverlayRect": "dc1e5fffe1b240f68e312d2df8c0e5396567d0aea96214cb352d24692fdcb1cf",
