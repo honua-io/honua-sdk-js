@@ -206,6 +206,8 @@ function runCachedQuery<T extends WidgetAggregationResult | TablePageResult>(
       return prev;
     }
     put(out ?? null);
+    // A widget asks while it renders, so the recovery is told afterwards.
+    if (cached?.[4] !== undefined) queueMicrotask(store[3]);
     return out ?? null;
   } catch (err) {
     return fail(err);

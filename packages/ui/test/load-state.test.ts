@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
 import { HonuaNetworkError, type HonuaSource, filter } from "@honua/sdk";
+import { RowLoader } from "@honua/sdk/query";
 import {
   ExplorationContext,
   type HonuaExplorationElement,
   type WidgetAggregationProvider,
+  type WidgetAggregationResult,
   defineHonuaElements,
 } from "@honua/ui";
 import { afterEach, beforeAll, expect, it, vi } from "vitest";
@@ -174,14 +176,16 @@ it("keeps the error of a filter that cannot be asked for, whatever arrives later
   expect(context.getSnapshot().error).toContain("two areas at once");
 });
 
-it("takes the warning about a failed total away after the next answer", async () => {
+it.each([
+  ["at once", (answer: () => WidgetAggregationResult) => answer()],
+  ["later", async (answer: () => WidgetAggregationResult) => answer()],
+])("takes the warning about a failed total away when the provider answers %s", async (_when, reply) => {
   let isOffline = true;
-  const { context } = show(NUMBERS, {
-    aggregate: async () => {
-      if (isOffline) throw new Error("offline");
-      return { value: 5, groups: [], bins: [] };
-    },
-  });
+  const answer = () => {
+    if (isOffline) throw new Error("offline");
+    return { value: 5, groups: [], bins: [] };
+  };
+  const { context } = show(NUMBERS, { aggregate: () => reply(answer) });
   await settle();
   expect(context.getSnapshot().alerts).toHaveLength(1);
   isOffline = false;
@@ -279,4 +283,29 @@ it("never shows the numbers of the source before as those of the next one", asyn
   await settle();
   expect(textOf("honua-indicator")).not.toContain("4,321");
   expect(document.querySelector("honua-indicator [aria-busy=true]")).not.toBeNull();
+});
+
+it("drops the rows of the filter before when they arrive while the newer load is getting ready", async () => {
+  const { source } = openPointLayer(LARGE);
+  const context = new ExplorationContext();
+  await context.attachSource(source);
+  const query = source.query.bind(source);
+  const page = Promise.withResolvers<void>();
+  const readiness = Promise.withResolvers<"viewport">();
+  vi.spyOn(source, "query").mockImplementationOnce(async (request) => {
+    const rows = await query(request);
+    await page.promise;
+    return rows;
+  });
+  const ranks = () => new Set(context.getSnapshot().features.map(({ properties }) => properties.rank));
+  context.setFilter("rank", filter.eq("rank", 1));
+  await settle();
+  const settleMode = vi.spyOn(RowLoader.prototype, "settleMode").mockReturnValueOnce(readiness.promise);
+  context.setFilter("rank", filter.eq("rank", 2));
+  page.resolve();
+  await settle();
+  expect(context.getSnapshot().refreshing).toBe(true);
+  readiness.resolve("viewport");
+  await vi.waitFor(() => expect(ranks()).toEqual(new Set([2])));
+  settleMode.mockRestore();
 });

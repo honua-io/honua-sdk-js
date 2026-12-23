@@ -138,7 +138,9 @@ export class LayerFeed {
     const isOvertaken = () => load !== this.#newestLoad;
     try {
       const [metadata, mode] = await Promise.all([this.#describe(), this.#loader.settleMode(this.#signal)]);
-      return isOvertaken() ? null : await this.#read(reader, metadata, mode);
+      if (isOvertaken()) return null;
+      const layer = await this.#read(reader, metadata, mode);
+      return isOvertaken() ? null : layer;
     } catch (error) {
       if (isOvertaken()) return null;
       throw error;
