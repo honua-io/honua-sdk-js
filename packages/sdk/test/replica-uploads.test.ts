@@ -102,6 +102,19 @@ it.each([200, 400])("shows the server's own error with HTTP %i and accepts corre
   expect(server.requests[1].key).not.toBe(server.requests[0].key);
 });
 
+it("protects a refused upload again once its repeat has no answer", async () => {
+  const server = replicaServer([() => new Response("", { status: 400 }), "lost reply"]);
+  const { store } = openStore();
+  await using client = createHonua({ baseUrl, fetch: server.fetch });
+  await expect(syncReplica(client, "Demo", { ...upload, store, edits })).rejects.toMatchObject({ status: 400 });
+  await expect(syncReplica(client, "Demo", { replicaId, store })).rejects.toMatchObject({ kind: "network" });
+  await expect(syncReplica(client, "Demo", { ...upload, store, edits: otherEdits })).rejects.toMatchObject({
+    code: "honua.replica.upload_unconfirmed",
+  });
+  await syncReplica(client, "Demo", { replicaId, store });
+  expect(server.applied).toEqual(edits);
+});
+
 it.each([
   ["a 503", () => new Response("", { status: 503 })],
   ["a dropped connection", "lost reply" as const],

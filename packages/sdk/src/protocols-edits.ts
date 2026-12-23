@@ -91,7 +91,7 @@ function buildRemoteEditPayload<P extends Record<string, unknown>>(
   const shared = {
     rollbackOnFailure,
     adds: edits.adds ?? [],
-    updates: edits.updates ?? [],
+    updates: (edits.updates ?? []).map(({ geometry, ...update }) => (geometry ? { ...update, geometry } : update)),
     deletes: edits.deletes ?? [],
   };
   return {

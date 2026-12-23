@@ -41,6 +41,21 @@ it("leaves a geometry that an update omits out of the request", async () => {
   expect(server.rows.get(7)).toEqual({ OBJECTID: 7, name: "new", status: "open" });
 });
 
+it.each([layerUrl, "https://example.org/api/parcels"])(
+  "does not send a null geometry in an update to %s",
+  async (url) => {
+    const fetch = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => new Response("", { status: 400 }));
+    await using client = createHonua({ fetch });
+    const protocol = url === layerUrl ? "geoservices" : "honua";
+    const source = await client.open({ url, protocol });
+    const updates = [{ type: "Feature" as const, id: 7, geometry: null, properties: { name: "new" } }];
+    await expect(source.applyEdits({ updates })).rejects.toMatchObject({ status: 400 });
+    const body = decodeURIComponent(String(fetch.mock.calls[0][1]?.body));
+    expect(body).toContain('"name":"new"');
+    expect(body).not.toContain("geometry");
+  },
+);
+
 it("merges an in-memory update into the stored feature", async () => {
   const geometry = { type: "Point" as const, coordinates: [1, 2] };
   await using client = createHonua();

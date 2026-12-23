@@ -33,7 +33,8 @@ function requestedUpload(options: ReplicaUploadOptions, idempotencyKey: string):
 function chooseUpload(options: ReplicaUploadOptions, stored?: PendingReplicaUpload): PendingReplicaUpload | undefined {
   if (options.direction === "download") return undefined;
   const requested = requestedUpload(options, options.idempotencyKey ?? createIdempotencyKey());
-  if (!stored || !requested) return requested ?? stored;
+  if (!stored) return requested;
+  if (!requested) return { ...stored, refused: undefined };
   if (contentOf(stored) === contentOf(requested)) return { ...requested, idempotencyKey: stored.idempotencyKey };
   if (!stored.refused) {
     throw new HonuaValidationError(
