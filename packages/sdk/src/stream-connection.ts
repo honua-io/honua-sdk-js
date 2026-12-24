@@ -7,6 +7,7 @@ import {
 } from "./errors.js";
 import type { HttpTransport } from "./http.js";
 import { serverError } from "./server-error.js";
+import { secretsIn } from "./server-redaction.js";
 import { type RequestContext, parseBody, readReplyText, rejectFailure, requireReplySize } from "./server-reply.js";
 import { type StreamChange, type StreamMessage, createMessageReader } from "./stream-messages.js";
 import type { StreamOptions, StreamStateChange } from "./types.js";
@@ -26,7 +27,7 @@ export interface StreamTarget {
 /** What one connection hears. */
 interface Listener {
   readonly opened: () => void;
-  readonly message: (message: StreamMessage) => void;
+  readonly message: (message: StreamMessage, secrets?: readonly string[]) => void;
   readonly retryAfter: (delayMs: number) => void;
   /** The server passed changes that it did not send. */
   readonly passed: (cursor: string | undefined) => void;
@@ -109,8 +110,10 @@ async function listenToEvents({ url, transport, options, signal, cursor }: Strea
   await transport.request(url, { headers, signal, timeoutMs: 0, retries: 0 }, async (response, request) => {
     await refuseOtherReply(response, request);
     listener.opened();
+    const secrets = secretsIn(request.sentHeaders);
+    const heard: Listener = { ...listener, message: (message) => listener.message(message, secrets) };
     const { body } = response;
-    if (body) await readBlocks({ body, signal, request }, (block) => readBlock(block, listener));
+    if (body) await readBlocks({ body, signal, request }, (block) => readBlock(block, heard));
   });
 }
 
@@ -201,8 +204,8 @@ function connect(target: StreamTarget, progress: Progress): Promise<void> {
   };
   return (isSocket ? listenToSocket : listenToEvents)(target, {
     opened: () => deliver(() => setState({ state: "live" })),
-    message: (message) => {
-      const change = read(message);
+    message: (message, secrets) => {
+      const change = read(message, secrets);
       if (!change) return;
       progress.attempt = 0;
       if (change !== "alive") deliver(() => target.receive(change));

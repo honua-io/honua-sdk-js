@@ -54,14 +54,17 @@ function readSnapshot({ complete, features }: Payload): { readonly delta: Featur
   return { delta: { kind: "snapshot", features: entries.map(({ feature }) => feature) } };
 }
 
-function rejectStatus({ status, message, code }: Payload): void {
+function rejectStatus({ status, message, code }: Payload, secrets?: readonly string[]): void {
   if (status !== "error") return;
   const reason = String(message ?? code ?? "The server ended the stream");
-  throw new HonuaError(redactServerText(reason), { code: "honua.stream.ended", retryable: true });
+  throw new HonuaError(redactServerText(reason, secrets), { code: "honua.stream.ended", retryable: true });
 }
 
 /** Turns the messages of one connection into changes. */
-export function createMessageReader(): (message: StreamMessage) => StreamChange | "alive" | undefined {
+export function createMessageReader(): (
+  message: StreamMessage,
+  secrets?: readonly string[],
+) => StreamChange | "alive" | undefined {
   let previous = -1;
 
   function requireNext({ sequence }: Payload): void {
@@ -71,11 +74,11 @@ export function createMessageReader(): (message: StreamMessage) => StreamChange 
     previous = Math.max(previous, sequence);
   }
 
-  return (message) => {
+  return (message, secrets) => {
     const payload = readPayload(message);
     const type = message.type ?? payload.type;
     if (type === "status") {
-      rejectStatus(payload);
+      rejectStatus(payload, secrets);
       return undefined;
     }
     if (type === "heartbeat") return "alive";

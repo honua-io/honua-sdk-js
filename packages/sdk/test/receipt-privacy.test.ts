@@ -92,18 +92,50 @@ it("removes credentials from the reason of a refused row and of an ended stream"
   expect(() => createMessageReader()(ended)).toThrow("token=[REDACTED] refused");
 });
 
+it("removes the credential of the request from what a server says about an edit or a stream", async () => {
+  const replyWith = async (body: unknown) => {
+    const client = createHonua({ baseUrl, token: SECRET, fetch: async () => Response.json(body) });
+    return client.layer("parks", 0).applyEdits({ deletes: [1] });
+  };
+  const said = `Key ${SECRET} may not delete`;
+  const redacted = "Key [REDACTED] may not delete";
+  const row = { objectId: 1, success: false, error: { code: 1, description: said } };
+  expect((await replyWith({ deleteResults: [row] })).deletes[0].error).toBe(redacted);
+  await expect(replyWith({ error: { code: 400, message: said } })).rejects.toMatchObject({
+    cause: { message: redacted },
+  });
+
+  const event = `data: ${JSON.stringify({ type: "status", status: "error", message: said })}\n\n`;
+  const fetch = async () => new Response(event, { headers: { "content-type": "text/event-stream" } });
+  await using client = createHonua({ baseUrl, token: SECRET, fetch });
+  const stream = client.layer("parks", 0).stream({ url: `${baseUrl}/events`, reconnect: false });
+  await expect(stream[Symbol.asyncIterator]().next()).rejects.toThrow(redacted);
+});
+
+it("keeps codes, request IDs and longer words that share the value of a header", async () => {
+  const headers = { "X-App": "honua", "X-Trace-Id": "trace-12345", "X-Env": "test" };
+  const body = { code: "honua.edit.conflict", correlationId: "trace-12345", message: "Use the latest version" };
+  const error = await failWith(body, { headers });
+  expect(error).toMatchObject({ code: "honua.edit.conflict", serverCode: "honua.edit.conflict" });
+  expect(error.receipt.correlationId).toBe("trace-12345");
+  expect(error.message).toBe("Use the latest version");
+});
+
 it("removes the settings in the fragment of an address that a text or a header quotes", () => {
   const address = `${baseUrl}/c#access_token=${SECRET}`;
   expect(redactText(`Cannot read ${address}`)).not.toContain(SECRET);
   expect(JSON.stringify(redactHeaders({ location: address, link: `<${address}>` }))).not.toContain(SECRET);
 });
 
-it.each(["Invalid token: expired", "Unexpected token at 4", "The password is too short", "where=1=1 is not valid"])(
-  "keeps the text %j",
-  async (message) => {
-    expect((await failWith({ error: { code: 400, message } })).message).toBe(message);
-  },
-);
+it.each([
+  "Missing authorization: sign in first",
+  "Invalid token: expired",
+  "Unexpected token at 4",
+  "The password is too short",
+  "where=1=1 is not valid",
+])("keeps the text %j", async (message) => {
+  expect((await failWith({ error: { code: 400, message } })).message).toBe(message);
+});
 
 it("keeps the reply for the application, and out of what a logger prints", async () => {
   const body = { error: { code: 400, message: "Refused", details: [`token=${SECRET}`] } };

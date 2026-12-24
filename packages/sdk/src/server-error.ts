@@ -161,6 +161,20 @@ function composeMessage({ headline, serverDetails }: Explanation, fallback: stri
   return `${headline.replace(/[.:]$/, "")}: ${serverDetails.join("; ")}`;
 }
 
+/** Codes and request IDs are for programs. They stay as they are when a header has the same value. */
+function explainSafely(body: unknown, { sentHeaders }: RequestContext): Explanation {
+  const { headline, serverDetails, details, fieldErrors, ...identifiers } = explain(body);
+  const secrets = secretsIn(sentHeaders);
+  return {
+    ...redactServerData(identifiers),
+    ...redactServerData({ headline, serverDetails, details }, secrets),
+    fieldErrors: redactServerData(fieldErrors)?.map((failure) => ({
+      ...failure,
+      message: redactServerData(failure.message, secrets),
+    })),
+  };
+}
+
 /** The one place that turns a server's refusal, in any protocol, into a typed error. */
 export function serverError(
   reply: { readonly status: number; readonly statusText?: string; readonly body: unknown },
@@ -172,7 +186,7 @@ export function serverError(
     serverDetails,
     details,
     ...explained
-  } = redactServerData(explain(reply.body), secretsIn(request.sentHeaders));
+  } = explainSafely(reply.body, request);
   const refusesSignIn = explained.serverCode === "498" || explained.serverCode === "499";
   const status = reply.status < 400 || refusesSignIn ? impliedStatus : reply.status;
   const message = composeMessage({ headline, serverDetails }, explained.code || reply.statusText || `HTTP ${status}`);
