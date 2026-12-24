@@ -158,9 +158,10 @@ it("connect-data: saves edits, reports a refused one and sends kept ones", async
       });
       const { committed } = await skills.saveEdits(layer, change(id, "closed"));
       const refused = await skills.saveEdits(layer, change(1, "closed")).catch((error: Error) => error.message);
-      await skills.keepForLater(layer, change(id + 1, "kept"));
+      const queue = skills.openQueue(client, "ana");
+      await skills.keepForLater(queue, layer, change(id + 1, "kept"));
       const kept = JSON.stringify(localStorage);
-      return { committed, refused, kept, waiting: await skills.sendKeptEdits(layer) };
+      return { committed, refused, kept, waiting: await skills.sendKeptEdits(queue, layer) };
     },
     [SERVICE, LAYERS.editable, id] as const,
   );
@@ -326,11 +327,11 @@ it("interactive-gis-apps: shows the selection in React and saves an edit", async
       const { context } = document.querySelector("honua-exploration") as HonuaExplorationElement;
       const editor = document.querySelector("honua-editor") as HonuaEditorElement;
       const readOnly = await skills
-        .connectEditor(editor, client.layer(service, pointsId))
+        .connectEditor(editor, client.layer(service, pointsId), client, "ana")
         .catch((error: Error) => error.message);
       const layer = client.layer(service, layerId);
       await context.attachSource(layer);
-      await skills.connectEditor(editor, layer);
+      await skills.connectEditor(editor, layer, client, "ana");
       render(document.querySelector("#react")!, skills.SelectedName, { context, nameField: "name" });
       context.selectFeature(context.getSnapshot().allFeatures.find((feature) => feature.id === id)!);
       return readOnly;

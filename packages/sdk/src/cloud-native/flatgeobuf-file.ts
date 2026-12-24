@@ -1,6 +1,7 @@
 import type { BBox } from "geojson";
 import { HonuaValidationError } from "../errors.js";
-import { type RemoteBytes, joinBytes, readSpans } from "../remote-bytes.js";
+import { type RemoteBytes, readSpans } from "../remote-bytes.js";
+import { joinBytes } from "../server-reply.js";
 import type { QueryFeature } from "../types.js";
 import { type FeatureIndex, type StoredRow, findRows, hasIndex, indexLength, rowsBetween } from "./flatgeobuf-index.js";
 import { type StoredFeature, readRow } from "./flatgeobuf-row.js";

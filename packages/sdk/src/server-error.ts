@@ -7,7 +7,7 @@ import {
   HonuaRateLimitError,
   classifyHttpStatus,
 } from "./errors.js";
-import { redactText } from "./redaction.js";
+import { redactServerData, redactServerText, secretsIn } from "./server-redaction.js";
 import { type RequestContext, isExceptionReport } from "./server-reply.js";
 import type { HonuaFieldFailure } from "./types.js";
 
@@ -161,16 +161,35 @@ function composeMessage({ headline, serverDetails }: Explanation, fallback: stri
   return `${headline.replace(/[.:]$/, "")}: ${serverDetails.join("; ")}`;
 }
 
+/** Codes and request IDs are for programs. They stay as they are when a header has the same value. */
+function explainSafely(body: unknown, { sentHeaders }: RequestContext): Explanation {
+  const { headline, serverDetails, details, fieldErrors, ...identifiers } = explain(body);
+  const secrets = secretsIn(sentHeaders);
+  return {
+    ...redactServerData(identifiers),
+    ...redactServerData({ headline, serverDetails, details }, secrets),
+    fieldErrors: redactServerData(fieldErrors)?.map((failure) => ({
+      ...failure,
+      message: redactServerData(failure.message, secrets),
+    })),
+  };
+}
+
 /** The one place that turns a server's refusal, in any protocol, into a typed error. */
 export function serverError(
   reply: { readonly status: number; readonly statusText?: string; readonly body: unknown },
   request: RequestContext,
 ): HonuaHttpError {
-  const { headline, status: impliedStatus = 500, serverDetails, details, ...explained } = explain(reply.body);
+  const {
+    headline,
+    status: impliedStatus = 500,
+    serverDetails,
+    details,
+    ...explained
+  } = explainSafely(reply.body, request);
   const refusesSignIn = explained.serverCode === "498" || explained.serverCode === "499";
   const status = reply.status < 400 || refusesSignIn ? impliedStatus : reply.status;
   const message = composeMessage({ headline, serverDetails }, explained.code || reply.statusText || `HTTP ${status}`);
-  const safeDetails = serverDetails.map(redactText);
   const { serverCode } = explained;
   const options = {
     ...request,
@@ -178,11 +197,11 @@ export function serverError(
     retryAfterMs: request.retryAfterMs ?? explained.retryAfterMs,
     status,
     body: reply.body,
-    serverDetails: safeDetails,
+    serverDetails,
     details: {
       ...details,
       ...(serverCode ? { serverCode } : {}),
-      ...(safeDetails.length ? { serverDetails: safeDetails } : {}),
+      ...(serverDetails.length ? { serverDetails } : {}),
     },
   };
   if (classifyHttpStatus(status) === "auth") return new HonuaAuthError(message, options);
@@ -198,7 +217,9 @@ function decodeGrpcMessage(message: string): string {
 }
 
 export function grpcError(grpcStatus: number, message: string, request: RequestContext): HonuaError {
-  const text = message ? decodeGrpcMessage(message) : `gRPC status ${grpcStatus}`;
+  const text = message
+    ? redactServerText(decodeGrpcMessage(message), secretsIn(request.sentHeaders))
+    : `gRPC status ${grpcStatus}`;
   const code = `honua.grpc.${grpcStatus}`;
   if (grpcStatus === GRPC_CANCELLED) return new HonuaAbortError(text, { ...request, code });
   const status = GRPC_HTTP_STATUSES[grpcStatus] ?? 500;

@@ -1,7 +1,7 @@
 import type { BBox } from "geojson";
 import { HonuaValidationError, assertNotAborted } from "../errors.js";
 import { type HttpTransport, clientTransport } from "../http.js";
-import { parseBody, readReply, rejectFailure } from "../server-reply.js";
+import { parseBody, readReply, readReplyText, rejectFailure } from "../server-reply.js";
 import type { HonuaClient } from "../types.js";
 import { normalizeAssetList, openClassifiedAsset, openLayerBundleOver, resolveLayerBundle } from "./bundle.js";
 import type {
@@ -51,7 +51,7 @@ async function fetchOptionalText(
 ): Promise<string | undefined> {
   try {
     return await transport.request(url, { signal }, async (response, request) => {
-      const text = await response.text();
+      const text = await readReplyText(response, request);
       await rejectFailure(parseBody(text), request);
       return text;
     });

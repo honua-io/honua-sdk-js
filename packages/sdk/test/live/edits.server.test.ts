@@ -139,7 +139,7 @@ it.each(FAULTS)("saves a keyed edit once when the server $name", async ({ fault,
 
 it.each(FAULTS)("replays queued edits in order and once when the server $name", async ({ fault }) => {
   const source = await openEditable();
-  const queue = createOfflineQueue({ storage: null });
+  const queue = createOfflineQueue(client, { user: "ana", storage: null });
   queue.enqueue(source.id, { adds: [rowNamed("queued")] });
   queue.enqueue(source.id, { updates: [update(UPDATED, { status: "first" })] });
   queue.enqueue(source.id, { updates: [update(UPDATED, { status: "second" })], deletes: [DELETED] });
@@ -156,7 +156,7 @@ it.each(FAULTS)("replays queued edits in order and once when the server $name", 
 });
 
 async function startReplica() {
-  const store = createReplicaStore({ storage: null });
+  const store = createReplicaStore(client, { user: "ana", storage: null });
   const { replicaId, initialLayers } = await createReplica(client, SERVICE, {
     replicaName: `edits ${crypto.randomUUID()}`,
     layers: [LAYERS.replica],

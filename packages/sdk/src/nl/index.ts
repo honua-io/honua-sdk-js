@@ -4,6 +4,7 @@
  */
 
 import type { BBox, Feature } from "geojson";
+import { isBuiltInBasemap, readSharedPreset } from "../cartography/shared-link.js";
 import { HonuaCapabilityNotSupportedError, HonuaValidationError } from "../errors.js";
 import { clientTransport } from "../http.js";
 import type { FilterExpr, HonuaClient, VisualizationPreset } from "../types.js";
@@ -64,6 +65,8 @@ export interface NlContextLike {
 export interface ApplyNaturalLanguageOptions {
   readonly filterOwnerId?: string;
   readonly openDrawer?: boolean;
+  /** Addresses of styles that a result may choose, besides the built-in basemaps. */
+  readonly basemaps?: readonly string[];
 }
 
 export interface ApplyNaturalLanguageSummary {
@@ -135,7 +138,8 @@ function applySelectionCue(
 
 /**
  * Apply a translated `NaturalLanguageResult` (filters, camera, basemap, visualization,
- * layer visibility, selection) directly onto an `ExplorationContext`-shaped object.
+ * layer visibility, selection) directly onto an `ExplorationContext`-shaped object. The result is not trusted: a
+ * basemap has to be built in or named in `basemaps`, and colors that are no colors are left out.
  */
 export function applyNaturalLanguageResult(
   context: NlContextLike,
@@ -159,9 +163,12 @@ export function applyNaturalLanguageResult(
     context.setSearch?.(result.searchText ?? ""),
   );
   run(result.camera && context.setCamera, "camera", () => context.setCamera?.(result.camera ?? null));
-  run(result.basemap && context.setBasemap, "basemap", () => context.setBasemap?.(result.basemap!));
-  run(result.visualization !== undefined && context.setVisualization, "visualization", () =>
-    context.setVisualization?.(result.visualization ?? null),
+  const { basemap, visualization } = result;
+  const isOffered = basemap && (isBuiltInBasemap(basemap) || options.basemaps?.includes(basemap));
+  run(isOffered && context.setBasemap, "basemap", () => context.setBasemap?.(basemap!));
+  const preset = readSharedPreset(visualization);
+  run((preset || visualization === null) && context.setVisualization, "visualization", () =>
+    context.setVisualization?.(preset),
   );
   run(result.layerVisibility && context.toggleLayer, "layers", () => {
     for (const [id, vis] of Object.entries(result.layerVisibility ?? {})) context.toggleLayer?.(id, vis);

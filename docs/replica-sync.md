@@ -2,12 +2,14 @@
 
 `createReplica` returns the initial features in `initialLayers`. Each layer has an `id` and a `features` array. Later downloads arrive in `syncReplica` as `edits`. The checkpoint store keeps the replica ID, generation numbers and paging state. Your app owns the features.
 
+A store belongs to one client and one user: `user` is a stable ID of the signed-in user, such as the subject of the sign-in token. It is kept in the storage key, so never pass a token. Only the same user at the same server address sees a checkpoint or a pending upload again. When another user signs in, create a new client and a new store. The functions below refuse a store of another client with `honua.offline.other_client`.
+
 When using a store, pass an async `onDownload` callback to both calls. Finish writing the data before the callback resolves. Throwing or rejecting leaves the local checkpoint unchanged. Without the callback, `syncReplica` keeps the old checkpoint when a download is incomplete or needs a full resync, and gives the reason in `checkpointHeld`. Here `saveSnapshot` and `applyChanges` stand for your app's storage transactions.
 
 ```ts
 import { createReplica, createReplicaStore, syncReplica } from "@honua/sdk/offline";
 
-const store = createReplicaStore();
+const store = createReplicaStore(client, { user: userId });
 const first = await createReplica(client, "field-ops", {
   replicaName: "crew-1",
   layers: [0, 1],
@@ -45,7 +47,7 @@ Before sending `edits`, `syncReplica` stores them in the checkpoint with an idem
 ```ts
 import { type ReplicaLayerEdits, createReplicaStore, syncReplica } from "@honua/sdk/offline";
 
-const store = createReplicaStore();
+const store = createReplicaStore(client, { user: userId });
 const edits: ReplicaLayerEdits[] = [{ id: 0, adds: [{ attributes: { name: "New hydrant" } }] }];
 await syncReplica(client, "field-ops", { replicaId, direction: "upload", store, edits });
 ```

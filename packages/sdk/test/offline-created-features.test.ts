@@ -1,6 +1,6 @@
-import { type HonuaSource, createHonua } from "@honua/sdk";
+import { createHonua } from "@honua/sdk";
 import { createOfflineQueue } from "@honua/sdk/offline";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createEditServer } from "./support/edit-server.js";
 import { webStorage } from "./support/web-storage.js";
 
@@ -17,10 +17,11 @@ const update = (name: string, id: Id = TEMPORARY_ID) => ({
 
 async function setUp(rows: readonly Record<string, unknown>[] = [{ OBJECTID: 40, name: "existing" }]) {
   const server = createEditServer(rows);
-  const source = await createHonua({ fetch: server.fetch }).open(layerUrl);
+  const client = createHonua({ fetch: server.fetch });
+  const source = await client.open(layerUrl);
   const storage = webStorage();
   const names = () => Object.fromEntries([...server.rows].map(([id, row]) => [id, row.name]));
-  return { server, source, storage, names, queue: createOfflineQueue({ storage }) };
+  return { client, server, source, storage, names, queue: createOfflineQueue(client, { user: "ana", storage }) };
 }
 
 it("applies edits queued before the create was sent to the feature the server created", async () => {
@@ -35,10 +36,10 @@ it("applies edits queued before the create was sent to the feature the server cr
 });
 
 it("applies edits queued after the create was sent, also after a reload", async () => {
-  const { source, storage, queue, names } = await setUp();
+  const { client, source, storage, queue, names } = await setUp();
   queue.enqueue(source.id, create("first"));
   await queue.flush(source);
-  const reloaded = createOfflineQueue({ storage });
+  const reloaded = createOfflineQueue(client, { user: "ana", storage });
   expect(reloaded.enqueue(source.id, update("second")).edits.updates).toMatchObject([{ id: 41 }]);
   await reloaded.flush(source);
   expect(names()).toEqual({ 40: "existing", 41: "second" });
@@ -68,15 +69,18 @@ function closingPage(entries: Map<string, string>, isLastWrite: (key: string) =>
 }
 
 it.each([1, 2, 3])("loses no edit when the page closes after storage change %i of a replay", async (lastChange) => {
-  const { server, source, names } = await setUp();
+  const { client, server, source, names } = await setUp();
   const entries = new Map<string, string>();
-  const before = createOfflineQueue({ storage: webStorage(entries) });
+  const before = createOfflineQueue(client, { user: "ana", storage: webStorage(entries) });
   before.enqueue(source.id, create("first"));
   before.enqueue(source.id, update("second"));
   let changes = 0;
-  const closing = createOfflineQueue({ storage: closingPage(entries, () => ++changes === lastChange) });
+  const closing = createOfflineQueue(client, {
+    user: "ana",
+    storage: closingPage(entries, () => ++changes === lastChange),
+  });
   await expect(closing.flush(source)).rejects.toThrow();
-  await createOfflineQueue({ storage: webStorage(entries) }).flush(source);
+  await createOfflineQueue(client, { user: "ana", storage: webStorage(entries) }).flush(source);
   expect(names()).toEqual({ 40: "existing", 41: "second" });
   expect(server.rows.size).toBe(2);
 });
@@ -91,19 +95,21 @@ it("follows the ID in the object ID attribute, also when it is a custom field", 
   expect(server.rows.get(41)).toMatchObject({ name: TEMPORARY_ID });
 
   const sent: Record<string, unknown>[] = [];
-  const custom = await createHonua({
+  const customClient = createHonua({
     fetch: async (_input, init) => {
       const form = new URLSearchParams(String(init?.body));
       if (form.has("adds")) return Response.json({ addResults: [{ objectId: 7, success: true }] });
       sent.push(...JSON.parse(form.get("updates") ?? "[]"));
       return Response.json({ updateResults: [{ objectId: 7, success: true }] });
     },
-  }).open({ url: layerUrl, objectIdField: "RowKey" });
-  queue.enqueue(custom.id, create("first"));
-  queue.enqueue(custom.id, {
+  });
+  const custom = await customClient.open({ url: layerUrl, objectIdField: "RowKey" });
+  const customQueue = createOfflineQueue(customClient, { user: "ana", storage: null });
+  customQueue.enqueue(custom.id, create("first"));
+  customQueue.enqueue(custom.id, {
     updates: [{ type: "Feature", id: TEMPORARY_ID, properties: { RowKey: TEMPORARY_ID, name: "second" } }],
   });
-  await queue.flush(custom);
+  await customQueue.flush(custom);
   expect(sent).toEqual([{ attributes: { RowKey: 7, name: "second" } }]);
 });
 
@@ -136,16 +142,19 @@ it("follows the newest feature when a temporary ID is used again", async () => {
 it.each([1, 2, 3])(
   "never edits the older feature of a reused ID when the page closes after change %i",
   async (last) => {
-    const { source, names } = await setUp();
+    const { client, source, names } = await setUp();
     const entries = new Map<string, string>();
-    const before = createOfflineQueue({ storage: webStorage(entries) });
+    const before = createOfflineQueue(client, { user: "ana", storage: webStorage(entries) });
     before.enqueue(source.id, create("one"));
     before.enqueue(source.id, update("one changed"));
     before.enqueue(source.id, create("two"));
     let changes = 0;
-    const closing = createOfflineQueue({ storage: closingPage(entries, () => ++changes === last) });
+    const closing = createOfflineQueue(client, {
+      user: "ana",
+      storage: closingPage(entries, () => ++changes === last),
+    });
     await expect(closing.flush(source)).rejects.toThrow();
-    const after = createOfflineQueue({ storage: webStorage(entries) });
+    const after = createOfflineQueue(client, { user: "ana", storage: webStorage(entries) });
     after.enqueue(source.id, update("two changed"));
     await after.flush(source);
     expect(names()).toEqual({ 40: "existing", 41: "one changed", 42: "two changed" });
@@ -173,18 +182,15 @@ it("leaves the row alone whose ID a copied feature still carried", async () => {
 
 it("keeps later edits on the temporary ID while the create is refused", async () => {
   const { source, queue } = await setUp();
-  const refusing: HonuaSource = {
-    ...source,
-    applyEdits: async () => ({
-      rollbackOnFailure: true,
-      committed: false,
-      adds: [{ id: 41, success: false }],
-      updates: [],
-      deletes: [],
-    }),
-  };
+  vi.spyOn(source, "applyEdits").mockImplementation(async () => ({
+    rollbackOnFailure: true,
+    committed: false,
+    adds: [{ id: 41, success: false }],
+    updates: [],
+    deletes: [],
+  }));
   const batches = [queue.enqueue(source.id, create("first")), queue.enqueue(source.id, update("second"))];
-  await queue.flush(refusing);
+  await queue.flush(source);
   expect(queue.pending()).toEqual(batches);
 });
 
@@ -206,19 +212,16 @@ it("follows a create that was accepted while another row of its batch was refuse
 
 it("keeps edits on a temporary ID that a refused create of the same batch still needs", async () => {
   const { source, queue } = await setUp();
-  const oneOfTwo: HonuaSource = {
-    ...source,
-    applyEdits: async () => ({
-      rollbackOnFailure: false,
-      committed: true,
-      adds: [{ id: 41, success: true }, { success: false }],
-      updates: [],
-      deletes: [],
-    }),
-  };
+  vi.spyOn(source, "applyEdits").mockImplementation(async () => ({
+    rollbackOnFailure: false,
+    committed: true,
+    adds: [{ id: 41, success: true }, { success: false }],
+    updates: [],
+    deletes: [],
+  }));
   queue.enqueue(source.id, { adds: [...create("one").adds, ...create("two").adds] });
   queue.enqueue(source.id, update("two changed"));
-  await queue.flush(oneOfTwo, { rollbackOnFailure: false });
+  await queue.flush(source, { rollbackOnFailure: false });
   expect(queue.pending().at(-1)?.edits.updates).toMatchObject([{ id: TEMPORARY_ID }]);
 });
 

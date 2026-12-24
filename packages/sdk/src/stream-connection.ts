@@ -7,7 +7,8 @@ import {
 } from "./errors.js";
 import type { HttpTransport } from "./http.js";
 import { serverError } from "./server-error.js";
-import { type RequestContext, parseBody, rejectFailure } from "./server-reply.js";
+import { secretsIn } from "./server-redaction.js";
+import { type RequestContext, parseBody, readReplyText, rejectFailure, requireReplySize } from "./server-reply.js";
 import { type StreamChange, type StreamMessage, createMessageReader } from "./stream-messages.js";
 import type { StreamOptions, StreamStateChange } from "./types.js";
 
@@ -26,7 +27,7 @@ export interface StreamTarget {
 /** What one connection hears. */
 interface Listener {
   readonly opened: () => void;
-  readonly message: (message: StreamMessage) => void;
+  readonly message: (message: StreamMessage, secrets?: readonly string[]) => void;
   readonly retryAfter: (delayMs: number) => void;
   /** The server passed changes that it did not send. */
   readonly passed: (cursor: string | undefined) => void;
@@ -52,8 +53,14 @@ function pause(delayMs: number, signal: AbortSignal): Promise<void> {
   });
 }
 
+interface OpenedEvents {
+  readonly body: ReadableStream<Uint8Array>;
+  readonly signal: AbortSignal;
+  readonly request: RequestContext;
+}
+
 /** Read the blocks of an event stream. An unfinished block at the end was never sent whole. */
-async function readBlocks(body: ReadableStream<Uint8Array>, signal: AbortSignal, onBlock: (block: string) => void) {
+async function readBlocks({ body, signal, request }: OpenedEvents, onBlock: (block: string) => void) {
   const reader = body.getReader();
   const cancel = () => void reader.cancel().catch(() => {});
   signal.addEventListener("abort", cancel, { once: true });
@@ -65,6 +72,7 @@ async function readBlocks(body: ReadableStream<Uint8Array>, signal: AbortSignal,
       if (done) return;
       const blocks = (text + decoder.decode(value, { stream: true })).split(/\r?\n\r?\n/);
       text = blocks.pop() ?? "";
+      requireReplySize(text.length, request);
       for (const block of blocks) if (!signal.aborted) onBlock(block);
     }
   } finally {
@@ -88,7 +96,7 @@ function readBlock(block: string, listener: Listener): void {
 async function refuseOtherReply(response: Response, request: RequestContext): Promise<void> {
   const type = response.headers.get("content-type") ?? "";
   if (/^text\/event-stream/i.test(type)) return;
-  await rejectFailure(parseBody(await response.text()), request);
+  await rejectFailure(parseBody(await readReplyText(response, request)), request);
   throw new HonuaValidationError(`Expected an event stream and received "${type}"`);
 }
 
@@ -102,7 +110,10 @@ async function listenToEvents({ url, transport, options, signal, cursor }: Strea
   await transport.request(url, { headers, signal, timeoutMs: 0, retries: 0 }, async (response, request) => {
     await refuseOtherReply(response, request);
     listener.opened();
-    if (response.body) await readBlocks(response.body, signal, (block) => readBlock(block, listener));
+    const secrets = secretsIn(request.sentHeaders);
+    const heard: Listener = { ...listener, message: (message) => listener.message(message, secrets) };
+    const { body } = response;
+    if (body) await readBlocks({ body, signal, request }, (block) => readBlock(block, heard));
   });
 }
 
@@ -193,8 +204,8 @@ function connect(target: StreamTarget, progress: Progress): Promise<void> {
   };
   return (isSocket ? listenToSocket : listenToEvents)(target, {
     opened: () => deliver(() => setState({ state: "live" })),
-    message: (message) => {
-      const change = read(message);
+    message: (message, secrets) => {
+      const change = read(message, secrets);
       if (!change) return;
       progress.attempt = 0;
       if (change !== "alive") deliver(() => target.receive(change));
