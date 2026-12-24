@@ -142,11 +142,11 @@
   {
     "name": "A header with an API key is written into error receipts",
     "file": "packages/sdk/src/redaction.ts",
-    "search": "  if (REDACTED_HEADERS.has(lower)) return true;",
-    "replacement": "  if (lower === \"x-api-key\") return false;\n  if (REDACTED_HEADERS.has(lower)) return true;",
+    "search": "mayHoldCredential(key) ? REDACTED_PLACEHOLDER : redactText(value)",
+    "replacement": "redactText(value)",
     "test": {
       "file": "packages/sdk/test/sdk-core.test.ts",
-      "name": "@honua/sdk core redacts all 6 canonical sensitive headers and URL credentials in failure receipts"
+      "name": "@honua/sdk core redacts sensitive headers and URL credentials in failure receipts"
     }
   },
   {
@@ -1106,7 +1106,7 @@
     "replacement": "storageKey",
     "test": {
       "file": "packages/sdk/test/offline-owner.test.ts",
-      "name": "are seen again only by the same user at the same server"
+      "name": "edits that wait in the browser are seen again only by the same user at the same server"
     }
   },
   {
@@ -1116,7 +1116,7 @@
     "replacement": "",
     "test": {
       "file": "packages/sdk/test/offline-owner.test.ts",
-      "name": "are sent only through the client that they were queued for"
+      "name": "edits that wait in the browser are sent only through the client that they were queued for"
     }
   },
   {
@@ -1136,7 +1136,7 @@
     "replacement": "return;",
     "test": {
       "file": "packages/sdk/test/unencrypted-http.test.ts",
-      "name": "is refused before the application is asked for a token"
+      "name": "unencrypted HTTP to another host is refused before the application is asked for a token"
     }
   }
 ]
