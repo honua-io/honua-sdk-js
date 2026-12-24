@@ -52,6 +52,8 @@ export interface RasterLayout {
   readonly isDecimal: boolean;
   /** The stored value of a pixel without data. */
   readonly nodata?: number | null;
+  /** The value to read in the parts that the file leaves out. */
+  readonly blank?: number | null;
   /** The stored values are the colours, without a stretch. */
   readonly isDrawnAsStored: boolean;
   /** Red, green and blue of each class of a palette. */
@@ -67,6 +69,8 @@ const OLD_JPEG = 6;
 const JPEG = 7;
 const LERC = 34887;
 const WEBP = 50001;
+/** LZW, two numbers for Deflate, and Zstandard. A predictor means nothing with the others. */
+const PREDICTED_COMPRESSIONS: readonly unknown[] = [5, 8, 32946, 50000];
 const NO_PREDICTOR = 1;
 const DIFFERENCES = 2;
 const FLOAT_DIFFERENCES = 3;
@@ -117,6 +121,8 @@ const isVersion2 = ({ fileDirectory }: GeoTiffImageLike) => Boolean(fileDirector
 async function checkPredictor(image: GeoTiffImageLike, { bits, format }: StoredSamples, refuse: Refuse) {
   const predictor = (await readNumber(image, "Predictor")) ?? NO_PREDICTOR;
   if (predictor === NO_PREDICTOR) return;
+  const compression = await readNumber(image, "Compression");
+  if (!PREDICTED_COMPRESSIONS.includes(compression)) refuse(`predictor ${predictor} with compression ${compression}`);
   const isKnown = predictor === DIFFERENCES || (predictor === FLOAT_DIFFERENCES && format === FLOAT);
   if (!isKnown || bits % 8 !== 0 || (predictor === DIFFERENCES && bits > 32))
     refuse(`${bits}-bit values with predictor ${predictor}`);
@@ -158,7 +164,7 @@ async function readStoredSamples(image: GeoTiffImageLike, refuse: Refuse): Promi
     refuse("bands of different types");
   if (format < UNSIGNED || format > FLOAT) refuse(`values of sample format ${format}`);
   if (format !== FLOAT && !isWholeNumberSize(bits)) refuse(`${bits}-bit whole numbers`);
-  if (format === FLOAT && ![16, 32, 64].includes(bits)) refuse(`${bits}-bit decimal numbers`);
+  if (format === FLOAT && bits !== 32 && bits !== 64) refuse(`${bits}-bit decimal numbers`);
   if (count > 1 && !areSeparate && bits % 8 !== 0) refuse(`several bands of ${bits}-bit values`);
   const stored = { count, bits, format, areSeparate };
   await checkEncoding(image, stored, refuse);
@@ -172,18 +178,20 @@ const refusalOf =
   };
 
 /**
- * The nodata value, or null when the bands cannot hold it. The peer writes it into the blocks that the file leaves
- * out, and 0 where it is not a number, so the image is given the value that belongs there: Infinity, which has no
- * colour either, or the nearest value that the bands can hold.
+ * The value of the blocks that the file leaves out: its nodata value, or the nearest one that the bands can hold.
+ * Infinity stands for one that is not a number, because the peer would write 0. Neither has a colour.
  */
-function settleNodata(image: GeoTiffImageLike, { bits, format }: StoredSamples): number | null {
-  const nodata = image.getGDALNoData?.() ?? null;
-  if (nodata === null || (format === FLOAT && !Number.isNaN(nodata))) return nodata;
+function blankValue(nodata: number | null, { bits, format }: StoredSamples): number | null {
+  if (nodata === null) return null;
+  if (format === FLOAT) return Number.isNaN(nodata) ? Number.POSITIVE_INFINITY : nodata;
   const lowest = format === UNSIGNED ? 0 : -(2 ** (bits - 1));
-  const nearest = Math.round(Math.max(lowest, Math.min(lowest + 2 ** bits - 1, nodata)));
-  if (nearest === nodata) return nodata;
-  image.getGDALNoData = () => (format === FLOAT ? Number.POSITIVE_INFINITY : nearest);
-  return null;
+  return Math.round(Math.max(lowest, Math.min(lowest + 2 ** bits - 1, nodata)));
+}
+
+/** The image, as the peer has to see it to write this value into the blocks that the file leaves out. */
+export function withBlankValue(image: GeoTiffImageLike, { blank }: RasterLayout): GeoTiffImageLike {
+  if (blank === (image.getGDALNoData?.() ?? null)) return image;
+  return Object.create(image, { getGDALNoData: { value: () => blank } }) as GeoTiffImageLike;
 }
 
 /** Refuse a transparency mask that would hide or show the wrong pixels. */
@@ -224,7 +232,8 @@ async function readModel(image: GeoTiffImageLike, bandCount: number, refuse: Ref
 export async function readLayout(image: GeoTiffImageLike, url: string): Promise<RasterLayout> {
   const refuse = refusalOf(url);
   const stored = await readStoredSamples(image, refuse);
-  const nodata = settleNodata(image, stored);
+  const nodata = image.getGDALNoData?.() ?? null;
+  const blank = blankValue(nodata, stored);
   const extras = await readNumbers(image, "ExtraSamples");
   const alphaExtra = extras.findIndex((extra) => extra === PREMULTIPLIED_ALPHA || extra === PLAIN_ALPHA);
   const alphaSample = alphaExtra < 0 ? undefined : stored.count - extras.length + alphaExtra;
@@ -243,7 +252,8 @@ export async function readLayout(image: GeoTiffImageLike, url: string): Promise<
     model,
     isInverted: (await readNumber(image, "PhotometricInterpretation")) === WHITE_IS_ZERO,
     isDecimal,
-    nodata,
+    nodata: nodata === blank ? nodata : null,
+    blank,
     isDrawnAsStored: model === "rgb" ? stored.format === UNSIGNED && stored.bits === 8 : model !== "grey",
     palette: model === "palette" ? await readPalette(image, refuse) : undefined,
     samples: samples.length < stored.count ? samples : undefined,

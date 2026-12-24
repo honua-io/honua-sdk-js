@@ -46,6 +46,7 @@
     {"name": "complex", "refused": "sample format 6"},
     {"name": "grey-64-bit", "refused": "64-bit"},
     {"name": "grey-24-bit", "refused": "24-bit"},
+    {"name": "heights-16-bit", "refused": "16-bit decimal"},
     {"name": "grey-20-bit", "refused": "20-bit"},
     {"name": "grey-12-bit-big-endian", "refused": "big-endian 12-bit"},
     {"name": "heights-big-endian-left-out-block", "refused": "leaves out"},

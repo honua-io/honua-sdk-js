@@ -11,6 +11,8 @@ holds the expected pixels of a level: 0 is the image and 1 its overview.
 import gzip
 import json
 import struct
+from collections.abc import Callable
+from dataclasses import dataclass, fields
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -52,6 +54,7 @@ WIDE_PICTURE = np.stack([WIDE, WIDE[::-1], WIDE.T])
 WIDE_EDGE = SOFT_EDGE.astype("uint16") * 257
 HEIGHTS = whole_range((column * 3.5 - row).astype("float32"), -200, 900)
 HEIGHTS[:20, :20] = -9999
+FILL_ORDER, BLOCK_OFFSETS = 266, 324
 NODATA_TAG = struct.pack("<HHI", 42113, 2, 4)
 LOWEST = np.finfo("float32").min
 UNIT_PICTURE = (WIDE_PICTURE / 4000).astype("float32")
@@ -121,73 +124,107 @@ def decode(path, to_colors, level):
     return np.moveaxis(colors, 0, 2).tobytes()
 
 
-def rewrite(path, *, lowest_bit_first=False, replaced=None):
-    """Make what the reference writer does not: a rounded nodata text, or bytes that start with their lowest bit."""
-    content = path.read_bytes()
-    if replaced:
-        old, new = replaced
+def replace_text(old, new):
+    """Write a nodata text that the reference writer refuses or rounds differently."""
+    def rewrite(path):
+        content = path.read_bytes()
         assert content.count(old) == 1
-        content = content.replace(old, new.rjust(len(old)))
-    if lowest_bit_first:
-        start, = struct.unpack_from("<I", content, 4)
-        count, = struct.unpack_from("<H", content, start)
-        entries = [content[start + 2 + 12 * i:][:12] for i in range(count)]
-        tags = {struct.unpack_from("<H", entry)[0]: entry for entry in entries}
-        fill_order = 266
-        tags[fill_order] = struct.pack("<HHIHH", fill_order, 3, 1, 2, 0)
-        table = struct.pack("<H", len(tags)) + b"".join(tags[tag] for tag in sorted(tags)) + bytes(4)
-        reverse = bytes(int(f"{value:08b}"[::-1], 2) for value in range(256))
-        offsets, = struct.unpack_from("<I", tags[324], 8)
-        blocks = struct.unpack_from("<4I", content, offsets)
-        changed = bytearray(content)
-        for block in blocks:
-            changed[block:block + 512] = changed[block:block + 512].translate(reverse)
-        changed[4:8] = struct.pack("<I", len(content))
-        content = bytes(changed) + table
-    path.write_bytes(content)
+        path.write_bytes(content.replace(old, new.rjust(len(old))))
+    return rewrite
 
 
-def write(name, bands, *, colors=None, has_overview=False, mask=None, layout="GTiff", refused=None, tolerance=0,
-          interpretation=None, second_page=None, has_second_overview=False,
-          rewritten=None, **options):
-    bands = bands if bands.ndim == 3 else bands[None]
-    path = HERE / f"{name}.tif"
-    created = {"tiled": True, "blockxsize": 64, "blockysize": 64, "compress": "DEFLATE", **options}
-    if created["compress"] == "DEFLATE" and bands.dtype.kind in "iu" and "nbits" not in options:
-        created.setdefault("predictor", 2)
+def start_with_lowest_bit(path):
+    """Reverse the bits of each byte in the four blocks of 64 by 64 bits, and declare it with a new table of tags."""
+    content = path.read_bytes()
+    start, = struct.unpack_from("<I", content, 4)
+    count, = struct.unpack_from("<H", content, start)
+    entries = [content[start + 2 + 12 * i:][:12] for i in range(count)]
+    tags = {struct.unpack_from("<H", entry)[0]: entry for entry in entries}
+    tags[FILL_ORDER] = struct.pack("<HHIHH", FILL_ORDER, 3, 1, 2, 0)
+    table = struct.pack("<H", len(tags)) + b"".join(tags[tag] for tag in sorted(tags)) + bytes(4)
+    reverse = bytes(int(f"{value:08b}"[::-1], 2) for value in range(256))
+    offsets, = struct.unpack_from("<I", tags[BLOCK_OFFSETS], 8)
+    changed = bytearray(content)
+    for block in struct.unpack_from("<4I", content, offsets):
+        changed[block:block + 512] = changed[block:block + 512].translate(reverse)
+    changed[4:8] = struct.pack("<I", len(content))
+    path.write_bytes(bytes(changed) + table)
+
+
+@dataclass
+class Recipe:
+    interpretation: Callable = None
+    refused: str = None
+    tolerance: int = 0
+    colors: dict = None
+    mask: np.ndarray = None
+    has_overview: bool = False
+    second_page: np.ndarray = None
+    has_second_overview: bool = False
+    layout: str = "GTiff"
+    rewrite: Callable = None
+
+
+RECIPE_FIELDS = {field.name for field in fields(Recipe)}
+
+
+def write_image(path, bands, recipe, creation):
+    with rasterio.open(path, "w", driver="GTiff", width=SIDE, height=SIDE, count=len(bands), dtype=bands.dtype,
+                       crs="EPSG:3857", transform=TRANSFORM, **creation) as image:
+        image.write(bands)
+        if recipe.colors:
+            image.write_colormap(1, recipe.colors)
+        if recipe.mask is not None:
+            image.write_mask(recipe.mask)
+
+
+def add_overview(path):
+    with rasterio.open(path, "r+") as image:
+        image.build_overviews([2], Resampling.nearest)
+
+
+def add_page(path, bands):
+    count, height, width = bands.shape
+    with rasterio.open(path, "w", driver="GTiff", width=width, height=height, count=count, dtype="uint8",
+                       append_subdataset="YES", photometric="RGB", compress="DEFLATE") as image:
+        image.write(bands)
+
+
+def write_file(path, bands, recipe, creation):
     with TemporaryDirectory() as folder, rasterio.Env(GDAL_TIFF_INTERNAL_MASK=True):
-        first = path if layout == "GTiff" else Path(folder) / "source.tif"
-        with rasterio.open(first, "w", driver="GTiff", width=SIDE, height=SIDE, count=len(bands), dtype=bands.dtype,
-                           crs="EPSG:3857", transform=TRANSFORM, **created) as image:
-            image.write(bands)
-            if colors:
-                image.write_colormap(1, colors)
-            if mask is not None:
-                image.write_mask(mask)
-        if has_overview:
-            with rasterio.open(first, "r+") as image:
-                image.build_overviews([2], Resampling.nearest)
-        if second_page is not None:
-            with rasterio.open(first, "w", driver="GTiff", width=second_page.shape[2],
-                               height=second_page.shape[1], count=len(second_page), dtype="uint8",
-                               append_subdataset="YES", photometric="RGB", compress="DEFLATE") as image:
-                image.write(second_page)
-            if has_second_overview:
-                with rasterio.open(f"GTIFF_DIR:3:{first}", "r+") as image:
-                    image.build_overviews([2], Resampling.nearest)
-        if layout == "COG":
-            copy(first, path, driver="COG", BLOCKSIZE=128, COMPRESS=created["compress"],
+        first = path if recipe.layout == "GTiff" else Path(folder) / "source.tif"
+        write_image(first, bands, recipe, creation)
+        if recipe.has_overview:
+            add_overview(first)
+        if recipe.second_page is not None:
+            add_page(first, recipe.second_page)
+        if recipe.has_second_overview:
+            add_overview(f"GTIFF_DIR:3:{first}")
+        if recipe.layout == "COG":
+            copy(first, path, driver="COG", BLOCKSIZE=128, COMPRESS=creation["compress"],
                  OVERVIEWS="FORCE_USE_EXISTING")
     Path(f"{path}.aux.xml").unlink(missing_ok=True)
-    if rewritten:
-        rewrite(path, **rewritten)
-    if refused:
-        corpus.append({"name": name, "refused": refused})
+    if recipe.rewrite:
+        recipe.rewrite(path)
+
+
+def write(name, bands, **options):
+    """Write one file. The options are fields of its recipe, or creation options of the reference writer."""
+    recipe = Recipe(**{key: value for key, value in options.items() if key in RECIPE_FIELDS})
+    creation = {"tiled": True, "blockxsize": 64, "blockysize": 64, "compress": "DEFLATE"}
+    creation |= {key: value for key, value in options.items() if key not in RECIPE_FIELDS}
+    if creation["compress"] == "DEFLATE" and bands.dtype.kind in "iu" and "nbits" not in creation:
+        creation.setdefault("predictor", 2)
+    path = HERE / f"{name}.tif"
+    write_file(path, bands if bands.ndim == 3 else bands[None], recipe, creation)
+    if recipe.refused:
+        corpus.append({"name": name, "refused": recipe.refused})
         return
-    levels = [0, 1] if has_overview or second_page is not None else [0]
+    levels = [0, 1] if recipe.has_overview or recipe.second_page is not None else [0]
     for level in levels:
-        (HERE / f"{name}.{level}.rgba.gz").write_bytes(gzip.compress(decode(path, interpretation, level), 9, mtime=0))
-    corpus.append({"name": name, "levels": levels, "tolerance": tolerance})
+        pixels = decode(path, recipe.interpretation, level)
+        (HERE / f"{name}.{level}.rgba.gz").write_bytes(gzip.compress(pixels, 9, mtime=0))
+    corpus.append({"name": name, "levels": levels, "tolerance": recipe.tolerance})
 
 
 def with_alpha(bands, alpha):
@@ -239,7 +276,7 @@ write("grey-alpha-16-bit", with_alpha(WIDE, WIDE_EDGE), alpha="YES", interpretat
 write("grey-big-endian-16-bit", WIDE, endianness="BIG", predictor=1, interpretation=wide_grey, **BLACK)
 write("heights", HEIGHTS, nodata=-9999, interpretation=heights, **BLACK)
 write("heights-rounded-nodata", np.where(HEIGHTS == -9999, LOWEST, HEIGHTS), nodata=float(LOWEST),
-      rewritten={"replaced": (b"-3.4028234663852886e+38", b"-3.40282346638529e+38")}, interpretation=heights, **BLACK)
+      rewrite=replace_text(b"-3.4028234663852886e+38", b"-3.40282346638529e+38"), interpretation=heights, **BLACK)
 write("heights-left-out-block", np.where((row < 64) & (column < 64), -9999, HEIGHTS), nodata=-9999, sparse_ok="YES",
       interpretation=heights, **BLACK)
 
@@ -250,7 +287,7 @@ write("rgb-alpha-16-bit", with_alpha(WIDE_PICTURE, WIDE_EDGE), alpha="YES", has_
 NOT_A_NUMBER = np.where((row < 64) & (column < 64), np.nan, np.where(HEIGHTS == -9999, 0, HEIGHTS)).astype("float32")
 write("heights-nan-left-out-block", NOT_A_NUMBER, nodata=np.nan, sparse_ok="YES", interpretation=heights, **BLACK)
 write("grey-odd-nodata-left-out-block", np.where((row < 64) & (column < 64), 250, GREY).astype("uint8"), nodata=250,
-      sparse_ok="YES", rewritten={"replaced": (NODATA_TAG + b"250", NODATA_TAG + b"999")}, interpretation=grey, **BLACK)
+      sparse_ok="YES", rewrite=replace_text(NODATA_TAG + b"250", NODATA_TAG + b"999"), interpretation=grey, **BLACK)
 write("rgb-decimal", UNIT_PICTURE, photometric="RGB", interpretation=unit_picture)
 write("rgb-decimal-64-bit", (WIDE_PICTURE / 4000).astype("float64"), predictor=3, photometric="RGB",
       interpretation=unit_picture)
@@ -262,6 +299,7 @@ write("rgb-12-bit", WIDE_PICTURE, photometric="RGB", nbits=12, refused="12-bit")
 write("complex", HEIGHTS.astype("complex64"), refused="sample format 6")
 write("grey-64-bit", GREY.astype("int64"), refused="64-bit")
 write("grey-24-bit", GREY.astype("uint32"), nbits=24, refused="24-bit")
+write("heights-16-bit", HEIGHTS.astype("float16"), nodata=-9999, predictor=1, refused="16-bit decimal")
 write("grey-20-bit", GREY.astype("uint32"), nbits=20, refused="20-bit")
 write("grey-12-bit-big-endian", WIDE, nbits=12, endianness="BIG", refused="big-endian 12-bit")
 write("heights-big-endian-left-out-block", np.where((row < 64) & (column < 64), -9999, HEIGHTS), nodata=-9999,
@@ -275,7 +313,7 @@ write("heights-64-bit-predictor", HEIGHTS.astype("float64"), predictor=2, refuse
 write("heights-lerc", np.where(INSIDE, 5, np.nan).astype("float32"), compress="LERC", refused="LERC")
 write("grey-alpha-lerc", with_alpha(GREY, INSIDE * 255).astype("uint8"), alpha="YES", compress="LERC", refused="LERC")
 write("grey-1-bit-reversed", INSIDE.astype("uint8"), nbits=1, compress="NONE",
-      rewritten={"lowest_bit_first": True}, refused="FillOrder")
+      rewrite=start_with_lowest_bit, refused="FillOrder")
 
 lines = ",\n".join(f"    {json.dumps(entry)}" for entry in corpus)
 (HERE / "corpus.json").write_text(f'{{\n  "tile": {json.dumps(TILE)},\n  "files": [\n{lines}\n  ]\n}}\n')

@@ -104,6 +104,43 @@ describe("with version 2 of geotiff", () => {
     expect(readRasters).not.toHaveBeenCalled();
   });
 
+  it("draws the tiles whose picture and mask are complete, beside a part that the mask leaves out", async () => {
+    const image = {
+      getWidth: () => 128,
+      getHeight: () => 128,
+      getTileWidth: () => 64,
+      getTileHeight: () => 64,
+      getBoundingBox: () => tileToMercatorBBox(0, 0, 0),
+      readRasters: async ({
+        window: [west, north, east, south] = [0, 0, 128, 128],
+        width = east - west,
+        height = south - north,
+      }) => {
+        if (west < 64 && north < 64) throw new TypeError("no block");
+        return [new Uint16Array(width * height).fill(1)];
+      },
+    };
+    const sizes = [0, 9, 9, 9];
+    const images = [
+      {
+        ...image,
+        fileDirectory: { BitsPerSample: [16], TileByteCounts: [9, 9, 9, 9] },
+        readRasters: async (request: { window?: number[] }) => {
+          const [west, north, east, south] = request.window!;
+          return [new Uint16Array((east - west) * (south - north)).fill(1)];
+        },
+      },
+      { ...image, fileDirectory: { BitsPerSample: [1], NewSubfileType: 4, TileByteCounts: sizes } },
+    ];
+    const readTile = await openTiles(new ArrayBuffer(0), {
+      driver: {
+        fromCustomClient: async () => ({ getImage: async (i = 0) => images[i], getImageCount: async () => 2 }),
+      },
+    });
+    await expect(readTile(1, 0, 0)).rejects.toThrow(HonuaCapabilityNotSupportedError);
+    expect((await readTile(1, 1, 1))[3]).toBe(255);
+  });
+
   it("refuses only the tile of a block that the file leaves out", async () => {
     const { z, x, y } = FIRST_TILE;
     const readTile = await open(LEFT_OUT_BLOCK);
@@ -149,13 +186,13 @@ const LARGE_SIDE = 65_536;
 const BLOCK = 256;
 
 /** Open an image without overviews that is far too large to read. Each block holds one value. */
-async function openLargeImage(valueOfBlock: (column: number, row: number) => number) {
+async function openLargeImage(valueOfBlock: (column: number, row: number) => number, blockSide = BLOCK) {
   const reads: { width: number; height: number }[] = [];
   const image = {
     getWidth: () => LARGE_SIDE,
     getHeight: () => LARGE_SIDE,
-    getTileWidth: () => BLOCK,
-    getTileHeight: () => BLOCK,
+    getTileWidth: () => blockSide,
+    getTileHeight: () => blockSide,
     getBoundingBox: () => tileToMercatorBBox(0, 0, 0),
     readRasters: async ({ window: [west, north, east, south] = [0, 0, LARGE_SIDE, LARGE_SIDE] }) => {
       reads.push({ width: east - west, height: south - north });
@@ -177,6 +214,22 @@ it("samples a large image without overviews in a few blocks, and not as a whole"
   expect(reads.length).toBeLessThanOrEqual(18);
   expect(reads.every(({ width, height }) => width <= BLOCK && height <= BLOCK)).toBe(true);
   expect(east - west).toBeGreaterThan(100);
+});
+
+it("loads an image of one block once for its range and once for a tile", async () => {
+  const image = {
+    getWidth: () => 2048,
+    getHeight: () => 2048,
+    getTileWidth: () => 2048,
+    getTileHeight: () => 2048,
+    getBoundingBox: () => tileToMercatorBBox(0, 0, 0),
+    readRasters: vi.fn(async ({ width = 2048, height = 2048 }) => [new Float32Array(width * height)]),
+  };
+  const library = createMapLibrary();
+  const driver = { fromCustomClient: async () => ({ getImage: async () => image }) };
+  await registerCogProtocol(createHonua(), library, { driver, encodeTile: async (rgba) => Uint8Array.from(rgba) });
+  await library.readTile(`cog://${encodeURIComponent("https://gis.example.org/one-block.tif")}/3/2/2`);
+  expect(image.readRasters).toHaveBeenCalledTimes(2);
 });
 
 it("gives a stored value one colour when the sampled blocks have no data", async () => {

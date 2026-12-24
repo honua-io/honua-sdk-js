@@ -9,6 +9,7 @@ import {
   leftOutBlocks,
   readLayout,
   readTag,
+  withBlankValue,
 } from "./cog-layout.js";
 import { HonuaCapabilityNotSupportedError } from "./errors.js";
 
@@ -65,7 +66,8 @@ export async function openPicture(tiff: GeoTiffHandleLike, url: string): Promise
   const describe = async (image: GeoTiffImageLike): Promise<PictureLevel> => {
     const mask = masks.find(hasSizeOf(image)) ?? baseMask;
     if (mask) await checkMask(mask, url);
-    return { image, layout: await readLayout(image, url), mask };
+    const layout = await readLayout(image, url);
+    return { image: withBlankValue(image, layout), layout, mask };
   };
   const base = await describe(baseImage);
   const levels = [base];
@@ -118,21 +120,6 @@ function splitAlpha(stored: readonly ArrayLike<number>[], { alpha }: RasterLayou
   return { bands: bands.map((band) => Float64Array.from(band, restore)), alpha: opacity };
 }
 
-async function readMask(mask: GeoTiffImageLike, picture: GeoTiffImageLike, request: PixelRequest, url: string) {
-  const { window } = request;
-  const [west, north, east, south] = window;
-  const across = widthOf(mask) / widthOf(picture);
-  const down = heightOf(mask) / heightOf(picture);
-  const area: PixelWindow = [
-    Math.floor(west * across),
-    Math.floor(north * down),
-    Math.ceil(east * across),
-    Math.ceil(south * down),
-  ];
-  requireStored(mask, area, url);
-  return mask.readRasters({ width: east - west, height: south - north, ...request, window: area });
-}
-
 const range = (from: number, to: number) => Array.from({ length: Math.max(0, to - from) }, (_, i) => from + i);
 
 /** Tells whether a window touches a block that the peer cannot read, because the file leaves it out. */
@@ -148,18 +135,34 @@ function findLeftOut(image: GeoTiffImageLike): (window: PixelWindow) => boolean 
     );
 }
 
-function requireStored(image: GeoTiffImageLike, window: PixelWindow, url: string): void {
-  if (findLeftOut(image)(window))
-    throw new HonuaCapabilityNotSupportedError("drawing a part that the file leaves out, before geotiff 3", "cog", url);
+function maskWindow(mask: GeoTiffImageLike, picture: GeoTiffImageLike, window: PixelWindow): PixelWindow {
+  const [west, north, east, south] = window;
+  const across = widthOf(mask) / widthOf(picture);
+  const down = heightOf(mask) / heightOf(picture);
+  return [Math.floor(west * across), Math.floor(north * down), Math.ceil(east * across), Math.ceil(south * down)];
+}
+
+function findUnreadable({ image, mask }: PictureLevel): (window: PixelWindow) => boolean {
+  const isLeftOut = findLeftOut(image);
+  if (!mask) return isLeftOut;
+  const isMaskLeftOut = findLeftOut(mask);
+  return (window) => isLeftOut(window) || isMaskLeftOut(maskWindow(mask, image, window));
+}
+
+function readMask(mask: GeoTiffImageLike, picture: GeoTiffImageLike, request: PixelRequest) {
+  const [west, north, east, south] = request.window;
+  const window = maskWindow(mask, picture, request.window);
+  return mask.readRasters({ width: east - west, height: south - north, ...request, window });
 }
 
 export async function readPixels(level: PictureLevel, request: PixelRequest, url: string): Promise<PicturePixels> {
   const { image, layout, mask } = level;
-  requireStored(image, request.window, url);
+  if (findUnreadable(level)(request.window))
+    throw new HonuaCapabilityNotSupportedError("drawing a part that the file leaves out, before geotiff 3", "cog", url);
   const samples = layout.samples ? { samples: layout.samples } : {};
   const [stored, shown] = await Promise.all([
     readBands(image.readRasters({ ...request, ...samples }), url),
-    mask && readBands(readMask(mask, image, request, url), url),
+    mask && readBands(readMask(mask, image, request), url),
   ]);
   const pixels = splitAlpha(stored, layout);
   if (!shown) return pixels;
@@ -175,9 +178,8 @@ export async function readArea({ tiff, base }: CogPicture, options: GeoTiffReadO
 }
 
 const BLOCK_SIDE = 256;
-const MAX_CELL_SIDE = 1024;
 const MAX_SAMPLED_PIXELS = 1024 * 1024;
-const MAX_SAMPLED_CELLS = 16;
+const MAX_SAMPLED_BLOCKS = 16;
 
 /** Up to `count` of the numbers below `length`, evenly apart. */
 function spread(length: number, count: number): number[] {
@@ -185,27 +187,31 @@ function spread(length: number, count: number): number[] {
   return Array.from({ length: taken }, (_, i) => Math.floor(((i + 0.5) * length) / taken));
 }
 
-/** The windows that stand for an image: all of a small one, and cells from every part of a large one. */
-function sampleWindows(image: GeoTiffImageLike): PixelWindow[] {
+/**
+ * The windows that stand for an image: all of a small one, and blocks from every part of a large one. A block is loaded
+ * as a whole, also for a part of it.
+ */
+function sampleWindows(level: PictureLevel): PixelWindow[] {
+  const { image } = level;
   const width = widthOf(image);
   const height = heightOf(image);
   if (!width || !height) return [];
-  const isLeftOut = findLeftOut(image);
+  const isUnreadable = findUnreadable(level);
   const isSmall = width * height <= MAX_SAMPLED_PIXELS;
-  if (isSmall && !isLeftOut([0, 0, width, height])) return [[0, 0, width, height]];
-  const cellWidth = Math.min(MAX_CELL_SIDE, image.getTileWidth?.() || BLOCK_SIDE);
-  const cellHeight = Math.min(MAX_CELL_SIDE, image.getTileHeight?.() || BLOCK_SIDE);
-  const [across, down] = [Math.ceil(width / cellWidth), Math.ceil(height / cellHeight)];
-  const columns = spread(across, isSmall ? across : Math.sqrt(MAX_SAMPLED_CELLS));
-  const rows = spread(down, isSmall ? down : Math.floor(MAX_SAMPLED_CELLS / columns.length));
-  const cells = rows.flatMap((row) =>
+  if (isSmall && !isUnreadable([0, 0, width, height])) return [[0, 0, width, height]];
+  const blockWidth = image.getTileWidth?.() || BLOCK_SIDE;
+  const blockHeight = image.getTileHeight?.() || BLOCK_SIDE;
+  const [across, down] = [Math.ceil(width / blockWidth), Math.ceil(height / blockHeight)];
+  const columns = spread(across, isSmall ? across : Math.sqrt(MAX_SAMPLED_BLOCKS));
+  const rows = spread(down, isSmall ? down : Math.floor(MAX_SAMPLED_BLOCKS / columns.length));
+  const blocks = rows.flatMap((row) =>
     columns.map((column): PixelWindow => {
-      const west = column * cellWidth;
-      const north = row * cellHeight;
-      return [west, north, Math.min(width, west + cellWidth), Math.min(height, north + cellHeight)];
+      const west = column * blockWidth;
+      const north = row * blockHeight;
+      return [west, north, Math.min(width, west + blockWidth), Math.min(height, north + blockHeight)];
     }),
   );
-  return cells.filter((cell) => !isLeftOut(cell));
+  return blocks.filter((block) => !isUnreadable(block));
 }
 
 /** The range of the stored values, from the same pixels whichever tile asks for it. */
@@ -216,7 +222,7 @@ export async function sampleDomain(
   const level = levels[levels.length - 1];
   const shared = pool === undefined ? {} : { pool };
   const sampled = await Promise.all(
-    sampleWindows(level.image).map(async (window) =>
+    sampleWindows(level).map(async (window) =>
       domainOf(await readPixels(level, { window, ...shared }, url), level.layout, nodata),
     ),
   );

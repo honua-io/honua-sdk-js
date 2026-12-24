@@ -1142,7 +1142,7 @@
   {
     "name": "An image whose highest value is black is drawn inverted",
     "file": "packages/sdk/src/cog-colors.ts",
-    "search": "isInverted && colormap === \"grayscale\"",
+    "search": "layout.isInverted && colormap === \"grayscale\"",
     "replacement": "false",
     "test": {
       "file": "packages/sdk/test/raster-corpus.test.ts",
@@ -1212,8 +1212,8 @@
   {
     "name": "One block that a file leaves out breaks every tile of the image",
     "file": "packages/sdk/src/cog-picture.ts",
-    "search": "  return cells.filter((cell) => !isLeftOut(cell));",
-    "replacement": "  return cells;",
+    "search": "  return blocks.filter((block) => !isUnreadable(block));",
+    "replacement": "  return blocks;",
     "test": {
       "file": "packages/sdk/test/raster-corpus.test.ts",
       "name": "with version 2 of geotiff refuses only the tile of a block that the file leaves out"
@@ -1262,8 +1262,8 @@
   {
     "name": "A block that a file leaves out is drawn as 0 when its nodata is not a number",
     "file": "packages/sdk/src/cog-layout.ts",
-    "search": "format === FLOAT && !Number.isNaN(nodata)",
-    "replacement": "format === FLOAT",
+    "search": "Number.isNaN(nodata) ? Number.POSITIVE_INFINITY : nodata",
+    "replacement": "nodata",
     "test": {
       "file": "packages/sdk/test/raster-corpus.test.ts",
       "name": "draws every pixel as the file stores it: 'image of heights-nan-left-out-block'"

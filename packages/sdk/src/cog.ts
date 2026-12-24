@@ -363,9 +363,11 @@ function computePixelWindow(image: GeoTiffImageLike, ctx: PixelWindowContext): P
   return { kind: "window", window: [x0, y0, x1, y1], dst, latRange };
 }
 
+type SampleOptions = Parameters<typeof sampleDomain>[1];
+
 interface CogFile extends CogPicture {
-  /** Shared by every tile, so that a stored value has one colour. */
-  domain?: Promise<ValueDomain | undefined>;
+  /** The range that every tile shares, so that a stored value has one colour. */
+  readonly sharedDomain: (options: SampleOptions) => Promise<ValueDomain | undefined>;
   /** The range of the first tile that shows something, when the sample found no data. */
   firstDomain?: ValueDomain;
 }
@@ -377,13 +379,16 @@ interface CogProtocolRuntime {
   readonly getFile: (tifUrl: string) => Promise<CogFile>;
 }
 
-/** No tile's abort signal may stop the sample that the others wait for. */
-function domainOfFile(file: CogFile, options: Parameters<typeof sampleDomain>[1]): Promise<ValueDomain | undefined> {
-  file.domain ??= sampleDomain(file, options).catch((error) => {
-    file.domain = undefined;
-    throw error;
-  });
-  return file.domain;
+/** Sample a picture once, and again after a failure. No tile's abort signal may stop what the others wait for. */
+function shareDomain(picture: CogPicture): CogFile["sharedDomain"] {
+  let domain: Promise<ValueDomain | undefined> | undefined;
+  return (options) => {
+    domain ??= sampleDomain(picture, options).catch((error) => {
+      domain = undefined;
+      throw error;
+    });
+    return domain;
+  };
 }
 
 type TileAddress = ReturnType<typeof parseCogTileUrl>;
@@ -426,7 +431,7 @@ async function drawTile(
   const request = { ...size, ...pool, ...(signal ? { signal } : {}) };
   const needsDomain = !options.domain && !level.layout.isDrawnAsStored;
   const [sampled, pixels] = await Promise.all([
-    needsDomain ? domainOfFile(file, { ...pool, nodata, url }) : options.domain,
+    needsDomain ? file.sharedDomain({ ...pool, nodata, url }) : options.domain,
     window ? readPixels(level, { window, ...request }, url) : readArea(file, { bbox, ...request }, url),
   ]);
   if (needsDomain && !sampled) file.firstDomain ??= domainOf(pixels, level.layout, nodata);
@@ -451,8 +456,10 @@ async function handleCogTileRequest(
 
 function createFileCache(geotiff: GeoTiffDriver<GeoTiffHandleLike>, access: SourceAccess) {
   const files = new Map<string, Promise<CogFile>>();
-  const open = async (tifUrl: string): Promise<CogFile> =>
-    openPicture(await openGeoTiff(geotiff, tifUrl, access), tifUrl);
+  const open = async (tifUrl: string): Promise<CogFile> => {
+    const picture = await openPicture(await openGeoTiff(geotiff, tifUrl, access), tifUrl);
+    return { ...picture, sharedDomain: shareDomain(picture) };
+  };
   const getFile = (tifUrl: string): Promise<CogFile> => {
     const known = files.get(tifUrl);
     if (known) return known;

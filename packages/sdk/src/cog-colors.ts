@@ -119,14 +119,14 @@ interface Painting {
   readonly nodata?: number | null;
 }
 
-function greyPainter([band]: readonly RasterValueArray[], isInverted: boolean, options: Painting): Painter {
+function greyPainter([band]: readonly RasterValueArray[], layout: RasterLayout, options: Painting): Painter {
   const {
     domain: [min, max] = [0, 0],
     colormap = "grayscale",
     nodata,
   } = options;
   const lut = getColorMapLut(colormap);
-  const isReversed = isInverted && colormap === "grayscale";
+  const isReversed = layout.isInverted && colormap === "grayscale";
   return (pixel) => {
     const value = band[pixel];
     if (isNodataValue(value, nodata)) return;
@@ -174,7 +174,7 @@ function palettePainter([band]: readonly RasterValueArray[], palette: Uint8Array
 function painterFor(bands: readonly RasterValueArray[], layout: RasterLayout, options: Painting): Painter {
   switch (layout.model) {
     case "grey":
-      return greyPainter(bands, layout.isInverted, options);
+      return greyPainter(bands, layout, options);
     case "palette":
       return palettePainter(bands, layout.palette!, options);
     case "ycbcr":
