@@ -212,6 +212,7 @@ function createGsEditMocks() {
   const calls: Array<{ url: string; headers: Record<string, string>; body: string }> = [];
   let idx = 0;
   const mockFetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (init?.method !== "POST") return jsonResponse({ objectIdField: "OBJECTID" });
     calls.push({
       url: String(input),
       headers: (init?.headers as Record<string, string>) ?? {},

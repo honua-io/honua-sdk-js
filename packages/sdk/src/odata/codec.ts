@@ -4,7 +4,7 @@ import type { FilterExpr } from "../types.js";
 
 /** A property of the entity, or a path to one, such as `Address/City`, `$it/Name` or `Items/$count`. */
 const PROPERTY_PATH =
-  /^(?:\$it\/)?[\p{L}\p{Nl}_][\p{L}\p{N}\p{M}_]*(?:[/.][\p{L}\p{Nl}_][\p{L}\p{N}\p{M}_]*)*(?:\/\$count)?$/u;
+  /^(?:\$it\/)?[\p{L}\p{Nl}_][\p{L}\p{N}\p{M}\p{Pc}\p{Cf}]*(?:[/.][\p{L}\p{Nl}_][\p{L}\p{N}\p{M}\p{Pc}\p{Cf}]*)*(?:\/\$count)?$/u;
 
 function requireProperty(name: string): string {
   if (!PROPERTY_PATH.test(name)) throw new HonuaValidationError(`Invalid OData property name: "${name}"`);

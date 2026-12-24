@@ -58,3 +58,24 @@ it.each<[string, BBox, BBox, number]>([
 ])("finds %s", async (...[, itemBox, bbox, count]) => {
   expect((await openNested({ depth: 1, itemCount: 1, bbox: itemBox }, { bbox })).items).toHaveLength(count);
 });
+
+/** Each catalog links to one that nobody has read. */
+function openEndless(options: StaticCatalogOptions = {}) {
+  let count = 0;
+  const client = createHonua({
+    fetch: async () => {
+      count += 1;
+      if (count > 5_000) throw new Error("The catalog is read without end");
+      return Response.json({ type: "Catalog", id: `c${count}`, links: [{ rel: "child", href: `./${count}.json` }] });
+    },
+  });
+  return openStaticCatalog(client, ROOT, { includeDocs: false, ...options }).then(({ truncated }) => ({
+    count,
+    truncated,
+  }));
+}
+
+it("stops reading a catalog without end", async () => {
+  expect(await openEndless()).toEqual({ count: 1_000, truncated: true });
+  expect(await openEndless({ maxDocuments: 7 })).toEqual({ count: 7, truncated: true });
+});

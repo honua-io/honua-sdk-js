@@ -37,6 +37,7 @@ export function createEditServer(initial: readonly Attributes[] = []) {
   let lostReplies = 0;
 
   const fetch = async (_input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    if (init?.method !== "POST") return Response.json({ objectIdField: "OBJECTID" });
     const form = new URLSearchParams(String(init?.body));
     const key = new Headers(init?.headers).get("Idempotency-Key");
     requests.push({ key, form });

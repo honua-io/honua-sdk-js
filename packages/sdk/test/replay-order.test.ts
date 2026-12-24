@@ -4,6 +4,11 @@ import { HonuaAbortError, HonuaValidationError, createHonua } from "@honua/sdk";
 import { createOfflineQueue } from "@honua/sdk/offline";
 import { expect, it, vi } from "vitest";
 
+/** Long enough on any computer for a replay in memory. One that waits for itself never ends. */
+const STUCK_AFTER_MS = 2_000;
+const unlessStuck = <T>(work: Promise<T>): Promise<T | "stuck"> =>
+  Promise.race([work, new Promise<"stuck">((resolve) => setTimeout(() => resolve("stuck"), STUCK_AFTER_MS))]);
+
 const row = (id: number) => ({ type: "Feature" as const, id, geometry: null, properties: {} });
 
 async function openTwo() {
@@ -97,4 +102,68 @@ it("sends the other batches when one is removed while it is sent", async () => {
   };
   await queue.replay(a);
   expect([await a.count(), queue.size()]).toEqual([2, 0]);
+});
+
+it("lets a resolver wait for the replay of another source, and then sends its own batch", async () => {
+  const { queue, a, b } = await openTwo();
+  for (const { id } of [a, b]) queue.enqueue(id, { adds: [row(1)] });
+  const nested: number[] = [];
+  const replay = queue.replay(async (id) => {
+    if (id === a.id) nested.push((await queue.replay(b)).length);
+    return id === a.id ? a : b;
+  });
+  expect(await unlessStuck(replay)).toHaveLength(1);
+  expect(nested).toEqual([1]);
+  expect([await a.count(), await b.count(), queue.size()]).toEqual([1, 1, 0]);
+});
+
+it("does not send a batch twice when a replay runs while its resolver works", async () => {
+  const { queue, a } = await openTwo();
+  queue.enqueue(a.id, { adds: [row(1)] });
+  const other = { rollbackOnFailure: false };
+  const nested: unknown[] = [];
+  const results = await queue.replay(async () => {
+    nested.push(queue.replay(a, other));
+    return a;
+  });
+  expect(await nested[0]).toHaveLength(1);
+  expect([results.length, await a.count(), queue.size()]).toEqual([0, 1, 0]);
+});
+
+it("does not send a batch whose outcome a nested replay left unknown", async () => {
+  const { queue, a } = await openTwo();
+  queue.enqueue(a.id, { adds: [row(1)] });
+  const send = vi
+    .spyOn(a, "applyEdits")
+    .mockRejectedValue(new HonuaValidationError("unknown", { code: "honua.edit.indeterminate" }));
+  const outer = queue.replay(async () => {
+    await queue.replay(a, { rollbackOnFailure: false }).catch(() => {});
+    return a;
+  });
+  await expect(outer).rejects.toThrow("Reconcile");
+  expect(send).toHaveBeenCalledTimes(1);
+});
+
+it("does not wait for itself when a resolver asks for the same replay", async () => {
+  const { queue, a } = await openTwo();
+  queue.enqueue(a.id, { adds: [row(1)] });
+  const resolve = async () => {
+    expect(await queue.replay(resolve)).toEqual([]);
+    return a;
+  };
+  expect(await unlessStuck(queue.replay(resolve))).toHaveLength(1);
+  expect(await a.count()).toBe(1);
+});
+
+it("lets a resolver wait for a replay that was already waiting behind its own", async () => {
+  const { queue, a, b } = await openTwo();
+  for (const { id } of [a, b]) queue.enqueue(id, { adds: [row(1)] });
+  const outer = queue.replay(async (id) => {
+    if (id === a.id) await queue.replay(b);
+    return id === a.id ? a : b;
+  });
+  const waiting = queue.replay(b);
+  expect(await unlessStuck(outer)).toHaveLength(1);
+  expect(await waiting).toEqual([]);
+  expect([await a.count(), await b.count(), queue.size()]).toEqual([1, 1, 0]);
 });

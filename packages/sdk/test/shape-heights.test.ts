@@ -35,6 +35,7 @@ async function openRemote(protocol: "wfs" | "geoservices") {
   const sent: string[] = [];
   const client = createHonua({
     fetch: async (_input, init) => {
+      if (init?.method !== "POST") return Response.json({ objectIdField: "OBJECTID" });
       sent.push(String(init?.body));
       return Response.json({ updateResults: [{ objectId: 1, success: true }] });
     },
@@ -142,4 +143,65 @@ it("keeps heights and measures in memory and in the offline queue", async () => 
   queue.enqueue("pipes", { updates: [edited(PIPE)] });
   await queue.replay(source);
   expect((await source.query()).features[0].geometry).toEqual(PIPE);
+});
+
+describe("a GeoServices layer with measures", () => {
+  const RIVER: Geometry = { type: "LineString", coordinates: LINE };
+  const ROUTE: Geometry = { type: "Point", coordinates: [1, 2] };
+
+  /** GeoJSON has no place for measures, so the layer sends its shapes without them. */
+  async function openMeasured(layer: object = { hasM: true }) {
+    const saved: Record<string, any>[] = [];
+    const reads: string[] = [];
+    const client = createHonua({
+      retries: 0,
+      fetch: async (input, init) => {
+        const address = new URL(String(input));
+        if (address.pathname.endsWith("/applyEdits")) {
+          const updates = JSON.parse(new URLSearchParams(String(init?.body)).get("updates")!);
+          saved.push(...updates);
+          return Response.json({
+            updateResults: updates.map(({ attributes }: { attributes: { OBJECTID: number } }) => ({
+              objectId: attributes.OBJECTID,
+              success: true,
+            })),
+          });
+        }
+        if (!address.pathname.endsWith("/query")) return Response.json({ objectIdField: "OBJECTID", ...layer });
+        reads.push(address.searchParams.get("where")!);
+        const features = [RIVER, ROUTE].map((geometry, i) => ({ ...edited(geometry), id: i + 1 }));
+        return Response.json({ type: "FeatureCollection", features, exceededTransferLimit: false });
+      },
+    });
+    const source = await client.open("https://gis.example.org/rest/services/a/FeatureServer/0");
+    return { source, saved, reads };
+  }
+
+  it("keeps them when a row is read, edited and saved", async () => {
+    const { source, saved } = await openMeasured();
+    const { features } = await source.query();
+    await source.applyEdits({ updates: features.map((row) => ({ ...row, properties: { name: "Main" } })) });
+    expect(saved).toEqual([1, 2].map((OBJECTID) => ({ attributes: { name: "Main", OBJECTID } })));
+  });
+
+  it("refuses a changed shape that would erase them, and sends nothing", async () => {
+    const { source, saved } = await openMeasured();
+    const moved = edited({ type: "LineString", coordinates: [[9, 9, 9], LINE[1]] });
+    await expect(source.applyEdits({ updates: [moved] })).rejects.toThrow(/measures \(M\).*erase/);
+    expect(saved).toEqual([]);
+  });
+
+  it("saves a changed shape that has its measures", async () => {
+    const { source, saved, reads } = await openMeasured();
+    await source.applyEdits({ updates: [edited(PIPE)] });
+    expect(saved[0].geometry).toMatchObject({ hasZ: true, hasM: true });
+    expect(reads).toEqual([]);
+  });
+
+  it("saves the shapes of a layer without measures as they are", async () => {
+    const { source, saved, reads } = await openMeasured({ hasM: false });
+    await source.applyEdits({ updates: [edited(RIVER)] });
+    expect(saved[0].geometry.paths).toEqual([LINE]);
+    expect(reads).toEqual([]);
+  });
 });

@@ -192,6 +192,14 @@ async function countBehind(
   return (await readPage(matches, ctx, { countOnly: true })).total;
 }
 
+const rowsChanged = () =>
+  new HonuaValidationError(
+    "The matching rows changed during the read: fewer are left than were counted. Read them again",
+    {
+      code: "honua.query.rows_changed",
+    },
+  );
+
 async function readPage<P extends Record<string, unknown>>(
   query: HonuaQuery,
   ctx: PageContext,
@@ -221,6 +229,8 @@ async function readPage<P extends Record<string, unknown>>(
   const isSharedLimit = ctx.protocol === "odata" && query.limit !== undefined;
   const wanted = isSharedLimit ? { ...query, limit: Math.max(0, query.limit - delivered) } : query;
   const { offset, truncated, nextOffset } = continuation(payload, wanted, { link, received, matched });
+  const wasCountedBefore = state.matched !== undefined && !link && !isMarked(payload);
+  if (truncated && !received && wasCountedBefore) throw rowsChanged();
   const crs = resultCrs(query, { protocol: ctx.protocol, id: ctx.id }, namedCrs({ payload, contentCrs, rows }));
   const result = makeQueryResult({ ...meta, crs }, { features, truncated, nextOffset });
   const track = state.track ?? trackPages(offset);

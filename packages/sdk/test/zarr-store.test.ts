@@ -24,6 +24,7 @@ function serve(files: Readonly<Record<string, object | Uint8Array>>, missing = 4
       requested.push(address.href);
       const file = files[address.pathname.replace("/a.zarr/", "")];
       if (!file) return new Response("", { status: missing });
+      if (file instanceof Response) return file.clone();
       return file instanceof Uint8Array ? new Response(Uint8Array.from(file)) : Response.json(file);
     },
   });
@@ -83,8 +84,24 @@ describe("a chunk that the store leaves out", () => {
     await expect(store.readChunk(path, coords)).rejects.toThrow(HonuaHttpError);
   });
 
-  it("is an error when the server refuses it", async () => {
-    const store = await openZarrStore(serve({ ".zarray": ARRAY }, 403).client, STORE);
+  it("is null where the storage answers 403 for every missing file", async () => {
+    const { client, requested } = serve({ ".zarray": ARRAY }, 403);
+    const store = await openZarrStore(client, STORE);
+    expect([await store.readChunk("", [0]), await store.readChunk("", [1])]).toEqual([null, null]);
+    expect(requested.filter((address) => address.includes("absent"))).toHaveLength(1);
+  });
+
+  it("is an error when the storage refuses the chunk alone", async () => {
+    const { client } = serve({ ".zarray": ARRAY, "1": new Response("", { status: 403 }) });
+    const store = await openZarrStore(client, STORE);
+    await expect(store.readChunk("", [1])).rejects.toMatchObject({ status: 403 });
+  });
+
+  it("is an error once the sign-in has ended", async () => {
+    const files: Record<string, object> = { ".zarray": ARRAY };
+    const store = await openZarrStore(serve(files, 403).client, STORE);
+    expect(await store.readChunk("", [0])).toBeNull();
+    files[".zarray"] = new Response("", { status: 403 });
     await expect(store.readChunk("", [1])).rejects.toMatchObject({ status: 403 });
   });
 });

@@ -4,7 +4,9 @@ import { comparableCell, compareCells } from "./cell-value.js";
 import { type Answer, joinAnswers, opposite } from "./sql-answer.js";
 import type { FilterExpr, FilterValue } from "./types.js";
 
-const SAFE_FIELD_RE = /^[A-Za-z_][A-Za-z0-9_.-]*$/;
+const PLAIN_FIELD = /^[A-Za-z_][A-Za-z0-9_.-]*$/;
+/** Letters of every script, and the marks and joiners that some scripts need inside a word. */
+const SAFE_FIELD = /^[\p{L}\p{Nl}_][\p{L}\p{N}\p{M}\p{Pc}\p{Cf}.-]*$/u;
 
 export const filter = {
   eq(field: string, value: FilterValue): FilterExpr {
@@ -56,10 +58,10 @@ export const filter = {
 } as const;
 
 function quoteField(field: string, dialect: "sql" | "cql2"): string {
-  if (!SAFE_FIELD_RE.test(field)) {
+  if (!SAFE_FIELD.test(field)) {
     throw new Error(`Invalid filter field name: "${field}"`);
   }
-  return dialect === "sql" ? `"${field}"` : field;
+  return dialect === "sql" || !PLAIN_FIELD.test(field) ? `"${field}"` : field;
 }
 
 function sqlLiteral(value: FilterValue): string {

@@ -1952,7 +1952,7 @@
   {
     "name": "A chunk that a store leaves out is an error",
     "file": "packages/sdk/src/zarr/store.ts",
-    "search": "if (array && isMissing(error) && hasChunk(array, coords)) return null;",
+    "search": "if (mayBeLeftOut && isMissing(error)) return null;",
     "replacement": "",
     "test": {
       "file": "packages/sdk/test/zarr-store.test.ts",
@@ -2177,6 +2177,166 @@
     "test": {
       "file": "packages/ui/test/declaration-order.test.ts",
       "name": "declares the map element the same way in whatever order the compiler reads the shapes"
+    }
+  },
+  {
+    "name": "Saving an unchanged shape erases its measures",
+    "file": "packages/sdk/src/layer-description.ts",
+    "search": "hasMeasures: layer.hasM",
+    "replacement": "hasMeasures: false",
+    "test": {
+      "file": "packages/sdk/test/shape-heights.test.ts",
+      "name": "a GeoServices layer with measures keeps them when a row is read, edited and saved"
+    }
+  },
+  {
+    "name": "A changed shape erases its measures without a word",
+    "file": "packages/sdk/src/measured-shapes.ts",
+    "search": "if (!atRisk.has(update)) return update;",
+    "replacement": "if (!atRisk.has(update) || !shapes.has(coordinatesOf(update))) return update;",
+    "test": {
+      "file": "packages/sdk/test/shape-heights.test.ts",
+      "name": "a GeoServices layer with measures refuses a changed shape that would erase them, and sends nothing"
+    }
+  },
+  {
+    "name": "The mask of a further page hides the picture",
+    "file": "packages/sdk/src/cog-picture.ts",
+    "search": "if (!(role & (TRANSPARENCY_MASK | REDUCED_COPY))) break;",
+    "replacement": "if (!(role & (TRANSPARENCY_MASK | REDUCED_COPY))) continue;",
+    "test": {
+      "file": "packages/sdk/test/raster-corpus.test.ts",
+      "name": "a further page of the file keeps its mask"
+    }
+  },
+  {
+    "name": "The smaller copy of a further page is drawn for the picture",
+    "file": "packages/sdk/src/cog-picture.ts",
+    "search": "if (!(role & (TRANSPARENCY_MASK | REDUCED_COPY))) break;",
+    "replacement": "if (!(role & (TRANSPARENCY_MASK | REDUCED_COPY))) continue;",
+    "test": {
+      "file": "packages/sdk/test/raster-corpus.test.ts",
+      "name": "a further page of the file keeps its smaller copy"
+    }
+  },
+  {
+    "name": "A static catalog is read without end",
+    "file": "packages/sdk/src/cloud-native/catalog.ts",
+    "search": "state.visited.size >= state.maxDocuments",
+    "replacement": "false",
+    "test": {
+      "file": "packages/sdk/test/static-catalog.test.ts",
+      "name": "stops reading a catalog without end"
+    }
+  },
+  {
+    "name": "A geofence misses a re-entry after a stream reset",
+    "file": "packages/sdk/src/geofences.ts",
+    "search": "if (delta.kind === \"reset\") for",
+    "replacement": "if (delta.kind === \"reset\" && !features) for",
+    "test": {
+      "file": "packages/sdk/test/geofence-zones.test.ts",
+      "name": "tells of a feature that is in a zone again after the stream missed changes"
+    }
+  },
+  {
+    "name": "A chunk that hides behind status 403 is an error",
+    "file": "packages/sdk/src/zarr/store.ts",
+    "search": "return !hidesMissing;",
+    "replacement": "return true;",
+    "test": {
+      "file": "packages/sdk/test/zarr-store.test.ts",
+      "name": "a chunk that the store leaves out is null where the storage answers 403 for every missing file"
+    }
+  },
+  {
+    "name": "A refused chunk counts as left out",
+    "file": "packages/sdk/src/zarr/store.ts",
+    "search": "return !hidesMissing;",
+    "replacement": "return false;",
+    "test": {
+      "file": "packages/sdk/test/zarr-store.test.ts",
+      "name": "a chunk that the store leaves out is an error when the storage refuses the chunk alone"
+    }
+  },
+  {
+    "name": "Chunks count as left out after the sign-in has ended",
+    "file": "packages/sdk/src/zarr/store.ts",
+    "search": "hidesMissing = refusesAbsent && (await statusOf(metadataFile)) === 200;",
+    "replacement": "hidesMissing = refusesAbsent;",
+    "test": {
+      "file": "packages/sdk/test/zarr-store.test.ts",
+      "name": "a chunk that the store leaves out is an error once the sign-in has ended"
+    }
+  },
+  {
+    "name": "A batch is sent again after a nested replay left its outcome unknown",
+    "file": "packages/sdk/src/offline/replay.ts",
+    "search": "  // A replay that ran while the source was opened can have changed the batch.\n  if (batch.needsReconciliation) indeterminateEdit();",
+    "replacement": "",
+    "test": {
+      "file": "packages/sdk/test/replay-order.test.ts",
+      "name": "does not send a batch whose outcome a nested replay left unknown"
+    }
+  },
+  {
+    "name": "A joiner is refused in an OData name",
+    "file": "packages/sdk/src/odata/codec.ts",
+    "search": "^(?:\\$it\\/)?[\\p{L}\\p{Nl}_][\\p{L}\\p{N}\\p{M}\\p{Pc}\\p{Cf}]*",
+    "replacement": "^(?:\\$it\\/)?[\\p{L}\\p{Nl}_][\\p{L}\\p{N}\\p{M}\\p{Pc}]*",
+    "test": {
+      "file": "packages/sdk/test/odata-filter.test.ts",
+      "name": "a field name with a joiner is accepted by OData: क्‍ष"
+    }
+  },
+  {
+    "name": "A joiner is refused in a SQL or CQL2 name",
+    "file": "packages/sdk/src/filter.ts",
+    "search": "\\p{M}\\p{Pc}\\p{Cf}.-]",
+    "replacement": "\\p{M}.-]",
+    "test": {
+      "file": "packages/sdk/test/odata-filter.test.ts",
+      "name": "a field name with a joiner is accepted in quotes by SQL and CQL2: क्‍ष"
+    }
+  },
+  {
+    "name": "Rows deleted during a read look like a server that repeats a page",
+    "file": "packages/sdk/src/protocols-pages.ts",
+    "search": "if (truncated && !received && wasCountedBefore) throw rowsChanged();",
+    "replacement": "if (!ctx && !received && wasCountedBefore) throw rowsChanged();",
+    "test": {
+      "file": "packages/sdk/test/page-signals.test.ts",
+      "name": "says that the rows changed when some are deleted while a silent layer is read"
+    }
+  },
+  {
+    "name": "A resolver that waits for another replay hangs",
+    "file": "packages/sdk/src/offline/replay.ts",
+    "search": "const line = lines[lines.length - 1];",
+    "replacement": "const line = lines[0];",
+    "test": {
+      "file": "packages/sdk/test/replay-order.test.ts",
+      "name": "lets a resolver wait for the replay of another source, and then sends its own batch"
+    }
+  },
+  {
+    "name": "A resolver that waits for its own replay hangs",
+    "file": "packages/sdk/src/offline/replay.ts",
+    "search": "if (asking && isSameRequest(asking, request)) return Promise.resolve([]);",
+    "replacement": "",
+    "test": {
+      "file": "packages/sdk/test/replay-order.test.ts",
+      "name": "does not wait for itself when a resolver asks for the same replay"
+    }
+  },
+  {
+    "name": "A resolver that waits for a replay behind its own hangs",
+    "file": "packages/sdk/src/offline/replay.ts",
+    "search": "other.line === line || other.hasStarted",
+    "replacement": "other.line !== undefined",
+    "test": {
+      "file": "packages/sdk/test/replay-order.test.ts",
+      "name": "lets a resolver wait for a replay that was already waiting behind its own"
     }
   }
 ]

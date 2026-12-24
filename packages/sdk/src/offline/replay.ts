@@ -81,13 +81,20 @@ interface ReplayedQueue {
   readonly storageKey: string;
 }
 
-interface ReplayRequest extends ReplayedQueue {
+interface RequestedReplay extends ReplayedQueue {
   readonly resolveSource: OfflineSourceResolver;
   readonly options: ReplayOptions;
 }
 
-async function openSource({ client, resolveSource }: ReplayRequest, sourceId: string): Promise<HonuaSource<any>> {
-  const source = typeof resolveSource === "function" ? await resolveSource(sourceId) : resolveSource;
+interface ReplayRequest extends RequestedReplay {
+  /** Let a resolver open its source, and the replays that start meanwhile finish. */
+  readonly whileOpening: <T>(open: () => Promise<T> | T) => Promise<T>;
+}
+
+async function openSource(request: ReplayRequest, sourceId: string): Promise<HonuaSource<any>> {
+  const { client, resolveSource, whileOpening } = request;
+  const source =
+    typeof resolveSource === "function" ? await whileOpening(() => resolveSource(sourceId)) : resolveSource;
   if (source.id !== sourceId) {
     throw new HonuaValidationError("Offline source ID mismatch. Reconcile legacy queue entries before replay.");
   }
@@ -129,12 +136,16 @@ interface BatchOutcome {
   readonly removedMeanwhile?: boolean;
 }
 
-async function replayBatch(record: BatchRecord, request: ReplayRequest): Promise<BatchOutcome> {
-  const { key, batch } = record;
+async function replayBatch(found: BatchRecord, request: ReplayRequest): Promise<BatchOutcome> {
+  const { key } = found;
   const { records } = request;
+  if (found.batch.needsReconciliation) indeterminateEdit();
+  const source = await openSource(request, found.batch.sourceId);
+  const batch = records.read(key);
+  if (batch?.id !== found.batch.id) return { removedMeanwhile: true };
+  // A replay that ran while the source was opened can have changed the batch.
   if (batch.needsReconciliation) indeterminateEdit();
-  const source = await openSource(request, batch.sourceId);
-  if (!isQueued(records, record)) return { removedMeanwhile: true };
+  const record = { key, batch };
   const result = await sendBatch(source, record, request);
   const idField = sourceAccess(source)?.objectIdField?.() ?? DEFAULT_ID_FIELD;
   const assignedIds = linkCreatedFeatures(record, result, { records, idField });
@@ -184,30 +195,75 @@ function withReplayLock<T>(storageKey: string, options: ReplayOptions, run: () =
   return locks.request(`${storageKey}:replay`, { signal: options.signal }, run) as Promise<T>;
 }
 
-const isSameRequest = (a: ReplayRequest, b: ReplayRequest): boolean =>
+const isSameRequest = (a: RequestedReplay, b: RequestedReplay): boolean =>
   a.resolveSource === b.resolveSource &&
   a.options.signal === b.options.signal &&
   (a.options.rollbackOnFailure ?? true) === (b.options.rollbackOnFailure ?? true);
 
-/** Replays with other sources or options run one after another. A repeated call shares the replay under way. */
+/** Replays that run one after another. */
+interface Line {
+  last: Promise<void>;
+}
+
+interface UnfinishedReplay {
+  readonly request: RequestedReplay;
+  readonly line: Line;
+  readonly done: ReturnType<Replay>;
+  hasStarted: boolean;
+}
+
+/**
+ * Replays with other sources or options run one after another. A repeated call shares the replay under way. A resolver
+ * may wait for another replay: while it opens its source, its own replay sends nothing and lets that one run.
+ */
 export function createReplay(queue: ReplayedQueue): Replay {
-  const unfinished: { readonly request: ReplayRequest; readonly done: ReturnType<Replay> }[] = [];
-  let last: Promise<void> = Promise.resolve();
+  const unfinished: UnfinishedReplay[] = [];
+  /** The last line is the one of the resolver that is at work, or the only one. */
+  const lines: Line[] = [{ last: Promise.resolve() }];
+  let asking: RequestedReplay | undefined;
+
+  async function whileOpening<T>(request: RequestedReplay, open: () => Promise<T> | T): Promise<T> {
+    const line: Line = { last: Promise.resolve() };
+    lines.push(line);
+    try {
+      asking = request;
+      const opened = open();
+      asking = undefined;
+      return await opened;
+    } finally {
+      asking = undefined;
+      for (let ended: Promise<void> | undefined; ended !== line.last; ) {
+        ended = line.last;
+        await ended;
+      }
+      lines.pop();
+    }
+  }
+
   // Register the replay before its resolver runs: the resolver can call flush() itself.
   return (resolveSource, options = {}) => {
     const request = { ...queue, resolveSource, options };
-    const same = unfinished.find((other) => isSameRequest(other.request, request));
+    // A resolver that waited for its own replay would never end. That replay goes on after the resolver.
+    if (asking && isSameRequest(asking, request)) return Promise.resolve([]);
+    const line = lines[lines.length - 1];
+    // One that waits in an earlier line starts only after the resolver at work, which may be the caller.
+    const isShared = (other: UnfinishedReplay) => other.line === line || other.hasStarted;
+    const same = unfinished.find((other) => isShared(other) && isSameRequest(other.request, request));
     if (same) return same.done;
-    const run = () => drain(request);
-    const start = () => (queue.records.shared ? withReplayLock(queue.storageKey, options, run) : run());
-    const done = untilCancelled(last, options.signal).then(start);
-    const replay = { request, done };
+    const isLocked = lines.length > 1;
+    const run = () => {
+      replay.hasStarted = true;
+      return drain({ ...request, whileOpening: (open) => whileOpening(request, open) });
+    };
+    const start = () => (queue.records.shared && !isLocked ? withReplayLock(queue.storageKey, options, run) : run());
+    const done = untilCancelled(line.last, options.signal).then(start);
+    const replay: UnfinishedReplay = { request, line, done, hasStarted: false };
     const finish = () => {
       unfinished.splice(unfinished.indexOf(replay), 1);
     };
     // A cancelled replay can end before the one that it waited for. Results are not kept for the next replay.
-    const earlier = last;
-    last = done.then(finish, finish).then(() => earlier);
+    const earlier = line.last;
+    line.last = done.then(finish, finish).then(() => earlier);
     unfinished.push(replay);
     return replay.done;
   };
