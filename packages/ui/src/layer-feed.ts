@@ -1,4 +1,4 @@
-import { HonuaCapabilityNotSupportedError, filter } from "@honua/sdk";
+import { HonuaCapabilityNotSupportedError, filter, isHonuaError } from "@honua/sdk";
 import type { FilterExpr, HonuaSource, SourceField, SourceMetadata } from "@honua/sdk";
 import { type SourceAggregationResult, createSourceAggregationProvider } from "@honua/sdk/analytics";
 import {
@@ -193,9 +193,21 @@ export class LayerFeed {
 
   /** A Layer can be read without its description, for example when only its rows are public. */
   async #describe(): Promise<SourceMetadata | null> {
-    this.#described ??= this.#source.inspect({ signal: this.#signal, stream: false }).catch(() => null);
-    this.#metadata = await this.#described;
+    this.#described ??= this.#askForDescription();
+    this.#metadata = (await this.#described) ?? this.#metadata;
     return this.#metadata;
+  }
+
+  /** The next load asks again for what is missing for now. A source knows itself when its Layer has no fields. */
+  async #askForDescription(): Promise<SourceMetadata | null> {
+    try {
+      const metadata = await this.#source.inspect({ signal: this.#signal, stream: false });
+      if (!metadata.fields.length) this.#described = null;
+      return metadata;
+    } catch (error) {
+      if (isHonuaError(error) && error.retryable) this.#described = null;
+      return null;
+    }
   }
 
   /** A scope that cannot be asked for still puts the load before it out of date. */
