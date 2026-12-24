@@ -171,11 +171,11 @@ it("does not ask again when reading the reply fails", async () => {
 });
 
 it.each(
-  REPLY_DELAYS.flatMap((delayMs): [string, number, Step, number][] => [
-    ["does not answer", delayMs, "hang", 0],
-    ["stops halfway through its reply", delayMs, "half-hang", 1],
+  REPLY_DELAYS.flatMap((delayMs): [string, number, { step: Step; replyCount: number }][] => [
+    ["does not answer", delayMs, { step: "hang", replyCount: 0 }],
+    ["stops halfway through its reply", delayMs, { step: "half-hang", replyCount: 1 }],
   ]),
-)("ends at the timeout when the server %s, %i ms late", async (_what, delayMs, step, replyCount) => {
+)("ends at the timeout when the server %s, %i ms late", async (_what, delayMs, { step, replyCount }) => {
   server = scriptFetch([step, OK], delayMs);
   const call = ask({ timeoutMs: 1_000 });
   await vi.advanceTimersByTimeAsync(delayMs);
@@ -202,12 +202,12 @@ it("sends nothing when it is cancelled before the request", async () => {
 });
 
 it.each(
-  REPLY_DELAYS.flatMap((delayMs): [string, number, Step[], { replyCount: number; pauseMs?: number }][] => [
-    ["while waiting for the reply", delayMs, ["hang"], { replyCount: 0 }],
-    ["while reading the reply", delayMs, ["half-hang"], { replyCount: 1 }],
-    ["between two attempts", delayMs, [rateLimited("5"), OK], { replyCount: 1, pauseMs: 5_000 }],
+  REPLY_DELAYS.flatMap((delayMs): [string, number, { steps: Step[]; replyCount: number; pauseMs?: number }][] => [
+    ["while waiting for the reply", delayMs, { steps: ["hang"], replyCount: 0 }],
+    ["while reading the reply", delayMs, { steps: ["half-hang"], replyCount: 1 }],
+    ["between two attempts", delayMs, { steps: [rateLimited("5"), OK], replyCount: 1, pauseMs: 5_000 }],
   ]),
-)("stops at once when cancelled %s, %i ms late", async (_when, delayMs, steps, { replyCount, pauseMs }) => {
+)("stops at once when cancelled %s, %i ms late", async (_when, delayMs, { steps, replyCount, pauseMs }) => {
   const controller = new AbortController();
   server = scriptFetch(steps, delayMs);
   const call = ask({}, { signal: controller.signal });

@@ -10,18 +10,23 @@ export interface ScriptedFetch {
 
 const encoder = new TextEncoder();
 
-/** A body whose first half has arrived. The rest never comes, or the connection drops. */
-function halfBody(isDropped: boolean, signal?: AbortSignal | null): ReadableStream<Uint8Array> {
-  return new ReadableStream({
+const FIRST_HALF = encoder.encode('{"half":');
+
+/** A body whose second half never comes. */
+const stalledBody = (signal?: AbortSignal | null) =>
+  new ReadableStream<Uint8Array>({
     start(controller) {
-      controller.enqueue(encoder.encode('{"half":'));
+      controller.enqueue(FIRST_HALF);
       signal?.addEventListener("abort", () => controller.error(signal.reason), { once: true });
     },
-    pull(controller) {
-      if (isDropped) controller.error(new TypeError("terminated"));
-    },
   });
-}
+
+/** A body whose connection drops after its first half. */
+const droppedBody = () =>
+  new ReadableStream<Uint8Array>({
+    start: (controller) => controller.enqueue(FIRST_HALF),
+    pull: (controller) => controller.error(new TypeError("terminated")),
+  });
 
 const never = (signal?: AbortSignal | null) =>
   new Promise<never>((_resolve, reject) => {
@@ -30,7 +35,8 @@ const never = (signal?: AbortSignal | null) =>
 
 function replyTo(step: Step, signal?: AbortSignal | null): Response {
   if (step === "reset") throw new TypeError("fetch failed");
-  if (step === "half-hang" || step === "half-reset") return new Response(halfBody(step === "half-reset", signal));
+  if (step === "half-hang") return new Response(stalledBody(signal));
+  if (step === "half-reset") return new Response(droppedBody());
   const { status = 200, headers, body = {} } = step as Exclude<Step, string>;
   const text = typeof body === "string" ? body : JSON.stringify(body);
   return new Response(text, { status, headers: { "Content-Type": "application/json", ...headers } });
