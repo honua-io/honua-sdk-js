@@ -35,7 +35,8 @@ export interface ZarrStore {
   readonly arrays: Readonly<Record<string, ZarrArrayMetadata>>;
   /**
    * The stored bytes of one chunk, or null when the store leaves the chunk out because every value in it is the
-   * array's `fillValue`.
+   * array's `fillValue`. Storage that answers 403 for a missing file gives an error, because a sign-in that ended looks
+   * the same.
    */
   readChunk(
     arrayPath: string,

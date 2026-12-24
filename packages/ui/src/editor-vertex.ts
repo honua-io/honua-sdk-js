@@ -5,7 +5,10 @@ import type { Geometry, LineString, Point, Polygon, Position } from "geojson";
 import { btnHtml, formatLabel } from "./format.js";
 
 export type Coord2D = readonly [number, number];
-/** A place for a vertex. A height and a measure can follow; without them a vertex keeps those it has. */
+/**
+ * A place for a vertex. A height and a measure can follow; without them a vertex keeps those it has. A shape without
+ * them stays without.
+ */
 export type VertexPosition = readonly [number, number, ...number[]];
 export type SnapTarget = Coord2D | QueryFeature | Geometry;
 export type EditableGeometry = Point | LineString | Polygon;
@@ -190,11 +193,12 @@ export function serializeDateFields(
   return out;
 }
 
-/** An integer that a number would round stays text, as it is in the rows of a source. */
-function fromNumberInput(text: string): unknown {
+/** An integer that a number would round stays text, as it is in the rows of a source. A stored double stays a number. */
+function fromNumberInput(text: string, stored: unknown): unknown {
   if (text === "") return null;
   const value = Number(text);
-  return INTEGER.test(text) && !Number.isSafeInteger(value) ? text : value;
+  const isDouble = typeof stored === "number" && !Number.isSafeInteger(stored);
+  return INTEGER.test(text) && !Number.isSafeInteger(value) && !isDouble ? text : value;
 }
 
 /** The choice with the type of its option, or that of the stored value when the options are numbers written as text. */
@@ -204,7 +208,7 @@ function fromSelect(text: string, { options }: EditorFieldSchema, stored: unknow
   if (text === "") return holdsNumbers ? null : text;
   const chosen = values.find((value) => String(value) === text) ?? text;
   return holdsNumbers && typeof chosen === "string" && Number.isFinite(Number(chosen))
-    ? fromNumberInput(chosen)
+    ? fromNumberInput(chosen, stored)
     : chosen;
 }
 
@@ -214,7 +218,7 @@ export function parseFieldInput(
   baseVal: unknown,
 ): unknown {
   if (field?.type === "boolean") return (el as HTMLInputElement).checked;
-  if (field?.type === "number") return fromNumberInput(el.value);
+  if (field?.type === "number") return fromNumberInput(el.value, baseVal);
   if (field?.type === "select") return fromSelect(el.value, field, baseVal);
   return field?.type === "date" ? fromDateInput(el.value, baseVal) : el.value;
 }

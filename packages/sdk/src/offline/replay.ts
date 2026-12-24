@@ -1,6 +1,7 @@
 import { INDETERMINATE_EDIT, indeterminateEdit, isLostReply, verifyReceipt } from "../edit-receipts.js";
 import { HonuaValidationError, isHonuaError } from "../errors.js";
 import { sourceAccess } from "../http.js";
+import { untilCancelled } from "../server-description.js";
 import type { EditResult, FeatureEdits, HonuaClient, HonuaSource } from "../types.js";
 import { followAssignedIds, linkCreatedFeatures } from "./assigned-ids.js";
 import { requireOwnSource } from "./owner.js";
@@ -169,7 +170,7 @@ async function drain(request: ReplayRequest): Promise<readonly ReplayedBatch[]> 
     } catch (error) {
       if (stopsReplay(error, options.signal)) throw error;
       failures.push(error);
-      heldRows.hold(batch);
+      if (isQueued(records, { key, batch })) heldRows.hold(batch);
     }
   }
   if (failures.length) throw failures[0];
@@ -191,6 +192,7 @@ const isSameRequest = (a: ReplayRequest, b: ReplayRequest): boolean =>
 /** Replays with other sources or options run one after another. A repeated call shares the replay under way. */
 export function createReplay(queue: ReplayedQueue): Replay {
   const unfinished: { readonly request: ReplayRequest; readonly done: ReturnType<Replay> }[] = [];
+  let last: Promise<unknown> = Promise.resolve();
   // Register the replay before its resolver runs: the resolver can call flush() itself.
   return (resolveSource, options = {}) => {
     const request = { ...queue, resolveSource, options };
@@ -198,11 +200,9 @@ export function createReplay(queue: ReplayedQueue): Replay {
     if (same) return same.done;
     const run = () => drain(request);
     const start = () => (queue.records.shared ? withReplayLock(queue.storageKey, options, run) : run());
-    const earlier = unfinished.at(-1)?.done ?? Promise.resolve();
-    const replay = {
-      request,
-      done: earlier.then(start, start).finally(() => unfinished.splice(unfinished.indexOf(replay), 1)),
-    };
+    const done = untilCancelled(last, options.signal).then(start);
+    const replay = { request, done };
+    last = Promise.allSettled([last, done.finally(() => unfinished.splice(unfinished.indexOf(replay), 1))]);
     unfinished.push(replay);
     return replay.done;
   };

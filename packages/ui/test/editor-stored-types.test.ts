@@ -67,6 +67,10 @@ describe("a number", () => {
     expect(saved).toBe("9007199254740995");
   });
 
+  it("stays a number in a field of large decimal numbers", async () => {
+    expect((await saveTyped({ type: "number" }, 1e20, "200000000000000000000")).saved).toBe(2e20);
+  });
+
   it.each([
     ["42", 42],
     ["-1.5", -1.5],

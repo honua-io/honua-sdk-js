@@ -2,8 +2,9 @@ import type { Feature, Geometry } from "geojson";
 import { HonuaValidationError } from "../errors.js";
 import type { FilterExpr } from "../types.js";
 
-/** A property of the entity, or a path to one, such as `Address/City`. */
-const PROPERTY_PATH = /^[\p{L}\p{Nl}_][\p{L}\p{N}\p{M}_]*(?:[/.][\p{L}\p{Nl}_][\p{L}\p{N}\p{M}_]*)*$/u;
+/** A property of the entity, or a path to one, such as `Address/City`, `$it/Name` or `Items/$count`. */
+const PROPERTY_PATH =
+  /^(?:\$it\/)?[\p{L}\p{Nl}_][\p{L}\p{N}\p{M}_]*(?:[/.][\p{L}\p{Nl}_][\p{L}\p{N}\p{M}_]*)*(?:\/\$count)?$/u;
 
 function requireProperty(name: string): string {
   if (!PROPERTY_PATH.test(name)) throw new HonuaValidationError(`Invalid OData property name: "${name}"`);
@@ -49,6 +50,7 @@ export function compileODataFilter(expr: FilterExpr): string {
     case "lt":
     case "lte": {
       const map = { gt: "gt", gte: "ge", lt: "lt", lte: "le" } as const;
+      if (expr.per) requireProperty(expr.per);
       const comparison = `${expr.field} ${map[expr.op]} ${odataLiteral(expr.value)}`;
       return expr.per ? `(${expr.per} gt 0 and ${comparison} mul ${expr.per})` : comparison;
     }

@@ -1582,7 +1582,7 @@
   {
     "name": "The number field of the editor rounds a large id",
     "file": "packages/ui/src/editor-vertex.ts",
-    "search": "INTEGER.test(text) && !Number.isSafeInteger(value) ? text : value",
+    "search": "INTEGER.test(text) && !Number.isSafeInteger(value) && !isDouble ? text : value",
     "replacement": "value",
     "test": {
       "file": "packages/ui/test/editor-stored-types.test.ts",
@@ -1686,7 +1686,7 @@
     "replacement": "",
     "test": {
       "file": "packages/sdk/test/odata-filter.test.ts",
-      "name": "an OData filter refuses text that is not a property name in 'eq'"
+      "name": "an OData filter refuses text that is not a property name in {\"op\":\"eq\",\"field\":\"a eq 1 or b\",\"value\":2}"
     }
   }
 ]

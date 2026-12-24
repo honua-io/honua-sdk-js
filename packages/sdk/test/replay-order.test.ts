@@ -1,4 +1,4 @@
-import { createHonua } from "@honua/sdk";
+import { HonuaAbortError, HonuaValidationError, createHonua } from "@honua/sdk";
 import { createOfflineQueue } from "@honua/sdk/offline";
 import { expect, it, vi } from "vitest";
 
@@ -35,6 +35,39 @@ it("uses the options of each call", async () => {
   const cancelled = queue.replay(a, { rollbackOnFailure: false });
   await Promise.allSettled([cancelled, queue.replay(a)]);
   expect(send.mock.calls.map(([, options]) => options?.rollbackOnFailure)).toEqual([false, true]);
+});
+
+it("gives up a replay that is cancelled while it waits for another", async () => {
+  const { queue, a, b } = await openTwo();
+  for (const { id } of [a, b]) queue.enqueue(id, { adds: [row(1)] });
+  let finish = () => {};
+  const finished = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  const send = a.applyEdits.bind(a);
+  a.applyEdits = async (...edits) => {
+    await finished;
+    return send(...edits);
+  };
+  const first = queue.replay(a);
+  await expect(queue.replay(b, { signal: AbortSignal.abort() })).rejects.toThrow(HonuaAbortError);
+  finish();
+  await first;
+  expect([await a.count(), await b.count(), queue.size()]).toEqual([1, 0, 1]);
+  await queue.replay(b);
+  expect(await b.count()).toBe(1);
+});
+
+it("sends a later change of the same row when the one before it was removed and failed", async () => {
+  const { queue, a } = await openTwo();
+  const first = queue.enqueue(a.id, { deletes: [1] });
+  queue.enqueue(a.id, { deletes: [1] });
+  const send = vi.spyOn(a, "applyEdits").mockImplementation(async () => {
+    queue.remove(first.id);
+    throw new HonuaValidationError("no");
+  });
+  await expect(queue.replay(a)).rejects.toThrow("no");
+  expect(send).toHaveBeenCalledTimes(2);
 });
 
 it("sends the other batches when one is removed while it is sent", async () => {
