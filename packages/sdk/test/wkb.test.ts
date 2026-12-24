@@ -99,6 +99,14 @@ it("decodes a geometry inside a larger buffer", () => {
   expect(decodeWkb(padded.subarray(4))).toEqual(point);
 });
 
+it("decodes an empty point without coordinates", () => {
+  const empty: Geometry = { type: "Point", coordinates: [Number.NaN, Number.NaN] };
+  const bytes = (geometry: Geometry) => writeWkb(geometry, { ...LAYOUTS["two dimensions"], littleEndian: true });
+  expect(decodeWkb(bytes(empty))).toEqual({ type: "Point", coordinates: [] });
+  const many: Geometry = { type: "MultiPoint", coordinates: [empty.coordinates, [1, 2]] };
+  expect(decodeWkb(bytes(many))).toEqual({ type: "MultiPoint", coordinates: [[1, 2]] });
+});
+
 it("refuses a geometry type it does not know", () => {
   expect(() => decodeWkb(new Uint8Array([1, UNKNOWN_TYPE, 0, 0, 0]))).toThrow(HonuaValidationError);
 });

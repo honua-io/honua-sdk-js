@@ -1,0 +1,51 @@
+import { createHonua } from "@honua/sdk";
+import { createOfflineQueue } from "@honua/sdk/offline";
+import { expect, it, vi } from "vitest";
+
+const row = (id: number) => ({ type: "Feature" as const, id, geometry: null, properties: {} });
+
+async function openTwo() {
+  const client = createHonua();
+  const queue = createOfflineQueue(client, { user: "ana", storage: null });
+  const [a, b] = await Promise.all(["a", "b"].map((id) => client.open({ id, features: [] })));
+  return { queue, a, b };
+}
+
+it("sends the batches of every source when their replays start at once", async () => {
+  const { queue, a, b } = await openTwo();
+  for (const { id } of [a, b]) queue.enqueue(id, { adds: [row(1)] });
+  const results = await Promise.all([a, b].map((source) => queue.replay(source)));
+  expect(results.map((batches) => batches.length)).toEqual([1, 1]);
+  expect([await a.count(), await b.count(), queue.size()]).toEqual([1, 1, 0]);
+});
+
+it("runs a replay after an earlier one that failed", async () => {
+  const { queue, a, b } = await openTwo();
+  for (const { id } of [a, b]) queue.enqueue(id, { adds: [row(1)] });
+  a.applyEdits = vi.fn().mockRejectedValue(new Error("no"));
+  const results = await Promise.allSettled([a, b].map((source) => queue.replay(source)));
+  expect(results.map(({ status }) => status)).toEqual(["rejected", "fulfilled"]);
+  expect(await b.count()).toBe(1);
+});
+
+it("uses the options of each call", async () => {
+  const { queue, a } = await openTwo();
+  queue.enqueue(a.id, { adds: [row(1)] });
+  const send = vi.spyOn(a, "applyEdits").mockRejectedValueOnce(new Error("no"));
+  const cancelled = queue.replay(a, { rollbackOnFailure: false });
+  await Promise.allSettled([cancelled, queue.replay(a)]);
+  expect(send.mock.calls.map(([, options]) => options?.rollbackOnFailure)).toEqual([false, true]);
+});
+
+it("sends the other batches when one is removed while it is sent", async () => {
+  const { queue, a } = await openTwo();
+  const first = queue.enqueue(a.id, { adds: [row(1)] });
+  queue.enqueue(a.id, { adds: [row(2)] });
+  const send = a.applyEdits.bind(a);
+  a.applyEdits = async (edits, options) => {
+    queue.remove(first.id);
+    return send(edits, options);
+  };
+  await queue.replay(a);
+  expect([await a.count(), queue.size()]).toEqual([2, 0]);
+});

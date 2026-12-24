@@ -26,6 +26,8 @@ export interface StreamTarget {
 
 /** What one connection hears. */
 interface Listener {
+  /** Anything arrived, even a part of a message. */
+  readonly heard: () => void;
   readonly opened: () => void;
   readonly message: (message: StreamMessage, secrets?: readonly string[]) => void;
   readonly retryAfter: (delayMs: number) => void;
@@ -37,6 +39,7 @@ interface Listener {
 const POLICY_VIOLATION = 1008;
 const SIGN_IN_ENDED = "The server ended the sign-in of the stream";
 const LONGEST_WAIT_MS = 30_000;
+const LONGEST_SILENCE_MS = 90_000;
 const LONGEST_TIMER_MS = 2 ** 31 - 1;
 
 /** Resolves after the delay, or at once when the signal aborts. */
@@ -53,14 +56,39 @@ function pause(delayMs: number, signal: AbortSignal): Promise<void> {
   });
 }
 
+interface SilenceWatch {
+  /** Aborts, with the error to report, once nothing arrived for too long. */
+  readonly signal: AbortSignal;
+  readonly heard: () => void;
+  readonly end: () => void;
+}
+
+/** A connection can die without a word to either side, so only the lack of messages tells. */
+function watchSilence({ url, options: { idleTimeoutMs = LONGEST_SILENCE_MS } }: StreamTarget): SilenceWatch {
+  const silent = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const end = () => clearTimeout(timer);
+  const giveUp = () =>
+    silent.abort(new HonuaNetworkError(`The stream sent nothing for ${idleTimeoutMs} milliseconds`, { url }));
+  const heard = () => {
+    end();
+    if (idleTimeoutMs > 0 && !silent.signal.aborted)
+      timer = setTimeout(giveUp, Math.min(LONGEST_TIMER_MS, idleTimeoutMs));
+  };
+  heard();
+  return { signal: silent.signal, heard, end };
+}
+
 interface OpenedEvents {
   readonly body: ReadableStream<Uint8Array>;
   readonly signal: AbortSignal;
   readonly request: RequestContext;
+  /** Anything arrived, even a part of a block. */
+  readonly heard: () => void;
 }
 
 /** Read the blocks of an event stream. An unfinished block at the end was never sent whole. */
-async function readBlocks({ body, signal, request }: OpenedEvents, onBlock: (block: string) => void) {
+async function readBlocks({ body, signal, request, heard }: OpenedEvents, onBlock: (block: string) => void) {
   const reader = body.getReader();
   const cancel = () => void reader.cancel().catch(() => {});
   signal.addEventListener("abort", cancel, { once: true });
@@ -70,6 +98,7 @@ async function readBlocks({ body, signal, request }: OpenedEvents, onBlock: (blo
     while (!signal.aborted) {
       const { done, value } = await reader.read();
       if (done) return;
+      heard();
       const blocks = (text + decoder.decode(value, { stream: true })).split(/\r?\n\r?\n/);
       text = blocks.pop() ?? "";
       requireReplySize(text.length, request);
@@ -111,9 +140,9 @@ async function listenToEvents({ url, transport, options, signal, cursor }: Strea
     await refuseOtherReply(response, request);
     listener.opened();
     const secrets = secretsIn(request.sentHeaders);
-    const heard: Listener = { ...listener, message: (message) => listener.message(message, secrets) };
+    const events: Listener = { ...listener, message: (message) => listener.message(message, secrets) };
     const { body } = response;
-    if (body) await readBlocks({ body, signal, request }, (block) => readBlock(block, heard));
+    if (body) await readBlocks({ body, signal, request, heard: listener.heard }, (block) => readBlock(block, events));
   });
 }
 
@@ -136,7 +165,11 @@ function listenToSocket(target: StreamTarget, listener: Listener): Promise<void>
   if (resumeFrom) address.searchParams.set("cursor", resumeFrom);
   return new Promise((resolve, reject) => {
     const socket = new WebSocket(address);
-    const disconnect = () => socket.close();
+    // A dead connection never confirms its end.
+    const disconnect = () => {
+      reject(signal.reason);
+      socket.close();
+    };
     signal.addEventListener("abort", disconnect, { once: true });
     let hasFailed = false;
     const fail = (error: unknown) => {
@@ -153,7 +186,12 @@ function listenToSocket(target: StreamTarget, listener: Listener): Promise<void>
       }
     };
     socket.addEventListener("open", () => hear(listener.opened));
-    socket.addEventListener("message", ({ data }) => hear(() => listener.message({ data: String(data) })));
+    socket.addEventListener("message", ({ data }) =>
+      hear(() => {
+        listener.heard();
+        listener.message({ data: String(data) });
+      }),
+    );
     socket.addEventListener("error", () => fail(new HonuaNetworkError("WebSocket stream error", { url })));
     socket.addEventListener("close", ({ code, wasClean }) => {
       signal.removeEventListener("abort", disconnect);
@@ -190,7 +228,21 @@ interface Progress {
 }
 
 /** One connection, from its request to its end. */
-function connect(target: StreamTarget, progress: Progress): Promise<void> {
+async function connect(target: StreamTarget, progress: Progress): Promise<void> {
+  const silence = watchSilence(target);
+  const signal = AbortSignal.any([target.signal, silence.signal]);
+  try {
+    await listen({ ...target, signal }, progress, silence.heard);
+  } catch (error) {
+    silence.signal.throwIfAborted();
+    throw error;
+  } finally {
+    silence.end();
+  }
+  silence.signal.throwIfAborted();
+}
+
+function listen(target: StreamTarget, progress: Progress, heard: () => void): Promise<void> {
   const { options, setState } = target;
   const isSocket = options.transport === "websocket" || (options.transport !== "sse" && /^wss?:/i.test(target.url));
   const read = createMessageReader();
@@ -203,6 +255,7 @@ function connect(target: StreamTarget, progress: Progress): Promise<void> {
     }
   };
   return (isSocket ? listenToSocket : listenToEvents)(target, {
+    heard,
     opened: () => deliver(() => setState({ state: "live" })),
     message: (message, secrets) => {
       const change = read(message, secrets);

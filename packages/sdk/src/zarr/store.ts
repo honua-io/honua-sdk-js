@@ -33,11 +33,15 @@ export interface ZarrStore {
   readonly format: 2 | 3;
   readonly metadata: Readonly<Record<string, unknown>>;
   readonly arrays: Readonly<Record<string, ZarrArrayMetadata>>;
+  /**
+   * The stored bytes of one chunk, or null when the store leaves the chunk out because every value in it is the
+   * array's `fillValue`.
+   */
   readChunk(
     arrayPath: string,
     coords: readonly number[],
     options?: { readonly signal?: AbortSignal },
-  ): Promise<Uint8Array>;
+  ): Promise<Uint8Array | null>;
 }
 
 function parseV2Array(path: string, raw: Record<string, unknown>, attrs?: Record<string, unknown>): ZarrArrayMetadata {
@@ -85,6 +89,18 @@ interface ZarrRequestOptions extends ZarrOpenOptions {
   readonly headers?: Readonly<Record<string, string>>;
 }
 
+const isMissing = (error: unknown): boolean => error instanceof HonuaHttpError && error.status === 404;
+
+/** Object storage answers 403 for a file that does not exist to a caller who may not list the files. */
+const mayBeMissing = (error: unknown): boolean =>
+  isMissing(error) || (error instanceof HonuaHttpError && error.status === 403);
+
+/** The address of a file in the store. The query of the store's address, such as a signature, belongs to each file. */
+function fileUrl(storeUrl: string, path: string): string {
+  const end = storeUrl.search(/[?#]|$/);
+  return `${trimTrailingSlashes(storeUrl.slice(0, end))}/${path}${storeUrl.slice(end)}`;
+}
+
 async function fetchJsonOrNull(
   transport: HttpTransport,
   url: string,
@@ -93,7 +109,7 @@ async function fetchJsonOrNull(
   try {
     return await transport.json<Record<string, unknown>>(url, { headers, signal });
   } catch (error) {
-    if (error instanceof HonuaHttpError && error.status === 404) return null;
+    if (mayBeMissing(error)) return null;
     throw error;
   }
 }
@@ -103,7 +119,7 @@ function buildChunkKey(coords: readonly number[], sep: string, prefix: string): 
   return `${prefix}${coords.join(sep)}`;
 }
 
-/** Fetch a single Zarr chunk by store address, array path and grid coordinates. */
+/** Fetch a single Zarr chunk by store address, array path and grid coordinates. A chunk that the store leaves out is a 404 error. */
 export async function readZarrChunk(
   client: HonuaClient,
   storeUrl: string,
@@ -117,16 +133,20 @@ async function fetchChunk(
   storeUrl: string,
   request: ReadZarrChunkRequest & ZarrRequestOptions,
 ): Promise<Uint8Array> {
-  const base = trimTrailingSlashes(storeUrl);
   const cleanPath = trimSlashes(request.arrayPath ?? "");
   const format = request.format ?? 2;
   const sep = request.dimensionSeparator ?? (format === 3 ? "/" : ".");
   const prefix = request.chunkKeyPrefix ?? (format === 3 ? `c${sep}` : "");
   const key = buildChunkKey(request.coords, sep, prefix);
-  const url = cleanPath ? `${base}/${cleanPath}/${key}` : `${base}/${key}`;
+  const url = fileUrl(storeUrl, cleanPath ? `${cleanPath}/${key}` : key);
   const { headers, signal } = request;
   return transport.request(url, { headers, signal }, async (...reply) => new Uint8Array(await readBytes(...reply)));
 }
+
+/** Whether the array has a chunk at these coordinates of its grid. */
+const hasChunk = ({ shape, chunks }: ZarrArrayMetadata, coords: readonly number[]): boolean =>
+  coords.length === shape.length &&
+  coords.every((at, axis) => Number.isInteger(at) && at >= 0 && at * chunks[axis] < shape[axis]);
 
 function collectV3Arrays(v3: Record<string, unknown>): Record<string, ZarrArrayMetadata> {
   const arrays: Record<string, ZarrArrayMetadata> = {};
@@ -147,7 +167,7 @@ async function loadV2Store(
   options: ZarrRequestOptions,
 ): Promise<{ metadata: Record<string, unknown>; arrays: Record<string, ZarrArrayMetadata> }> {
   const arrays: Record<string, ZarrArrayMetadata> = {};
-  const consolidated = await fetchJsonOrNull(transport, `${base}/.zmetadata`, options);
+  const consolidated = await fetchJsonOrNull(transport, fileUrl(base, ".zmetadata"), options);
   if (consolidated && typeof consolidated.metadata === "object" && consolidated.metadata !== null) {
     const entries = consolidated.metadata as Record<string, Record<string, unknown>>;
     for (const [key, val] of Object.entries(entries)) {
@@ -159,8 +179,14 @@ async function loadV2Store(
     }
     return { metadata: consolidated, arrays };
   }
-  const single = await fetchJsonOrNull(transport, `${base}/.zarray`, options);
-  if (!single) throw new HonuaValidationError(`No Zarr v3 (zarr.json) or v2 (.zmetadata / .zarray) found at ${base}`);
+  const { headers, signal } = options;
+  const single = await transport
+    .json<Record<string, unknown>>(fileUrl(base, ".zarray"), { headers, signal })
+    .catch((error: unknown) => {
+      if (!isMissing(error)) throw error;
+      const store = base.replace(/[?#].*$/, "");
+      throw new HonuaValidationError(`No Zarr v3 (zarr.json) or v2 (.zmetadata / .zarray) found at ${store}`);
+    });
   arrays[""] = parseV2Array("", single);
   return { metadata: single, arrays };
 }
@@ -179,10 +205,13 @@ export async function openZarrStoreOver(
   url: string,
   options: ZarrRequestOptions,
 ): Promise<ZarrStore> {
-  const base = trimTrailingSlashes(url.trim().replace(/\/(?:zarr\.json|\.zmetadata|\.zarray)$/i, ""));
+  const address = url.trim();
+  const end = address.search(/[?#]|$/);
+  const path = address.slice(0, end).replace(/\/(?:zarr\.json|\.zmetadata|\.zarray)$/i, "");
+  const base = trimTrailingSlashes(path) && trimTrailingSlashes(path) + address.slice(end);
   if (!base) throw new HonuaValidationError("Zarr store URL must not be empty");
 
-  const v3 = await fetchJsonOrNull(transport, `${base}/zarr.json`, options);
+  const v3 = await fetchJsonOrNull(transport, fileUrl(base, "zarr.json"), options);
   const loaded =
     v3 && Number(v3.zarr_format) === 3
       ? { format: 3 as const, metadata: v3, arrays: collectV3Arrays(v3) }
@@ -195,9 +224,10 @@ export async function openZarrStoreOver(
     arrays: loaded.arrays,
     async readChunk(arrayPath, coords, chunkOpts) {
       const clean = trimSlashes(arrayPath);
-      const meta = loaded.arrays[clean] ?? loaded.arrays[""];
+      const array = loaded.arrays[clean];
+      const meta = array ?? loaded.arrays[""];
       const fmt = meta?.format ?? loaded.format;
-      return fetchChunk(transport, base, {
+      const chunk = fetchChunk(transport, base, {
         arrayPath: clean,
         coords,
         headers: options.headers,
@@ -205,6 +235,10 @@ export async function openZarrStoreOver(
         format: fmt,
         dimensionSeparator: meta?.dimensionSeparator ?? (fmt === 3 ? "/" : "."),
         ...(meta ? { chunkKeyPrefix: meta.chunkKeyPrefix } : {}),
+      });
+      return chunk.catch((error: unknown) => {
+        if (array && isMissing(error) && hasChunk(array, coords)) return null;
+        throw error;
       });
     },
   };

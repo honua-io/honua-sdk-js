@@ -40,7 +40,7 @@ class WkbReader {
     const type = this.#header();
     switch (type) {
       case 1:
-        return { type: "Point", coordinates: this.#point() };
+        return { type: "Point", coordinates: this.#place() };
       case 2:
         return { type: "LineString", coordinates: this.#line() };
       case 3:
@@ -85,6 +85,12 @@ class WkbReader {
     return position;
   };
 
+  /** A point without a place is written with NaN for its x and y. */
+  #place(): Position {
+    const position = this.#point();
+    return position.slice(0, 2).every(Number.isNaN) ? [] : position;
+  }
+
   #line = (): Position[] => this.#many(this.#point);
 
   #many<T>(read: () => T): T[] {
@@ -94,7 +100,9 @@ class WkbReader {
   }
 
   #members<G extends SingleGeometry>(type: G["type"]): G["coordinates"][] {
-    return this.#many(this.geometry).flatMap((item) => (item.type === type ? [(item as G).coordinates] : []));
+    return this.#many(this.geometry).flatMap((item) =>
+      item.type === type && (type !== "Point" || (item as G).coordinates.length) ? [(item as G).coordinates] : [],
+    );
   }
 }
 

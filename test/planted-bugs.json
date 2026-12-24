@@ -1468,5 +1468,225 @@
       "file": "packages/sdk/test/raster-corpus.test.ts",
       "name": "does not draw from a copy that stores another type of value"
     }
+  },
+  {
+    "name": "A vertex that moves loses its height and its measure",
+    "file": "packages/ui/src/editor-vertex.ts",
+    "search": "...kept.slice(given.length)]",
+    "replacement": "]",
+    "test": {
+      "file": "packages/ui/test/vertex-heights.test.ts",
+      "name": "a vertex that moves keeps its height and measure of a line"
+    }
+  },
+  {
+    "name": "A new vertex in a shape with heights has none",
+    "file": "packages/ui/src/editor-vertex.ts",
+    "search": "placeVertex(at, coord, kept)",
+    "replacement": "at",
+    "test": {
+      "file": "packages/ui/test/vertex-heights.test.ts",
+      "name": "a new vertex gets values between those of its neighbours after vertex 0 of a line"
+    }
+  },
+  {
+    "name": "A WFS transaction drops the heights of a shape",
+    "file": "packages/sdk/src/protocols-wfs-t.ts",
+    "search": "[lat, lon, ...height]",
+    "replacement": "[lat, lon]",
+    "test": {
+      "file": "packages/sdk/test/shape-heights.test.ts",
+      "name": "WFS transactions write the heights of a 'LineString'"
+    }
+  },
+  {
+    "name": "A GeoServices edit does not say that its positions have heights",
+    "file": "packages/sdk/src/protocols-edits.ts",
+    "search": "...(hasZ && { hasZ })",
+    "replacement": "",
+    "test": {
+      "file": "packages/sdk/test/shape-heights.test.ts",
+      "name": "GeoServices edits declare and write the heights of a 'Polygon'"
+    }
+  },
+  {
+    "name": "A GeoServices query does not ask for heights, so a later edit removes them",
+    "file": "packages/sdk/src/protocols.ts",
+    "search": "  else set(\"returnZ\", \"true\");\n",
+    "replacement": "",
+    "test": {
+      "file": "packages/sdk/test/shape-heights.test.ts",
+      "name": "asks a GeoServices layer for the heights that an edit would write back"
+    }
+  },
+  {
+    "name": "Zones that share a name are taken for one zone",
+    "file": "packages/sdk/src/geofences.ts",
+    "search": "for (const [index, zone] of this.#zones.entries()) {",
+    "replacement": "for (const [place, zone] of this.#zones.entries()) {\n      const index = Number.parseInt(zoneIdentifier(zone, place), 36);",
+    "test": {
+      "file": "packages/sdk/test/geofence-identity.test.ts",
+      "name": "keeps zones that share a name apart"
+    }
+  },
+  {
+    "name": "A feature that a snapshot leaves out still counts as inside its zone",
+    "file": "packages/sdk/src/geofences.ts",
+    "search": "if (delta.kind === \"snapshot\") this.#forgetAllBut(features);",
+    "replacement": "",
+    "test": {
+      "file": "packages/sdk/test/geofence-identity.test.ts",
+      "name": "raises the entry of a feature again when a snapshot had left the feature out"
+    }
+  },
+  {
+    "name": "A change without a shape counts as leaving the zone",
+    "file": "packages/sdk/src/geofences.ts",
+    "search": "if (hasGeometry(feature)) this.#place",
+    "replacement": "this.#place",
+    "test": {
+      "file": "packages/sdk/test/geofence-identity.test.ts",
+      "name": "raises nothing for a change without a shape, and remembers where the feature was"
+    }
+  },
+  {
+    "name": "A catalog that a limit cut short looks complete",
+    "file": "packages/sdk/src/cloud-native/catalog.ts",
+    "search": "      state.isTruncated = true;\n",
+    "replacement": "",
+    "test": {
+      "file": "packages/sdk/test/static-catalog.test.ts",
+      "name": "says whether a limit left something out {\"maxItems\":2}"
+    }
+  },
+  {
+    "name": "A static catalog stops after three levels of links",
+    "file": "packages/sdk/src/cloud-native/catalog.ts",
+    "search": "options.maxDepth ?? Number.POSITIVE_INFINITY",
+    "replacement": "options.maxDepth ?? 3",
+    "test": {
+      "file": "packages/sdk/test/static-catalog.test.ts",
+      "name": "reads the whole of a catalog that is deep"
+    }
+  },
+  {
+    "name": "The date field of the editor moves a date with an offset to another day",
+    "file": "packages/ui/src/editor-vertex.ts",
+    "search": "new Date(parseDateMs(storedDay) + daysMs).toISOString().slice(0, 10) + time",
+    "replacement": "day + time",
+    "test": {
+      "file": "packages/ui/test/editor-stored-types.test.ts",
+      "name": "a date with an offset behind UTC keeps its time and shows the day that was picked"
+    }
+  },
+  {
+    "name": "The number field of the editor rounds a large id",
+    "file": "packages/ui/src/editor-vertex.ts",
+    "search": "INTEGER.test(text) && !Number.isSafeInteger(value) ? text : value",
+    "replacement": "value",
+    "test": {
+      "file": "packages/ui/test/editor-stored-types.test.ts",
+      "name": "a number that a number would round is saved with its own digits"
+    }
+  },
+  {
+    "name": "A choice over a field of numbers is saved as text",
+    "file": "packages/ui/src/editor-vertex.ts",
+    "search": "  if (field?.type === \"select\") return fromSelect(el.value, field, baseVal);\n",
+    "replacement": "",
+    "test": {
+      "file": "packages/ui/test/editor-stored-types.test.ts",
+      "name": "a choice over a stored number is saved with the type of the field"
+    }
+  },
+  {
+    "name": "A stream does not notice that its connection went silent",
+    "file": "packages/sdk/src/stream-connection.ts",
+    "search": "  heard();\n  return { signal: silent.signal, heard, end };",
+    "replacement": "  return { signal: silent.signal, heard: () => {}, end };",
+    "test": {
+      "file": "packages/sdk/test/stream-silence.test.ts",
+      "name": "a connection over sse that went silent is replaced, and the new one resumes at the last change"
+    }
+  },
+  {
+    "name": "One large decimal number makes a whole page unreadable",
+    "file": "packages/sdk/src/feature-json.ts",
+    "search": "? context.source : value;",
+    "replacement": "? context.source : undefined;",
+    "test": {
+      "file": "packages/sdk/test/large-numbers.test.ts",
+      "name": "reads the large decimal numbers of an OData page"
+    }
+  },
+  {
+    "name": "A replay of a second source is answered with the replay of the first",
+    "file": "packages/sdk/src/offline/replay.ts",
+    "search": "a.resolveSource === b.resolveSource &&",
+    "replacement": "true &&",
+    "test": {
+      "file": "packages/sdk/test/replay-order.test.ts",
+      "name": "sends the batches of every source when their replays start at once"
+    }
+  },
+  {
+    "name": "Removing a batch while it is sent keeps the later batches back",
+    "file": "packages/sdk/src/offline/replay.ts",
+    "search": "      if (remaining && !removedMeanwhile) heldRows.hold(remaining);",
+    "replacement": "      if (removedMeanwhile) break;\n      if (remaining) heldRows.hold(remaining);",
+    "test": {
+      "file": "packages/sdk/test/replay-order.test.ts",
+      "name": "sends the other batches when one is removed while it is sent"
+    }
+  },
+  {
+    "name": "The signature of a store's address ends up before the name of the file",
+    "file": "packages/sdk/src/zarr/store.ts",
+    "search": "  const end = storeUrl.search(/[?#]|$/);\n",
+    "replacement": "  const end = storeUrl.length;\n",
+    "test": {
+      "file": "packages/sdk/test/zarr-store.test.ts",
+      "name": "a store with a signed address signs a chunk that is read without opening the store"
+    }
+  },
+  {
+    "name": "A chunk that a store leaves out is an error",
+    "file": "packages/sdk/src/zarr/store.ts",
+    "search": "if (array && isMissing(error) && hasChunk(array, coords)) return null;",
+    "replacement": "",
+    "test": {
+      "file": "packages/sdk/test/zarr-store.test.ts",
+      "name": "a chunk that the store leaves out is null inside the array"
+    }
+  },
+  {
+    "name": "An older store cannot be opened where a missing file is answered with 403",
+    "file": "packages/sdk/src/zarr/store.ts",
+    "search": "if (mayBeMissing(error)) return null;",
+    "replacement": "if (isMissing(error)) return null;",
+    "test": {
+      "file": "packages/sdk/test/zarr-store.test.ts",
+      "name": "a server that answers 403 for a file that does not exist opens an older store"
+    }
+  },
+  {
+    "name": "An empty point is read as a point at NaN",
+    "file": "packages/sdk/src/wkb.ts",
+    "search": "position.slice(0, 2).every(Number.isNaN) ? [] : position",
+    "replacement": "position",
+    "test": {
+      "file": "packages/sdk/test/wkb.test.ts",
+      "name": "decodes an empty point without coordinates"
+    }
+  },
+  {
+    "name": "An OData filter takes any text as a property name",
+    "file": "packages/sdk/src/odata/codec.ts",
+    "search": "  if (\"field\" in expr) requireProperty(expr.field);\n",
+    "replacement": "",
+    "test": {
+      "file": "packages/sdk/test/odata-filter.test.ts",
+      "name": "an OData filter refuses text that is not a property name in 'eq'"
+    }
   }
 ]
