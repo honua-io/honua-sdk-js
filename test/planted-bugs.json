@@ -1212,7 +1212,7 @@
   {
     "name": "One block that a file leaves out breaks every tile of the image",
     "file": "packages/sdk/src/cog-picture.ts",
-    "search": "  return cells.filter((cell) => !blocksIn(image, cell).some((block) => leftOut.has(block)));",
+    "search": "  return cells.filter((cell) => !isLeftOut(cell));",
     "replacement": "  return cells;",
     "test": {
       "file": "packages/sdk/test/raster-corpus.test.ts",
@@ -1257,6 +1257,26 @@
     "test": {
       "file": "packages/sdk/test/raster-corpus.test.ts",
       "name": "draws every pixel as the file stores it: 'image of ycbcr-jpeg-left-out-block'"
+    }
+  },
+  {
+    "name": "A block that a file leaves out is drawn as 0 when its nodata is not a number",
+    "file": "packages/sdk/src/cog-layout.ts",
+    "search": "format === FLOAT && !Number.isNaN(nodata)",
+    "replacement": "format === FLOAT",
+    "test": {
+      "file": "packages/sdk/test/raster-corpus.test.ts",
+      "name": "draws every pixel as the file stores it: 'image of heights-nan-left-out-block'"
+    }
+  },
+  {
+    "name": "The transparency that a compression stores apart from the bands is not noticed",
+    "file": "packages/sdk/src/cog-layout.ts",
+    "search": "if (alphaSample !== undefined && (await readNumber(image, \"Compression\")) === LERC)",
+    "replacement": "if (false)",
+    "test": {
+      "file": "packages/sdk/test/raster-corpus.test.ts",
+      "name": "refuses to draw 'grey-alpha-lerc', and names what it cannot draw"
     }
   }
 ]

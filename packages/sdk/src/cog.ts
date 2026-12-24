@@ -420,7 +420,7 @@ async function drawTile(
   const place = placeTile(runtime, tile, file);
   if (!place) return new Uint8ClampedArray(tileSize * tileSize * 4);
   const { level, window, bbox, dst } = place;
-  const nodata = options.nodata !== undefined ? options.nodata : (file.base.image.getGDALNoData?.() ?? null);
+  const nodata = options.nodata !== undefined ? options.nodata : (file.base.layout.nodata ?? null);
   const pool = options.pool === undefined ? {} : { pool: options.pool };
   const size = { width: dst.width, height: dst.height };
   const request = { ...size, ...pool, ...(signal ? { signal } : {}) };

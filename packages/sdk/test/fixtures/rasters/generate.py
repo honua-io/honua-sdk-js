@@ -52,6 +52,7 @@ WIDE_PICTURE = np.stack([WIDE, WIDE[::-1], WIDE.T])
 WIDE_EDGE = SOFT_EDGE.astype("uint16") * 257
 HEIGHTS = whole_range((column * 3.5 - row).astype("float32"), -200, 900)
 HEIGHTS[:20, :20] = -9999
+NODATA_TAG = struct.pack("<HHI", 42113, 2, 4)
 LOWEST = np.finfo("float32").min
 UNIT_PICTURE = (WIDE_PICTURE / 4000).astype("float32")
 
@@ -246,6 +247,10 @@ WIDE_RGB = {"photometric": "RGB", "interpretation": wide_picture}
 write("rgb-16-bit", WIDE_PICTURE, has_overview=True, **WIDE_RGB)
 write("rgb-16-bit-one-level", WIDE_PICTURE, **WIDE_RGB)
 write("rgb-alpha-16-bit", with_alpha(WIDE_PICTURE, WIDE_EDGE), alpha="YES", has_overview=True, **WIDE_RGB)
+NOT_A_NUMBER = np.where((row < 64) & (column < 64), np.nan, np.where(HEIGHTS == -9999, 0, HEIGHTS)).astype("float32")
+write("heights-nan-left-out-block", NOT_A_NUMBER, nodata=np.nan, sparse_ok="YES", interpretation=heights, **BLACK)
+write("grey-odd-nodata-left-out-block", np.where((row < 64) & (column < 64), 250, GREY).astype("uint8"), nodata=250,
+      sparse_ok="YES", rewritten={"replaced": (NODATA_TAG + b"250", NODATA_TAG + b"999")}, interpretation=grey, **BLACK)
 write("rgb-decimal", UNIT_PICTURE, photometric="RGB", interpretation=unit_picture)
 write("rgb-decimal-64-bit", (WIDE_PICTURE / 4000).astype("float64"), predictor=3, photometric="RGB",
       interpretation=unit_picture)
@@ -268,6 +273,7 @@ write("grey-big-endian-predictor", WIDE, endianness="BIG", refused="big-endian")
 write("heights-big-endian-predictor", HEIGHTS, endianness="BIG", predictor=3, refused="big-endian")
 write("heights-64-bit-predictor", HEIGHTS.astype("float64"), predictor=2, refused="predictor 2")
 write("heights-lerc", np.where(INSIDE, 5, np.nan).astype("float32"), compress="LERC", refused="LERC")
+write("grey-alpha-lerc", with_alpha(GREY, INSIDE * 255).astype("uint8"), alpha="YES", compress="LERC", refused="LERC")
 write("grey-1-bit-reversed", INSIDE.astype("uint8"), nbits=1, compress="NONE",
       rewritten={"lowest_bit_first": True}, refused="FillOrder")
 

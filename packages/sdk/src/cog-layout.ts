@@ -50,6 +50,8 @@ export interface RasterLayout {
   readonly isInverted: boolean;
   /** The values are decimal numbers, which have no usual highest value. */
   readonly isDecimal: boolean;
+  /** The stored value of a pixel without data. */
+  readonly nodata?: number | null;
   /** The stored values are the colours, without a stretch. */
   readonly isDrawnAsStored: boolean;
   /** Red, green and blue of each class of a palette. */
@@ -61,6 +63,7 @@ export interface RasterLayout {
 
 const UNSIGNED = 1;
 const FLOAT = 3;
+const OLD_JPEG = 6;
 const JPEG = 7;
 const LERC = 34887;
 const WEBP = 50001;
@@ -135,6 +138,7 @@ async function checkEncoding(image: GeoTiffImageLike, stored: StoredSamples, ref
   const compression = await readNumber(image, "Compression");
   if (((await readNumber(image, "FillOrder")) ?? 1) !== 1) refuse("values in reversed bit order (FillOrder 2)");
   if (compression === LERC && format === FLOAT) refuse("decimal values with LERC compression");
+  if (compression === OLD_JPEG) refuse("the JPEG compression of TIFF 6.0 (compression 6)");
   if (compression === JPEG && bits !== 8) refuse(`${bits}-bit values with JPEG compression`);
   if (compression === WEBP && count === 3 && !areSeparate && isVersion2(image))
     refuse("three bands with WebP compression before geotiff 3");
@@ -167,6 +171,21 @@ const refusalOf =
     throw new HonuaCapabilityNotSupportedError(`drawing ${feature}`, "cog", url);
   };
 
+/**
+ * The nodata value, or null when the bands cannot hold it. The peer writes it into the blocks that the file leaves
+ * out, and 0 where it is not a number, so the image is given the value that belongs there: Infinity, which has no
+ * colour either, or the nearest value that the bands can hold.
+ */
+function settleNodata(image: GeoTiffImageLike, { bits, format }: StoredSamples): number | null {
+  const nodata = image.getGDALNoData?.() ?? null;
+  if (nodata === null || (format === FLOAT && !Number.isNaN(nodata))) return nodata;
+  const lowest = format === UNSIGNED ? 0 : -(2 ** (bits - 1));
+  const nearest = Math.round(Math.max(lowest, Math.min(lowest + 2 ** bits - 1, nodata)));
+  if (nearest === nodata) return nodata;
+  image.getGDALNoData = () => (format === FLOAT ? Number.POSITIVE_INFINITY : nearest);
+  return null;
+}
+
 /** Refuse a transparency mask that would hide or show the wrong pixels. */
 export const checkMask = (mask: GeoTiffImageLike, url: string) => readStoredSamples(mask, refusalOf(url));
 
@@ -174,11 +193,11 @@ export const checkMask = (mask: GeoTiffImageLike, url: string) => readStoredSamp
  * Whether the file leaves out blocks of the image. Version 2 of the peer cannot read those. Version 3 can, and would
  * have to load the sizes of every block for the answer.
  */
-export function leftOutBlocks(image: GeoTiffImageLike): ReadonlySet<number> {
+export function leftOutBlocks(image: GeoTiffImageLike, blocksPerBand: number): ReadonlySet<number> {
   if (!isVersion2(image)) return new Set();
   const { TileByteCounts, StripByteCounts } = image.fileDirectory ?? {};
   const sizes = Array.from((TileByteCounts ?? StripByteCounts ?? []) as ArrayLike<number>);
-  return new Set(sizes.flatMap((size, block) => (size === 0 ? [block] : [])));
+  return new Set(sizes.flatMap((size, block) => (size === 0 ? [block % blocksPerBand] : [])));
 }
 
 /** A palette stores its colours in 16 bits, and some writers fill only the lower 8. */
@@ -205,6 +224,7 @@ async function readModel(image: GeoTiffImageLike, bandCount: number, refuse: Ref
 export async function readLayout(image: GeoTiffImageLike, url: string): Promise<RasterLayout> {
   const refuse = refusalOf(url);
   const stored = await readStoredSamples(image, refuse);
+  const nodata = settleNodata(image, stored);
   const extras = await readNumbers(image, "ExtraSamples");
   const alphaExtra = extras.findIndex((extra) => extra === PREMULTIPLIED_ALPHA || extra === PLAIN_ALPHA);
   const alphaSample = alphaExtra < 0 ? undefined : stored.count - extras.length + alphaExtra;
@@ -215,12 +235,15 @@ export async function readLayout(image: GeoTiffImageLike, url: string): Promise<
   if (bands.length < colorCount) refuse(`RGB colours in ${bands.length} bands`);
   if (model === "rgb" && stored.bits < 8) refuse(`${stored.bits}-bit RGB colours`);
   const isDecimal = stored.format === FLOAT;
+  if (alphaSample !== undefined && (await readNumber(image, "Compression")) === LERC)
+    refuse("a transparency band with LERC compression");
   if (isDecimal && alphaSample !== undefined) refuse("a transparency band of decimal numbers");
   const samples = bands.slice(0, colorCount).concat(alphaSample ?? []);
   return {
     model,
     isInverted: (await readNumber(image, "PhotometricInterpretation")) === WHITE_IS_ZERO,
     isDecimal,
+    nodata,
     isDrawnAsStored: model === "rgb" ? stored.format === UNSIGNED && stored.bits === 8 : model !== "grey",
     palette: model === "palette" ? await readPalette(image, refuse) : undefined,
     samples: samples.length < stored.count ? samples : undefined,

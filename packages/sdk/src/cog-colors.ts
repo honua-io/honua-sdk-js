@@ -140,12 +140,14 @@ function greyPainter([band]: readonly RasterValueArray[], isInverted: boolean, o
 function rgbPainter(bands: readonly RasterValueArray[], { domain, nodata }: Painting): Painter {
   const [min, max] = domain ?? [0, 255];
   const scale = max > min ? 255 / (max - min) : 1;
-  const toByte = (value: number) => (value - min) * scale;
+  const stretch = (value: number) => (value - min) * scale;
   return (pixel) => {
     const color: Color = [bands[0][pixel], bands[1][pixel], bands[2][pixel]];
-    return isNodataColor(color, nodata) ? undefined : (color.map(toByte) as Color);
+    return isNodataColor(color, nodata) ? undefined : (color.map(stretch) as Color);
   };
 }
+
+const toByte = (value: number) => Math.round(Math.max(0, Math.min(255, value)));
 
 function ycbcrPainter([luma, blueness, redness]: readonly RasterValueArray[], { nodata }: Painting): Painter {
   return (pixel) => {
@@ -156,7 +158,7 @@ function ycbcrPainter([luma, blueness, redness]: readonly RasterValueArray[], { 
     const isMissingBlock = y === 0 && cb === -128 && cr === -128;
     const color: Color = isMissingBlock
       ? [0, 0, 0]
-      : [y + 1.402 * cr, y - 0.344136 * cb - 0.714136 * cr, y + 1.772 * cb];
+      : [toByte(y + 1.402 * cr), toByte(y - 0.344136 * cb - 0.714136 * cr), toByte(y + 1.772 * cb)];
     return isNodataColor(color, nodata) ? undefined : color;
   };
 }
