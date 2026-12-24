@@ -1,5 +1,6 @@
 import type { BBox, Feature, Geometry, Position } from "geojson";
 import { comparableCell, compareCells } from "./cell-value.js";
+import { type Answer, joinAnswers, opposite } from "./sql-answer.js";
 import type { FilterExpr, FilterValue } from "./types.js";
 
 const SAFE_FIELD_RE = /^[A-Za-z_][A-Za-z0-9_.-]*$/;
@@ -169,23 +170,6 @@ function filterOrder(value: unknown, bound: unknown): number {
 
 type FilterRow = Feature<Geometry | null> | Record<string, unknown>;
 
-/** Null when a missing value leaves the answer open, as in SQL. The opposite of such an answer is open as well. */
-type Answer = boolean | null;
-
-const opposite = (answer: Answer): Answer => (answer === null ? null : !answer);
-
-/** One true answer decides an `or`, and one false answer an `and`. */
-function joinAnswers(row: FilterRow, { op, exprs }: Extract<FilterExpr, { op: "and" | "or" }>): Answer {
-  const decisive = op === "or";
-  let joined: Answer = !decisive;
-  for (const expr of exprs) {
-    const answer = answerFilter(row, expr);
-    if (answer === decisive) return decisive;
-    if (answer === null) joined = null;
-  }
-  return joined;
-}
-
 type FieldCondition = Exclude<FilterExpr, { op: "and" | "or" | "not" }>;
 
 function answerCondition(value: unknown, condition: FieldCondition): Answer {
@@ -221,7 +205,7 @@ function answerCondition(value: unknown, condition: FieldCondition): Answer {
 }
 
 function answerFilter(row: FilterRow, expr: FilterExpr): Answer {
-  if ("exprs" in expr) return joinAnswers(row, expr);
+  if ("exprs" in expr) return joinAnswers(expr.op, expr.exprs, (one) => answerFilter(row, one));
   if (expr.op === "not") return opposite(answerFilter(row, expr.expr));
   return answerCondition(getProperty(row, expr.field), expr);
 }
