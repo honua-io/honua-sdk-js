@@ -1,7 +1,7 @@
 import { escapeHtml } from "@honua/sdk";
 import { formatLabel, metaHtml } from "../format.js";
 import type { ExplorationSnapshot } from "../types.js";
-import { HONUA_COUPLING_ATTRIBUTES, HonuaBaseElement } from "./base.js";
+import { HONUA_COUPLING_ATTRIBUTES, HonuaBaseElement, themeBasemap } from "./base.js";
 
 const DEFAULT_BASEMAPS: readonly { readonly id: string; readonly label: string }[] = [
   { id: "daylight", label: "Daylight" },
@@ -89,7 +89,7 @@ export class HonuaBasemapSwitcherElement extends HonuaBaseElement {
 
   #toggle(): void {
     this.#open = !this.#open;
-    if (this.cx) this.render(this.cx.getSnapshot());
+    this.syncTheme();
   }
 
   protected override onConnected(): void {
@@ -108,10 +108,15 @@ export class HonuaBasemapSwitcherElement extends HonuaBaseElement {
     super.attributeChangedCallback(name, oldValue, newValue);
   }
 
+  syncTheme(): void {
+    if (this.cx) this.render(this.cx.getSnapshot());
+  }
+
   protected override render(snapshot: ExplorationSnapshot): void {
     const presets = parseBasemapPresets(this.ga("presets"));
     const label = this.ga("label");
-    const active = snapshot.basemap === "light" ? "daylight" : snapshot.basemap;
+    const basemap = snapshot.hasChosenBasemap ? snapshot.basemap : themeBasemap(this);
+    const active = basemap === "light" ? "daylight" : basemap;
     const isCur = (id: string) => id === active || (id === "light" && active === "daylight");
     const activePreset = presets.find((p) => isCur(p.id)) ?? presets[0];
 

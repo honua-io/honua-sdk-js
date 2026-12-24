@@ -104,6 +104,8 @@ export interface ExplorationSnapshot {
   readonly visualization: VisualizationPreset | null;
   readonly basemap: string;
   readonly swipe: SwipeState | null;
+  /** False until an attribute, a link or the user has named a basemap. A map without one follows the theme. */
+  readonly hasChosenBasemap: boolean;
   readonly story: StoryState | null;
   readonly layers: readonly LayerEntry[];
   readonly capabilities: SourceCapabilities;

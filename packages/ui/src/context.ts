@@ -568,8 +568,8 @@ export class ExplorationContext implements Disposable {
 
   setBasemap(basemap: string, options?: MutationOptions): void {
     const next = basemap.trim() || "daylight";
-    if (this.#disposed || this.#state.basemap === next) return;
-    this.#state.basemap = next;
+    if (this.#disposed || (this.#state.hasChosenBasemap && this.#state.basemap === next)) return;
+    Object.assign(this.#state, { basemap: next, hasChosenBasemap: true });
     this.#commitKeepingAggregation(options);
   }
 

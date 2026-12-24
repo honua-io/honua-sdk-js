@@ -522,8 +522,8 @@
   {
     "name": "A map without its basemap stays empty",
     "file": "packages/ui/src/elements/map-gl.ts",
-    "search": "    on(\"error\", () => this.#handleMapError(map));\n",
-    "replacement": "    on(\"failure\", () => this.#handleMapError(map));\n",
+    "search": "on(\"error\", (event) => {",
+    "replacement": "on(\"failure\", (event) => {",
     "test": {
       "file": "packages/ui/test/browser/map.browser.ts",
       "name": "keeps the features when its basemap cannot be loaded"
@@ -1127,6 +1127,46 @@
     "test": {
       "file": "packages/ui/test/browser/feature-ids.browser.ts",
       "name": "shows and reports only the properties that the row has"
+    }
+  },
+  {
+    "name": "Choosing Daylight brings back the basemap of the page",
+    "file": "packages/ui/src/context.ts",
+    "search": "hasChosenBasemap: true });",
+    "replacement": "hasChosenBasemap: next !== \"daylight\" });",
+    "test": {
+      "file": "packages/ui/test/browser/basemap-choice.browser.ts",
+      "name": "draws the basemap that a person chooses, with the theme dark and the map attributes 'basemap=\"paper\"'"
+    }
+  },
+  {
+    "name": "The switcher marks a basemap that the map does not draw",
+    "file": "packages/ui/src/elements/basemap-switcher.ts",
+    "search": "snapshot.hasChosenBasemap ? snapshot.basemap : themeBasemap(this)",
+    "replacement": "snapshot.hasChosenBasemap ? themeBasemap(this) : snapshot.basemap",
+    "test": {
+      "file": "packages/ui/test/browser/basemap-choice.browser.ts",
+      "name": "follows the theme until a basemap is chosen"
+    }
+  },
+  {
+    "name": "A map without the data of its last basemap refuses the next one",
+    "file": "packages/ui/src/elements/map-gl.ts",
+    "search": "if (!event?.sourceId) this.#handleMapError(map);",
+    "replacement": "this.#handleMapError(map);",
+    "test": {
+      "file": "packages/ui/test/browser/basemap-choice.browser.ts",
+      "name": "draws the chosen basemap when the data of the one before it fails in the meantime"
+    }
+  },
+  {
+    "name": "A shared link forgets that Daylight was chosen",
+    "file": "packages/ui/src/elements/exploration.ts",
+    "search": "if (snap.hasChosenBasemap) params",
+    "replacement": "if (snap.basemap !== \"daylight\") params",
+    "test": {
+      "file": "packages/ui/test/browser/basemap-choice.browser.ts",
+      "name": "opens a shared link with the basemap that was chosen"
     }
   }
 ]
