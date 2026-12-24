@@ -65,7 +65,7 @@
     "lonLatExtent": "1d71ace405544e3201ce6ec3734ff0c2ded593a411ae8a7dd2d7ca06a31af41e",
     "queryAll": "dd40e5a78411464270b30af9b002bc6eb1ba64c25a73487df871828c5c4da1f3",
     "requireDrawable": "2a27414b811bfc8038191db036531b0af102d1bd679844418b8879c4768214ae",
-    "sampleFields": "537d1484ee23897a403b916c7477c72dabbb0ce9f3d16d6abaca86f6bcadd94f"
+    "sampleFields": "98917bc1739c2c56a4759ee3d0b775dc626f923ea0a85e96ad1995f89313566e"
   },
   "@honua/sdk/geometry": {
     "OverlayRect": "dc1e5fffe1b240f68e312d2df8c0e5396567d0aea96214cb352d24692fdcb1cf",
@@ -85,7 +85,7 @@
     "decodeWkb": "6741f4aafc399cadc6cf6fc9fef6be6dc29d3cb50aeac74353702ef76d401f92",
     "findSafeOverlayRect": "5adf604c0dd130a097a8d4eddabba1f4d23815477f65bd0a02b3881c60f93e3c",
     "geodesicAreaSqMeters": "b1e7f23483be81c395bce3b3240c445ce1aab5037e0acb09b5149fedba3be500",
-    "geometryIntersects": "4ee0adc732417b8e42c5a4eb18f66129c34346ed43ad58cf809263feee8b6fa4",
+    "geometryIntersects": "dcee00bf3c614646c01512fcceca85e34bd251a947d3de77cbe6f8d5048a9eb0",
     "hasGeometry": "f169a542dc0586a547f3d311c44e9ab8e641a2ff425d72db0693af0d9f054c14",
     "haversineDistanceMeters": "33c4e7990154e00f5aee77c4acb9e6c839c9a8b92be311f3d0b66098bbfa83ff",
     "pointInPolygon": "d2c477eda58339477c20e117719b59b78517e0edca300e8f7f3f7bcbbca07298",
@@ -163,6 +163,7 @@
     "ScatterModel": "b2f70a31ef99b734a40c2205a7a028f5b4db46f83cb73a2581149e61e090eb98",
     "ScatterModelOptions": "2f1d1f474edd2cbfea369f42c4c88e483d953a54d98b55690cabb93c6db01883",
     "ScatterPointItem": "6953a7f178b886a8b9c7be4a7a477b3c0dba18af103992b925a341c12fbe42bd",
+    "SharedFilter": "ba017787ef823a00fac87dcd5357de8f1b74b96cfc09e02567dfbee3e50c661e",
     "StoredValue": "5cf58c09c7498a5fc343fda2e096cfeab5758f0adf6e4c7fd51904557ec31e3f",
     "StoredValueGroup": "65a4d6829b3c62df5b7222553cff993c2694d438fd71f65536e489233b990144",
     "TocGroupSection": "40b7384c52433245b48d3f70e07f717540156e6a1231875b54dfe6f453334717",
@@ -226,6 +227,7 @@
     "parseDeclarativeActionString": "6946fb99ffa0343bb06b82913199ab9b845f1fcd68765084ae0a4e24df2a5c87",
     "parseDeclarativeFilter": "e421d498f9c6201cd4c338366fb5ff028ea56847731da507f85e4948acdb98ac",
     "parseRangeFilterExpr": "63ba26ebaf33ed4cb5a649f1e4549db526725ce3fb289a780f9f1320698ca3c3",
+    "readSharedFilters": "55fe15e18dd6e5e72694a3667620afd9d9900ed1506dcf885d7d5358ecbc46ba",
     "readSharedPreset": "cd55fe3ad83ab7d0ef0882fb07d2aa360c33a6d72bb5e5e5e0bc773977f609bd",
     "renderTocBodyHtml": "80362229980b0d038b6924aa36bdda394861c3f327b3f4cb48421355857e46d1",
     "reorderLayerList": "2cee9ea9b26501f03c71bbe9efb3feca222b75c4eb62c58af1069aebf8a957f9",

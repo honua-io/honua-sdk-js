@@ -77,7 +77,8 @@ export class LayerFeed {
   #metadata: SourceMetadata | null = null;
   /** The fields as some rows show them, for a source that does not list them. */
   #sampled: readonly SourceField[] = [];
-  /** Why no rows could show the fields. */
+  #sampledFor = "";
+  /** Why rows could not show every field. */
   #unsampled: unknown = null;
   #sampling: Promise<void> | null = null;
   #described: Promise<SourceMetadata | null> | null = null;
@@ -138,7 +139,7 @@ export class LayerFeed {
     const isOvertaken = () => load !== this.#newestLoad;
     try {
       const [metadata, mode] = await Promise.all([this.#describe(), this.#loader.settleMode(this.#signal)]);
-      if (mode !== "all") await this.#knowFields();
+      if (mode !== "all") await this.#knowFields(reader.readScope().searchText);
       // An older load that asked for its rows now would cancel the request of the newer one.
       if (isOvertaken()) return null;
       const layer = await this.#read(reader, metadata, mode);
@@ -195,8 +196,11 @@ export class LayerFeed {
     return this.#metadata?.fields.length ? this.#metadata.fields : this.#sampled;
   }
 
-  async #knowFields(): Promise<void> {
-    if (this.#fields.length) return;
+  /** Asks once more for each new search while the server owes an answer, and not for every move of a map. */
+  async #knowFields(searchText: string): Promise<void> {
+    const isAnswered = !this.#unsampled || !searchText || searchText === this.#sampledFor;
+    if (this.#fields.length && !this.#sampling && isAnswered) return;
+    this.#sampledFor = searchText;
     this.#sampling ??= this.#sampleFields().finally(() => {
       this.#sampling = null;
     });
@@ -207,7 +211,12 @@ export class LayerFeed {
   async #sampleFields(): Promise<void> {
     this.#unsampled = null;
     try {
-      this.#sampled = await sampleFields(this.#source, this.#signal);
+      this.#sampled = await sampleFields(this.#source, {
+        signal: this.#signal,
+        onFailure: (error) => {
+          this.#unsampled = error;
+        },
+      });
     } catch (error) {
       this.#unsampled = error;
     }
