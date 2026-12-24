@@ -30,7 +30,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 | Peer / Runtime | Supported Range | Used By |
 | --- | --- | --- |
 | Node.js | `>= 22.12.0` | Build, tests, `@honua/sdk/node` |
-| `maplibre-gl` | `^5.0.0 \|\| ^6.0.0` (recommended `^6.4.1`) | `honua.mount()`, `<honua-map>` |
+| `maplibre-gl` | `^5.24.1 \|\| ^6.11.1` (recommended `^6.22.0`) | `honua.mount()`, `<honua-map>` |
 | `react` / `react-dom` | `^18.2.0 \|\| ^19.0.0` | `@honua/ui/react` |
 | `pmtiles` | `^4.0.0` | PMTiles vector/raster sources |
 | `hyparquet` | `~1.33.0` | GeoParquet v1/v2 queries |
@@ -225,6 +225,16 @@ Built-in basemap presets work out of the box with zero API keys:
 - **`paper`**, **`daylight`** (`light`), **`dark`**, **`terrain`** — served via [OpenFreeMap](https://openfreemap.org/) vector tiles (`paper` uses a quiet warm parchment style with no commercial POI clutter).
 - **`satellite`** — served via [EOX](https://s2maps.eu/) Sentinel-2 cloudless imagery.
 - **`none`** or any custom MapLibre style URL/object.
+
+### Shared links
+
+`sync-url` and `share-toggle` on `<honua-exploration>` keep the state of a page in its address, and restore it from there. A link can come from anyone, so it chooses only among what your page offers:
+
+- **Basemap.** A built-in one, or a style that the page names itself: in `basemap` on the map or a story step, or in the `presets` of a basemap switcher.
+- **Colors.** Values that are no colors are left out, and the default color is used.
+- **Filters.** The `base` filter and the filters set with `{ pinned: true }` stay as your application set them. Filters shape what a page shows and are no access control: that belongs on the server.
+
+`applyNaturalLanguageResult` from `@honua/sdk/nl` treats a translated result the same way. Name your own basemap styles in its `basemaps` option.
 
 ---
 
