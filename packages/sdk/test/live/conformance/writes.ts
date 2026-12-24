@@ -4,7 +4,7 @@ import { type OfflineEditQueue, createOfflineQueue } from "@honua/sdk/offline";
 import type { Feature, Point } from "geojson";
 import { INDETERMINATE_EDIT, LOST_REPLY, UNAVAILABLE_ONCE, rowNamed } from "../edit-cases.js";
 import { storedCount, storedRows } from "../environment.js";
-import { armFault, distinctKeys, editRequests } from "../fault-proxy.js";
+import { armFault, distinctKeys, editRequests, firedCount } from "../fault-proxy.js";
 import { replicaEditsInOrder, replicaKeepsGoodEdits, replicaLosesReply } from "./offline.js";
 import { type Scenario, type ScenarioRun, describeError } from "./scenario-run.js";
 
@@ -113,7 +113,7 @@ export const retryInOrder: Scenario = async (run) => {
   const isReplica = run.scenarioCase.transport === "replica-sync";
   const pendingCount = isReplica ? await replicaEditsInOrder(run, FIRST_ROW) : await queueInOrder(run);
   const [row] = await storedRows("editable", `objectid = ${FIRST_ROW}`);
-  run.observe({ finalStatus: row.attributes.status, pendingCount });
+  run.observe({ finalStatus: row.attributes.status, pendingCount, refusedEditCount: await firedCount("respond") });
 };
 
 async function queueWithOneBadEdit(run: ScenarioRun): Promise<number[]> {

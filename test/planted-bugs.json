@@ -582,8 +582,8 @@
   {
     "name": "A CSV cell that begins with a symbol gets a character in front",
     "file": "packages/sdk/src/cartography/format.ts",
-    "search": "value === undefined ? \"\" : String(value);",
-    "replacement": "value === undefined ? \"\" : String(value).replace(/^[=+\\-@]/, \"'$&\");",
+    "search": ": String(cell);",
+    "replacement": ": String(cell).replace(/^[=+\\-@]/, \"'$&\");",
     "test": {
       "file": "packages/sdk/test/output-escaping.test.ts",
       "name": "writes the cell \"=1+1\" as it is stored, without a character in front"
@@ -857,6 +857,156 @@
     "test": {
       "file": "packages/sdk/test/duckdb-nested-values.test.ts",
       "name": "reads a map with any key, and leaves out keys that are unsafe as names"
+    }
+  },
+  {
+    "name": "The smallest value of no rows is zero",
+    "file": "packages/sdk/src/cartography/format.ts",
+    "search": "(stat === \"count\" || stat === \"sum\" ? 0 : null)",
+    "replacement": "(stat ? 0 : null)",
+    "test": {
+      "file": "packages/sdk/test/source-aggregation-provider.test.ts",
+      "name": "answers min over no rows with null"
+    }
+  },
+  {
+    "name": "The opposite of a comparison selects rows without a value",
+    "file": "packages/sdk/src/filter.ts",
+    "search": "(answer === null ? null : !answer)",
+    "replacement": "!answer",
+    "test": {
+      "file": "packages/sdk/test/filter.test.ts",
+      "name": "selects the same rows with missing values for not"
+    }
+  },
+  {
+    "name": "A CSV cell with an object holds its type instead of its content",
+    "file": "packages/sdk/src/cartography/format.ts",
+    "search": "typeof cell === \"object\" ? JSON.stringify(cell) : String(cell)",
+    "replacement": "String(cell)",
+    "test": {
+      "file": "packages/sdk/test/output-escaping.test.ts",
+      "name": "writes an object or a list as JSON"
+    }
+  },
+  {
+    "name": "A table shows more rows than its page-size",
+    "file": "packages/ui/src/elements/table.ts",
+    "search": "(isLong && !isPaged)",
+    "replacement": "isLong",
+    "test": {
+      "file": "packages/ui/test/table-virtual-and-paging.test.ts",
+      "name": "shows exactly page-size rows of loaded rows on each page"
+    }
+  },
+  {
+    "name": "A map that moves in the page while it loads starts twice",
+    "file": "packages/ui/src/elements/map-gl.ts",
+    "search": " || params.isStale()) return false;",
+    "replacement": " || !host.isConnected) return false;",
+    "test": {
+      "file": "packages/ui/test/browser/map.browser.ts",
+      "name": "draws one map when the page moves it while it loads"
+    }
+  },
+  {
+    "name": "A time slider without dates starts in 1970",
+    "file": "packages/sdk/src/cartography/format.ts",
+    "search": "if (!count) return statisticOfNothing(stat);",
+    "replacement": "if (!count) return 0;",
+    "test": {
+      "file": "packages/ui/test/load-state.test.ts",
+      "name": "shows no date in the time slider when no row has one and the server computes no statistics"
+    }
+  },
+  {
+    "name": "A slider that only has the focus keeps its place when the filters are cleared",
+    "file": "packages/ui/src/paint.ts",
+    "search": "control.type === \"range\" ? \":active\" : \":focus\"",
+    "replacement": "\":focus\"",
+    "test": {
+      "file": "packages/ui/test/browser/filters.browser.ts",
+      "name": "moves the thumb of a timeseries chart of day back when the filters are cleared"
+    }
+  },
+  {
+    "name": "A refresh repaints the HTML that the page put in a layer row",
+    "file": "packages/ui/src/paint.ts",
+    "search": "if (shown.hasAttribute(OWN_HTML)) return;",
+    "replacement": "",
+    "test": {
+      "file": "packages/ui/test/layer-list-nested.test.ts",
+      "name": "<honua-layer-list> with the HTML of the page in every row keeps what the user did in the HTML of the callback when the data refreshes"
+    }
+  },
+  {
+    "name": "A selected row without an id is not found again after a refresh",
+    "file": "packages/ui/src/context.ts",
+    "search": "withSelectedId(features, this.#allFeatures, this.#selectedFeatureId)",
+    "replacement": "features",
+    "test": {
+      "file": "packages/ui/test/field-formats.test.ts",
+      "name": "keeps a row without an id selected when the same rows come again"
+    }
+  },
+  {
+    "name": "The average of rows without a group counts rows that have no value",
+    "file": "packages/sdk/src/analytics/provider.ts",
+    "search": "parseNumeric(attrs[findAttrKey(attrs, STAT_VALUE_COUNT) ?? \"\"]) ?? count",
+    "replacement": "count",
+    "test": {
+      "file": "packages/sdk/test/source-aggregation-provider.test.ts",
+      "name": "puts the avg of the rows without a group together from their values only, as 13"
+    }
+  },
+  {
+    "name": "A second click on a feature closes its popup",
+    "file": "packages/sdk/src/mount-interactions.ts",
+    "search": "...options, closeOnClick: false",
+    "replacement": "...options, closeOnClick: options.closeButton",
+    "test": {
+      "file": "packages/ui/test/browser/popup.browser.ts",
+      "name": "keeps the popup of a mounted map open while its feature is clicked, and closes it beside the feature"
+    }
+  },
+  {
+    "name": "Changes that come while the zones load raise no alert",
+    "file": "packages/sdk/src/geofences.ts",
+    "search": "if (this.#waiting) this.#waiting.push(change);\n    else this.#compare",
+    "replacement": "this.#compare",
+    "test": {
+      "file": "packages/sdk/test/geofence-zones.test.ts",
+      "name": "raises the alerts of changes that came before the zones had loaded, in their order"
+    }
+  },
+  {
+    "name": "A layer claims a stream that its server does not send",
+    "file": "packages/sdk/src/remote-inspection.ts",
+    "search": "const stream = layer ? await sendsChanges(layer.baseUrl, source, opts) : false;",
+    "replacement": "const { stream } = capabilities;",
+    "test": {
+      "file": "packages/sdk/test/inspect-server.test.ts",
+      "name": "says whether a layer streams for a server that does not send changes now"
+    }
+  },
+  {
+    "name": "The fields that an OGC collection links to are not read",
+    "file": "packages/sdk/src/remote-inspection.ts",
+    "search": "protocol === \"ogc\" && payload && !metadata.fields.length",
+    "replacement": "false && payload",
+    "test": {
+      "file": "packages/sdk/test/inspect-server.test.ts",
+      "name": "returns the fields that the queryables of a collection list, linked by its standard address"
+    }
+  },
+  {
+    "name": "A cancelled inspect waits for a reply that others wait for",
+    "file": "packages/sdk/src/server-description.ts",
+    "search": "return untilCancelled(answer, signal);",
+    "replacement": "return answer;",
+    "test": {
+      "file": "packages/sdk/test/inspect-server.test.ts",
+      "name": "ends a cancelled call that others still wait for, over http"
     }
   }
 ]

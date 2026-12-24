@@ -8,6 +8,7 @@ export const filter = {
   eq(field: string, value: FilterValue): FilterExpr {
     return { op: "eq", field, value };
   },
+  /** Rows without a value are not selected, as in a database. Add `isNull` with `or` to have them too. */
   neq(field: string, value: FilterValue): FilterExpr {
     return { op: "neq", field, value };
   },
@@ -155,12 +156,9 @@ export function getProperty(feature: Feature<Geometry | null> | Record<string, u
   return undefined;
 }
 
-const includesCell = (values: readonly unknown[], value: unknown): boolean => {
-  const wanted = comparableCell(value);
-  return values.some((candidate) => comparableCell(candidate) === wanted);
-};
-
 const isTextOrNumber = (value: unknown): boolean => typeof value === "string" || typeof value === "number";
+const isText = (value: unknown): boolean => isTextOrNumber(value) || typeof value === "boolean";
+const isSameCell = (value: unknown, wanted: unknown): boolean => comparableCell(value) === comparableCell(wanted);
 
 /** Order a value and a bound. The text of a number has an order with a number. */
 function filterOrder(value: unknown, bound: unknown): number {
@@ -169,49 +167,67 @@ function filterOrder(value: unknown, bound: unknown): number {
   return compareCells(Number(value), Number(bound));
 }
 
-export function evaluateFilter(feature: Feature<Geometry | null> | Record<string, unknown>, expr: FilterExpr): boolean {
-  switch (expr.op) {
+type FilterRow = Feature<Geometry | null> | Record<string, unknown>;
+
+/** Null when a missing value leaves the answer open, as in SQL. The opposite of such an answer is open as well. */
+type Answer = boolean | null;
+
+const opposite = (answer: Answer): Answer => (answer === null ? null : !answer);
+
+/** One true answer decides an `or`, and one false answer an `and`. */
+function joinAnswers(row: FilterRow, { op, exprs }: Extract<FilterExpr, { op: "and" | "or" }>): Answer {
+  const decisive = op === "or";
+  let joined: Answer = !decisive;
+  for (const expr of exprs) {
+    const answer = answerFilter(row, expr);
+    if (answer === decisive) return decisive;
+    if (answer === null) joined = null;
+  }
+  return joined;
+}
+
+type FieldCondition = Exclude<FilterExpr, { op: "and" | "or" | "not" }>;
+
+function answerCondition(value: unknown, condition: FieldCondition): Answer {
+  const isMissing = value === null || value === undefined;
+  if (condition.op === "isNull") return isMissing;
+  if (condition.op === "isNotNull") return !isMissing;
+  if (condition.op === "in" && condition.values.length === 0) return false;
+  if (condition.op === "eq" && condition.value === null) return isMissing;
+  if (condition.op === "neq" && condition.value === null) return !isMissing;
+  if (isMissing || ("value" in condition && condition.value === null)) return null;
+  switch (condition.op) {
     case "eq":
-      return comparableCell(getProperty(feature, expr.field)) === comparableCell(expr.value);
+      return isSameCell(value, condition.value);
     case "neq":
-      return comparableCell(getProperty(feature, expr.field)) !== comparableCell(expr.value);
+      return !isSameCell(value, condition.value);
     case "gt":
-      return filterOrder(getProperty(feature, expr.field), expr.value) > 0;
+      return filterOrder(value, condition.value) > 0;
     case "gte":
-      return filterOrder(getProperty(feature, expr.field), expr.value) >= 0;
+      return filterOrder(value, condition.value) >= 0;
     case "lt":
-      return filterOrder(getProperty(feature, expr.field), expr.value) < 0;
+      return filterOrder(value, condition.value) < 0;
     case "lte":
-      return filterOrder(getProperty(feature, expr.field), expr.value) <= 0;
-    case "in":
-      return includesCell(expr.values, getProperty(feature, expr.field));
-    case "like": {
-      const v = getProperty(feature, expr.field);
-      return (
-        (typeof v === "string" || typeof v === "number" || typeof v === "boolean") &&
-        matchLike(String(v), String(expr.value ?? ""))
-      );
+      return filterOrder(value, condition.value) <= 0;
+    case "in": {
+      const { values } = condition;
+      return values.some((one) => one !== null && isSameCell(value, one)) || (values.includes(null) ? null : false);
     }
-    case "between": {
-      const v = getProperty(feature, expr.field);
-      return filterOrder(v, expr.min) >= 0 && filterOrder(v, expr.max) <= 0;
-    }
-    case "isNull": {
-      const v = getProperty(feature, expr.field);
-      return v === null || v === undefined;
-    }
-    case "isNotNull": {
-      const v = getProperty(feature, expr.field);
-      return v !== null && v !== undefined;
-    }
-    case "and":
-      return expr.exprs.every((child) => evaluateFilter(feature, child));
-    case "or":
-      return expr.exprs.some((child) => evaluateFilter(feature, child));
-    case "not":
-      return !evaluateFilter(feature, expr.expr);
+    case "like":
+      return isText(value) && matchLike(String(value), String(condition.value ?? ""));
+    case "between":
+      return filterOrder(value, condition.min) >= 0 && filterOrder(value, condition.max) <= 0;
   }
 }
+
+function answerFilter(row: FilterRow, expr: FilterExpr): Answer {
+  if ("exprs" in expr) return joinAnswers(row, expr);
+  if (expr.op === "not") return opposite(answerFilter(row, expr.expr));
+  return answerCondition(getProperty(row, expr.field), expr);
+}
+
+/** Whether a filter selects a row. As in a database, no comparison and no opposite of one selects a missing value. */
+export const evaluateFilter = (feature: FilterRow, expr: FilterExpr): boolean => answerFilter(feature, expr) === true;
 
 export function visitPositions(geometry: Geometry, fn: (pos: Position) => void): void {
   switch (geometry.type) {

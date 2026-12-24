@@ -1,13 +1,6 @@
 import { createHonua, escapeHtml } from "@honua/sdk";
 import type { HonuaClient, MountedMap, VisualizationPreset } from "@honua/sdk";
-import {
-  applyMapCameraState,
-  findFirstLabelLayerId,
-  fitPresetToRows,
-  resolveFeatureCategoryMap,
-  resolveFeatureFillColor,
-  resolveFeatureSymbolRadius,
-} from "@honua/sdk/cartography";
+import { applyMapCameraState, findFirstLabelLayerId } from "@honua/sdk/cartography";
 import {
   type OverlayRect,
   type SafeOverlayPlacement,
@@ -18,7 +11,7 @@ import {
   haversineDistanceMeters,
 } from "@honua/sdk/geometry";
 import type { QueryFeature } from "@honua/sdk/query";
-import type { BBox, Feature, Geometry, LineString, Polygon } from "geojson";
+import type { BBox, Feature, LineString, Polygon } from "geojson";
 import {
   bboxFromCenterZoom,
   buildPresetFromAttributes,
@@ -27,7 +20,6 @@ import {
   parseCsvNumbers,
   parseLoadMode,
   prefersReducedMotion,
-  resolveBasemapPalette,
 } from "../cartography.js";
 import { getRegisteredHonuaSource, hydrateSourceInput } from "../context-protocol.js";
 import { isReadingRows } from "../context-state.js";
@@ -36,6 +28,7 @@ import {
   ICONS,
   btnHtml,
   computeGeometryCentroid,
+  errorHtml,
   fieldText,
   formatLabel,
   interpolateFeatureTemplate,
@@ -46,7 +39,6 @@ import {
 import { parseDeclarativeActionString } from "../interactions.js";
 import type { CameraState, ExplorationSnapshot, LayerEntry } from "../types.js";
 import { HONUA_COUPLING_ATTRIBUTES, HonuaBaseElement } from "./base.js";
-import { renderSvgOverlayGroup, renderSvgPrimaryGroup } from "./map-svg.js";
 
 export type MapLibreLike = MountedMap["map"] & {
   project?(lngLat: [number, number]): { x: number; y: number };
@@ -119,6 +111,12 @@ type HonuaMapLike = MapLibreLike;
 type GlMod = typeof import("./map-gl.js");
 type GlCtrl = ReturnType<GlMod["getMapGl"]>;
 let glMod: GlMod | null = null;
+let svgMod: typeof import("./map-svg.js") | null = null;
+
+/** Few browsers draw without WebGL, so the others do not load the code for it. */
+const loadSvg = async (): Promise<void> => {
+  svgMod ??= await import("./map-svg.js");
+};
 
 function getGhostFeatures(s: ExplorationSnapshot): QueryFeature[] {
   const refs = new Set(s.features);
@@ -154,6 +152,7 @@ if (isSimulatedPage) {
   void import("./map-gl.js").then((m) => {
     glMod = m;
   });
+  void loadSvg();
 }
 
 /**
@@ -206,7 +205,8 @@ export class HonuaMapElement extends HonuaBaseElement {
   #svgBox: BBox | null = null;
   #sc: HonuaClient | null = null;
   protected ls: ExplorationSnapshot | null = null;
-  #iSt = false;
+  /** The start that is under way or done. A map that leaves the page has none, so a start that it interrupted ends. */
+  #start: object | null = null;
   #giveNoArea: (() => void) | null = null;
   #setUpCx: ExplorationContext | null = null;
   #presetCx: ExplorationContext | null = null;
@@ -439,7 +439,7 @@ export class HonuaMapElement extends HonuaBaseElement {
     this.scCtrl = null;
     this.pCam = null;
     this.ready = this.iLd = false;
-    this.#iSt = false;
+    this.#start = null;
     if (this.#sc) {
       void this.#sc.dispose();
       this.#sc = null;
@@ -776,19 +776,22 @@ export class HonuaMapElement extends HonuaBaseElement {
     this.render(this.cx.getSnapshot());
   }
 
+  #enterSvg(): void {
+    this.svgMode = true;
+    this.#giveNoArea?.();
+    const s = this.#sn();
+    if (s && this.isConnected) {
+      if (this.followsSlice("camera")) this.#apCam(s);
+      this.#rSvg(s);
+    }
+  }
+
   async #initR(): Promise<void> {
-    if (this.#iSt || !this.glDom.cv) return;
-    this.#iSt = true;
-    const enterSvg = () => {
-      this.svgMode = true;
-      this.#giveNoArea?.();
-      const s = this.#sn();
-      if (s && this.isConnected) {
-        if (this.followsSlice("camera")) this.#apCam(s);
-        this.#rSvg(s);
-      }
-    };
-    if (!detectWebGLSupport()) return enterSvg();
+    if (this.#start || !this.glDom.cv) return;
+    const start = {};
+    this.#start = start;
+    const isStale = () => this.#start !== start;
+    if (!detectWebGLSupport()) return this.#enterSvg();
     try {
       const numA = (k: string) => this.gn(k) ?? undefined;
       const initSnap = this.#sn();
@@ -796,6 +799,7 @@ export class HonuaMapElement extends HonuaBaseElement {
       const bm = this.#bmK(initSnap);
       this.lBm = bm;
       glMod ??= await import("./map-gl.js");
+      if (isStale()) return;
       const attribute = parseCsvNumbers(this.ga("center"));
       const [lng, lat] = ic?.center ?? (attribute.length === 2 ? attribute : []);
       const hasCenter = lng !== undefined;
@@ -807,10 +811,11 @@ export class HonuaMapElement extends HonuaBaseElement {
         pitch: ic?.pitch ?? numA("pitch"),
         bearing: ic?.bearing ?? numA("bearing"),
         scaleUnit: this.#scUnit(),
+        isStale,
       });
-      if (!ok) enterSvg();
+      if (!ok && !isStale()) this.#enterSvg();
     } catch {
-      this.#toSvg();
+      if (!isStale()) this.#toSvg();
     }
   }
 
@@ -843,130 +848,15 @@ export class HonuaMapElement extends HonuaBaseElement {
   }
 
   #rSvg(snapshot: ExplorationSnapshot): void {
-    const cv = this.glDom.cv;
-    if (!cv) return;
-    const bbox = this.#sBox(snapshot);
-    const pal = resolveBasemapPalette(this.#bmK(snapshot));
-    const [w, h, pad] = [800, 520, 28];
-    const scale = Math.min(
-      (w - pad * 2) / Math.max(0.001, bbox[2] - bbox[0]),
-      (h - pad * 2) / Math.max(0.001, bbox[3] - bbox[1]),
-    );
-    const [mx, my] = [(bbox[0] + bbox[2]) / 2, (bbox[1] + bbox[3]) / 2];
-    const proj = (x: number, y: number): [number, number] => [w / 2 + (x - mx) * scale, h / 2 - (y - my) * scale];
-    const fx = (n: number) => n.toFixed(1);
-    const ring = (r: readonly number[][], c = true) =>
-      `${r.map(([x, y], i) => `${i ? "L" : "M"}${proj(x, y).map(fx).join(",")}`).join(" ")}${c ? " Z" : ""}`;
-    const gPath = (g: Geometry) =>
-      g.type === "Polygon"
-        ? g.coordinates.map((r) => ring(r)).join(" ")
-        : g.type === "MultiPolygon"
-          ? g.coordinates.flatMap((p) => p.map((r) => ring(r))).join(" ")
-          : g.type === "LineString"
-            ? ring(g.coordinates, false)
-            : "";
-    const parts = [`<rect width="${w}" height="${h}" fill="${escapeHtml(pal.bg)}"/>`];
-    const st = (f: string, s: string, ex = "") => {
-      const [fc, fo] = f.split("|");
-      const [sc, sw] = s.split("|");
-      return `${ex} fill="${fc}" fill-opacity="${fo}" stroke="${sc}" stroke-width="${sw}"`;
-    };
-    const renderGeom = (
-      g: Geometry | null | undefined,
-      spec: { readonly r: number; readonly pt: string; readonly poly?: string },
-    ): string => {
-      if (!g) return "";
-      if (g.type === "Point") {
-        const [cx, cy] = proj(g.coordinates[0], g.coordinates[1]);
-        return `<circle cx="${fx(cx)}" cy="${fx(cy)}" r="${fx(spec.r)}" ${spec.pt}/>`;
-      }
-      const d = gPath(g);
-      return d ? `<path d="${d}" ${spec.poly ?? spec.pt}/>` : "";
-    };
-    const sw = snapshot.swipe?.active ? snapshot.swipe : null;
-    if (sw) {
-      const sx = (w * sw.position) / 100;
-      parts.push(
-        `<defs><clipPath id="honua-clip-before"><rect width="${fx(sx)}" height="${h}"/></clipPath><clipPath id="honua-clip-after"><rect x="${fx(sx)}" width="${fx(w - sx)}" height="${h}"/></clipPath></defs>`,
+    if (!this.svgMode) return;
+    if (svgMod) svgMod.drawSvgMap(this.#host(), snapshot, this.#sBox(snapshot));
+    else
+      loadSvg().then(
+        () => this.isConnected && this.#rSvg(this.#sn() ?? snapshot),
+        () => {
+          if (this.glDom.cv) this.glDom.cv.innerHTML = errorHtml("The map could not be loaded.");
+        },
       );
-    }
-    const viz = fitPresetToRows(this.#gViz(snapshot), snapshot.allFeatures);
-    const followFilters = this.followsSlice("filters");
-    const cf = this.ga("color-field") ?? snapshot.colorField;
-    const catMap = resolveFeatureCategoryMap(snapshot.allFeatures, snapshot.features, {
-      viz,
-      fallbackField: cf,
-      categoryColors: snapshot.categoryColors,
-    });
-    const getCat = this.cx ? (k: string) => this.cx!.getCategoryColor(k) : undefined;
-    const dimGhosts = this.#isDim(snapshot, viz);
-    const primaryCtx = {
-      dark: pal.dark,
-      viz,
-      followFilters,
-      dimGhosts,
-      ghosts: dimGhosts ? getGhostFeatures(snapshot) : [],
-      featureColor: (f: QueryFeature) =>
-        resolveFeatureFillColor(f, snapshot.allFeatures, {
-          viz,
-          theme: pal.dark ? "dark" : "light",
-          colorField: cf,
-          catMap,
-          getCategoryColor: getCat,
-        }),
-      featureRadius: (f: QueryFeature) => resolveFeatureSymbolRadius(f, snapshot.allFeatures, viz),
-      renderGeom,
-      st,
-    };
-    const overlayCtx = { sw, land: pal.land, stroke: pal.stroke, renderGeom, st };
-    let hasP = false;
-    for (const l of [...snapshot.layers].reverse()) {
-      if (l.kind === "primary") {
-        parts.push(...renderSvgPrimaryGroup(snapshot, primaryCtx, l));
-        hasP = true;
-      } else parts.push(...renderSvgOverlayGroup(l, overlayCtx));
-    }
-    if (!hasP) parts.push(...renderSvgPrimaryGroup(snapshot, primaryCtx));
-    const dg = this.#dGeom();
-    if (dg) {
-      const el = renderGeom(dg, {
-        r: 0,
-        pt: st(
-          `${dg.type === "Polygon" ? "#0b6e8c" : "none"}|.2`,
-          "#0b6e8c|2.4",
-          'data-draw-geom="true" stroke-dasharray="5 3"',
-        ),
-      });
-      if (el) parts.push(el);
-    }
-    cv.innerHTML = `<svg viewBox="0 0 ${w} ${h}" width="100%" height="100%" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Interactive map">${parts.join("")}</svg>`;
-    const svg = cv.querySelector("svg");
-    if (!svg) return;
-    svg.ondblclick = (ev) => this.#onDbl(ev);
-    svg.onclick = (ev) => {
-      const rect = svg.getBoundingClientRect();
-      const drawing = this.#dTl !== "off" && !this.#dCl;
-      if (rect.width > 0 && rect.height > 0) {
-        this.#onPt(
-          [
-            mx + (((ev.clientX - rect.left) / rect.width) * w - w / 2) / scale,
-            my - (((ev.clientY - rect.top) / rect.height) * h - h / 2) / scale,
-          ],
-          [ev.clientX - rect.left, ev.clientY - rect.top],
-        );
-      }
-      if (drawing || this.#noCk()) return;
-      const t = ev.target as Element | null;
-      const lt = t?.closest<SVGElement>("[data-layer-id]");
-      if (lt) {
-        const lid = lt.getAttribute("data-layer-id");
-        const feat = snapshot.layers.find((l) => l.id === lid)?.features?.[Number(lt.getAttribute("data-layer-index"))];
-        if (lid && feat) return this.emit("honua:layer-click", { layerId: lid, feature: feat });
-      }
-      const fid = t?.closest<SVGElement>("[data-feature-id]")?.getAttribute("data-feature-id");
-      const feat = fid ? this.#sn()?.features.find((f) => getFeatureId(f) === fid) : undefined;
-      if (feat) this.#selectFeat(feat);
-    };
   }
 
   #uStat(snapshot: ExplorationSnapshot): void {

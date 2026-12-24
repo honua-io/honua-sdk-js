@@ -68,3 +68,13 @@ it("writes a missing value as an empty cell and numbers and truth values as text
     ["false", "5"],
   ]);
 });
+
+it("writes an object or a list as JSON", () => {
+  const values = [{ street: "Mill, Rd", plan: { large: 2n ** 60n } }, [1, "a"], new Date("2026-01-05T08:00:00Z")];
+  const [, ...cells] = readCsv(exportNotes(values)).map(([note]) => note);
+  expect(cells).toEqual([
+    '{"street":"Mill, Rd","plan":{"large":"1152921504606846976"}}',
+    '[1,"a"]',
+    "2026-01-05T08:00:00Z",
+  ]);
+});

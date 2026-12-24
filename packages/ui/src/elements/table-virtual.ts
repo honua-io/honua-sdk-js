@@ -16,6 +16,7 @@ type VArgs = readonly [
   number,
   number,
   string,
+  isPaged: boolean,
 ];
 export type VirtualTableRuntime = readonly [
   TableHostEl,
@@ -92,6 +93,17 @@ function formatRange(start: number, end: number, total: number): string {
   return `${lo}–${hi} of ${total.toLocaleString("en-US")}`;
 }
 
+const lastPageOffset = (total: number, pageSize: number): number =>
+  Math.max(0, Math.ceil(total / pageSize) - 1) * pageSize;
+
+/** What a table shows in place of rows. */
+const FAILED = {
+  cls: "honua-error",
+  text: "These rows could not be read.",
+  meta: '<button type="button" class="honua-btn honua-btn-sm" data-retry>Try again</button>',
+};
+const LOADING = { cls: "honua-empty", text: "Loading…", meta: '<span class="honua-panel-meta">Loading…</span>' };
+
 function scopeKeyOf(rt: VirtualTableRuntime): string {
   const [s, , , , , f] = rt[1];
   const fl = f & 4;
@@ -114,6 +126,7 @@ class VirtualTableController {
   #dirty = false;
 
   readonly #onScroll = (): void => {
+    if (this.#env?.[4][1][7]) return;
     this.#explicitOffset = null;
     if (this.#rafId) {
       this.#dirty = true;
@@ -159,19 +172,20 @@ class VirtualTableController {
     const [env, page] = [this.#env, this.#page];
     if (btn?.dataset.retry !== undefined) env?.[4][0].context?.retryTablePage(env[4][4]);
     if (!btn?.dataset.vpage || !env || !page || !this.#hostEl) return;
-    const ps = env[4][1][4];
-    const maxOff = Math.max(0, page.totalCount - ps);
+    const [, , , , ps, , , isPaged] = env[4][1];
+    const maxOff = isPaged ? lastPageOffset(page.totalCount, ps) : Math.max(0, page.totalCount - ps);
     const next = Math.max(0, Math.min(maxOff, page.offset + Number(btn.dataset.vpage) * ps));
     if (next === page.offset) return;
     this.#explicitOffset = next;
-    this.#hostEl.scrollTop = next * env[2];
+    this.#hostEl.scrollTop = isPaged ? 0 : next * env[2];
     this.#renderProvider(env);
   };
 
   render(env: HostEnv): void {
     this.#env = env;
     this.#bindContainers(env[0], env[1]);
-    if (!env[0].style.maxHeight) env[0].style.maxHeight = `${DEFAULT_VP}px`;
+    const { style } = env[0];
+    style.maxHeight = env[4][1][7] ? "" : style.maxHeight || `${DEFAULT_VP}px`;
     this.#repaint();
   }
 
@@ -273,7 +287,7 @@ class VirtualTableController {
   }
 
   #renderProvider(env: HostEnv): void {
-    const [hostEl, metaEl, rh, , rt] = env;
+    const [hostEl, , rh, , rt] = env;
     const cx = rt[0].context;
     const [provider, key] = [cx?.aggregationProvider ?? null, scopeKeyOf(rt)];
     if (provider !== this.#provider || key !== this.#scopeKey) {
@@ -282,11 +296,12 @@ class VirtualTableController {
       this.#page = this.#explicitOffset = null;
       hostEl.scrollTop = 0;
     }
-    const [, , cols, , ps, flags, badge] = rt[1];
+    const [, , cols, , ps, flags, , isPaged] = rt[1];
     const vh = hostEl.clientHeight || DEFAULT_VP;
     const est = this.#page?.totalCount ?? Number.MAX_SAFE_INTEGER;
     const win = computeWindow(est, Math.max(0, hostEl.scrollTop), [vh, rh]);
-    const [offset, limit] = this.#resolvePageWindow(ps, win);
+    const start = this.#explicitOffset ?? 0;
+    const [offset, limit] = isPaged ? [start - (start % ps), ps] : this.#resolvePageWindow(ps, win);
     const page = cx?.queryTablePage({
       offset,
       limit,
@@ -298,16 +313,25 @@ class VirtualTableController {
       slotId: rt[4],
     });
     const hasFailed = cx?.tablePageStatus(rt[4]) === "failed";
+    if (page && !hasFailed && isPaged && offset > lastPageOffset(page.totalCount, ps)) {
+      this.#explicitOffset = lastPageOffset(page.totalCount, ps);
+      this.#renderProvider(env);
+      return;
+    }
     if (page && !hasFailed) {
       this.#paintProviderPage(env, page, vh);
       return;
     }
+    this.#paintWithoutRows(env, hasFailed ? FAILED : LOADING);
+  }
+
+  #paintWithoutRows(env: HostEnv, { cls, text, meta }: typeof FAILED): void {
+    const [, metaEl, , , rt] = env;
+    const [, , cols, , , , badge] = rt[1];
     const tbody = this.#ensureTableDom(cols, env);
-    const [cls, text] = hasFailed ? ["honua-error", "These rows could not be read."] : ["honua-empty", "Loading…"];
     if (tbody) paintHtml(tbody, `<tr><td colspan="${cols.length || 1}" class="${cls}">${text}</td></tr>`);
     this.#rows = [];
-    const retry = '<button type="button" class="honua-btn honua-btn-sm" data-retry>Try again</button>';
-    if (metaEl) paintMetaHtml(metaEl, `${badge}${hasFailed ? retry : `<span class="honua-panel-meta">${text}</span>`}`);
+    if (metaEl) paintMetaHtml(metaEl, `${badge}${meta}`);
   }
 
   #paintProviderPage(env: HostEnv, page: TablePageResult, vh: number): void {
@@ -315,7 +339,9 @@ class VirtualTableController {
     const [hostEl, , rh, , rt] = env;
     const cols = rt[1][2].length ? rt[1][2] : Object.keys(page.features[0]?.properties ?? {}).slice(0, 6);
     const total = Math.max(0, page.totalCount);
-    const [ws, we] = computeWindow(total, Math.max(0, hostEl.scrollTop), [vh, rh]);
+    const [ws, we] = rt[1][7]
+      ? [page.offset, page.offset + rt[1][4]]
+      : computeWindow(total, Math.max(0, hostEl.scrollTop), [vh, rh]);
     const [ss, se] = [Math.max(ws, page.offset), Math.min(we, page.offset + page.features.length)];
     const rows = ss < se ? page.features.slice(ss - page.offset, se - page.offset) : page.features;
     const base = ss < se ? ss : page.offset;
@@ -339,7 +365,8 @@ class VirtualTableController {
     const idOf = env[4][7];
     this.#rows = rows.map((feat, idx) => [idOf(feat, base + idx), feat] as const);
     const html = rows.map((feat, idx) => renderRowHtml([feat, base + idx, cols], env)).join("");
-    paintHtml(tbody, `${spacerRow("top", topH, colSpan)}${html}${spacerRow("bottom", botH, colSpan)}`);
+    const spaced = `${spacerRow("top", topH, colSpan)}${html}${spacerRow("bottom", botH, colSpan)}`;
+    paintHtml(tbody, env[4][1][7] ? html : spaced);
   }
 
   #paintMeta(env: HostEnv, range: readonly [number, number, number], paging?: readonly [number, number, number]): void {

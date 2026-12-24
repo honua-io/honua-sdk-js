@@ -37,6 +37,7 @@ export type {
   HonuaOptions,
   HonuaQuery,
   HonuaSource,
+  InspectOptions,
   HonuaStream,
   HonuaSubscription,
   MatchingExtent,

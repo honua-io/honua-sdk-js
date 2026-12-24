@@ -102,7 +102,8 @@ export class HonuaIndicatorElement extends HonuaBaseElement {
         where,
       });
       if (!m) return;
-      const missing = m.status === "failed" ? errorHtml(UNREADABLE) : Number.isNaN(m.value) ? SKELETON : "";
+      const missing =
+        m.status === "failed" ? errorHtml(UNREADABLE) : m.status === "loading" && Number.isNaN(m.value) ? SKELETON : "";
       if (missing) {
         showInstead(missing);
         return;

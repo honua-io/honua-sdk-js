@@ -1,3 +1,4 @@
+import { cellValue } from "../cell-value.js";
 import { escapeHtml } from "../redaction.js";
 import type { QueryFeature, SourceField } from "../types.js";
 
@@ -104,7 +105,8 @@ export function inferFields(features: readonly QueryFeature[]): SourceField[] {
 }
 
 function csvCell(value: unknown): string {
-  const text = value === null || value === undefined ? "" : String(value);
+  const cell = cellValue(value) ?? "";
+  const text = typeof cell === "object" ? JSON.stringify(cell) : String(cell);
   return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
@@ -134,13 +136,15 @@ export function filterFeaturesBySearch<F extends QueryFeature>(
   );
 }
 
-export function aggregateMetric(
-  features: readonly QueryFeature[],
-  stat: "count" | "sum" | "avg" | "min" | "max",
-  field?: string,
-): number {
+export type Statistic = "count" | "sum" | "avg" | "min" | "max";
+
+/** What a statistic is when no row has a value: there is no smallest, largest or average one. */
+export const statisticOfNothing = (stat: string): number | null => (stat === "count" || stat === "sum" ? 0 : null);
+
+/** Compute a statistic of a field, or null when no row has a value for it. */
+export function aggregateMetric(features: readonly QueryFeature[], stat: Statistic, field?: string): number | null {
   if (stat === "count") return features.length;
-  if (!field || !features.length) return 0;
+  if (!field) return statisticOfNothing(stat);
   let sum = 0;
   let count = 0;
   let min = Number.POSITIVE_INFINITY;
@@ -155,6 +159,6 @@ export function aggregateMetric(
     if (numeric < min) min = numeric;
     if (numeric > max) max = numeric;
   }
-  if (!count) return 0;
+  if (!count) return statisticOfNothing(stat);
   return stat === "sum" ? sum : stat === "avg" ? sum / count : stat === "min" ? min : max;
 }

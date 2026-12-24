@@ -99,6 +99,21 @@ it("reports the extent of an OGC collection from its description", async () => {
   for (const bound of bbox ?? []) expect(bound).toEqual(expect.any(Number));
 });
 
+it("reports the fields of an OGC collection from the list that it links to", async () => {
+  const { fields } = await (await open("ogc-features")).inspect();
+  const types = Object.fromEntries(fields.map(({ name, type }) => [name, type]));
+  expect(types).toMatchObject({ name: "string", amount: "number", enabled: "boolean", observed_at: "date" });
+  expect(types).not.toHaveProperty("shape");
+});
+
+it.each(["geoservices-rest", "grpc"] as const)("reports over %s that the server sends changes", async (transport) => {
+  const { url = "" } = await open("geoservices-rest");
+  const { origin, pathname } = new URL(url);
+  const stated = await fetch(`${origin}${pathname.split("/rest/")[0]}/api/v1/streaming/features/capabilities`);
+  const { data } = (await stated.json()) as { data: { enabled: boolean } };
+  expect((await (await open(transport)).inspect()).capabilities.stream).toBe(data.enabled);
+});
+
 each("returns only the selected fields", [], async (transport) => {
   const { features } = await (await open(transport)).query({ fields: ["name", "amount"], limit: 3 });
   expect(features).toHaveLength(3);

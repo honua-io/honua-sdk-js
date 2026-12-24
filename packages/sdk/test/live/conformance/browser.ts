@@ -1,13 +1,29 @@
 import type { HonuaClient, HonuaSource, SourceLocator } from "@honua/sdk";
 import type { HonuaExplorationElement, HonuaMapElement } from "@honua/ui";
 import type { HonuaEditorElement } from "@honua/ui/editor";
-import { type Page, type Response, chromium } from "@playwright/test";
+import { type Page, type Request, type Response, chromium } from "@playwright/test";
 import type { GeoJSONSource, Map as MapLibreMap } from "maplibre-gl";
 import { openPage, trafficSettles } from "../../../../ui/test/browser/open-page.js";
 import type {} from "../../../../ui/test/browser/page.js";
 import { LOST_REPLY, rowNamed } from "../edit-cases.js";
-import { type LayerName, environment, expected, storedCount, storedIds, storedRows } from "../environment.js";
-import { EDIT_REQUESTS, type Fault, armFault, clearFaults, editRequests } from "../fault-proxy.js";
+import {
+  type LayerName,
+  environment,
+  expected,
+  storedCount,
+  storedIds,
+  storedRows,
+  storedSum,
+} from "../environment.js";
+import {
+  EDIT_REQUESTS,
+  type Fault,
+  armFault,
+  clearFaults,
+  clearLogs,
+  editRequests,
+  finishedProxyLog,
+} from "../fault-proxy.js";
 import { idsHash, objectIdOf, sourceAddress } from "../sources.js";
 import type { Scenario, ScenarioRun } from "./scenario-run.js";
 
@@ -19,6 +35,7 @@ type SentRow = { readonly attributes: Readonly<Record<string, unknown>> };
 /** The names that the scenarios use inside the page. */
 declare global {
   var app: { client: HonuaClient; source: HonuaSource; failures: string[] };
+  var staleTotals: number;
 }
 
 const QUERY = /\/query$/;
@@ -77,8 +94,10 @@ const loadLayer = (page: Page) =>
     .locator("honua-exploration")
     .evaluate((element) => (element as HonuaExplorationElement).context.attachSource(app.source));
 
-const addressOf = (response: Response) =>
-  decodeURIComponent(`${response.url()} ${response.request().postData() ?? ""}`.replaceAll("+", " "));
+const addressOf = (message: Request | Response) => {
+  const request = "request" in message ? message.request() : message;
+  return decodeURIComponent(`${request.url()} ${request.postData() ?? ""}`.replaceAll("+", " "));
+};
 const isQuery = (response: Response) => QUERY.test(new URL(response.url()).pathname);
 
 async function responsesDuring(page: Page, action: () => Promise<void>): Promise<Response[]> {
@@ -166,23 +185,64 @@ const HOLD_EARLIER_FILTER: Fault = {
   releaseAfter: { query: filterByRank(7).source },
 };
 
+/** Count how often a total on the page becomes one of `stale`, from every change and not only from the last one. */
+const countStaleTotals = (page: Page, stale: Readonly<Record<string, number>>) =>
+  page.evaluate((staleValues) => {
+    globalThis.staleTotals = 0;
+    const shown = new Map<string, number>();
+    const compare = () => {
+      for (const [stat, staleValue] of Object.entries(staleValues)) {
+        const text = document.querySelector(`honua-indicator[stat="${stat}"] .honua-kpi-value`)?.textContent ?? "";
+        const value = Number(text.replaceAll(",", "") || Number.NaN);
+        if (value === staleValue && shown.get(stat) !== value) globalThis.staleTotals += 1;
+        shown.set(stat, value);
+      }
+    };
+    compare();
+    const observed = { childList: true, subtree: true, characterData: true };
+    new MutationObserver(compare).observe(document.querySelector("honua-exploration")!, observed);
+  }, stale);
+
+const chooseRank = (page: Page, rank: number) =>
+  page.locator("honua-exploration").evaluate((element, value) => {
+    const { context } = element as HonuaExplorationElement;
+    context.setFilter("rank", honua.filter.eq("rank", value));
+  }, rank);
+
+/** Responses for rank 5 that arrived after the first one for rank 7. */
+function countLate(responses: readonly Response[]): number {
+  const answered = responses.map(addressOf);
+  const later = answered.findIndex((address) => filterByRank(7).test(address));
+  return later < 0 ? 0 : answered.slice(later + 1).filter((address) => filterByRank(5).test(address)).length;
+}
+
 async function overtakeFilter(page: Page) {
+  const earlier = "rank = 5";
+  const stale = {
+    count: await storedCount("points_50k", earlier),
+    sum: await storedSum("points_50k", "amount", earlier),
+  };
+  await clearLogs();
   const chooseRanks = async () => {
-    for (const rank of [5, 7]) {
-      await page.locator("honua-exploration").evaluate((element, value) => {
-        const { context } = element as HonuaExplorationElement;
-        context.setFilter("rank", honua.filter.eq("rank", value));
-      }, rank);
-    }
+    const sent = page.waitForRequest((request) => filterByRank(5).test(addressOf(request)));
+    await chooseRank(page, 5);
+    await sent;
+    await countStaleTotals(page, stale);
+    await chooseRank(page, 7);
   };
   const responses = await responsesDuring(page, () =>
     withFault(HOLD_EARLIER_FILTER, () => trafficSettles(page, chooseRanks)),
   );
-  const answered = responses.map(addressOf);
-  const later = answered.findIndex((address) => filterByRank(7).test(address));
-  const late = later < 0 ? [] : answered.slice(later + 1).filter((address) => filterByRank(5).test(address));
+  const log = await finishedProxyLog();
   const { count, sum } = await readTotals(page);
-  return { lateResponseCount: late.length, settledCount: count, settledAmountSum: sum };
+  return {
+    lateResponseCount: countLate(responses),
+    cancelledRequestCount: log.filter(({ fault, outcome }) => fault?.kind === "hold" && outcome === "client-gone")
+      .length,
+    staleDisplayCount: await page.evaluate(() => globalThis.staleTotals),
+    settledCount: count,
+    settledAmountSum: sum,
+  };
 }
 
 const failNextLoad = (page: Page) => withFault(FAILED_QUERY, () => loadLayer(page));

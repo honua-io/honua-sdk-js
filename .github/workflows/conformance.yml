@@ -62,7 +62,7 @@ jobs:
       - name: Start Honua Server with its data
         id: server
         timeout-minutes: 5
-        uses: honua-io/honua-server/.github/actions/sdk-conformance@020082b257f7eec4b5d87ed24b9511d9cc719439
+        uses: honua-io/honua-server/.github/actions/sdk-conformance@879ceadcb87668cab4af67f68f873e774bfb09ac
         with:
           tier: ${{ inputs.tier || 'nightly' }}
           server-image: ${{ inputs.tier == 'candidate' && inputs.server-image || '' }}
@@ -96,7 +96,7 @@ jobs:
 
       - name: Check the results
         if: always()
-        uses: honua-io/honua-server/.github/actions/sdk-conformance/verify@020082b257f7eec4b5d87ed24b9511d9cc719439
+        uses: honua-io/honua-server/.github/actions/sdk-conformance/verify@879ceadcb87668cab4af67f68f873e774bfb09ac
         with:
           sdk: js
           tier: ${{ steps.server.outputs.tier }}

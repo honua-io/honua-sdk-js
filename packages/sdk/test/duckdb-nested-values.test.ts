@@ -29,6 +29,7 @@ it("reads the values inside lists, structs and maps like those of a column", asy
     MAP {'k': 3.75::DECIMAL(10, 2)} AS map,
     [9007199254740993::BIGINT, 1::BIGINT] AS large,
     ['a', 'b'] AS names,
+    [TIME '03:04:05.5'] AS times,
     NULL::DECIMAL(4, 1)[] AS no_list,
     NULL::STRUCT(price DECIMAL(4, 1)) AS no_struct`);
   expect(JSON.parse(JSON.stringify(row))).toEqual({
@@ -41,6 +42,7 @@ it("reads the values inside lists, structs and maps like those of a column", asy
     map: { k: 3.75 },
     large: ["9007199254740993", 1],
     names: ["a", "b"],
+    times: ["03:04:05.5"],
     no_list: null,
     no_struct: null,
   });

@@ -249,10 +249,14 @@ export function buildDropViewSql(tableName: string): string {
   return `DROP VIEW IF EXISTS ${quoteIdent(tableName)}`;
 }
 
+/** Rows without a value add up to 0, and have no average, smallest or largest one. */
+const statisticSql = (stat: DuckDbMetricStat, column: string): string =>
+  stat === "sum" ? `COALESCE(SUM(${column}), 0)` : `${stat.toUpperCase()}(${column})`;
+
 function compileStatExpr(stat: DuckDbMetricStat, field?: string): string {
   if (stat === "count") return "COUNT(*)";
   if (!field) throw new HonuaValidationError(`DuckDB "${stat}" aggregation requires a target field`);
-  return `COALESCE(${stat.toUpperCase()}(CAST(${quoteIdent(field)} AS DOUBLE)), 0)`;
+  return statisticSql(stat, `CAST(${quoteIdent(field)} AS DOUBLE)`);
 }
 
 function clampBinCount(bins: number | undefined, fallback: number): number {
@@ -280,7 +284,7 @@ function buildTimeseriesSql(tableIdent: string, req: DuckDbAggregationRequest, w
   const stat = req.stat ?? (req.valueField ? "sum" : "count");
   const n = clampBinCount(req.bins, 12);
   const valSel = stat === "count" ? "1.0 AS v" : `CAST(${quoteIdent(req.valueField ?? req.field)} AS DOUBLE) AS v`;
-  const aggExpr = stat === "count" ? "COUNT(*)" : `COALESCE(${stat.toUpperCase()}(v), 0)`;
+  const aggExpr = stat === "count" ? "COUNT(*)" : statisticSql(stat, "v");
   const fullWhere = whereClause ? `${whereClause} AND (${timeCol} IS NOT NULL)` : `WHERE ${timeCol} IS NOT NULL`;
   return [
     `WITH base AS (SELECT COALESCE(epoch_ms(TRY_CAST(${timeCol} AS TIMESTAMP)), TRY_CAST(${timeCol} AS DOUBLE)) AS t, ${valSel} FROM ${tableIdent} ${fullWhere}),`,
@@ -306,7 +310,8 @@ export function buildAggregateSql(
     const stat = req.stat ?? "count";
     const valueExpr = compileStatExpr(stat, stat === "count" ? undefined : (req.valueField ?? req.field));
     const field = quoteIdent(req.field);
-    return `SELECT CAST(${field} AS VARCHAR) AS stored, typeof(${field}) AS type, ${valueExpr} AS value, COUNT(*) AS count FROM ${tableIdent}${whereSuffix} GROUP BY 1, 2 ORDER BY value DESC, stored ASC`;
+    const valueCount = stat === "avg" ? `, COUNT(${quoteIdent(req.valueField ?? req.field)}) AS value_count` : "";
+    return `SELECT CAST(${field} AS VARCHAR) AS stored, typeof(${field}) AS type, ${valueExpr} AS value, COUNT(*) AS count${valueCount} FROM ${tableIdent}${whereSuffix} GROUP BY 1, 2 ORDER BY value DESC, stored ASC`;
   }
   const valueExpr = compileStatExpr(req.kind, req.field ?? req.valueField);
   return `SELECT ${valueExpr} AS value, COUNT(*) AS count FROM ${tableIdent}${whereSuffix}`;

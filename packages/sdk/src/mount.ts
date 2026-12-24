@@ -208,6 +208,8 @@ class MountedSource {
   layerIds: string[] = [];
   layerCleanups: Array<() => void> = [];
   lastFc?: FeatureCollection;
+  /** Adds the source and its layers to a map style that does not have them. */
+  addToStyle?: () => void;
   /** The layers of an archive, or "images" when the tiles have none. Absent for rows. */
   tileLayers?: ArchiveLayers | "images";
   #preset: VisualizationPreset | undefined;
@@ -400,12 +402,21 @@ export async function mountMap(
       if (source.protocol === "pmtiles" && source.url) {
         const tiles = await openArchive(source, layerOpts.signal);
         entry.tileLayers = tiles.layers ?? "images";
-        drawArchive(entry, tiles);
+        try {
+          requireDrawable(entry, entry.preset);
+          if (mustFit(source)) fitTo(tiles.bounds ?? null);
+          entry.addToStyle = archiveDrawer(entry, tiles);
+          addMissingSources();
+        } catch (error) {
+          tiles.close();
+          throw error;
+        }
       } else if (isImage) {
         requireDrawable(entry, entry.preset);
         const { url, bounds } = await openImage(source, layerOpts.signal);
         if (bounds && mustFit(source)) fitTo(bounds);
-        addImageLayer(map, sourceId, { type: "raster", tiles: [url], tileSize: 256 });
+        entry.addToStyle = () => addImageLayer(map, sourceId, { type: "raster", tiles: [url], tileSize: 256 });
+        addMissingSources();
       } else await mountRows(source, layerOpts);
       lifetime.requireMap();
       return sourceId;
@@ -424,21 +435,11 @@ export async function mountMap(
     return tiles;
   }
 
-  function drawArchive(entry: MountedSource, tiles: ArchiveTiles): void {
-    const { source } = entry;
-    try {
-      requireDrawable(entry, entry.preset);
-      if (mustFit(source)) fitTo(tiles.bounds ?? null);
-      if (!tiles.layers) addImageLayer(map, source.id, tiles.source);
-      else {
-        map.addSource?.(source.id, tiles.source);
-        entry.draw(map, attachLayerInteractions);
-      }
-    } catch (error) {
-      tiles.close();
-      throw error;
-    }
-  }
+  const archiveDrawer = (entry: MountedSource, tiles: ArchiveTiles) => () => {
+    if (!tiles.layers) return addImageLayer(map, entry.source.id, tiles.source);
+    map.addSource?.(entry.source.id, tiles.source);
+    entry.draw(map, attachLayerInteractions);
+  };
 
   async function openImage(
     source: HonuaSource<any>,
@@ -498,15 +499,20 @@ export async function mountMap(
       for (const [layerId, name, value] of entry.changedPaint()) map.setPaintProperty?.(layerId, name, value);
       return;
     }
-    if (map.getStyle && !map.getStyle()) {
-      // The app has set another map style. The map itself reports it when that style fails.
-      const drawLatest = () => showFeatures(sourceId, entry.lastFc ?? drawable);
-      basemapReady(map, {}).then(drawLatest, () => {});
-      return;
-    }
-    map.addSource?.(sourceId, { type: "geojson", data: drawable, ...clusterOptsFor(entry.preset) });
-    entry.draw(map, attachLayerInteractions);
+    entry.addToStyle = () => {
+      map.addSource?.(sourceId, { type: "geojson", data: entry.lastFc, ...clusterOptsFor(entry.preset) });
+      entry.draw(map, attachLayerInteractions);
+    };
+    addMissingSources();
   }
+
+  /** Draw what the map style lacks. While the app replaces that style there is none, until the map says that it has one. */
+  function addMissingSources(): void {
+    if (map.getStyle && !map.getStyle()) return;
+    for (const [sourceId, { addToStyle }] of mountedSources) if (!map.getSource?.(sourceId)) addToStyle?.();
+  }
+  map.on?.("style.load", addMissingSources);
+  lifetime.closeWithMap(() => map.off?.("style.load", addMissingSources));
 
   const ready = basemapReady(map, options).then(async () => {
     await mountSingleSource(primarySource, options);

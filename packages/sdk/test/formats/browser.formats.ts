@@ -142,6 +142,49 @@ it.each([
   expect(found).toBe(count);
 });
 
+it("the SQL engine returns a time of the day as text, which finds its rows again", async () => {
+  const { rows, groups, found } = await page.evaluate(([root, url]) => formats.readTimes(root, url), [
+    server.origin,
+    addressOf("visits.parquet"),
+  ] as const);
+  const times = ["08:30:00", "23:59:59.0625", "00:00:00", null];
+  expect(rows).toEqual(times);
+  expect(new Set(groups)).toEqual(new Set(times));
+  expect(found).toEqual([1, 1, 1, 1]);
+});
+
+it.each([
+  ["archive", "places.pmtiles", [-155.09, 19.72]],
+  ["image", "quarters.tif", [-156.5, 21]],
+  ["file", "places-wkb.parquet", [-155.09, 19.72]],
+] as const)("draws a mounted %s again after the app has changed the map style", async (_what, name, position) => {
+  const drawn = await page.evaluate(
+    async ([url, style, center]) => {
+      const { map: mounted } = await formats.createHonua().mount("#map", {
+        maplibre: formats.maplibre,
+        source: url,
+        style,
+        center: [...center],
+        zoom: 6,
+      });
+      const map = mounted as InstanceType<typeof formats.maplibre.Map>;
+      const idsOf = () => map.getLayersOrder();
+      const before = idsOf();
+      const after: string[][] = [];
+      for (const diff of [true, false]) {
+        const isStyled = map.once("style.load");
+        map.setStyle({ ...style, name: `Style ${diff}` }, { diff });
+        await isStyled;
+        after.push(idsOf());
+      }
+      return { before, after };
+    },
+    [addressOf(name), EMPTY_STYLE, position] as const,
+  );
+  expect(drawn.before.length).toBeGreaterThan(0);
+  expect(drawn.after).toEqual([drawn.before, drawn.before]);
+});
+
 it("the SQL engine answers a widget with pages and totals", async () => {
   const answer = await page.evaluate(
     async ([root, url]) => {

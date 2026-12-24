@@ -20,7 +20,12 @@ const showWidgets = (html: string) =>
       type: "Feature" as const,
       id: index + 1,
       geometry: { type: "Point" as const, coordinates: [10 + index / 10, 50] },
-      properties: { month: index + 1, score: index * 10 },
+      properties: {
+        month: index + 1,
+        score: index * 10,
+        depth: index / 7,
+        day: `2026-${String(index + 1).padStart(2, "0")}-15`,
+      },
     }));
     honua.registerHonuaSource("inspections", { id: "inspections", features });
     document.body.innerHTML = `<honua-exploration source="inspections">${content}</honua-exploration>`;
@@ -103,6 +108,40 @@ it("drags one end of a range chart past the other", async () => {
   expect(low).toBeLessThan(60);
   expect(high).toBeGreaterThan(80);
   expect(high).toBeLessThan(95);
+});
+
+it.each([
+  ["range", "score", "data-range-thumb"],
+  ["range", "depth", "data-range-thumb"],
+  ["timeseries", "score", "data-ts-thumb"],
+  ["timeseries", "day", "data-ts-thumb"],
+])("moves the thumb of a %s chart of %s back when the filters are cleared", async (type, field, part) => {
+  await showWidgets(
+    `<honua-chart type="${type}" field="${field}" bins="5" style="display: block; width: 616px"></honua-chart>
+     <honua-indicator stat="count"></honua-indicator>`,
+  );
+  const thumb = page.locator(`[${part}="max"]`);
+  const atEnd = await thumb.inputValue();
+  await dragSlider(thumb, 1, 0.43);
+  expect(await matchingCount()).toBeLessThan(8);
+  expect(await thumb.evaluate((input) => input === document.activeElement)).toBe(true);
+  await inContext((context) => context.clearFilters());
+  await expect.poll(() => thumb.inputValue()).toBe(atEnd);
+});
+
+it("leaves a thumb where the user drags it while the data refreshes", async () => {
+  await showWidgets('<honua-chart type="timeseries" field="score" style="display: block; width: 616px"></honua-chart>');
+  const thumb = page.locator('[data-ts-thumb="max"]');
+  const { x, y, width, height } = (await thumb.boundingBox())!;
+  await page.mouse.move(x + width - 8, y + height / 2);
+  await page.mouse.down();
+  await page.mouse.move(x + width / 2, y + height / 2, { steps: 5 });
+  const dragged = await thumb.inputValue();
+  await inContext((context) => context.setSearch("1"));
+  await inContext((context) => context.setSearch(""));
+  expect(await thumb.inputValue()).toBe(dragged);
+  await page.mouse.up();
+  expect(await matchingCount()).toBeLessThan(8);
 });
 
 it("keeps the part of a search text that is selected while the data refreshes", async () => {

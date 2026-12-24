@@ -401,7 +401,7 @@ export class HonuaChartElement extends HonuaBaseElement {
       this.#paint(c, body, "");
       return;
     }
-    const mx = Math.max(0, ...groups.map((g) => g.value));
+    const mx = Math.max(0, ...groups.map((g) => g.value ?? 0));
     const hasA = groups.some((g) => g.active);
     const body = !groups.length
       ? emptyHtml("No matching records.")
@@ -409,7 +409,7 @@ export class HonuaChartElement extends HonuaBaseElement {
           .map((g) => {
             const col = escapeHtml(g.color);
             const cat = escapeHtml(g.category);
-            return `<button type="button" class="honua-chart-row${hasA && !g.active ? " is-dimmed" : ""}" data-category="${cat}" data-stored="${escapeHtml(groupKey(g))}" aria-pressed="${g.active}"${c.xo ? "" : " disabled"}><span class="honua-chart-row-head"><span class="honua-chart-cat">${swatchHtml(g.color)}<span>${cat}</span></span><span class="honua-chart-val">${escapeHtml(this.#fm(g.value, c.f))}</span></span><span class="honua-chart-track"><span class="honua-chart-bar" style="width:${mx > 0 ? Math.max(4, Math.round((g.value / mx) * 100)) : 0}%;background:${col}"></span></span></button>`;
+            return `<button type="button" class="honua-chart-row${hasA && !g.active ? " is-dimmed" : ""}" data-category="${cat}" data-stored="${escapeHtml(groupKey(g))}" aria-pressed="${g.active}"${c.xo ? "" : " disabled"}><span class="honua-chart-row-head"><span class="honua-chart-cat">${swatchHtml(g.color)}<span>${cat}</span></span><span class="honua-chart-val">${escapeHtml(this.#fm(g.value ?? Number.NaN, c.f))}</span></span><span class="honua-chart-track"><span class="honua-chart-bar" style="width:${mx > 0 ? Math.max(4, Math.round(((g.value ?? 0) / mx) * 100)) : 0}%;background:${col}"></span></span></button>`;
           })
           .join("");
     this.#paint(c, body, hasA ? this.#rst : metaHtml(status === "loading" ? "Updating…" : `${groups.length} groups`));

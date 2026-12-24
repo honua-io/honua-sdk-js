@@ -49,7 +49,7 @@ export class MountedRows {
   async extentToVisit(): Promise<BBox | null> {
     const { signal } = this.#options;
     if ((await this.#loader.settleMode(signal)) !== "viewport") return null;
-    return lonLatExtent(await this.#source.inspect({ signal }).catch(() => null));
+    return lonLatExtent(await this.#source.inspect({ signal, stream: false }).catch(() => null));
   }
 
   setFilter(filter: FilterExpr | null): Promise<void> {

@@ -4,7 +4,7 @@ import { createSourceAggregationProvider } from "@honua/sdk/analytics";
 import { createReplica } from "@honua/sdk/offline";
 import { type QueryFeature, queryAll } from "@honua/sdk/query";
 import { LAYERS, SERVICE, SERVICE_PATH, environment, expected } from "../environment.js";
-import { armFault, proxyRequests } from "../fault-proxy.js";
+import { armFault, firedCount, proxyRequests } from "../fault-proxy.js";
 import { idsHash, objectIdField, objectIdOf, openLayer } from "../sources.js";
 import { readDashboard } from "./browser.js";
 import { type Scenario, type ScenarioRun, describeError } from "./scenario-run.js";
@@ -115,6 +115,7 @@ export const passHundredPages: Scenario = async (run) => {
   const rows: Row[] = [];
   let reportedPartial = false;
   let errorKind = "none";
+  const start = performance.now();
   try {
     for await (const page of readHundredPages(run)) {
       rows.push(...page.features);
@@ -125,6 +126,7 @@ export const passHundredPages: Scenario = async (run) => {
     errorKind = "other";
     run.problems.push(`read: ${describeError(error)}`);
   }
+  const elapsedMs = performance.now() - start;
   run.observe({
     rowCount: rows.length,
     distinctIdCount: new Set(rows.map(objectIdOf)).size,
@@ -132,6 +134,7 @@ export const passHundredPages: Scenario = async (run) => {
     invalidRowCount: countInvalid(rows),
     errorKind,
     reportedPartial,
+    outlastedTimeout: elapsedMs > SLOW_STREAM_TIMEOUT_MS && (await firedCount("delay")) > 0,
   });
 };
 

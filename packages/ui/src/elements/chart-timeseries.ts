@@ -81,6 +81,10 @@ function parseTimeValue(raw: unknown): number {
   return typeof raw === "number" ? (Number.isFinite(raw) ? raw : Number.NaN) : Date.parse(String(raw ?? ""));
 }
 
+/** A moment at which no row has a value is left out. */
+const pointOf = (time: number, value: number | null, label?: string): TsPoint[] =>
+  value === null ? [] : [[time, value, label]];
+
 function collectLocalPoints(host: TimeseriesRenderHost): TsPoint[] {
   const rows = host.vis
     .map((f) => [parseTimeValue((f.properties as Record<string, unknown> | null)?.[host.field]), f] as const)
@@ -97,12 +101,12 @@ function collectLocalPoints(host: TimeseriesRenderHost): TsPoint[] {
     if (list) list.push(feat);
     else buckets.set(key, [feat]);
   }
-  return [...buckets].map(([t, feats]) => [t, aggregateMetric(feats, host.stat, host.valueField)] as const);
+  return [...buckets].flatMap(([t, feats]) => pointOf(t, aggregateMetric(feats, host.stat, host.valueField)));
 }
 
 function collectTimeseriesPoints(host: TimeseriesRenderHost): TsPoint[] {
   if (Array.isArray(host.answer?.points)) {
-    return host.answer.points.map((p): TsPoint => [p.time, p.value, p.label]).sort((a, b) => a[0] - b[0]);
+    return host.answer.points.flatMap((p) => pointOf(p.time, p.value, p.label)).sort((a, b) => a[0] - b[0]);
   }
   return collectLocalPoints(host);
 }

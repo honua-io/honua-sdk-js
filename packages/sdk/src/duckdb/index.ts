@@ -56,6 +56,7 @@ export interface DuckDbFieldLike {
   readonly type: {
     readonly typeId: number;
     readonly scale?: number;
+    readonly unit?: number;
     readonly children?: readonly DuckDbFieldLike[] | null;
   };
 }
@@ -75,13 +76,14 @@ export interface DuckDbHistogramBin {
 export interface DuckDbTimeseriesPoint {
   readonly time: number;
   readonly label?: string;
-  readonly value: number;
+  readonly value: number | null;
   readonly count: number;
 }
 
 export interface DuckDbAggregationResult {
-  readonly value?: number;
-  readonly baseline?: number;
+  /** Null when no row has a value to compute the statistic from. */
+  readonly value?: number | null;
+  readonly baseline?: number | null;
   readonly count?: number;
   readonly totalCount?: number;
   readonly groups?: readonly GroupSummary[];
@@ -137,11 +139,14 @@ const GEOJSON_TYPES = new Set([
 /** Numbers by which an Arrow table marks the type of a column. */
 const ARROW_DECIMAL = 7;
 const ARROW_DATE = 8;
+const ARROW_TIME = 9;
 const ARROW_TIMESTAMP = 10;
 const ARROW_LIST = 12;
 const ARROW_STRUCT = 13;
 const ARROW_FIXED_SIZE_LIST = 16;
 const ARROW_MAP = 17;
+/** Each unit of an Arrow time is a thousandth of the one before it, and the first is a second. */
+const DIGITS_PER_UNIT = 3;
 
 type CellReader = (cell: unknown) => unknown;
 type CellReaders = ReadonlyMap<string, CellReader>;
@@ -150,6 +155,20 @@ const readMilliseconds =
   (writeDate: (milliseconds: number) => string | null): CellReader =>
   (cell) =>
     typeof cell === "number" || typeof cell === "bigint" ? writeDate(Number(cell)) : cellValue(cell);
+
+/** Write a time of the day as text, with a fraction of a second only when it has one. */
+const readTime =
+  (digits: number): CellReader =>
+  (cell) => {
+    if (typeof cell !== "number" && typeof cell !== "bigint") return cellValue(cell);
+    const [ticks, second] = [BigInt(cell), 10n ** BigInt(digits)];
+    const seconds = ticks / second;
+    const clock = [seconds / 3600n, (seconds / 60n) % 60n, seconds % 60n].map((part) => String(part).padStart(2, "0"));
+    const fraction = String(ticks % second)
+      .padStart(digits, "0")
+      .replace(/0+$/, "");
+    return clock.join(":") + (fraction && `.${fraction}`);
+  };
 
 /** A decimal arrives as words of 32 bits, the lowest first. */
 const readDecimal =
@@ -178,9 +197,10 @@ const readMap =
 
 /** How to read the cells of a column. Many of them mean nothing without its type. */
 function cellReaderOf({ type }: DuckDbFieldLike): CellReader {
-  const { typeId, scale = 0 } = type;
+  const { typeId, scale = 0, unit = 0 } = type;
   const children = type.children ?? [];
   if (typeId === ARROW_DATE) return readMilliseconds(dayText);
+  if (typeId === ARROW_TIME) return readTime(unit * DIGITS_PER_UNIT);
   if (typeId === ARROW_TIMESTAMP) return readMilliseconds(instantText);
   if (typeId === ARROW_DECIMAL) return readDecimal(scale);
   if (typeId === ARROW_LIST || typeId === ARROW_FIXED_SIZE_LIST) return readList(cellReaderOf(children[0]));
@@ -302,11 +322,11 @@ function rowToFeature(row: Record<string, unknown>, config: DuckDbFeatureMapping
 
 function mapMetricResult(rows: readonly Record<string, unknown>[]): DuckDbAggregationResult {
   const first = rows[0];
-  if (!first) return { value: 0, count: 0, totalCount: 0 };
-  const value = toFiniteNumber(first["value"], 0);
+  if (!first) return { value: null, count: 0, totalCount: 0 };
+  const value = toOptionalFiniteNumber(first["value"]);
   const count = toFiniteNumber(first["count"], 0);
   const totalCount = first["totalCount"] !== undefined ? toFiniteNumber(first["totalCount"], count) : count;
-  const baseline = first["baseline"] !== undefined ? toFiniteNumber(first["baseline"], value) : undefined;
+  const baseline = first["baseline"] !== undefined ? toOptionalFiniteNumber(first["baseline"]) : undefined;
   return { value, count, totalCount, ...(baseline !== undefined ? { baseline } : {}) };
 }
 
@@ -343,8 +363,9 @@ function mapAggregationRows(
   if (kind === "groupBy") {
     const answers = rows.map((row) => ({
       stored: readStoredValue(row["stored"], String(row["type"])),
-      value: toFiniteNumber(row["value"], 0),
+      value: toOptionalFiniteNumber(row["value"]),
       count: toFiniteNumber(row["count"], 0),
+      valueCount: toFiniteNumber(row["value_count"], toFiniteNumber(row["count"], 0)),
     }));
     return { groups: mergeAnswers(answers, req.stat ?? "count") };
   }
@@ -366,7 +387,7 @@ function mapAggregationRows(
       points.push({
         time,
         ...(label !== undefined ? { label } : {}),
-        value: toFiniteNumber(row["value"], 0),
+        value: toOptionalFiniteNumber(row["value"]),
         count: toFiniteNumber(row["count"], 0),
       });
     }
