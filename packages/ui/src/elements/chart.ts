@@ -32,7 +32,10 @@ function onDemand<T>(load: () => Promise<T>) {
       use(loaded);
       return;
     }
-    loading ??= load();
+    loading ??= load().catch((error) => {
+      loading = null;
+      throw error;
+    });
     void loading.then((module) => {
       loaded = module;
       redraw();
