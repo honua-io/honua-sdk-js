@@ -17,7 +17,7 @@ function emptyIn(rows: Rows, names: readonly string[]): string[] {
 
 /**
  * The fields of a source that does not list them, as some of its rows show them. The fields without a value in the first
- * rows are looked for once more, so that only one without any value is left out, or one that the server does not filter by.
+ * rows are looked for once more, so that only one without any value is left out, or one that the server cannot look for.
  */
 export async function sampleFields(source: HonuaSource<any>, signal?: AbortSignal): Promise<SourceField[]> {
   const read = async (condition?: FilterExpr): Promise<Rows> =>
@@ -32,7 +32,8 @@ export async function sampleFields(source: HonuaSource<any>, signal?: AbortSigna
       // A server can take a value for filled that it sends as null, such as a moment that no date can hold.
       return others.length < names.length ? [...rows, ...(await readFilled(others))] : rows;
     } catch (error) {
-      if (signal?.aborted || (isHonuaError(error) && error.retryable)) throw error;
+      if (signal?.aborted) throw error;
+      if (isHonuaError(error) && error.retryable) return [];
       const half = names.length / 2;
       const halves = names.length > 1 ? [names.slice(0, half), names.slice(half)] : [];
       return (await Promise.all(halves.map(readFilled))).flat();

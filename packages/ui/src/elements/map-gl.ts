@@ -123,7 +123,9 @@ export class MapGlController {
       host.startExtCam = false;
       if (instant) host.extCam = false;
     }
-    if (!instant) {
+    // A flight ends with an event of its own, and an instant move already sent it.
+    if (instant) this.#scheduleExtent();
+    else {
       const finish = () => {
         this.#extCameraTimer = null;
         host.extCam = false;

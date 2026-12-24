@@ -464,6 +464,11 @@ it("saves in the address the view that a link or the page sets, without a flight
     await search("");
     await expect.poll(async () => (await addressView())[0]).toBeCloseTo(-30, 3);
     expectClose(await addressView(), await mapView());
+    await page.evaluate(() => {
+      document.querySelector<any>("honua-exploration").context.setCamera({ bounds: [40, 10, 50, 20] });
+    });
+    await expect.poll(async () => (await addressView())[0]).toBeCloseTo(45, 1);
+    expectClose(await addressView(), await mapView());
   } finally {
     await page.emulateMedia({ reducedMotion: null });
   }

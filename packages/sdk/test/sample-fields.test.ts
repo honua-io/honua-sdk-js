@@ -1,4 +1,4 @@
-import { type FilterExpr, HonuaValidationError, evaluateFilter } from "@honua/sdk";
+import { type FilterExpr, HonuaNetworkError, HonuaValidationError, evaluateFilter } from "@honua/sdk";
 import { sampleFields } from "@honua/sdk/query";
 import { expect, it, vi } from "vitest";
 import { openPointLayer } from "./support/point-layer.js";
@@ -46,5 +46,15 @@ it("stops when a server finds rows for a field and sends no value of it", async 
   const page = { ...(await source.query()), features: [row] };
   const query = vi.spyOn(source, "query").mockResolvedValue(page as never);
   expect(await sampleFields(source)).toEqual([{ name: "name", type: "string" }]);
+  expect(query).toHaveBeenCalledTimes(2);
+});
+
+it("keeps the fields of the first rows when the server has no time to look for others", async () => {
+  const { layer, source } = openPointLayer(300);
+  const page = await source.query({ limit: 64 });
+  const query = vi.spyOn(source, "query").mockRejectedValue(new HonuaNetworkError("connection lost"));
+  query.mockResolvedValueOnce(page);
+  const names = (await sampleFields(source)).map(({ name }) => name);
+  expect(names).toEqual(Object.keys(layer.rows[0].attributes).filter((name) => name !== "remark"));
   expect(query).toHaveBeenCalledTimes(2);
 });

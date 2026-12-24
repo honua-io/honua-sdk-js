@@ -2548,5 +2548,25 @@
       "file": "packages/sdk/test/declarative-filter.test.ts",
       "name": "a declarative filter for a part of a value equals a number, which has no text to look in"
     }
+  },
+  {
+    "name": "An address loses the view after a move to an area without a flight",
+    "file": "packages/ui/src/elements/map-gl.ts",
+    "search": "if (instant) this.#scheduleExtent();",
+    "replacement": "if (instant) void 0;",
+    "test": {
+      "file": "packages/ui/test/browser/map.browser.ts",
+      "name": "saves in the address the view that a link or the page sets, without a flight to it"
+    }
+  },
+  {
+    "name": "A slow look for empty fields loses the fields that are known",
+    "file": "packages/sdk/src/query/sample-fields.ts",
+    "search": "if (isHonuaError(error) && error.retryable) return [];",
+    "replacement": "if (isHonuaError(error) && error.retryable) throw error;",
+    "test": {
+      "file": "packages/sdk/test/sample-fields.test.ts",
+      "name": "keeps the fields of the first rows when the server has no time to look for others"
+    }
   }
 ]
