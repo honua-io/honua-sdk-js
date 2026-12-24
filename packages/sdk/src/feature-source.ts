@@ -86,6 +86,27 @@ function createIdAllocator(store: readonly QueryFeature[]) {
   return { reserve, allocate };
 }
 
+type FailItem = (id: string | number | undefined, error: string) => EditItemResult;
+
+/** Adds rows under their own ids, or under new ones. An id of a stored row is free when the same edits delete that row. */
+function addRows<P extends Props>(
+  store: QueryFeature<P>[],
+  { adds = [], deletes = [] }: FeatureEdits<P>,
+  { ids, fail }: { ids: ReturnType<typeof createIdAllocator>; fail: FailItem },
+): EditItemResult[] {
+  for (const { id } of adds) ids.reserve(id);
+  const hasOwnIds = adds.some(({ id }) => id != null);
+  const taken = new Set(hasOwnIds ? store.map(({ id }) => id) : []);
+  for (const id of deletes) taken.delete(id);
+  return adds.map((item) => {
+    if (item.id != null && taken.has(item.id)) return fail(item.id, "Feature id is already in use");
+    const id = item.id ?? ids.allocate();
+    taken.add(id);
+    store.push({ ...item, id });
+    return { id, success: true };
+  });
+}
+
 function memoryEditor<P extends Props>(store: QueryFeature<P>[]): HonuaSource<P>["applyEdits"] {
   const ids = createIdAllocator(store);
   return async (input, options = {}) => {
@@ -97,7 +118,7 @@ function memoryEditor<P extends Props>(store: QueryFeature<P>[]): HonuaSource<P>
     });
     const snapshot = rollbackOnFailure ? store.slice() : undefined;
     let failed = false;
-    const fail = (id: string | number | undefined, error: string): EditItemResult => {
+    const fail: FailItem = (id, error) => {
       failed = true;
       return { id, success: false, error };
     };
@@ -107,17 +128,7 @@ function memoryEditor<P extends Props>(store: QueryFeature<P>[]): HonuaSource<P>
       fn(idx);
       return { id, success: true };
     };
-    for (const { id } of edits.adds ?? []) ids.reserve(id);
-    const hasOwnIds = edits.adds?.some(({ id }) => id != null);
-    const taken = new Set(hasOwnIds ? store.map(({ id }) => id) : []);
-    for (const id of edits.deletes ?? []) taken.delete(id);
-    const adds = (edits.adds ?? []).map((item) => {
-      if (item.id != null && taken.has(item.id)) return fail(item.id, "Feature id is already in use");
-      const id = item.id ?? ids.allocate();
-      taken.add(id);
-      store.push({ ...item, id });
-      return { id, success: true };
-    });
+    const adds = addRows(store, edits, { ids, fail });
     const updates = (edits.updates ?? []).map((item) =>
       mutate(item.id, (i) => {
         const geometry = item.geometry ?? store[i].geometry;

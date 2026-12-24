@@ -108,12 +108,12 @@ export class FollowedSource {
   /** Read the rows again when they are a window on the Layer, or when they could not be read. */
   refresh(): void {
     if (!this.#feed || (!this.#feed.isWindow && !this.#hasFailed)) return;
-    this.#follower.showRefreshing();
-    void this.#loadRows(this.#feed);
+    this.#reload(this.#feed);
   }
 
   followVisibleArea(): void {
     if (this.#feed?.followsVisibleArea) this.refresh();
+    else this.#judgeShapes();
   }
 
   forgetTotals(): void {
@@ -122,6 +122,7 @@ export class FollowedSource {
 
   expectVisibleArea(): () => void {
     this.#expectedViews += 1;
+    this.#judgeShapes();
     let isExpected = true;
     return () => {
       if (!isExpected) return;
@@ -129,6 +130,16 @@ export class FollowedSource {
       this.#expectedViews -= 1;
       if (this.#expectedViews === 0 && !this.#follower.readScope().visibleArea) this.followVisibleArea();
     };
+  }
+
+  /** A map that comes after the rows needs the shapes that they lost, or the reason why it cannot draw them. */
+  #judgeShapes(): void {
+    if (this.#feed?.lacksShapes) this.#reload(this.#feed);
+  }
+
+  #reload(feed: LayerFeed): void {
+    this.#follower.showRefreshing();
+    void this.#loadRows(feed);
   }
 
   #start(origin: Origin): Origin {

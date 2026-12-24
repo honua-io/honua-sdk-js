@@ -76,6 +76,7 @@ export class LayerFeed {
   readonly #unfiltered = new Map<string, Promise<SourceAggregationResult | null>>();
   #completed: { readonly own: WidgetAggregationProvider; readonly provider: WidgetAggregationProvider } | null = null;
   #newestLoad = 0;
+  #lacksShapes = false;
   #metadata: SourceMetadata | null = null;
   #described: Promise<SourceMetadata | null> | null = null;
 
@@ -123,6 +124,11 @@ export class LayerFeed {
     return this.#loader.followsVisibleArea;
   }
 
+  /** Whether the rows lost shapes that only a map needs. */
+  get lacksShapes(): boolean {
+    return this.#lacksShapes;
+  }
+
   /** Where the Layer is, including the rows that are not loaded. */
   get extent(): BBox | null {
     return lonLatExtent(this.#metadata);
@@ -156,6 +162,7 @@ export class LayerFeed {
     }
     const loaded = await this.#loader.load(mode === "all" ? {} : this.#toRowScope(scope), this.#signal);
     if (!loaded) return null;
+    this.#lacksShapes = false;
     const hasMap = scope.visibleArea !== null || expectsVisibleArea();
     if (hasMap) await requireDrawable(this.#source, loaded, this.#signal);
     const features = hasMap ? loaded.features : await this.#withoutMisplacedShapes(loaded);
@@ -168,6 +175,7 @@ export class LayerFeed {
       await requireDrawable(this.#source, loaded, this.#signal);
       return loaded.features;
     } catch (error) {
+      this.#lacksShapes = true;
       console.warn("The rows are shown without their shapes", error);
       return loaded.features.map((row) => ({ ...row, geometry: null }));
     }

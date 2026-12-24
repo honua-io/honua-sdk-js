@@ -184,11 +184,11 @@ it("a row outside the world does not stop an area over longitude and latitude", 
   expect((await source.query({ bbox: HAWAII })).features).toHaveLength(1);
 });
 
-describe("a box with heights", () => {
-  const FLAT: BBox = [-161, 18, -154, 23];
-  const TALL: BBox = [-161, 18, -10, -154, 23, 4000];
-  const WEST: BBox = [-170, 18, -10, -165, 23, 4000];
+const FLAT: BBox = [-161, 18, -154, 23];
+const TALL: BBox = [-161, 18, -10, -154, 23, 4000];
+const WEST: BBox = [-170, 18, -10, -165, 23, 4000];
 
+describe("a box with heights", () => {
   it.each<[string, () => Promise<HonuaSource<any>>]>([
     ["memory", () => openMemory([HILO])],
     ["GeoJSON", () => openGeoJson([HILO])],
@@ -202,20 +202,24 @@ describe("a box with heights", () => {
     expect((await source.query({ bbox: TALL, limit: 1 })).features).toHaveLength(1);
     expect((await source.query({ bbox: WEST })).features).toEqual([]);
   });
+});
 
-  it("of a GeoParquet file is reported as the area of its rows", async () => {
+describe("the area of a file, given with heights", () => {
+  it("is reported for GeoParquet as the area of its rows", async () => {
     const source = await openParquet([HILO], { bbox: TALL });
     expect((await source.inspect()).bbox).toEqual(FLAT);
     expect(await source.extent()).toEqual(FLAT);
     expect((await source.query({ bbox: FLAT })).features).toHaveLength(1);
   });
 
-  it("of a static STAC file is reported as the area of its rows", async () => {
+  it("is reported for static STAC as the area of its rows", async () => {
     const file = JSON.stringify({ ...pointsAt([HILO]), bbox: TALL });
     const source = await answering(file).open("https://files.test/items.json", { protocol: "stac" });
     expect((await source.inspect()).bbox).toEqual(FLAT);
   });
+});
 
+describe("a box with heights that leaves the SDK", () => {
   it("limits what a map loads of its visible area", async () => {
     const asked: unknown[] = [];
     const source = await openMemory([HILO]);

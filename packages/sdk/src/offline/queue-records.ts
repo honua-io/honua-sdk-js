@@ -59,33 +59,44 @@ function parseBatch(value: string): QueuedEditBatch | undefined {
   }
 }
 
+const nameOf = (sourceId: string, temporaryId: string) =>
+  `${encodeURIComponent(sourceId)}:${encodeURIComponent(temporaryId)}`;
+
+const namesCreatedBy = (batches: readonly BatchRecord[]) =>
+  batches.flatMap(({ batch }) =>
+    (batch.edits.adds ?? [])
+      .map(({ id }) => String(id ?? ""))
+      .filter((id) => id && !LOOKS_LIKE_SERVER_ID.test(id))
+      .map((id) => nameOf(batch.sourceId, id)),
+  );
+
+/** Names of features that the queue dropped, so that no server can find them. */
+function createForgottenNames(store: RecordStore) {
+  const keyOf = (name: string) => `${store.prefix}${FORGOTTEN}${name}`;
+  return {
+    has: (name: string) => store.read(keyOf(name)) !== null,
+    remove: (name: string) => store.remove(keyOf(name)),
+    /** The oldest names of earlier calls give way, so that a queue that is used for years does not fill the storage. */
+    add(names: readonly string[]): void {
+      if (!names.length) return;
+      const added = new Set(names.map(keyOf));
+      const earlier = store
+        .keys(FORGOTTEN)
+        .filter((key) => !added.has(key))
+        .map((key) => ({ key, order: Number(store.read(key)) }))
+        .sort((a, b) => b.order - a.order);
+      for (const { key } of earlier.slice(Math.max(0, MAX_FORGOTTEN_IDS - added.size))) store.remove(key);
+      const next = Math.max(Date.now(), (earlier[0]?.order ?? 0) + 1);
+      for (const [index, key] of [...added].entries()) store.write(key, String(next + index));
+    },
+  };
+}
+
 /** Assigned IDs by source and temporary ID, kept because edits queued after a create was sent may still use the latter. */
 function createAssignedIdRecords(store: RecordStore) {
   const group = (sourceId?: string) => (sourceId ? `ids/${encodeURIComponent(sourceId)}:` : "ids/");
-  const nameOf = (sourceId: string, temporaryId: string) =>
-    `${encodeURIComponent(sourceId)}:${encodeURIComponent(temporaryId)}`;
   const keyOf = (sourceId: string, temporaryId: string) => `${store.prefix}ids/${nameOf(sourceId, temporaryId)}`;
-  const namesCreatedBy = (batches: readonly BatchRecord[]) =>
-    batches.flatMap(({ batch }) =>
-      (batch.edits.adds ?? [])
-        .map(({ id }) => String(id ?? ""))
-        .filter((id) => id && !LOOKS_LIKE_SERVER_ID.test(id))
-        .map((id) => nameOf(batch.sourceId, id)),
-    );
-  const forgottenKeyOf = (name: string) => `${store.prefix}${FORGOTTEN}${name}`;
-  /** The oldest IDs of earlier calls give way, so that a queue that is used for years does not fill the storage. */
-  const markForgotten = (names: readonly string[]) => {
-    if (!names.length) return;
-    const added = new Set(names.map(forgottenKeyOf));
-    const earlier = store
-      .keys(FORGOTTEN)
-      .filter((key) => !added.has(key))
-      .map((key) => ({ key, order: Number(store.read(key)) }))
-      .sort((a, b) => b.order - a.order);
-    for (const { key } of earlier.slice(Math.max(0, MAX_FORGOTTEN_IDS - added.size))) store.remove(key);
-    const next = Math.max(Date.now(), (earlier[0]?.order ?? 0) + 1);
-    for (const [index, key] of [...added].entries()) store.write(key, String(next + index));
-  };
+  const forgotten = createForgottenNames(store);
   return {
     read(sourceId: string, temporaryId: string): AssignedId | undefined {
       const value = store.read(keyOf(sourceId, temporaryId));
@@ -102,18 +113,17 @@ function createAssignedIdRecords(store: RecordStore) {
       this.reuse(sourceId, temporaryId);
     },
     /** Whether the queue dropped this temporary ID, so that no server can find the feature by it. */
-    isForgotten: (sourceId: string, temporaryId: string) =>
-      store.read(forgottenKeyOf(nameOf(sourceId, temporaryId))) !== null,
+    isForgotten: (sourceId: string, temporaryId: string) => forgotten.has(nameOf(sourceId, temporaryId)),
     /** The ID names a new feature from now on. */
-    reuse: (sourceId: string, temporaryId: string) => store.remove(forgottenKeyOf(nameOf(sourceId, temporaryId))),
+    reuse: (sourceId: string, temporaryId: string) => forgotten.remove(nameOf(sourceId, temporaryId)),
     /** Forget features that the server certainly does not have, by the batches that would have created them. */
-    forgetUnapplied: (unapplied: readonly BatchRecord[]) => markForgotten(namesCreatedBy(unapplied)),
+    forgetUnapplied: (unapplied: readonly BatchRecord[]) => forgotten.add(namesCreatedBy(unapplied)),
     /** Forget the IDs that the server gave to created features, and the features of the unapplied batches. */
     clear(unapplied: readonly BatchRecord[], sourceId?: string): void {
       const assignedKeys = store.keys(group(sourceId));
       for (const key of assignedKeys) store.remove(key);
       const assignedNames = assignedKeys.map((key) => key.slice(`${store.prefix}ids/`.length));
-      markForgotten([...assignedNames, ...namesCreatedBy(unapplied)]);
+      forgotten.add([...assignedNames, ...namesCreatedBy(unapplied)]);
     },
   };
 }

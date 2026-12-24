@@ -330,21 +330,21 @@ it.each([
   expect(context.getSnapshot().refreshing).toBe(false);
 });
 
-describe.each(["EPSG:32604", null])("rows with coordinates in meters, in the system %s", (crs) => {
-  const openInMeters = async () => {
-    const { source } = openPointLayer(LARGE);
-    const geometry = { type: "Point", coordinates: [909_000, 2_183_000] };
-    const features = [{ type: "Feature", id: 1, geometry, properties: { name: "Mill" } }];
-    const page = await source.query({ limit: 1 });
-    vi.spyOn(source, "query").mockResolvedValue({ ...page, crs, features } as never);
-    vi.spyOn(source, "inspect").mockRejectedValue(new Error("not public"));
-    return source;
-  };
+async function openInMeters(crs: string | null) {
+  const { source } = openPointLayer(LARGE);
+  const geometry = { type: "Point", coordinates: [909_000, 2_183_000] };
+  const features = [{ type: "Feature", id: 1, geometry, properties: { name: "Mill" } }];
+  const page = { ...(await source.query({ limit: 1 })), truncated: false, crs, features };
+  vi.spyOn(source, "query").mockResolvedValue(page as never);
+  vi.spyOn(source, "inspect").mockRejectedValue(new Error("not public"));
+  return source;
+}
 
+describe.each(["EPSG:32604", null])("rows with coordinates in meters, in the system %s", (crs) => {
   it("are refused when a map would draw them", async () => {
     const { context } = show("<honua-layer-list></honua-layer-list>");
     context.expectVisibleArea();
-    await context.attachSource(await openInMeters(), { load: "page" });
+    await context.attachSource(await openInMeters(crs), { load: "page" });
     await settle();
     expect(textOf("honua-layer-list")).toContain(`drawing ${crs ?? "undefined"} coordinates`);
     expect(context.getSnapshot().features).toEqual([]);
@@ -353,10 +353,39 @@ describe.each(["EPSG:32604", null])("rows with coordinates in meters, in the sys
   it("are shown without their shapes when there is no map", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const { context } = show("<honua-layer-list></honua-layer-list>");
-    await context.attachSource(await openInMeters(), { load: "page" });
+    await context.attachSource(await openInMeters(crs), { load: "page" });
     await settle();
     expect(context.getSnapshot().features).toMatchObject([{ id: 1, geometry: null, properties: { name: "Mill" } }]);
     expect(warn).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe.each(["EPSG:32604", null])("rows in meters that are shown before there is a map, in the system %s", (crs) => {
+  it("are refused when a map comes later, once and not for every move", async () => {
+    const context = new ExplorationContext();
+    const source = await openInMeters(crs);
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    await context.attachSource(source, { load: "all" });
+    expect(context.getSnapshot().error).toBeFalsy();
+    const query = vi.spyOn(source, "query");
+    context.expectVisibleArea();
+    await vi.waitFor(() => expect(context.getSnapshot().error).toContain("drawing"));
+    const reads = query.mock.calls.length;
+    context.setExtent([-157, 20, -155, 22]);
+    await settle();
+    expect(query).toHaveBeenCalledTimes(reads);
+    expect(context.getSnapshot().error).toContain("drawing");
+  });
+
+  it("are not read again for a filter while there is no map", async () => {
+    const context = new ExplorationContext();
+    const source = await openInMeters(crs);
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    await context.attachSource(source, { load: "all" });
+    const query = vi.spyOn(source, "query").mockClear();
+    context.setSearch("Mill");
+    await settle();
+    expect(query).not.toHaveBeenCalled();
   });
 });
 

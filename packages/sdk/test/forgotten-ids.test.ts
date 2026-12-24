@@ -29,7 +29,9 @@ describe("the temporary id of a batch that was removed", () => {
     expect(queue.remove(id)).toBe(true);
     expect(isForgotten()).toBe(true);
   });
+});
 
+describe("the temporary id of a removed batch whose feature can still be found", () => {
   it("is kept when the server may have the feature", async () => {
     const { queue, isForgotten } = setUp();
     queue.remove(queue.enqueue(LAYER, { adds: [well] }, { mayBeApplied: true }).id);
@@ -57,7 +59,7 @@ describe("the temporary id of a batch that was removed", () => {
     expect(queue.followCreates(LAYER, deleteWell).waitsForCreate).toBe(true);
   });
 
-  it("is not forgotten for another source, nor after a batch that only changed the feature", () => {
+  it("is kept for another source, and after a batch that only changed the feature", () => {
     const { queue, isForgotten } = setUp();
     queue.remove(queue.enqueue("paths", { adds: [well] }).id);
     queue.remove(queue.enqueue(LAYER, deleteWell).id);
