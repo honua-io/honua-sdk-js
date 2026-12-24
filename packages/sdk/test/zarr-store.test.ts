@@ -86,8 +86,10 @@ describe("a chunk that the store leaves out", () => {
     const store = await openZarrStore(serve({ ".zarray": ARRAY }).client, STORE);
     await expect(store.readChunk(path, coords)).rejects.toThrow(HonuaHttpError);
   });
+});
 
-  it("is null where the storage answers 403 for every missing file", async () => {
+describe("a chunk that the storage answers with 403", () => {
+  it("is null where every missing file gets that answer", async () => {
     const { client, requested } = serve({ ".zarray": THREE_CHUNKS, "0": Uint8Array.of(1) }, 403);
     const store = await openZarrStore(client, STORE);
     await store.readChunk("", [0]);

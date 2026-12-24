@@ -259,6 +259,16 @@ async function loadStore(transport: HttpTransport, base: string, options: ZarrRe
     : { format: 2, ...(await loadV2Store(transport, base, options)) };
 }
 
+/** How the files of the chunks of an array are named. */
+function chunkNames(array: ZarrArrayMetadata | undefined, storeFormat: 2 | 3) {
+  const format = array?.format ?? storeFormat;
+  return {
+    format,
+    dimensionSeparator: array?.dimensionSeparator ?? (format === 3 ? "/" : "."),
+    ...(array ? { chunkKeyPrefix: array.chunkKeyPrefix } : {}),
+  };
+}
+
 export async function openZarrStoreOver(
   transport: HttpTransport,
   url: string,
@@ -278,17 +288,13 @@ export async function openZarrStoreOver(
     async readChunk(arrayPath, coords, chunkOpts) {
       const clean = trimSlashes(arrayPath);
       const array = loaded.arrays[clean];
-      const meta = array ?? loaded.arrays[""];
-      const fmt = meta?.format ?? loaded.format;
       const requestOptions = { headers: options.headers, signal: chunkOpts?.signal ?? options.signal };
       try {
         const bytes = await fetchChunk(transport, base, {
           arrayPath: clean,
           coords,
           ...requestOptions,
-          format: fmt,
-          dimensionSeparator: meta?.dimensionSeparator ?? (fmt === 3 ? "/" : "."),
-          ...(meta ? { chunkKeyPrefix: meta.chunkKeyPrefix } : {}),
+          ...chunkNames(array ?? loaded.arrays[""], loaded.format),
         });
         readable.add(clean);
         return bytes;

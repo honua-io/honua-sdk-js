@@ -2716,7 +2716,7 @@
     "replacement": "return true;",
     "test": {
       "file": "packages/sdk/test/zarr-store.test.ts",
-      "name": "a chunk that the store leaves out is null where the storage answers 403 for every missing file"
+      "name": "a chunk that the storage answers with 403 is null where every missing file gets that answer"
     }
   },
   {
@@ -2726,7 +2726,7 @@
     "replacement": "return false;",
     "test": {
       "file": "packages/sdk/test/zarr-store.test.ts",
-      "name": "a chunk that the store leaves out is an error when the storage refuses the chunk alone"
+      "name": "a chunk that the storage answers with 403 is an error when the storage refuses the chunk alone"
     }
   },
   {
@@ -2736,7 +2736,7 @@
     "replacement": "hidesMissing = refusesAbsent;",
     "test": {
       "file": "packages/sdk/test/zarr-store.test.ts",
-      "name": "a chunk that the store leaves out is an error once the sign-in has ended"
+      "name": "a chunk that the storage answers with 403 is an error once the sign-in has ended"
     }
   },
   {
@@ -2836,7 +2836,7 @@
     "replacement": "request",
     "test": {
       "file": "packages/sdk/test/zarr-store.test.ts",
-      "name": "a chunk that the store leaves out is an error once the sign-in has ended"
+      "name": "a chunk that the storage answers with 403 is an error once the sign-in has ended"
     }
   },
   {
@@ -2936,7 +2936,7 @@
     "replacement": "mayBeLeftOut &&",
     "test": {
       "file": "packages/sdk/test/zarr-store.test.ts",
-      "name": "a chunk that the store leaves out is an error when only the metadata of the array can be read"
+      "name": "a chunk that the storage answers with 403 is an error when only the metadata of the array can be read"
     }
   },
   {
