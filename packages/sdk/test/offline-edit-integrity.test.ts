@@ -252,6 +252,7 @@ it("keeps projected business IDs separate from the layer key and rejects updates
   const fetch = vi.fn(async () =>
     Response.json({
       objectIdFieldName: "RowKey",
+      exceededTransferLimit: false,
       features: [
         { attributes: { id: 42, name: "Projected" } },
         { attributes: { id: 12, OBJECTID: 17, FID: 5 } },

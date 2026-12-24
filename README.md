@@ -208,7 +208,7 @@ console.log(features.length);
 ```
 
 
-A remote query returns one page. If `page.truncated` is true and `page.nextPage` is available, call `await page.nextPage()` to follow the server's cursor. Counts, extents and sampled analytics follow continuations automatically. Analytics still respects `maxSampleRows`. Unsupported spatial filters, including an OData `bbox`, raise `HonuaCapabilityNotSupportedError` before the request. `inspect().capabilities.spatialFilter` tells whether a source takes `intersects`. An OGC API server that does not declare its spatial functions is asked once.
+A remote query returns one page. If `page.truncated` is true and `page.nextPage` is available, call `await page.nextPage()` to follow the server's cursor. When a feature layer sends fewer rows than your `limit`, or you set none, and it does not say whether more rows match, the source asks for their number, so `truncated` is right in that case too. Counts, extents and sampled analytics follow continuations automatically. Analytics still respects `maxSampleRows`. Unsupported spatial filters, including an OData `bbox`, raise `HonuaCapabilityNotSupportedError` before the request. `inspect().capabilities.spatialFilter` tells whether a source takes `intersects`. An OGC API server that does not declare its spatial functions is asked once.
 
 GeoServices and in-memory updates require `feature.id` or an object ID attribute. If both are present they must agree. Include the object ID field in projected GeoServices queries so the returned features can be edited. The default field is `OBJECTID`. For a custom field, open with `{ objectIdField: "RowKey" }` or call `await source.inspect()` to read the layer metadata.
 

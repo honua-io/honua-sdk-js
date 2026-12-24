@@ -1,8 +1,8 @@
 import type { HonuaClient, HonuaSource, SourceLocator } from "@honua/sdk";
 import type { HonuaExplorationElement, HonuaMapElement } from "@honua/ui";
 import type { HonuaEditorElement } from "@honua/ui/editor";
-import { type Page, type Request, type Response, chromium } from "@playwright/test";
-import type { GeoJSONSource, Map as MapLibreMap } from "maplibre-gl";
+import { type JSHandle, type Page, type Request, type Response, chromium } from "@playwright/test";
+import type { Map as MapLibreMap } from "maplibre-gl";
 import { openPage, trafficSettles } from "../../../../ui/test/browser/open-page.js";
 import type {} from "../../../../ui/test/browser/page.js";
 import { LOST_REPLY, rowNamed } from "../edit-cases.js";
@@ -25,10 +25,10 @@ import {
   finishedProxyLog,
 } from "../fault-proxy.js";
 import { idsHash, objectIdOf, sourceAddress } from "../sources.js";
+import { type BoundingBox, type ShownSource, heldRows, sourceIsStill } from "./held-rows.js";
 import type { Scenario, ScenarioRun } from "./scenario-run.js";
 
 type MapElement = Omit<HonuaMapElement, "map"> & { readonly map: MapLibreMap };
-type BoundingBox = readonly [number, number, number, number];
 type LoadedRow = { readonly id: number; readonly properties: Readonly<Record<string, unknown>> };
 type SentRow = { readonly attributes: Readonly<Record<string, unknown>> };
 
@@ -49,7 +49,7 @@ const FAILED_QUERY: Fault = {
 };
 
 /** Run a scenario in a page of the same origin as the server, and report what the page could not handle. */
-const inPage =
+export const inPage =
   (scenario: (run: ScenarioRun, page: Page) => Promise<void>): Scenario =>
   async (run) => {
     const directory = process.env.SDK_CONFORMANCE_PAGE;
@@ -301,24 +301,12 @@ export const buildDashboard = inPage(async (run, page) => {
   });
 });
 
-async function mapIsStill(page: Page): Promise<void> {
-  await page.waitForFunction(() => {
-    const map = document.querySelector<MapElement>("honua-map")?.map;
-    return map?.getSource("honua-primary") && map.loaded() && !map.isMoving();
-  });
+async function stillMap(page: Page): Promise<ShownSource> {
+  const map = await page.waitForFunction(() => document.querySelector<MapElement>("honua-map")?.map);
+  const shown = { map: map as JSHandle<MapLibreMap>, sourceId: "honua-primary" };
+  await sourceIsStill(page, shown);
+  return shown;
 }
-
-const heldRows = (page: Page, bounds?: BoundingBox) =>
-  page.locator("honua-map").evaluate(async (element, box) => {
-    const data = await (element as MapElement).map.getSource<GeoJSONSource>("honua-primary")!.getData();
-    const features = data.type === "FeatureCollection" ? data.features : [];
-    const held = features.filter(({ geometry }) => {
-      if (!box || geometry.type !== "Point") return !box;
-      const [x, y] = geometry.coordinates;
-      return x >= box[0] && y >= box[1] && x <= box[2] && y <= box[3];
-    });
-    return [...new Set(held.map(({ properties }) => properties?.objectid as number))].map((id) => ({ id }));
-  }, bounds);
 
 const readView = (page: Page) =>
   page.locator("honua-map").evaluate((element) => {
@@ -335,7 +323,7 @@ async function filterPanAndChangeBasemap(page: Page) {
       (element as MapElement).map.fitBounds([west, south, east, north], { duration: 0 });
     }, group3InView.bbox as BoundingBox),
   );
-  await mapIsStill(page);
+  await stillMap(page);
   const before = await readView(page);
   await page.locator("honua-map").evaluate((element) => {
     const { map } = element as MapElement;
@@ -343,9 +331,9 @@ async function filterPanAndChangeBasemap(page: Page) {
     element.setAttribute("basemap", "dark");
     return isReplaced;
   });
-  await mapIsStill(page);
+  const shown = await stillMap(page);
   return {
-    filteredViewIdsSha256: idsHash(await heldRows(page, group3InView.bbox)),
+    filteredViewIdsSha256: idsHash(await heldRows(shown, group3InView.bbox)),
     viewKept: (await readView(page)) === before,
   };
 }
@@ -369,17 +357,16 @@ export const driveMap = inPage(async (run, page) => {
   const map = '<honua-map style="display: block; width: 800px; height: 500px"></honua-map>';
   await run.step("default options", async () => {
     await showLayer(page, "points_filtered", map);
-    await mapIsStill(page);
-    return { defaultDrawnCount: (await heldRows(page)).length };
+    return { defaultDrawnCount: (await heldRows(await stillMap(page))).length };
   });
   await run.step("large layer", async () => {
     const slider = '<honua-time-slider field="rank"></honua-time-slider>';
     const queries = await queriesDuring(page, async () => {
       await showLayer(page, "points_50k", `${map}${slider}`);
-      await mapIsStill(page);
+      await stillMap(page);
     });
     return {
-      largeDrawnCount: (await heldRows(page)).length,
+      largeDrawnCount: (await heldRows(await stillMap(page))).length,
       loadedRowCount: rowsIn(queries).length,
       saysPartial: await saysPartial(page),
     };

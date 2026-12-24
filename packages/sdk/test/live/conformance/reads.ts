@@ -4,7 +4,7 @@ import { createSourceAggregationProvider } from "@honua/sdk/analytics";
 import { createReplica } from "@honua/sdk/offline";
 import { type QueryFeature, queryAll } from "@honua/sdk/query";
 import { LAYERS, SERVICE, SERVICE_PATH, environment, expected } from "../environment.js";
-import { armFault, firedCount, proxyRequests } from "../fault-proxy.js";
+import { type Fault, armFault, armedFaults, clearFaults, firedCount, proxyRequests } from "../fault-proxy.js";
 import { idsHash, objectIdField, objectIdOf, openLayer } from "../sources.js";
 import { readDashboard } from "./browser.js";
 import { type Scenario, type ScenarioRun, describeError } from "./scenario-run.js";
@@ -16,6 +16,7 @@ const CALLER_CAP = 1_000;
 const SLOW_STREAM_TIMEOUT_MS = 2_000;
 const SLOW_STREAM_TOTAL_DELAY_MS = 3 * SLOW_STREAM_TIMEOUT_MS;
 const DEFAULT_PAGE_ROWS = 1_000;
+const SILENT_CAP: Fault = { kind: "cap", rows: 1_000, times: "until-cleared", match: { path: "/query$" } };
 
 async function readTable(source: HonuaSource): Promise<Row[]> {
   const provider = createSourceAggregationProvider(source);
@@ -32,13 +33,37 @@ const READ_PATHS: Readonly<Record<string, (source: HonuaSource) => Promise<reado
   table: readTable,
 };
 
-const readRows: Scenario = async (run) => {
-  const rows = await READ_PATHS[run.parameters.readPath](await run.open("points_50k"));
-  run.observe({ rowCount: rows.length, distinctIdCount: new Set(rows.map(objectIdOf)).size, idsSha256: idsHash(rows) });
-};
+const describeRows = (rows: readonly Row[]) => ({
+  rowCount: rows.length,
+  distinctIdCount: new Set(rows.map(objectIdOf)).size,
+  idsSha256: idsHash(rows),
+});
+
+const readThroughPath = async (run: ScenarioRun) => READ_PATHS[run.parameters.readPath](await run.open("points_50k"));
+
+const readRows: Scenario = async (run) => run.observe(describeRows(await readThroughPath(run)));
 
 export const readEverything: Scenario = (run) =>
   run.parameters.readPath === "dashboard-source" ? readDashboard(run) : readRows(run);
+
+export const readPastSilentCap: Scenario = async (run) => {
+  await armFault(SILENT_CAP);
+  let rows: readonly Row[] = [];
+  let typedError = false;
+  try {
+    rows = await readThroughPath(run);
+  } catch (error) {
+    typedError = isHonuaError(error);
+    (typedError ? run.notes : run.problems).push(`read: ${describeError(error)}`);
+  }
+  run.observe({
+    faultWasArmed: (await armedFaults("cap")).length > 0,
+    cappedReplyCount: await firedCount("cap"),
+    typedError,
+    ...describeRows(rows),
+  });
+  await clearFaults();
+};
 
 async function* pagesOf(source: HonuaSource, query: HonuaQuery): AsyncGenerator<QueryResult> {
   let page = await source.query(query);
@@ -128,9 +153,7 @@ export const passHundredPages: Scenario = async (run) => {
   }
   const elapsedMs = performance.now() - start;
   run.observe({
-    rowCount: rows.length,
-    distinctIdCount: new Set(rows.map(objectIdOf)).size,
-    idsSha256: idsHash(rows),
+    ...describeRows(rows),
     invalidRowCount: countInvalid(rows),
     errorKind,
     reportedPartial,

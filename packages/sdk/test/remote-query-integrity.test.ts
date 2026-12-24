@@ -26,7 +26,7 @@ it("sends the filter geometry and the feature-relative GeoServices containment p
   const fetch = vi.fn(async (input: RequestInfo | URL) => {
     const params = new URL(String(input)).searchParams;
     const within = params.get("spatialRel") === "esriSpatialRelContains";
-    return Response.json({ features: within ? [first] : [last] });
+    return Response.json({ features: within ? [first] : [last], exceededTransferLimit: false });
   });
   await using client = createHonua({ fetch });
   const source = await client.open(layer);
@@ -73,7 +73,7 @@ it("appends operations to the layer path and preserves existing parameters", asy
     return Response.json(
       url.pathname.endsWith("/applyEdits")
         ? { deleteResults: [{ objectId: 7, success: true }] }
-        : { features: [first] },
+        : { features: [first], exceededTransferLimit: false },
     );
   });
   await using client = createHonua({ fetch });

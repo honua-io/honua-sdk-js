@@ -62,7 +62,7 @@ const honua = createHonua({baseUrl:"https://demo.honua.io",fetch:async (url)=>{
   const {f,where,outSR,returnGeometry}=Object.fromEntries(target.searchParams);
   if(f!=="geojson"||outSR!=="4326"||where!=='"assessed_value" >= 500000')throw Error("wrong request: "+target.search);
   const geometry=returnGeometry==="false"?null:{type:"Point",coordinates:[-156.5,20.8]};
-  return Response.json({type:"FeatureCollection",features:[{type:"Feature",id:1,geometry,properties:{OBJECTID:1}}]});
+  return Response.json({type:"FeatureCollection",exceededTransferLimit:false,features:[{type:"Feature",id:1,geometry,properties:{OBJECTID:1}}]});
 }});
 try{
   const source=honua.layer("maui-parcels",0);
