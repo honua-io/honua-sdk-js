@@ -9,6 +9,7 @@ export interface ContextUiState {
   camera: CameraState | null;
   visualization: VisualizationPreset | null;
   basemap: string;
+  hasChosenBasemap: boolean;
   swipe: SwipeState | null;
   story: StoryState | null;
   loading: boolean;
@@ -42,6 +43,7 @@ export const initialState = ({ visualization, basemap, rasterStats }: Exploratio
   camera: null,
   visualization: visualization ?? null,
   basemap: basemap ?? "daylight",
+  hasChosenBasemap: basemap !== undefined,
   swipe: null,
   story: null,
   loading: false,

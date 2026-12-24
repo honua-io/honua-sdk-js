@@ -13,17 +13,17 @@ export const filter = {
   neq(field: string, value: FilterValue): FilterExpr {
     return { op: "neq", field, value };
   },
-  gt(field: string, value: number | string): FilterExpr {
-    return { op: "gt", field, value };
+  gt(field: string, value: number | string, per?: string): FilterExpr {
+    return { op: "gt", field, value, ...(per && { per }) };
   },
-  gte(field: string, value: number | string): FilterExpr {
-    return { op: "gte", field, value };
+  gte(field: string, value: number | string, per?: string): FilterExpr {
+    return { op: "gte", field, value, ...(per && { per }) };
   },
-  lt(field: string, value: number | string): FilterExpr {
-    return { op: "lt", field, value };
+  lt(field: string, value: number | string, per?: string): FilterExpr {
+    return { op: "lt", field, value, ...(per && { per }) };
   },
-  lte(field: string, value: number | string): FilterExpr {
-    return { op: "lte", field, value };
+  lte(field: string, value: number | string, per?: string): FilterExpr {
+    return { op: "lte", field, value, ...(per && { per }) };
   },
   in(field: string, values: readonly FilterValue[]): FilterExpr {
     return { op: "in", field, values };
@@ -75,6 +75,8 @@ function sqlLiteral(value: FilterValue): string {
   return `'${value.replaceAll("'", "''")}'`;
 }
 
+export const COMPARISON_SIGNS = { gt: ">", gte: ">=", lt: "<", lte: "<=" } as const;
+
 /** Both sides are folded by the server, so that the exact text matches whatever its rules for letters are. */
 function compileContainsText(field: string, text: string, dialect: "sql" | "cql2"): string {
   const column = quoteField(field, dialect);
@@ -95,13 +97,14 @@ export function compileFilter(expr: FilterExpr, dialect: "sql" | "cql2" = "sql")
         ? `${quoteField(expr.field, dialect)} IS NOT NULL`
         : `${quoteField(expr.field, dialect)} <> ${sqlLiteral(expr.value)}`;
     case "gt":
-      return `${quoteField(expr.field, dialect)} > ${sqlLiteral(expr.value)}`;
     case "gte":
-      return `${quoteField(expr.field, dialect)} >= ${sqlLiteral(expr.value)}`;
     case "lt":
-      return `${quoteField(expr.field, dialect)} < ${sqlLiteral(expr.value)}`;
-    case "lte":
-      return `${quoteField(expr.field, dialect)} <= ${sqlLiteral(expr.value)}`;
+    case "lte": {
+      const comparison = `${quoteField(expr.field, dialect)} ${COMPARISON_SIGNS[expr.op]} ${sqlLiteral(expr.value)}`;
+      if (!expr.per) return comparison;
+      const divisor = quoteField(expr.per, dialect);
+      return `(${divisor} > 0 AND ${comparison} * ${divisor})`;
+    }
     case "like":
       return `${quoteField(expr.field, dialect)} LIKE ${sqlLiteral(expr.value)}`;
     case "containsText":
@@ -225,10 +228,19 @@ function answerCondition(value: unknown, condition: FieldCondition): Answer {
   }
 }
 
+function answerRatio(value: unknown, divisor: unknown, condition: FieldCondition): Answer {
+  if (divisor === null || divisor === undefined) return null;
+  if (!(Number(divisor) > 0)) return false;
+  return answerCondition(value == null ? null : Number(value) / Number(divisor), condition);
+}
+
 function answerFilter(row: FilterRow, expr: FilterExpr): Answer {
   if ("exprs" in expr) return joinAnswers(expr.op, expr.exprs, (one) => answerFilter(row, one));
   if (expr.op === "not") return opposite(answerFilter(row, expr.expr));
-  return answerCondition(getProperty(row, expr.field), expr);
+  const value = getProperty(row, expr.field);
+  return "per" in expr && expr.per
+    ? answerRatio(value, getProperty(row, expr.per), expr)
+    : answerCondition(value, expr);
 }
 
 /** Whether a filter selects a row. As in a database, no comparison and no opposite of one selects a missing value. */

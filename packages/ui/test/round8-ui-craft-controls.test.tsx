@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { filter } from "@honua/sdk";
+import { captureMapSnapshot } from "@honua/sdk/map-snapshot";
 import {
   HONUA_ELEMENT_ATTRIBUTES,
   type HonuaExplorationElement,
@@ -10,7 +11,6 @@ import {
 } from "@honua/ui";
 import type { Feature, Point } from "geojson";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { captureMapSnapshot } from "../src/elements/controls.js";
 import { findSafeOverlayRect } from "../src/elements/map.js";
 
 const SAMPLE_FEATURES: Feature<Point, Record<string, unknown>>[] = Array.from({ length: 9 }, (_, i) => ({
@@ -111,6 +111,7 @@ it("composites active legend into PNG snapshots with or without <honua-legend> a
   await flush();
   const mapEl = document.querySelector<HonuaMapElement>("honua-map")!;
   document.querySelector<HTMLButtonElement>('[data-export-format="png"]')?.click();
+  await vi.waitFor(() => expect(fillText).toHaveBeenCalledWith("Score Map", expect.any(Number), expect.any(Number)));
   const texts = fillText.mock.calls.map((c) => String(c[0]));
   expect(texts.some((t) => t.includes("< 30 pts"))).toBe(true);
   expect(texts.some((t) => t.includes("≥ 60 pts"))).toBe(true);

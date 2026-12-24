@@ -141,6 +141,13 @@ const COMPILED: readonly CompiledText[] = [
     cql2: "(NOT ((zone = 'R-1' OR area > 500)))",
     odata: "not ((zone eq 'R-1' or area gt 500))",
   },
+  {
+    name: "a comparison of one field per another",
+    expr: filter.gte("people", 5, "area"),
+    sql: `("area" > 0 AND "people" >= 5 * "area")`,
+    cql2: "(area > 0 AND people >= 5 * area)",
+    odata: "(area gt 0 and people ge 5 mul area)",
+  },
   { name: "an empty AND group", expr: filter.and(), sql: "1 = 1", cql2: "1 = 1", odata: "1 eq 1" },
   { name: "an empty OR group", expr: filter.or(), sql: "1 = 0", cql2: "1 = 0", odata: "1 eq 0" },
 ];
@@ -281,9 +288,19 @@ it.each([
   ["not neq null", filter.not(filter.neq("note", null))],
   ["not of all", filter.not(filter.and(filter.eq("note", "note 1"), filter.gt("id", 5)))],
   ["not of any", filter.not(filter.or(filter.eq("note", "note 1"), filter.gt("id", 5)))],
+  ["not greater per a value that can be zero", filter.not(filter.gt("id", 0.5, "area"))],
   ["not twice", filter.not(filter.not(filter.eq("note", "note 1")))],
 ])("selects the same rows with missing values for %s", (_name, expr) => {
   expect(idsInMemory(expr)).toEqual(idsInDatabase(compileFilter(expr)));
+});
+
+it.each(["gt", "gte", "lt", "lte"] as const)("selects the same rows for %s of one field per another", (operator) => {
+  const expr = filter[operator]("id", 2, "area");
+  expect(idsInMemory(expr)).toEqual(idsInDatabase(compileFilter(expr)));
+  expect(idsInMemory(expr)).not.toEqual(idsInMemory(filter[operator]("id", 2)));
+  for (const properties of [{ id: 4 }, { id: 4, area: null }, { id: null, area: 1 }, { id: 4, area: 0 }]) {
+    expect(evaluateFilter(properties, expr)).toBe(false);
+  }
 });
 
 it.each([

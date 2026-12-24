@@ -1,4 +1,5 @@
 import type { Feature } from "geojson";
+import { fromDrawnFeature } from "./drawn-feature.js";
 import type { HonuaEventBus } from "./events.js";
 import { escapeHtml } from "./redaction.js";
 import type { HonuaMapLike, MountOptions, PopupConfig } from "./types.js";
@@ -41,6 +42,11 @@ function renderTooltipHtml(tooltip: string | ((feature: Feature) => string), fea
 const createPopup = (maplibre: any, options: { readonly closeButton: boolean }) =>
   typeof maplibre.Popup === "function" ? new maplibre.Popup({ ...options, closeOnClick: false }) : null;
 
+function foundFeature(event: any): Feature | undefined {
+  const drawn = event?.features?.[0] as Feature | undefined;
+  return drawn && fromDrawnFeature(drawn);
+}
+
 function layerHandlers(
   { map, bus, sourceId }: { map: HonuaMapLike; bus: HonuaEventBus; sourceId: string },
   maplibre: any,
@@ -50,7 +56,7 @@ function layerHandlers(
   const activeTooltip = tooltip ? createPopup(maplibre, { closeButton: false }) : null;
   return {
     onClick(ev: any) {
-      const feature = ev?.features?.[0] as Feature | undefined;
+      const feature = foundFeature(ev);
       if (!feature) return;
       bus.emit("feature.selected", { feature, sourceId }, { sourceId });
       if (popup && activePopup && ev.lngLat) {
@@ -58,7 +64,7 @@ function layerHandlers(
       }
     },
     onMove(ev: any) {
-      const feature = ev?.features?.[0] as Feature | undefined;
+      const feature = foundFeature(ev);
       if (!feature) return;
       bus.emit("feature.hovered", { feature, sourceId }, { sourceId });
       if (tooltip && activeTooltip && ev.lngLat) {

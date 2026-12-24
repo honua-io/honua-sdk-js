@@ -412,7 +412,10 @@ export class MapGlController {
       host.glBridge.onPt([Number(event.lngLat.lng), Number(event.lngLat.lat)], point);
     });
     on("dblclick", (event) => host.glBridge.onDbl(event));
-    on("error", () => this.#handleMapError(map));
+    on("error", (event) => {
+      // A source without data leaves the rest of the map drawn. It can also belong to the basemap before this one.
+      if (!event?.sourceId) this.#handleMapError(map);
+    });
   }
 }
 

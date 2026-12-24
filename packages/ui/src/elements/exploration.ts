@@ -140,7 +140,7 @@ export class HonuaExplorationElement extends BaseHTMLElement {
     if (name === "color-field") {
       this.#context.setColorField(newValue);
     } else if (name === "theme") {
-      this.querySelectorAll("honua-map").forEach((el) => {
+      this.querySelectorAll("honua-map,honua-basemap-switcher").forEach((el) => {
         (el as { syncTheme?: () => void }).syncTheme?.();
       });
     } else if (name === "endpoint" || name === "source" || name === "load") {
@@ -200,7 +200,7 @@ export class HonuaExplorationElement extends BaseHTMLElement {
 
   #toParams(snap: ExplorationSnapshot): URLSearchParams {
     const params = new URLSearchParams();
-    if (snap.basemap && snap.basemap !== "daylight") params.set("basemap", snap.basemap);
+    if (snap.hasChosenBasemap) params.set("basemap", snap.basemap);
     if (snap.searchText) params.set("search", snap.searchText);
     const { center, zoom, pitch = 0, bearing = 0 }: CameraState = snap.viewport ?? snap.camera ?? {};
     if (center && zoom !== undefined) {

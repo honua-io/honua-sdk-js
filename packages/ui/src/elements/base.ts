@@ -36,6 +36,12 @@ let nextActorSeq = 0;
 export const BaseHTMLElement: typeof HTMLElement =
   typeof HTMLElement !== "undefined" ? HTMLElement : (class {} as unknown as typeof HTMLElement);
 
+/** The basemap where nothing has chosen one. */
+export function themeBasemap(element: HTMLElement): "dark" | "daylight" {
+  const themed = element.closest("[theme],[data-honua-theme]");
+  return (themed?.getAttribute("theme") ?? themed?.getAttribute("data-honua-theme")) === "dark" ? "dark" : "daylight";
+}
+
 function parseSliceAttr(raw: string | null): Set<string> | null {
   if (raw === null) return null;
   return new Set(

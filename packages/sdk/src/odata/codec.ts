@@ -34,12 +34,14 @@ export function compileODataFilter(expr: FilterExpr): string {
   switch (expr.op) {
     case "eq":
     case "neq":
+      return `${expr.field} ${expr.op === "eq" ? "eq" : "ne"} ${odataLiteral(expr.value)}`;
     case "gt":
     case "gte":
     case "lt":
     case "lte": {
-      const map = { eq: "eq", neq: "ne", gt: "gt", gte: "ge", lt: "lt", lte: "le" } as const;
-      return `${expr.field} ${map[expr.op]} ${odataLiteral(expr.value)}`;
+      const map = { gt: "gt", gte: "ge", lt: "lt", lte: "le" } as const;
+      const comparison = `${expr.field} ${map[expr.op]} ${odataLiteral(expr.value)}`;
+      return expr.per ? `(${expr.per} gt 0 and ${comparison} mul ${expr.per})` : comparison;
     }
     case "like":
       return compileODataLike(expr.field, expr.value);

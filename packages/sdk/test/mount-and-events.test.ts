@@ -132,11 +132,12 @@ describe("honua.mount() source handling", () => {
     expect((await memory.query()).features).toEqual(rows);
     const mounted = await honua.mount({} as HTMLElement, { source, maplibre: fake.peer });
     const layer = fake.getSources().get(source.id);
-    expect(layer.data.features).toEqual([rows[1]]);
+    const drawn = [{ ...rows[1], properties: expect.objectContaining(rows[1].properties) }];
+    expect(layer.data.features).toEqual(drawn);
     mounted.setFeatures(rows);
-    expect(layer.data.features).toEqual([rows[1]]);
+    expect(layer.data.features).toEqual(drawn);
     await mounted.setFilter(null);
-    expect(layer.data.features).toEqual([rows[1]]);
+    expect(layer.data.features).toEqual(drawn);
     await mounted.dispose();
   });
 });

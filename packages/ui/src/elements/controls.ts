@@ -2,15 +2,13 @@ import { escapeHtml, filter } from "@honua/sdk";
 import type { HonuaClient } from "@honua/sdk";
 import {
   type LegendModelOptions,
-  type SnapshotLegend,
-  type SnapshotLegendItem,
   buildLegendModel,
-  captureMapSnapshot,
   filterFeaturesBySearch,
   legendCategoryField,
   renderTocBodyHtml,
   searchFilter,
 } from "@honua/sdk/cartography";
+import type { SnapshotLegend, SnapshotLegendItem } from "@honua/sdk/map-snapshot";
 import { isTruthyAttr, resolveBasemapStyleSpec } from "../cartography.js";
 import { isReadingRows } from "../context-state.js";
 import {
@@ -558,8 +556,6 @@ export class HonuaSearchElement extends HonuaBaseElement {
   }
 }
 
-export { captureMapSnapshot };
-
 /** `<honua-export>` — Buttons that save the rows or a picture of the map. */
 export class HonuaExportElement extends HonuaBaseElement {
   static readonly observedAttributes = [
@@ -600,7 +596,7 @@ export class HonuaExportElement extends HonuaBaseElement {
         : `<div class="honua-basemap-bar">${list.map((f) => btnHtml("honua-btn-sm", ea(f), `${ICONS.download}<span>${escapeHtml(lblF(f))}</span>`)).join("")}${renderPartialPill(loadedRows)}</div>`,
     );
 
-    this.on<HTMLButtonElement>("[data-export-btn]", (btn) => {
+    this.on<HTMLButtonElement>("[data-export-btn]", async (btn) => {
       const f = btn.dataset.exportFormat ?? list[0];
       if (!this.cx || isDis(f) || isReadingRows(this.cx.getSnapshot())) return;
       const fnAttr = this.ga("filename");
@@ -609,6 +605,7 @@ export class HonuaExportElement extends HonuaBaseElement {
       const emitExp = (filename: string, content: string, extra?: Record<string, unknown>) =>
         this.emit("honua:export", { format: f, filename, count, content, loadedRows, ...extra });
       if (f === "png") {
+        const { captureMapSnapshot } = await import("./map-picture.js");
         const snap = captureMapSnapshot(mapEl, {
           title: [this.ga("title") ?? this.ga("label"), partial].filter(Boolean).join(" · "),
           snapshot,
