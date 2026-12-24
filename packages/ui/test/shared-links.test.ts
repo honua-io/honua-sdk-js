@@ -72,6 +72,16 @@ describe("the basemap of a shared link", () => {
     expect(dashboard.context.getSnapshot().basemap).toBe(OWN_STYLE);
   });
 
+  it("can be a style that is offered inside a web component of the application", () => {
+    window.history.replaceState(null, "", hashOf({ basemap: OWN_STYLE }));
+    const host = document.body.appendChild(document.createElement("div"));
+    const root = host.attachShadow({ mode: "open" });
+    const switcher = `<honua-basemap-switcher presets="paper, ${OWN_STYLE}"></honua-basemap-switcher>`;
+    root.innerHTML = `<honua-exploration sync-url>${switcher}</honua-exploration>`;
+    const dashboard = root.querySelector<HonuaExplorationElement>("honua-exploration")!;
+    expect(dashboard.context.getSnapshot().basemap).toBe(OWN_STYLE);
+  });
+
   it("can be a style of an element that the page has not read yet", () => {
     vi.spyOn(document, "readyState", "get").mockReturnValue("loading");
     const dashboard = openPage({ basemap: OWN_STYLE });

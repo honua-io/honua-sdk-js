@@ -248,7 +248,9 @@ export class HonuaExplorationElement extends BaseHTMLElement {
 
   /** Whether the page names this basemap itself, on a map, in a switcher or in a step of a story. */
   #isOffered(basemap: string): boolean {
-    const elements = document.querySelectorAll("[basemap],[basemap-switcher],honua-basemap-switcher");
+    const elements = (this.getRootNode() as Document).querySelectorAll(
+      "[basemap],[basemap-switcher],honua-basemap-switcher",
+    );
     const lists = [...elements].flatMap((el) => [
       el.getAttribute("basemap"),
       el.getAttribute("value"),
