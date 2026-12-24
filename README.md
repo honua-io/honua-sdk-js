@@ -316,7 +316,7 @@ CI enforces strict gzip budgets via `npm run verify:bundles` (see [`docs/bundle-
 
 - `@honua/sdk` root: `<= 25 KB gz`
 - `@honua/ui` root: `<= 51 KB gz`
-- Combined `@honua/sdk + @honua/ui` own code: `<= 95 KB gz`
+- Combined `@honua/sdk + @honua/ui` own code: `<= 97 KB gz`
 - `@honua/ui/editor` opt-in subpath: tree-shaken out of `@honua/ui` root
 
 ---
