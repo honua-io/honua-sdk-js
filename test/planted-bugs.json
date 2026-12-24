@@ -2518,5 +2518,15 @@
       "file": "packages/sdk/test/sample-fields.test.ts",
       "name": "looks for all empty fields of a layer at once"
     }
+  },
+  {
+    "name": "A server that finds rows without a value is asked without an end",
+    "file": "packages/sdk/src/query/sample-fields.ts",
+    "search": "others.length < names.length ?",
+    "replacement": "others.length < names.length + (searches < 9 ? 1 : 0) ?",
+    "test": {
+      "file": "packages/sdk/test/sample-fields.test.ts",
+      "name": "stops when a server finds rows for a field and sends no value of it"
+    }
   }
 ]

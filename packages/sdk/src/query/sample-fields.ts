@@ -4,6 +4,8 @@ import { inferFields } from "../infer-fields.js";
 import type { FilterExpr, HonuaSource, QueryFeature, SourceField } from "../types.js";
 
 const SAMPLED_ROWS = 64;
+/** A server that refuses to filter by several fields is asked about smaller and smaller groups of them. */
+const MOST_SEARCHES = 32;
 
 type Rows = readonly QueryFeature[];
 
@@ -20,11 +22,15 @@ function emptyIn(rows: Rows, names: readonly string[]): string[] {
 export async function sampleFields(source: HonuaSource<any>, signal?: AbortSignal): Promise<SourceField[]> {
   const read = async (condition?: FilterExpr): Promise<Rows> =>
     (await source.query({ filter: condition, limit: SAMPLED_ROWS, includeGeometry: false }, { signal })).features;
+  let searches = 0;
   const readFilled = async (names: readonly string[]): Promise<Rows> => {
-    if (!names.length) return [];
+    searches += 1;
+    if (!names.length || searches > MOST_SEARCHES) return [];
     try {
       const rows = await read(filter.or(...names.map(filter.isNotNull)));
-      return rows.length ? [...rows, ...(await readFilled(emptyIn(rows, names)))] : rows;
+      const others = emptyIn(rows, names);
+      // A server can take a value for filled that it sends as null, such as a moment that no date can hold.
+      return others.length < names.length ? [...rows, ...(await readFilled(others))] : rows;
     } catch (error) {
       if (signal?.aborted || (isHonuaError(error) && error.retryable)) throw error;
       const half = names.length / 2;
