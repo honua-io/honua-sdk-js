@@ -5,8 +5,9 @@ import { computeFeaturesBBox } from "./filter.js";
 import type { HttpTransport } from "./http.js";
 import { inferFields } from "./infer-fields.js";
 import { layerAddress } from "./layer.js";
+import type { OgcExtensions } from "./ogc-extensions.js";
 import { mapFieldType } from "./protocols.js";
-import { collectionAddress, collectionFields, sendsChanges } from "./server-description.js";
+import { collectionAddress, collectionFields, sendsChanges, untilCancelled } from "./server-description.js";
 import type { remoteCapabilities } from "./source-capabilities.js";
 import type { HonuaSource, SourceField, SourceMetadata, SourceProtocol } from "./types.js";
 
@@ -21,6 +22,7 @@ export interface InspectedSource {
   readonly capabilities: ReturnType<typeof remoteCapabilities>;
   readonly query: HonuaSource<any>["query"];
   readonly getJson: (url: string, signal?: AbortSignal) => Promise<{ readonly payload: Payload }>;
+  readonly extensions: () => Promise<OgcExtensions>;
   readonly transport: HttpTransport;
   readonly headers?: Readonly<Record<string, string>>;
 }
@@ -73,8 +75,8 @@ const layerFields = (fields: unknown): SourceField[] =>
 async function readDescription(source: InspectedSource, signal?: AbortSignal): Promise<Description> {
   const { base, id, protocol, capabilities } = source;
   const known = { id, protocol, url: base, crs: CRS84, capabilities: capabilities.caps };
-  // An entity set is a data endpoint. Honua Features requires a LayerId filter.
-  if (protocol === "odata") return { metadata: { ...known, name: id, fields: [] } };
+  // An entity set is a data endpoint. Honua Features requires a LayerId filter. WFS describes its layers in XML only.
+  if (protocol === "odata" || protocol === "wfs") return { metadata: { ...known, name: id, fields: [] } };
   if (protocol === "geojson") {
     const { features, crs } = await source.query({}, { signal });
     const bbox = computeFeaturesBBox(features) ?? undefined;
@@ -98,6 +100,14 @@ async function readDescription(source: InspectedSource, signal?: AbortSignal): P
   return { metadata, payload };
 }
 
+/** Only an OGC API server has to be asked. While it cannot answer, a query is what tells why. */
+async function hasSpatialFilter({ protocol, isStatic, capabilities, extensions }: InspectedSource): Promise<boolean> {
+  const isAsked = (protocol === "ogc" || protocol === "stac") && !isStatic;
+  if (!isAsked) return capabilities.caps.spatialFilter;
+  const { supports } = await extensions();
+  return supports("intersects").catch(() => true);
+}
+
 /** Tells what a server says about a source. What it cannot say now, about fields or streams, is asked again. */
 export function remoteInspection(source: InspectedSource): HonuaSource<any>["inspect"] {
   const { base, protocol, getJson } = source;
@@ -117,6 +127,7 @@ export function remoteInspection(source: InspectedSource): HonuaSource<any>["ins
     else listed = metadata.fields;
     const layer = capabilities.stream && opts.stream !== false && layerAddress(base);
     const stream = layer ? await sendsChanges(layer.baseUrl, source, opts) : false;
-    return { ...metadata, fields: listed ?? [], capabilities: { ...capabilities, stream } };
+    const spatialFilter = await untilCancelled(hasSpatialFilter(source), signal);
+    return { ...metadata, fields: listed ?? [], capabilities: { ...capabilities, spatialFilter, stream } };
   };
 }

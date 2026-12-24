@@ -53,6 +53,7 @@ export function remoteCapabilities(protocol: SourceProtocol, base: string, id: s
   const supported = {
     ...DEFAULT_CAPS,
     edit: writable,
+    spatialFilter: protocol !== "wfs",
     stream: gs && !!layerAddress(base),
   };
   let state = { caps: supported, allows: (_action: string) => true };

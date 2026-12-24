@@ -103,6 +103,75 @@ describe("a server that says it filters", () => {
   });
 });
 
+describe("a server that filters by CQL2 and does not list its spatial functions", () => {
+  const server = {
+    classes: FILTER_CLASSES.filter((name) => !name.endsWith("spatial-functions")),
+    extensions: ["filter", "filter-lang"],
+  };
+  const filtersOf = (requests: readonly URL[]) => requests.map(({ searchParams }) => searchParams.get("filter"));
+
+  it("is asked once whether it has them, and then selects by a shape", async () => {
+    const { source, itemRequests } = await openStrict(server);
+    expect((await source.inspect()).capabilities.spatialFilter).toBe(true);
+    await source.query({ intersects: NEAR });
+    await source.count({ intersects: NEAR });
+    expect(filtersOf(itemRequests())).toEqual([
+      "S_INTERSECTS(geometry,POINT(0 0))",
+      "S_INTERSECTS(geometry,POLYGON((0 0,5 0,5 20,0 0)))",
+      "S_INTERSECTS(geometry,POLYGON((0 0,5 0,5 20,0 0)))",
+    ]);
+  });
+
+  it.each([400, 501])(
+    "says that it has no intersects when the server answers %i, and inspect() agrees",
+    async (refusal) => {
+      const { source, itemRequests } = await openStrict({ ...server, functions: [], refusal });
+      for (let turn = 0; turn < 2; turn += 1) {
+        await expect(source.query({ intersects: NEAR })).rejects.toBeInstanceOf(HonuaCapabilityNotSupportedError);
+      }
+      expect((await source.inspect()).capabilities.spatialFilter).toBe(false);
+      expect(itemRequests()).toHaveLength(1);
+    },
+  );
+
+  it("asks again after a failure that says nothing about the functions", async () => {
+    const failing = { ...server, functions: [] as string[], refusal: 503 };
+    const { source } = await openStrict(failing);
+    await expect(source.query({ intersects: NEAR })).rejects.toMatchObject({ status: 503 });
+    failing.functions.push("S_INTERSECTS");
+    expect((await source.query({ intersects: NEAR })).features).not.toEqual([]);
+  });
+
+  it("keeps the error of another part of the filter", async () => {
+    const { source } = await openStrict(server);
+    const query = { intersects: NEAR, where: "S_NOPE(geometry)" };
+    await expect(source.query(query)).rejects.toMatchObject({ status: 400 });
+  });
+});
+
+it.each([
+  ["has no filters", [], false],
+  ["lists the functions", FILTER_CLASSES, true],
+])(
+  "inspect() tells whether a shape can select when the server %s, without reading rows",
+  async (_name, classes, expected) => {
+    const { source, itemRequests } = await openStrict({ classes });
+    expect((await source.inspect()).capabilities.spatialFilter).toBe(expected);
+    expect(itemRequests()).toEqual([]);
+  },
+);
+
+it("inspect() does not claim a spatial filter over WFS, where a shape is refused", async () => {
+  const feature = { type: "Feature", id: 1, geometry: null, properties: {} };
+  const reply = async (address: string | URL | Request) =>
+    new URL(address instanceof Request ? address.url : address).searchParams.has("request")
+      ? Response.json({ type: "FeatureCollection", features: [feature] })
+      : new Response("Missing required 'request' parameter", { status: 400 });
+  const source = await createHonua({ fetch: reply }).open("https://ogc.test/wfs", { protocol: "wfs" });
+  await expect(source.query({ intersects: NEAR })).rejects.toBeInstanceOf(HonuaCapabilityNotSupportedError);
+  expect((await source.inspect()).capabilities.spatialFilter).toBe(false);
+});
+
 it("orders the rows and starts at an offset where the server can", async () => {
   const classes = ["http://honua.dev/spec/ogcapi-features/1.0/conf/properties-parameter"];
   const { source, itemRequests } = await openStrict({ classes, extensions: ["sortby", "offset", "properties"] });

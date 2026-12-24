@@ -5,6 +5,7 @@ import { HonuaCapabilityNotSupportedError } from "./errors.js";
 import { compileFilter } from "./filter.js";
 import { operationUrl } from "./http.js";
 import { compileODataFilter } from "./odata/codec.js";
+import type { OgcExtensions } from "./ogc-extensions.js";
 import type { HonuaQuery, SourceField, SourceProtocol } from "./types.js";
 import { toWkt } from "./wkt.js";
 
@@ -35,8 +36,8 @@ interface AddressContext {
 
 export interface QueryContext extends AddressContext {
   readonly isNextPage?: boolean;
-  /** Conformance classes that an OGC API server declares, read once. */
-  readonly conformance: () => Promise<readonly string[]>;
+  /** What an OGC API server has beyond the core standard. */
+  readonly extensions: () => Promise<OgcExtensions>;
 }
 
 function requireSupportedQuery(query: HonuaQuery, { protocol, id }: AddressContext): void {
