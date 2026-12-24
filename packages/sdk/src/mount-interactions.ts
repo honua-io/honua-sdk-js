@@ -42,7 +42,11 @@ function layerHandlers(
   maplibre: any,
   { popup, tooltip }: Pick<MountOptions, "popup" | "tooltip">,
 ) {
-  const activePopup = typeof maplibre.Popup === "function" ? new maplibre.Popup({ closeButton: true }) : null;
+  // A popup that closes itself on a click also closes when the click is on a feature, right after it was opened again.
+  const activePopup =
+    popup && typeof maplibre.Popup === "function"
+      ? new maplibre.Popup({ closeButton: true, closeOnClick: false })
+      : null;
   const activeTooltip =
     tooltip && typeof maplibre.Popup === "function"
       ? new maplibre.Popup({ closeButton: false, closeOnClick: false })
@@ -64,6 +68,7 @@ function layerHandlers(
         activeTooltip.setLngLat(ev.lngLat).setHTML(renderTooltipHtml(tooltip, feature)).addTo(map);
       }
     },
+    closePopup: () => void activePopup?.remove?.(),
     onLeave() {
       bus.emit("feature.hovered", { feature: null, sourceId }, { sourceId });
       activeTooltip?.remove?.();
@@ -84,7 +89,13 @@ export function layerInteractions(map: HonuaMapLike, maplibre: any, bus: HonuaEv
     const localCleanups: Array<() => void> = [];
     if (typeof map.on !== "function" || layerIds.length === 0) return localCleanups;
 
-    const { onClick, onMove, onLeave, dispose } = layerHandlers({ map, bus, sourceId }, maplibre, layerOpts);
+    const target = { map, bus, sourceId };
+    const { onClick, closePopup, onMove, onLeave, dispose } = layerHandlers(target, maplibre, layerOpts);
+    if (layerOpts.popup) {
+      // The map calls its handlers in this order, so a click on a feature opens the popup after this has closed it.
+      map.on("click", closePopup);
+      localCleanups.push(() => map.off?.("click", closePopup));
+    }
     for (const lid of layerIds) {
       map.on("click", lid, onClick);
       localCleanups.push(() => map.off?.("click", lid, onClick));

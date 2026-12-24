@@ -848,5 +848,15 @@
       "file": "packages/sdk/test/formats/browser.formats.ts",
       "name": "the SQL engine returns a time of the day as text, which finds its rows again"
     }
+  },
+  {
+    "name": "A second click on a feature closes its popup",
+    "file": "packages/sdk/src/mount-interactions.ts",
+    "search": "closeButton: true, closeOnClick: false",
+    "replacement": "closeButton: true",
+    "test": {
+      "file": "packages/ui/test/browser/popup.browser.ts",
+      "name": "keeps the popup of a mounted map open while its feature is clicked, and closes it beside the feature"
+    }
   }
 ]
