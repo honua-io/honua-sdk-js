@@ -4,6 +4,8 @@ import { HonuaValidationError, assertNotAborted } from "./errors.js";
 import { parseFeatureJson } from "./feature-json.js";
 import { heightAndMeasure } from "./geometry-dimension.js";
 import { type HttpTransport, operationPath } from "./http.js";
+import type { LayerDescription } from "./layer-description.js";
+import { keepMeasures } from "./measured-shapes.js";
 import { toGsGeom } from "./protocols.js";
 import { redactServerText, secretsIn } from "./server-redaction.js";
 import { type RequestContext, failureIn, parseBody, readReplyText } from "./server-reply.js";
@@ -13,6 +15,7 @@ import type {
   EditResult,
   FeatureEdits,
   FeatureUpdate,
+  HonuaSource,
   OpenOptions,
   SourceProtocol,
 } from "./types.js";
@@ -121,6 +124,9 @@ interface EditContext {
   readonly wfsTypeName: string;
   readonly options: OpenOptions;
   readonly transport: HttpTransport;
+  readonly describe: () => Promise<LayerDescription>;
+  readonly readObjectIdField: () => Promise<string | undefined>;
+  readonly query: HonuaSource<any>["query"];
 }
 
 async function readEditReceipt(response: Response, request: RequestContext): Promise<EditReply> {
@@ -194,11 +200,12 @@ async function postBatch(edits: FeatureEdits, editOpts: EditOptions, ctx: EditCo
   headers["Content-Type"] ??= "application/x-www-form-urlencoded";
   headers.Accept ??= "application/json";
 
+  const updates = protocol === "geoservices" ? await keepMeasures(edits.updates, { ...ctx, signal }) : edits.updates;
   const url = operationPath(base, "applyEdits");
   const reply = await sendEdits(transport, {
     url,
     headers,
-    body: buildEditForm(edits, ctx, { rollbackOnFailure: String(rollbackOnFailure) }),
+    body: buildEditForm({ ...edits, updates }, ctx, { rollbackOnFailure: String(rollbackOnFailure) }),
     signal,
     isRepeatable: Boolean(headers["Idempotency-Key"]),
   });

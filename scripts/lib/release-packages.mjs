@@ -5,6 +5,8 @@ import { join, resolve } from "node:path";
 const ROOT = resolve(import.meta.dirname, "../..");
 const REPOSITORY = "git+https://github.com/honua-io/honua-sdk-js.git";
 
+const LICENSE = "LICENSE";
+
 /** The file next to packed tarballs that lists them in the order in which they are published. */
 export const PACKED_LIST = "packed.json";
 
@@ -31,8 +33,14 @@ export function findReleaseProblems(packages, version) {
       ...(manifest.repository?.url === REPOSITORY
         ? []
         : [`${manifest.name} does not name its repository ${REPOSITORY}`]),
+      ...(manifest.files?.includes(LICENSE) ? [] : [`${manifest.name} does not ship its ${LICENSE}`]),
     ];
   });
+}
+
+/** Refuse a tarball that lacks what its package says to ship. */
+export function requireLicense(name, files) {
+  if (!files.some(({ path }) => path === LICENSE)) throw new Error(`The tarball of ${name} has no ${LICENSE}`);
 }
 
 /**

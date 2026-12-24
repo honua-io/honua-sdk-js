@@ -25,7 +25,7 @@
     "verify:cycles": "node scripts/check-cycles.mjs",
     "verify:hygiene": "node scripts/check-hygiene.mjs",
     "security:binary-artifacts": "node scripts/check-binary-artifacts.mjs",
-    "verify": "npm run build && npm run typecheck && npm run check && npm test && npm run verify:cycles && npm run verify:hygiene && npm run verify:bundles"
+    "verify": "npm run build && npm run typecheck && npm run check && npm test && node scripts/check-api.mjs && npm run verify:cycles && npm run verify:hygiene && npm run verify:bundles"
   },
   "devDependencies": {
     "@biomejs/biome": "1.9.4",

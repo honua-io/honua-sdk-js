@@ -192,6 +192,27 @@ async function countBehind(
   return (await readPage(matches, ctx, { countOnly: true })).total;
 }
 
+interface NextPage {
+  readonly truncated: boolean;
+  readonly received: number;
+  /** An earlier page gave the count that this page goes by, for want of a link or a mark of its own. */
+  readonly wasCountedBefore: boolean;
+}
+
+function requireRowsAsCounted({ truncated, received, wasCountedBefore }: NextPage): void {
+  if (truncated && !received && wasCountedBefore)
+    throw new HonuaValidationError(
+      "The matching rows changed during the read: fewer are left than were counted. Read them again",
+      { code: "honua.query.rows_changed" },
+    );
+}
+
+/** An OData limit counts the rows of all linked pages together. Elsewhere it is the size of each page. */
+function withRestOfLimit(query: HonuaQuery, delivered: number, { protocol }: PageContext): HonuaQuery {
+  const isSharedLimit = protocol === "odata" && query.limit !== undefined;
+  return isSharedLimit ? { ...query, limit: Math.max(0, query.limit - delivered) } : query;
+}
+
 async function readPage<P extends Record<string, unknown>>(
   query: HonuaQuery,
   ctx: PageContext,
@@ -217,10 +238,10 @@ async function readPage<P extends Record<string, unknown>>(
   const matched = reported ?? (await countBehind({ payload, rows, state }, query, ctx));
   const received = features.length;
   const { delivered = 0 } = state;
-  // An OData limit counts the rows of all linked pages together. Elsewhere it is the size of each page.
-  const isSharedLimit = ctx.protocol === "odata" && query.limit !== undefined;
-  const wanted = isSharedLimit ? { ...query, limit: Math.max(0, query.limit - delivered) } : query;
+  const wanted = withRestOfLimit(query, delivered, ctx);
   const { offset, truncated, nextOffset } = continuation(payload, wanted, { link, received, matched });
+  const wasCountedBefore = state.matched !== undefined && !link && !isMarked(payload);
+  requireRowsAsCounted({ truncated, received, wasCountedBefore });
   const crs = resultCrs(query, { protocol: ctx.protocol, id: ctx.id }, namedCrs({ payload, contentCrs, rows }));
   const result = makeQueryResult({ ...meta, crs }, { features, truncated, nextOffset });
   const track = state.track ?? trackPages(offset);

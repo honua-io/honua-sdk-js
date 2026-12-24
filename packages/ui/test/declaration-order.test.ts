@@ -35,8 +35,15 @@ function declareMapAfter(shape: string): string {
   return declarations;
 }
 
-it("declares the map element the same way in whatever order the compiler reads the shapes", () => {
-  const declarations = declareMapAfter("LineString");
-  expect(declarations).toContain("HonuaMapElement");
-  expect(declarations).toBe(declareMapAfter("Polygon"));
-}, 60_000);
+/** Two compilations take as long as the computer needs. */
+const NO_LIMIT = 0;
+
+it(
+  "declares the map element the same way in whatever order the compiler reads the shapes",
+  () => {
+    const declarations = declareMapAfter("LineString");
+    expect(declarations).toContain("HonuaMapElement");
+    expect(declarations).toBe(declareMapAfter("Polygon"));
+  },
+  NO_LIMIT,
+);

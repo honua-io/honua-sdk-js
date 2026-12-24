@@ -76,8 +76,10 @@ export interface StaticCatalogOptions {
   readonly signal?: AbortSignal;
   /** Links to follow from the first document down to an item (default: as many as there are). */
   readonly maxDepth?: number;
-  /** Items to read (default: all). */
+  /** Items to read (default: all that `maxDocuments` allows). */
   readonly maxItems?: number;
+  /** Catalogs, collections and items to load, the first document included (default: 1,000). */
+  readonly maxDocuments?: number;
   /** Leave out what lies outside this box. Its west side is east of its east side when it crosses the 180th meridian. */
   readonly bbox?: BBox;
   /** Read the README.md and AGENTS.md of the publisher (default). Pass `false` to leave them out. */
@@ -97,7 +99,7 @@ export interface StaticCatalogHandle {
   readonly collections: readonly StacNodeSummary[];
   readonly items: readonly StacNodeSummary[];
   readonly assets: readonly ClassifiedCloudNativeAsset[];
-  /** `maxDepth` or `maxItems` left out part of the catalog. */
+  /** `maxDepth`, `maxItems` or `maxDocuments` left out part of the catalog. */
   readonly truncated: boolean;
   openAsset(
     asset: ClassifiedCloudNativeAsset,

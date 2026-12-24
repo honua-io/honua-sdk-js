@@ -289,6 +289,7 @@ function remoteContext(url: string, transport: HttpTransport, options: RemoteOpt
     isStatic: isStaticFile(protocol, base),
     wfsServer: {},
     ...reader,
+    describe,
     readObjectIdField: async () => options.objectIdField ?? (await describe()).objectIdField,
     extensions: loadOnce(async () => {
       const { ogcExtensions } = await import("./ogc-extensions.js");
@@ -371,6 +372,9 @@ export function createRemoteFeatureSource<P extends Props = Props>(
         options,
         transport,
         wfsTypeName: ctx.wfsTypeName,
+        describe: ctx.describe,
+        readObjectIdField: ctx.readObjectIdField,
+        query: reads.query,
       });
     },
   };

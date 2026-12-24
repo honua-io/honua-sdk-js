@@ -2,7 +2,16 @@ import { type EditResult, type HonuaClient, HonuaError, type HonuaSource } from 
 import { createOfflineQueue, createReplica, createReplicaStore, syncReplica } from "@honua/sdk/offline";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import { INDETERMINATE_EDIT, LOST_REPLY, REFUSED_ONCE, UNAVAILABLE_ONCE, rowNamed } from "./edit-cases.js";
-import { LAYERS, type LayerName, SERVICE, expected, resetData, storedCount, storedRows } from "./environment.js";
+import {
+  LAYERS,
+  type LayerName,
+  SERVICE,
+  editOnServer,
+  expected,
+  resetData,
+  storedCount,
+  storedRows,
+} from "./environment.js";
 import { type Fault, armFault, clearFaults, clearLogs, distinctKeys, editRequests } from "./fault-proxy.js";
 import { connect, objectIdOf, openLayer } from "./sources.js";
 
@@ -155,6 +164,47 @@ it.each(FAULTS)("replays queued edits in order and once when the server $name", 
   expect(distinctKeys(await editRequests())).toBe(3);
 });
 
+it("keeps only the row that the server refuses in the queue", async () => {
+  const source = await openEditable();
+  const queue = createOfflineQueue(client, { user: "ana", storage: null });
+  queue.enqueue(source.id, BATCH_WITH_BAD_ROW);
+  await queue.replay(source, { rollbackOnFailure: false });
+  await queue.replay(source, { rollbackOnFailure: false });
+  expect(queue.list().map(({ edits }) => edits.updates?.map(({ id }) => id))).toEqual([[MISSING_ROW]]);
+  expect(queue.list()[0].edits).toMatchObject({ adds: [], deletes: [] });
+  expect(await storedCount("editable", "name = 'beside a bad row'")).toBe(1);
+  expect((await attributesOf(UPDATED)).status).toBe("closed");
+  expect(await attributesOf(DELETED)).toBeUndefined();
+});
+
+it("changes the row that the server created for a queued feature", async () => {
+  const source = await openEditable();
+  const queue = createOfflineQueue(client, { user: "ana", storage: null });
+  queue.enqueue(source.id, { adds: [{ ...rowNamed("drawn offline"), id: "local-1" }] });
+  queue.enqueue(source.id, { updates: [update("local-1", { status: "checked" })] });
+  await queue.replay(source);
+  expect(queue.size()).toBe(0);
+  const rows = await storedRows("editable", "name = 'drawn offline'");
+  expect(rows.map(({ attributes }) => attributes.status)).toEqual(["checked"]);
+  expect(await storedCount("editable")).toBe(seededCount + 1);
+});
+
+it("replays over WFS, and sends no batch again whose reply was lost", async () => {
+  const source = await openEditable("wfs");
+  const queue = createOfflineQueue(client, { user: "ana", storage: null });
+  queue.enqueue(source.id, { updates: [update(wfsId(UPDATED), { status: "closed" })] });
+  await queue.replay(source);
+  expect((await attributesOf(UPDATED)).status).toBe("closed");
+
+  queue.enqueue(source.id, { adds: [rowNamed("queued over WFS")] });
+  await armFault({ ...LOST_REPLY, match: { method: "POST", path: "/wfs$" } });
+  await expect(queue.replay(source)).rejects.toMatchObject({ code: INDETERMINATE_EDIT });
+  await clearFaults();
+  await expect(queue.replay(source)).rejects.toMatchObject({ code: INDETERMINATE_EDIT });
+  expect(queue.size()).toBe(1);
+  expect(await storedCount("editable", "name = 'queued over WFS'")).toBe(1);
+});
+
 async function startReplica() {
   const store = createReplicaStore(client, { user: "ana", storage: null });
   const { replicaId, initialLayers } = await createReplica(client, SERVICE, {
@@ -190,4 +240,17 @@ it.each(FAULTS)("uploads replica edits once when the server $name", async ({ fau
   expect((await attributesOf(REPLICA_ROW, "replica")).status).toBe("offline");
   expect(await attributesOf(REPLICA_ROW + 1, "replica")).toBeUndefined();
   expect(distinctKeys(await editRequests())).toBe(1);
+});
+
+it("downloads what changed on the server since the replica was made", async () => {
+  const { store, replicaId } = await startReplica();
+  editOnServer();
+  const changed = await storedRows("replica", "status = 'server-edited'");
+  expect(changed).not.toHaveLength(0);
+  const { edits } = await syncReplica(client, SERVICE, { replicaId, store, direction: "download" });
+  const received = edits.flatMap(({ addFeatures = [], updateFeatures = [] }) =>
+    [addFeatures, updateFeatures].flat(),
+  ) as typeof changed;
+  const statuses = new Map(received.map(({ attributes }) => [Number(attributes.objectid), attributes.status]));
+  for (const { attributes } of changed) expect(statuses.get(Number(attributes.objectid))).toBe("server-edited");
 });

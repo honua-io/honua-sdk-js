@@ -136,3 +136,22 @@ it("reports zones that cannot be read and raises no alert", async () => {
   expect(alerts).toEqual([]);
   await stream.close();
 });
+
+it("tells of a feature that is in a zone again after the stream missed changes", async () => {
+  const { stream, alerts, gate, move } = await watchLoadingZones();
+  gate.resolve();
+  move("a", INSIDE, "1");
+  move("b", INSIDE, "2");
+  move("c", INSIDE, "3");
+  await vi.waitFor(() => expect(alerts).toHaveLength(3));
+  alerts.length = 0;
+  stream.push({ kind: "reset", reason: "retention" }, "9");
+  move("a", INSIDE, "10");
+  move("b", OUTSIDE, "11");
+  move("a", INSIDE, "12");
+  expect(alerts).toEqual(["enter a 10", "exit b 11"]);
+  stream.push({ kind: "delete", id: "c" });
+  move("c", INSIDE, "13");
+  expect(alerts.at(-1)).toBe("enter c 13");
+  await stream.close();
+});
