@@ -185,7 +185,14 @@ export type FilterValue = string | number | boolean | null;
 
 export type FilterExpr =
   | {
-      readonly op: "eq" | "neq" | "gt" | "gte" | "lt" | "lte" | "like";
+      readonly op: "gt" | "gte" | "lt" | "lte";
+      readonly field: string;
+      readonly value: FilterValue;
+      /** Compare the field divided by this other field. Only rows where that one is above zero can be selected. */
+      readonly per?: string;
+    }
+  | {
+      readonly op: "eq" | "neq" | "like";
       readonly field: string;
       readonly value: FilterValue;
     }
@@ -479,6 +486,7 @@ export type VisualizationPreset =
       readonly field: string;
       readonly categories?: Readonly<Record<string, string>>;
       readonly palette?: AnyPaletteRef;
+      /** The largest categories have a color of their own, as far as the palette goes. The others share `otherColor`. */
       readonly maxCategories?: number;
       readonly otherLabel?: string;
       readonly otherColor?: string;
@@ -486,7 +494,6 @@ export type VisualizationPreset =
       readonly fallbackColor?: string;
       readonly unit?: string;
       readonly opacity?: number;
-      /** The largest categories have a color of their own, as far as the palette goes. The others share `otherColor`. */
     }
   | {
       readonly kind: "proportional-symbol";

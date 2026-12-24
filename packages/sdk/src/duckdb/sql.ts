@@ -1,5 +1,6 @@
 import type { BBox, Geometry } from "geojson";
 import { HonuaCapabilityNotSupportedError, HonuaValidationError } from "../errors.js";
+import { COMPARISON_SIGNS } from "../filter.js";
 import type { FilterExpr, FilterValue } from "../types.js";
 
 export type DuckDbSourceFormat = "parquet" | "geoparquet" | "csv" | "geojson" | "json";
@@ -46,13 +47,6 @@ export interface DuckDbPageSql {
   readonly limit: number;
 }
 
-const BINARY_OPS: Readonly<Record<"gt" | "gte" | "lt" | "lte" | "like", string>> = {
-  gt: ">",
-  gte: ">=",
-  lt: "<",
-  lte: "<=",
-  like: "LIKE",
-};
 const READERS: Readonly<Record<DuckDbSourceFormat, string>> = {
   parquet: "read_parquet",
   geoparquet: "read_parquet",
@@ -152,9 +146,12 @@ export function compileFilterToSql(expr: FilterExpr): string {
     case "gt":
     case "gte":
     case "lt":
-    case "lte":
+    case "lte": {
+      const comparison = `${quoteIdent(expr.field)} ${COMPARISON_SIGNS[expr.op]} ${quoteSqlLiteral(expr.value)}`;
+      return expr.per ? `(${quoteIdent(expr.per)} > 0 AND ${comparison} * ${quoteIdent(expr.per)})` : comparison;
+    }
     case "like":
-      return `${quoteIdent(expr.field)} ${BINARY_OPS[expr.op]} ${quoteSqlLiteral(expr.value)}`;
+      return `${quoteIdent(expr.field)} LIKE ${quoteSqlLiteral(expr.value)}`;
     case "in":
       return compileInExpr(quoteIdent(expr.field), expr.values);
     case "between":

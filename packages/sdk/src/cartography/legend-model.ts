@@ -140,8 +140,8 @@ function buildChoroplethItems(
           ? `≥ ${tick(lo)}${ctx.unit}`
           : `${tick(lo)} – ${tick(hi)}${ctx.unit}`;
     const bounds = [
-      ...(lo === undefined ? [] : [filter.gte(field, lo)]),
-      ...(hi === undefined ? [] : [filter.lt(field, hi)]),
+      ...(lo === undefined ? [] : [filter.gte(field, lo, normalizeBy)]),
+      ...(hi === undefined ? [] : [filter.lt(field, hi, normalizeBy)]),
     ];
     const expr = bounds.length === 1 ? bounds[0] : filter.and(...bounds);
     const filterLabel = `${fl}: ${label}`;
@@ -155,7 +155,9 @@ function buildChoroplethItems(
       filterLabel,
     };
   });
-  const expr = filter.isNull(field);
+  const expr = normalizeBy
+    ? filter.or(filter.isNull(field), filter.isNull(normalizeBy), filter.lte(normalizeBy, 0))
+    : filter.isNull(field);
   if (nulls) items.push(makeNoDataItem(ctx, { fl, count: nulls, explicitColor: viz.nullColor, expr }));
   const cls = viz.classification && viz.classification !== "manual" ? ` · ${formatLabel(viz.classification)}` : "";
   return { subtitle: `${ctx.fs(field)}${cls}`, items };

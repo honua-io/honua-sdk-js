@@ -1218,5 +1218,25 @@
       "file": "packages/ui/test/browser/map-classes.browser.ts",
       "name": "classes of values that are close together have names of their own in the legend, with the number of places that the map draws"
     }
+  },
+  {
+    "name": "A legend class of a divided field filters the undivided one",
+    "file": "packages/sdk/src/cartography/legend-model.ts",
+    "search": "filter.gte(field, lo, normalizeBy)",
+    "replacement": "filter.gte(field, lo)",
+    "test": {
+      "file": "packages/ui/test/browser/map-classes.browser.ts",
+      "name": "filters the places of the legend class that is clicked when the map divides one field by another"
+    }
+  },
+  {
+    "name": "A comparison per another field accepts rows without any of it",
+    "file": "packages/sdk/src/filter.ts",
+    "search": "if (!(Number(divisor) > 0)) return false;",
+    "replacement": "",
+    "test": {
+      "file": "packages/sdk/test/filter.test.ts",
+      "name": "selects the same rows for lt of one field per another"
+    }
   }
 ]

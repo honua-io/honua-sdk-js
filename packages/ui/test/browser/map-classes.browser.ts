@@ -187,3 +187,36 @@ describe("classes of values that are close together", () => {
     expect(names.length).toBeGreaterThanOrEqual(4);
   });
 });
+
+it("filters the places of the legend class that is clicked when the map divides one field by another", async () => {
+  const areas = [1, 2, 5, 10, 40, 0, null];
+  const rows = Array.from({ length: 42 }, (_, index) => ({
+    people: 10 + index * 7,
+    area: areas[index % areas.length],
+  }));
+  await showDashboard(
+    rows,
+    `<honua-map preset="choropleth" field="people" normalize-by="area" breaks="5,20,60" style="${MAP_STYLE}"></honua-map>
+     <honua-legend interactive></honua-legend>`,
+  );
+  const drawn = await drawnColors("place");
+  const entries = opened.page.locator("honua-legend [data-legend-key]");
+  expect(await entries.count()).toBe(5);
+  for (const index of [0, 1, 2, 3, 4]) {
+    const entry = entries.nth(index);
+    const count = Number(await entry.locator(".honua-legend-count").innerText());
+    const color = await entry.locator(".honua-swatch").evaluate((swatch) => {
+      const canvas = document.createElement("canvas").getContext("2d")!;
+      canvas.fillStyle = getComputedStyle(swatch).backgroundColor;
+      return canvas.fillStyle;
+    });
+    await entry.click();
+    const places = await opened.page.locator("honua-exploration").evaluate((element) => {
+      const { features } = (element as HonuaExplorationElement).context.getSnapshot();
+      return features.map(({ properties }) => properties?.place as number);
+    });
+    expect(places).toHaveLength(count);
+    expect(places).toEqual(rows.map((_, place) => place).filter((place) => drawn[place] === color));
+    await entry.click();
+  }
+});
