@@ -1,4 +1,5 @@
 import type { BBox, FeatureCollection, Geometry } from "geojson";
+import { flatBBox } from "./bbox-geometry.js";
 import { cellValue, cellValues } from "./cell-value.js";
 import { CRS84, declaredCrs } from "./crs.js";
 import { HonuaValidationError } from "./errors.js";
@@ -362,14 +363,14 @@ function remoteInspection<P extends Props>(
     } else {
       const { payload: p } = await getJson(isGs ? withParams(base, { f: "json" }) : base, opts?.signal);
       const extMeta = parseExtentMetadata(p.extent);
-      const hasBBox = Array.isArray(p.bbox) && p.bbox.length === 4;
+      const hasBBox = Array.isArray(p.bbox) && (p.bbox.length === 4 || p.bbox.length === 6);
       const fields = await remoteFields(p.fields);
       cachedMetadata = {
         ...baseMeta,
         capabilities: ctx.capabilities.inspect(p.capabilities),
         name: isStr(p.name) ? p.name : isStr(p.title) ? p.title : id,
         crs: isStr(p.crs) ? p.crs : (ctx.isStatic && declaredCrs(p)) || (!hasBBox && extMeta.crs) || CRS84,
-        bbox: hasBBox ? (p.bbox as unknown as BBox) : extMeta.bbox,
+        bbox: hasBBox ? flatBBox(p.bbox as BBox) : extMeta.bbox,
         fields,
       };
     }

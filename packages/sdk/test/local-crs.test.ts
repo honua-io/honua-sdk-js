@@ -210,6 +210,12 @@ describe("a box with heights", () => {
     expect((await source.query({ bbox: FLAT })).features).toHaveLength(1);
   });
 
+  it("of a static STAC file is reported as the area of its rows", async () => {
+    const file = JSON.stringify({ ...pointsAt([HILO]), bbox: TALL });
+    const source = await answering(file).open("https://files.test/items.json", { protocol: "stac" });
+    expect((await source.inspect()).bbox).toEqual(FLAT);
+  });
+
   it("limits what a map loads of its visible area", async () => {
     const asked: unknown[] = [];
     const source = await openMemory([HILO]);
