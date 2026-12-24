@@ -1,3 +1,5 @@
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
 import { HonuaAbortError, HonuaValidationError, createHonua } from "@honua/sdk";
 import { createOfflineQueue } from "@honua/sdk/offline";
 import { expect, it, vi } from "vitest";
@@ -35,6 +37,20 @@ it("uses the options of each call", async () => {
   const cancelled = queue.replay(a, { rollbackOnFailure: false });
   await Promise.allSettled([cancelled, queue.replay(a)]);
   expect(send.mock.calls.map(([, options]) => options?.rollbackOnFailure)).toEqual([false, true]);
+});
+
+it("does not keep the results of earlier replays", async () => {
+  setFlagsFromString("--expose-gc");
+  const collectGarbage: () => void = runInNewContext("gc");
+  const { queue, a } = await openTwo();
+  const results: WeakRef<object>[] = [];
+  for (let id = 1; id <= 5; id += 1) {
+    queue.enqueue(a.id, { adds: [row(id)] });
+    results.push(new WeakRef(await queue.replay(a)));
+  }
+  await new Promise((resolve) => setTimeout(resolve));
+  collectGarbage();
+  expect(results.slice(0, 4).filter((result) => result.deref())).toEqual([]);
 });
 
 it("gives up a replay that is cancelled while it waits for another", async () => {

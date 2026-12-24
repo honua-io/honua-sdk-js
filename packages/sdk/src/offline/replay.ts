@@ -192,7 +192,7 @@ const isSameRequest = (a: ReplayRequest, b: ReplayRequest): boolean =>
 /** Replays with other sources or options run one after another. A repeated call shares the replay under way. */
 export function createReplay(queue: ReplayedQueue): Replay {
   const unfinished: { readonly request: ReplayRequest; readonly done: ReturnType<Replay> }[] = [];
-  let last: Promise<unknown> = Promise.resolve();
+  let last: Promise<void> = Promise.resolve();
   // Register the replay before its resolver runs: the resolver can call flush() itself.
   return (resolveSource, options = {}) => {
     const request = { ...queue, resolveSource, options };
@@ -202,7 +202,12 @@ export function createReplay(queue: ReplayedQueue): Replay {
     const start = () => (queue.records.shared ? withReplayLock(queue.storageKey, options, run) : run());
     const done = untilCancelled(last, options.signal).then(start);
     const replay = { request, done };
-    last = Promise.allSettled([last, done.finally(() => unfinished.splice(unfinished.indexOf(replay), 1))]);
+    const finish = () => {
+      unfinished.splice(unfinished.indexOf(replay), 1);
+    };
+    // A cancelled replay can end before the one that it waited for. Results are not kept for the next replay.
+    const earlier = last;
+    last = done.then(finish, finish).then(() => earlier);
     unfinished.push(replay);
     return replay.done;
   };

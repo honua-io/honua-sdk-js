@@ -416,8 +416,8 @@ export class VertexEditSession {
     const next = this.geometry;
     if (next.type === "Point" || !Number.isInteger(afterIndex)) return next;
     const at = this.#resolveCoord(coord);
-    const insert = (line: Position[], index: number) => {
-      const kept = between(line[index - 1], line[index], at);
+    const insert = (line: Position[], index: number, before = line[index - 1]) => {
+      const kept = between(before, line[index], at);
       line.splice(index, 0, placeVertex(at, coord, kept));
     };
     if (next.type === "LineString") {
@@ -425,7 +425,8 @@ export class VertexEditSession {
     } else {
       const ring = getValidRing(next, ringIndex);
       if (!ring) return next;
-      insert(ring, Math.max(0, Math.min(ring.length - 1, afterIndex + 1)));
+      const index = Math.max(0, Math.min(ring.length - 1, afterIndex + 1));
+      insert(ring, index, ring[index - 1] ?? ring[ring.length - 2]);
       ring.splice(ring.length - 1, 1, [...ring[0]]);
     }
     return this.#pushHistory(next);

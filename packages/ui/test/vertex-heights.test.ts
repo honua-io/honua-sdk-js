@@ -68,6 +68,12 @@ describe("a new vertex gets values between those of its neighbours", () => {
     expect(coordinates[after + 1]).toEqual(expected);
   });
 
+  it("before the first vertex of a polygon", () => {
+    const [ring] = new VertexEditSession(roof()).insertVertex(-1, [2, 2]).coordinates as number[][][];
+    expect(ring[0]).toEqual([2, 2, 20]);
+    expect(ring[4]).toEqual(ring[0]);
+  });
+
   it("on the closing side of a polygon", () => {
     const [ring] = new VertexEditSession(roof()).insertVertex(2, [2, 2]).coordinates as number[][][];
     expect(ring[3]).toEqual([2, 2, 20]);
