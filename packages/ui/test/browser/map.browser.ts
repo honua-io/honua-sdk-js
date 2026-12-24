@@ -443,6 +443,32 @@ async function dragMap(): Promise<void> {
   await mapIsStill();
 }
 
+it("saves in the address the view that a link or the page sets, without a flight to it", async () => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  try {
+    await page.evaluate(() => history.replaceState(null, "", "#cam=10.8,50.4,6.50"));
+    await placeSyncedMap();
+    const search = (text: string) =>
+      page.evaluate((typed) => {
+        document.querySelector<any>("honua-exploration").context.setSearch(typed);
+      }, text);
+    await page.evaluate(() => {
+      location.hash = "#cam=20,40,5.00";
+    });
+    await expect.poll(async () => (await mapView())[0]).toBeCloseTo(20, 3);
+    await search("a");
+    await expect.poll(async () => (await addressView())[0]).toBeCloseTo(20, 3);
+    await page.evaluate(() => {
+      document.querySelector<any>("honua-exploration").context.setCamera({ center: [-30, 10], zoom: 4 });
+    });
+    await search("");
+    await expect.poll(async () => (await addressView())[0]).toBeCloseTo(-30, 3);
+    expectClose(await addressView(), await mapView());
+  } finally {
+    await page.emulateMedia({ reducedMotion: null });
+  }
+});
+
 it.each([
   ["without a view", ""],
   ["with a view", "#cam=10.8,50.4,6.50"],

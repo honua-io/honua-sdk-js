@@ -1358,5 +1358,15 @@
       "file": "packages/ui/test/load-state.test.ts",
       "name": "filters a table by the type that its rows show for a column that the layer does not list"
     }
+  },
+  {
+    "name": "The address goes back to an earlier view when the page or a link sets one",
+    "file": "packages/ui/src/context.ts",
+    "search": "    if (camera) this.#state.viewport = null;\n",
+    "replacement": "",
+    "test": {
+      "file": "packages/ui/test/browser/map.browser.ts",
+      "name": "saves in the address the view that a link or the page sets, without a flight to it"
+    }
   }
 ]

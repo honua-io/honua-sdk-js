@@ -543,6 +543,7 @@ export class ExplorationContext implements Disposable {
   setCamera(camera: CameraState | null, options?: MutationOptions): void {
     if (this.#disposed) return;
     this.#state.camera = camera ? { ...camera, seq: ++this.#cameraSeq } : null;
+    if (camera) this.#state.viewport = null;
     this.#commitKeepingAggregation(options);
   }
 
