@@ -90,6 +90,11 @@ it("maps 3-band RGB rasters directly into RGBA pixels", () => {
   expect([...rgba]).toEqual([255, 128, 0, 255, 10, 20, 30, 255]);
 });
 
+it("keeps the transparency of 16-bit arrays from 0 to 255", () => {
+  const bands = [100, 50, 20, 255].map((value) => Uint16Array.of(value));
+  expect([...renderRasterToRgba(bands, { width: 1, height: 1 })]).toEqual([100, 50, 20, 255]);
+});
+
 it("registers cog:// protocol, caches GeoTIFF handles, reads exact pixel windows, and returns PNG bytes", async () => {
   const { host, addProtocol, removeProtocol, invoke } = createProtocolHost();
   const worldBBox = tileToMercatorBBox(0, 0, 0);
@@ -100,7 +105,12 @@ it("registers cog:// protocol, caches GeoTIFF handles, reads exact pixel windows
   });
   const fakePool = { id: "pool-1" };
 
-  const unregister = await registerCogProtocol(client, host, { driver, colormap: "viridis", pool: fakePool });
+  const unregister = await registerCogProtocol(client, host, {
+    driver,
+    colormap: "viridis",
+    domain: [0, 255],
+    pool: fakePool,
+  });
   expect(addProtocol).toHaveBeenCalledTimes(1);
 
   const tifUrl = "https://cdn.example.com/dem/maui.tif";
@@ -195,8 +205,8 @@ function createOverviewCogDriver(fullBBox: readonly [number, number, number, num
     fromCustomClient: vi.fn(async () => ({
       getImageCount: async () => 2,
       getImage: async (idx = 0) => ({
-        getWidth: () => (idx === 0 ? 2048 : 32),
-        getHeight: () => (idx === 0 ? 2048 : 32),
+        getWidth: () => (idx === 0 ? 2048 : 256),
+        getHeight: () => (idx === 0 ? 2048 : 256),
         getBoundingBox: () => fullBBox,
         getGDALNoData: () => null,
         readRasters: idx === 0 ? mainRead : overviewRead,
