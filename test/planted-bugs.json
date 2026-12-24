@@ -1098,5 +1098,35 @@
       "file": "packages/ui/test/browser/dashboard-load-state.browser.ts",
       "name": "keeps the notice of a partial layer clear of the search field in the top panel of a canvas"
     }
+  },
+  {
+    "name": "A mounted map keeps only the number at the start of an id",
+    "file": "packages/sdk/src/drawn-feature.ts",
+    "search": "{ [DRAWN_ID]: feature.id })",
+    "replacement": "{ [DRAWN_ID]: Number.parseInt(`${feature.id}`, 10) || 0 })",
+    "test": {
+      "file": "packages/ui/test/browser/feature-ids.browser.ts",
+      "name": "the id that a mounted map reports is the id of the row from OData"
+    }
+  },
+  {
+    "name": "A mounted map draws rows without their ids",
+    "file": "packages/sdk/src/mount.ts",
+    "search": "const drawable = { ...rows, features: rows.features.map(toDrawnFeature) };",
+    "replacement": "const drawable = { ...rows, features: rows.features.map((row) => ({ ...toDrawnFeature(row), properties: row.properties })) };",
+    "test": {
+      "file": "packages/ui/test/browser/feature-ids.browser.ts",
+      "name": "the id that a mounted map reports is the id of the row from rows in memory"
+    }
+  },
+  {
+    "name": "The property that carries an id is shown in the popup",
+    "file": "packages/sdk/src/drawn-feature.ts",
+    "search": "  return Object.assign(drawn, { id, properties });",
+    "replacement": "  return Object.assign(drawn, { id, properties: { ...properties, [DRAWN_ID]: id } });",
+    "test": {
+      "file": "packages/ui/test/browser/feature-ids.browser.ts",
+      "name": "shows and reports only the properties that the row has"
+    }
   }
 ]

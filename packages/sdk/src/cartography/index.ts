@@ -25,8 +25,10 @@ export {
   resolvePalette,
   resolveThreeStops,
   samplePalette,
+  unusedColors,
 } from "../style.js";
 export type { HonuaPaletteName, MutedBasemapPalette, ResolveBasemapOptions } from "../style.js";
+export { DRAWN_ID, drawnIdOf } from "../drawn-feature.js";
 export {
   buildBlankBasemapStyle,
   computeAutoBreaks,

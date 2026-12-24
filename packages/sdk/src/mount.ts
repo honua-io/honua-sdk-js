@@ -2,6 +2,7 @@ import type { BBox, Feature, FeatureCollection } from "geojson";
 import type { ArchiveLayers, ArchiveTiles } from "./archive-tiles.js";
 import { basemapReady } from "./basemap-ready.js";
 import { fitPresetToRows } from "./cartography/color.js";
+import { DRAWN_ID, toDrawnFeature } from "./drawn-feature.js";
 import { HonuaAbortError, HonuaCapabilityNotSupportedError, HonuaValidationError } from "./errors.js";
 import { type HonuaEventBus, createChildBus } from "./events.js";
 import { computeFeaturesBBox, hasGeometry } from "./filter.js";
@@ -171,6 +172,14 @@ function hydratePresetFromFeatures(
   }
   return fitPresetToRows(preset, features);
 }
+
+/** The source with the rows, whose ids are in a property. */
+const rowSource = (data: FeatureCollection | undefined, preset: VisualizationPreset | undefined) => ({
+  type: "geojson",
+  data,
+  promoteId: DRAWN_ID,
+  ...clusterOptsFor(preset),
+});
 
 function clusterOptsFor(preset?: VisualizationPreset): Record<string, unknown> {
   return preset?.kind === "cluster"
@@ -489,9 +498,10 @@ export async function mountMap(
   }
 
   /** Replace the features of a source, or add the source and its layers when the map does not have it yet. */
-  function showFeatures(sourceId: string, drawable: FeatureCollection): void {
+  function showFeatures(sourceId: string, rows: FeatureCollection): void {
     const entry = mountedSources.get(sourceId);
     if (!entry) return;
+    const drawable = { ...rows, features: rows.features.map(toDrawnFeature) };
     entry.lastFc = drawable;
     const shown = map.getSource?.(sourceId);
     if (shown) {
@@ -500,7 +510,7 @@ export async function mountMap(
       return;
     }
     entry.addToStyle = () => {
-      map.addSource?.(sourceId, { type: "geojson", data: entry.lastFc, ...clusterOptsFor(entry.preset) });
+      map.addSource?.(sourceId, rowSource(entry.lastFc, entry.preset));
       entry.draw(map, attachLayerInteractions);
     };
     addMissingSources();
@@ -569,7 +579,7 @@ export async function mountMap(
 
       if ((entry.preset?.kind === "cluster") !== (nextPreset?.kind === "cluster") && entry.lastFc) {
         if (map.getSource?.(targetSourceId)) map.removeSource?.(targetSourceId);
-        map.addSource?.(targetSourceId, { type: "geojson", data: entry.lastFc, ...clusterOptsFor(nextPreset) });
+        map.addSource?.(targetSourceId, rowSource(entry.lastFc, nextPreset));
       }
 
       entry.preset = nextPreset;

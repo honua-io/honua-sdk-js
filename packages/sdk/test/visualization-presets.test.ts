@@ -430,7 +430,8 @@ describe("rows of a mounted map", () => {
     const adding = mounted.addLayer(wells, { visualization: { kind: "choropleth", field: "rainfall" } });
     mounted.setFeatures([SAMPLE_POINTS[1]], "wells");
     await adding;
-    expect(mock.sources.get("wells").data.features).toEqual([SAMPLE_POINTS[1]]);
+    const properties = expect.objectContaining(SAMPLE_POINTS[1].properties!);
+    expect(mock.sources.get("wells").data.features).toEqual([{ ...SAMPLE_POINTS[1], properties }]);
     expect(mock.layers.has("wells-choropleth-circle")).toBe(true);
     await mounted.dispose();
   });
