@@ -586,6 +586,28 @@ it("searches the other fields when the server refuses to filter by one that look
   expect(context.getSnapshot().features).toHaveLength(countNamed("Mill 77"));
 });
 
+it("shows the rows of a search that is typed while the fields of the layer are read", async () => {
+  const { source, countNamed } = openUndescribedLayer();
+  const query = source.query.bind(source);
+  let answerFirst = () => {};
+  const first = new Promise<void>((resolve) => {
+    answerFirst = resolve;
+  });
+  const asked = vi.spyOn(source, "query").mockImplementation(async (wanted, options) => {
+    if (asked.mock.calls.length === 1) await first;
+    else if (wanted?.limit !== 64) await new Promise((done) => setTimeout(done, 200));
+    options?.signal?.throwIfAborted();
+    return query(wanted, options);
+  });
+  const context = new ExplorationContext();
+  void context.attachSource(source);
+  await vi.waitFor(() => expect(asked).toHaveBeenCalledTimes(1));
+  context.setSearch("mill 77");
+  await settle();
+  answerFirst();
+  await vi.waitFor(() => expect(context.getSnapshot().features).toHaveLength(countNamed("Mill 77")));
+});
+
 it("counts the rows of a search that is there before the map says what it shows", async () => {
   const { source, countNamed } = openUndescribedLayer();
   const { context } = show(NUMBERS);

@@ -2202,8 +2202,8 @@
   {
     "name": "A layer that does not list its fields cannot be searched",
     "file": "packages/ui/src/layer-feed.ts",
-    "search": "    if (mode !== \"all\" && !this.#fields.length) await this.#sampleFields();\n    const scope = readScope();\n",
-    "replacement": "    const scope = readScope();\n",
+    "search": "if (this.#fields.length) return;",
+    "replacement": "if (!this.#fields.length) return;",
     "test": {
       "file": "packages/ui/test/load-state.test.ts",
       "name": "searches a layer that never lists its fields, also when the search is there before its rows"
@@ -2262,8 +2262,8 @@
   {
     "name": "The totals of a search stay unread until the map says what it shows",
     "file": "packages/ui/src/layer-feed.ts",
-    "search": "    if (mode !== \"all\" && !this.#fields.length) await this.#sampleFields();\n    const scope = readScope();\n",
-    "replacement": "    const scope = readScope();\n    if (mode !== \"all\" && !this.#fields.length && (scope.visibleArea || !expectsVisibleArea())) await this.#sampleFields();\n",
+    "search": "      if (mode !== \"all\") await this.#knowFields();\n",
+    "replacement": "      if (reader.readScope().visibleArea) await this.#knowFields();\n",
     "test": {
       "file": "packages/ui/test/load-state.test.ts",
       "name": "counts the rows of a search that is there before the map says what it shows"
@@ -2587,6 +2587,16 @@
     "test": {
       "file": "packages/sdk/test/filter.test.ts",
       "name": "compares moments in milliseconds with the days and instants in moments = '2026-01-05T12:00:00Z'"
+    }
+  },
+  {
+    "name": "An older load cancels the rows of a newer one after both read the fields",
+    "file": "packages/ui/src/layer-feed.ts",
+    "search": "if (mode !== \"all\") await this.#knowFields();\n      // An older load that asked for its rows now would cancel the request of the newer one.\n      if (isOvertaken()) return null;",
+    "replacement": "if (mode !== \"all\" && !this.#fields.length) await this.#sampleFields();",
+    "test": {
+      "file": "packages/ui/test/load-state.test.ts",
+      "name": "shows the rows of a search that is typed while the fields of the layer are read"
     }
   }
 ]

@@ -79,6 +79,7 @@ export class LayerFeed {
   #sampled: readonly SourceField[] = [];
   /** Why no rows could show the fields. */
   #unsampled: unknown = null;
+  #sampling: Promise<void> | null = null;
   #described: Promise<SourceMetadata | null> | null = null;
 
   constructor(source: HonuaSource<any>, { load, label, signal }: LayerFeedOptions) {
@@ -137,6 +138,8 @@ export class LayerFeed {
     const isOvertaken = () => load !== this.#newestLoad;
     try {
       const [metadata, mode] = await Promise.all([this.#describe(), this.#loader.settleMode(this.#signal)]);
+      if (mode !== "all") await this.#knowFields();
+      // An older load that asked for its rows now would cancel the request of the newer one.
       if (isOvertaken()) return null;
       const layer = await this.#read(reader, metadata, mode);
       return isOvertaken() ? null : layer;
@@ -151,7 +154,6 @@ export class LayerFeed {
     metadata: SourceMetadata | null,
     mode: LoadMode,
   ): Promise<FedLayer | null> {
-    if (mode !== "all" && !this.#fields.length) await this.#sampleFields();
     const scope = readScope();
     if (mode === "viewport" && !scope.visibleArea && this.extent && expectsVisibleArea()) {
       const loadedRows = { rowsLoaded: 0, rowsTotal: null, partialReason: "viewport" } as const;
@@ -191,6 +193,14 @@ export class LayerFeed {
 
   get #fields(): readonly SourceField[] {
     return this.#metadata?.fields.length ? this.#metadata.fields : this.#sampled;
+  }
+
+  async #knowFields(): Promise<void> {
+    if (this.#fields.length) return;
+    this.#sampling ??= this.#sampleFields().finally(() => {
+      this.#sampling = null;
+    });
+    await this.#sampling;
   }
 
   /** The rows can be readable all the same, so a failure only counts for a search. */
