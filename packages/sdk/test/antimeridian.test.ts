@@ -69,7 +69,7 @@ async function requestsFor(protocol: SourceProtocol, query: HonuaQuery): Promise
   const source = await client.open({ url: "https://maps.example/rest/services/a/FeatureServer/0", protocol });
   await source.query(query);
   await source.count(query);
-  await createSourceAggregationProvider(source).aggregate?.({ kind: "count", extent: query.bbox });
+  await createSourceAggregationProvider(source).aggregate?.({ kind: "sum", field: "area", extent: query.bbox });
   return requests.filter((url) => url.includes("170"));
 }
 

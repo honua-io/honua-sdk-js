@@ -2678,5 +2678,25 @@
       "file": "packages/ui/test/load-state.test.ts",
       "name": "counts the rows in view and in a drawn area on both sides of 180 degrees"
     }
+  },
+  {
+    "name": "A feature shows values of the layer that was there before",
+    "file": "packages/ui/src/context.ts",
+    "search": "    this.#propertyCache.clear();\n    // A selection",
+    "replacement": "    // A selection",
+    "test": {
+      "file": "packages/ui/test/source-switch.test.ts",
+      "name": "shows only the values of the feature itself after a switch between two lists of features"
+    }
+  },
+  {
+    "name": "Layers of two servers with the same id count as one",
+    "file": "packages/ui/src/context.ts",
+    "search": "this.#sourceId !== source.id || this.#data !== data",
+    "replacement": "this.#sourceId !== source.id",
+    "test": {
+      "file": "packages/ui/test/source-switch.test.ts",
+      "name": "shows only the values of the feature itself after a switch between two servers with the same id for a layer"
+    }
   }
 ]

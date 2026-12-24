@@ -117,6 +117,8 @@ export class ExplorationContext implements Disposable {
   readonly #aggregation: AggregationStore;
 
   #sourceId: string | null;
+  /** The address of the source, or a source without one. Sources on two servers can have the same id. */
+  #data: unknown = null;
   #fields: SourceField[] = [];
   #areFieldsListed = false;
   #allFeatures: QueryFeature[] = [];
@@ -148,7 +150,7 @@ export class ExplorationContext implements Disposable {
   #ownProvider: WidgetAggregationProvider | null;
   readonly #followed = new FollowedSource({
     readScope: () => this.#readScope(),
-    showLoading: (options, sourceId) => this.#showLoading(options, sourceId),
+    showLoading: (options, source) => this.#showLoading(options, source),
     showRefreshing: () => {
       if (!this.#state.loading) this.#state.refreshing = true;
     },
@@ -284,12 +286,24 @@ export class ExplorationContext implements Disposable {
     this.#layers = withoutPrimaryLayer(this.#layers, this.#sourceId);
   }
 
-  #showLoading({ colorField, baseFilter }: AttachSourceOptions, sourceId?: string): void {
+  /** Another source can have features with the same ids, so nothing that is known of a feature stays. */
+  #startSource(sourceId: string): void {
+    this.#propertyCache.clear();
+    // A selection from a link comes before the first source.
+    if (this.#sourceId !== null) this.#selectedFeature = this.#selectedFeatureId = this.#state.hoveredFeature = null;
+    this.#sourceId = sourceId;
+  }
+
+  #showLoading({ colorField, baseFilter }: AttachSourceOptions, source?: HonuaSource<any>): void {
     this.#useOwnProvider();
     this.#hasData = false;
-    if (sourceId !== undefined) {
-      if (this.#sourceId !== sourceId) this.#forgetRows();
-      this.#sourceId = sourceId;
+    if (source) {
+      const data = source.url ?? source;
+      if (this.#sourceId !== source.id || this.#data !== data) {
+        this.#forgetRows();
+        this.#startSource(source.id);
+      }
+      this.#data = data;
       if (colorField) this.#colorField = colorField;
       if (baseFilter) this.#setBaseFilter(baseFilter);
     }
@@ -373,7 +387,7 @@ export class ExplorationContext implements Disposable {
       this.#followed.leave();
       this.#useOwnProvider();
     }
-    if (options?.sourceId !== undefined) this.#sourceId = options.sourceId;
+    if (options?.sourceId !== undefined && options.sourceId !== this.#sourceId) this.#startSource(options.sourceId);
     if (options?.capabilities) this.#capabilities = { ...this.#capabilities, ...options.capabilities };
     if (options?.colorField !== undefined && options.colorField !== this.#colorField) {
       this.#colorField = options.colorField;
