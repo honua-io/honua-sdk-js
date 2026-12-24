@@ -48,7 +48,7 @@ describe("a date", () => {
     ["with a space before the time", "2026-12-23 23:30:00", "2026-12-23", "2026-12-25 23:30:00"],
     ["without a time", "2026-12-23", "2026-12-23", "2026-12-25"],
     ["as milliseconds", Date.UTC(2026, 11, 23, 18, 30), "2026-12-23", Date.UTC(2026, 11, 25, 18, 30)],
-  ])("%s keeps its time and shows the day that was picked", async (_name, stored, shownBefore, saved) => {
+  ])("%s keeps its time and shows the day that was picked", async (...[, stored, shownBefore, saved]) => {
     const day = "2026-12-25";
     expect(await saveTyped({ type: "date" }, stored, day)).toEqual({ saved, shownBefore, shown: day });
   });
@@ -89,7 +89,7 @@ describe("a choice", () => {
     ["of a numeric option for an empty field", numbers, null, "2", 2],
     ["of nothing over a stored number", codes, 1, "", null],
     ["of nothing over a stored text", codes, "1", "", ""],
-  ])("%s is saved with the type of the field", async (_name, field, stored, typed, saved) => {
+  ])("%s is saved with the type of the field", async (...[, field, stored, typed, saved]) => {
     expect(await saveTyped(field, stored, typed)).toMatchObject({ saved, shown: typed });
   });
 });

@@ -7,7 +7,8 @@ const ROOT = "https://data.example.org/0/catalog.json";
 const numbers = (count: number) => Array.from({ length: count }, (_, i) => i);
 
 /** A catalog of nested documents, with every item in the innermost one. */
-function openNested(depth: number, itemCount: number, options: StaticCatalogOptions = {}, bbox: BBox = [0, 0, 1, 1]) {
+function openNested(size: { depth: number; itemCount: number; bbox?: BBox }, options: StaticCatalogOptions = {}) {
+  const { depth, itemCount, bbox = [0, 0, 1, 1] } = size;
   const read = (address: string): object | undefined => {
     const [, level, item] = /\/(\d+)\/(?:catalog|item-(\d+))\.json$/.exec(address) ?? [];
     if (level === undefined) return undefined;
@@ -32,7 +33,7 @@ it.each([
   ["deep", 6, 1],
   ["with many items", 1, 250],
 ])("reads the whole of a catalog that is %s", async (_name, depth, itemCount) => {
-  const { items, truncated } = await openNested(depth, itemCount);
+  const { items, truncated } = await openNested({ depth, itemCount });
   expect({ count: items.length, truncated }).toEqual({ count: itemCount, truncated: false });
 });
 
@@ -43,7 +44,7 @@ describe("says whether a limit left something out", () => {
     [{ maxDepth: 2 }, 3, false],
     [{ maxDepth: 1 }, 0, true],
   ])("%j", async (limits, count, truncated) => {
-    const catalog = await openNested(2, 3, limits);
+    const catalog = await openNested({ depth: 2, itemCount: 3 }, limits);
     expect({ count: catalog.items.length, truncated: catalog.truncated }).toEqual({ count, truncated });
   });
 });
@@ -54,6 +55,6 @@ it.each<[string, BBox, BBox, number]>([
   ["an item from a box across the 180th meridian", [179, -1, 180, 1], [170, 0, -170, 1], 1],
   ["nothing where the ranges are apart", [178, -1, -178, 1], [0, 0, 10, 1], 0],
   ["nothing where the latitudes are apart", [178, -1, -178, 1], [178, 5, -178, 6], 0],
-])("finds %s", async (_name, itemBox, bbox, count) => {
-  expect((await openNested(1, 1, { bbox }, itemBox)).items).toHaveLength(count);
+])("finds %s", async (...[, itemBox, bbox, count]) => {
+  expect((await openNested({ depth: 1, itemCount: 1, bbox: itemBox }, { bbox })).items).toHaveLength(count);
 });

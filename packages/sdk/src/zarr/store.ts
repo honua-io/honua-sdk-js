@@ -201,17 +201,21 @@ export async function openZarrStore(
   return openZarrStoreOver(clientTransport(client), url, options);
 }
 
+/** The address of a store, also from that of one of its metadata files. */
+function storeAddress(url: string): string {
+  const address = url.trim();
+  const end = address.search(/[?#]|$/);
+  const path = trimTrailingSlashes(address.slice(0, end).replace(/\/(?:zarr\.json|\.zmetadata|\.zarray)$/i, ""));
+  if (!path) throw new HonuaValidationError("Zarr store URL must not be empty");
+  return path + address.slice(end);
+}
+
 export async function openZarrStoreOver(
   transport: HttpTransport,
   url: string,
   options: ZarrRequestOptions,
 ): Promise<ZarrStore> {
-  const address = url.trim();
-  const end = address.search(/[?#]|$/);
-  const path = address.slice(0, end).replace(/\/(?:zarr\.json|\.zmetadata|\.zarray)$/i, "");
-  const base = trimTrailingSlashes(path) && trimTrailingSlashes(path) + address.slice(end);
-  if (!base) throw new HonuaValidationError("Zarr store URL must not be empty");
-
+  const base = storeAddress(url);
   const v3 = await fetchJsonOrNull(transport, fileUrl(base, "zarr.json"), options);
   const loaded =
     v3 && Number(v3.zarr_format) === 3

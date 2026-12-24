@@ -156,15 +156,19 @@ function socketAddress({ url, transport, options }: StreamTarget): URL {
   return address;
 }
 
-function listenToSocket(target: StreamTarget, listener: Listener): Promise<void> {
-  const { url, signal, cursor } = target;
-  signal.throwIfAborted();
+function openSocket(target: StreamTarget): WebSocket {
   if (typeof WebSocket === "undefined") throw new HonuaCapabilityNotSupportedError("websocket", "stream");
   const address = socketAddress(target);
-  const resumeFrom = cursor();
+  const resumeFrom = target.cursor();
   if (resumeFrom) address.searchParams.set("cursor", resumeFrom);
+  return new WebSocket(address);
+}
+
+function listenToSocket(target: StreamTarget, listener: Listener): Promise<void> {
+  const { url, signal } = target;
   return new Promise((resolve, reject) => {
-    const socket = new WebSocket(address);
+    signal.throwIfAborted();
+    const socket = openSocket(target);
     // A dead connection never confirms its end.
     const disconnect = () => {
       reject(signal.reason);
@@ -179,6 +183,7 @@ function listenToSocket(target: StreamTarget, listener: Listener): Promise<void>
     };
     const hear = (action: () => void) => {
       if (signal.aborted || hasFailed) return;
+      listener.heard();
       try {
         action();
       } catch (error) {
@@ -186,12 +191,7 @@ function listenToSocket(target: StreamTarget, listener: Listener): Promise<void>
       }
     };
     socket.addEventListener("open", () => hear(listener.opened));
-    socket.addEventListener("message", ({ data }) =>
-      hear(() => {
-        listener.heard();
-        listener.message({ data: String(data) });
-      }),
-    );
+    socket.addEventListener("message", ({ data }) => hear(() => listener.message({ data: String(data) })));
     socket.addEventListener("error", () => fail(new HonuaNetworkError("WebSocket stream error", { url })));
     socket.addEventListener("close", ({ code, wasClean }) => {
       signal.removeEventListener("abort", disconnect);

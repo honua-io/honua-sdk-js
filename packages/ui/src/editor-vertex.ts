@@ -416,17 +416,17 @@ export class VertexEditSession {
     const next = this.geometry;
     if (next.type === "Point" || !Number.isInteger(afterIndex)) return next;
     const at = this.#resolveCoord(coord);
-    const insert = (line: Position[], index: number, before = line[index - 1]) => {
-      const kept = between(before, line[index], at);
-      line.splice(index, 0, placeVertex(at, coord, kept));
-    };
+    const vertexBetween = (before: Position | undefined, after: Position | undefined) =>
+      placeVertex(at, coord, between(before, after, at));
     if (next.type === "LineString") {
-      insert(next.coordinates, Math.max(0, Math.min(next.coordinates.length, afterIndex + 1)));
+      const line = next.coordinates;
+      const index = Math.max(0, Math.min(line.length, afterIndex + 1));
+      line.splice(index, 0, vertexBetween(line[index - 1], line[index]));
     } else {
       const ring = getValidRing(next, ringIndex);
       if (!ring) return next;
       const index = Math.max(0, Math.min(ring.length - 1, afterIndex + 1));
-      insert(ring, index, ring[index - 1] ?? ring[ring.length - 2]);
+      ring.splice(index, 0, vertexBetween(ring[index - 1] ?? ring[ring.length - 2], ring[index]));
       ring.splice(ring.length - 1, 1, [...ring[0]]);
     }
     return this.#pushHistory(next);

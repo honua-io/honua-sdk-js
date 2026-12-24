@@ -81,8 +81,8 @@ interface CatalogWalkState {
   readonly collections: StacNodeSummary[];
   readonly items: StacNodeSummary[];
   readonly allAssets: ClassifiedCloudNativeAsset[];
-  /** A limit of the caller kept part of the catalog out. */
-  isTruncated: boolean;
+  /** Links that a limit of the caller kept from being followed. */
+  readonly leftOut: string[];
 }
 
 async function fetchStacNode(
@@ -147,7 +147,7 @@ async function walkStacCatalog(
     const linked = new URL(link.href, finalUrl).href;
     if (state.visited.has(linked)) continue;
     if (ctx.depth >= state.maxDepth || state.items.length >= state.maxItems) {
-      state.isTruncated = true;
+      state.leftOut.push(linked);
       break;
     }
     await walkStacCatalog(state, linked, {
@@ -202,7 +202,7 @@ function buildStaticCatalogHandle(
     collections: state.collections,
     items: state.items,
     assets: state.allAssets,
-    truncated: state.isTruncated,
+    truncated: state.leftOut.length > 0,
     openAsset: (asset, openOpts) => openClassifiedAsset(asset, transport, openOpts),
     openBundle: (itemOrCollection, bundleOpts) => {
       const baseUrl = "url" in itemOrCollection ? itemOrCollection.url : rootUrl;
@@ -231,7 +231,7 @@ export async function openStaticCatalog(
     collections: [],
     items: [],
     allAssets: [],
-    isTruncated: false,
+    leftOut: [],
   };
   const root = await walkStacCatalog(state, cleanUrl, { depth: 0 });
   const rootUrl = root?.url ?? cleanUrl;

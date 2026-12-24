@@ -1,4 +1,4 @@
-import { createHonua } from "@honua/sdk";
+import { type HonuaSource, createHonua } from "@honua/sdk";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { change, connected, heartbeat, streamReply } from "./support/event-stream.js";
 
@@ -60,10 +60,12 @@ async function follow(wire: Wire, options: StreamOptions) {
   return { stream, states, errors };
 }
 
-describe.each([
+const WIRES = [
   ["sse", eventWire],
   ["websocket", socketWire],
-] as const)("a connection over %s", (transport, open) => {
+] as const;
+
+describe.each(WIRES)("a connection over %s", (transport, open) => {
   it("that went silent is replaced, and the new one resumes at the last change", async () => {
     const wire = open();
     const { stream, states, errors } = await follow(wire, { transport });
@@ -96,12 +98,11 @@ describe.each([
     expect(wire.connections).toHaveLength(1);
     await stream.close();
   });
+});
 
-  it("leaves no timer behind when the stream closes", async () => {
-    const wire = open();
-    const { stream } = await follow(wire, { transport });
-    await stream.close();
-    await settle();
-    expect(vi.getTimerCount()).toBe(0);
-  });
+it.each(WIRES)("a stream over %s leaves no timer behind when it closes", async (transport, open) => {
+  const { stream } = await follow(open(), { transport });
+  await stream.close();
+  await settle();
+  expect(vi.getTimerCount()).toBe(0);
 });

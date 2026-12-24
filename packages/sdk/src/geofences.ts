@@ -136,7 +136,7 @@ class ZoneWatcher<P extends Record<string, unknown>> {
     for (const feature of features) if (hasGeometry(feature)) this.#place(feature, { id: delta.id, cursor });
   }
 
-  /** A feature that a snapshot leaves out no longer exists, as after its deletion. */
+  /** A feature that a snapshot leaves out is gone, as after its deletion. */
   #forgetAllBut(features: readonly Feature<Geometry, P>[]): void {
     const present = new Set(features.map((feature) => featureIdentifier(feature)));
     for (const id of this.#insideByFeature.keys()) if (!present.has(id)) this.#insideByFeature.delete(id);

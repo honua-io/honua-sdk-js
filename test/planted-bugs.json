@@ -1482,8 +1482,8 @@
   {
     "name": "A new vertex in a shape with heights has none",
     "file": "packages/ui/src/editor-vertex.ts",
-    "search": "placeVertex(at, coord, kept)",
-    "replacement": "at",
+    "search": "placeVertex(at, coord, between(before, after, at))",
+    "replacement": "placeVertex(at, coord, [...at])",
     "test": {
       "file": "packages/ui/test/vertex-heights.test.ts",
       "name": "a new vertex gets values between those of its neighbours after vertex 0 of a line"
@@ -1552,7 +1552,7 @@
   {
     "name": "A catalog that a limit cut short looks complete",
     "file": "packages/sdk/src/cloud-native/catalog.ts",
-    "search": "      state.isTruncated = true;\n",
+    "search": "      state.leftOut.push(linked);\n",
     "replacement": "",
     "test": {
       "file": "packages/sdk/test/static-catalog.test.ts",
