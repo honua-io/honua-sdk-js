@@ -1,8 +1,9 @@
 import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
 import { expect, it } from "vitest";
+import { findDeadLinks } from "../../../scripts/lib/agent-index.mjs";
 import { automationExemption } from "../../../scripts/lib/pr-issue-disposition.mjs";
 import { distTag, findReleaseProblems, releasePackages } from "../../../scripts/lib/release-packages.mjs";
 
@@ -154,6 +155,62 @@ it("keeps a prerelease away from people who ask for the latest version", () => {
   expect(distTag("1.0.0")).toBe("latest");
   expect(distTag("0.9.0-beta.1")).toBe("latest");
   expect(() => distTag("1.0.0-1")).toThrow("without a name");
+});
+
+it("fails for a committed agent index with a dead link, and passes without a copy", () => {
+  const folder = mkdtempSync(join(tmpdir(), "agent-index-"));
+  const check = () =>
+    execFileSync(process.execPath, [join(ROOT, "scripts/check-agent-index.mjs"), folder], { stdio: "pipe" });
+  const link = (file: string) => `[x](https://github.com/honua-io/honua-sdk-js/blob/trunk/${file})\n`;
+  check();
+  writeFileSync(join(folder, "llms.txt"), link("llms.txt"));
+  check();
+  writeFileSync(join(folder, "llms.txt"), link("gone.md"));
+  expect(check).toThrow("blob/trunk/gone.md");
+  expect(findDeadLinks(link("gone.md"), folder)).toHaveLength(1);
+});
+
+it("proposes the generated agent index in the form that trunk accepts, and replaces an older proposal", () => {
+  const work = mkdtempSync(join(tmpdir(), "propose-index-"));
+  const [remote, clone, bin] = ["remote.git", "clone", "bin"].map((name) => join(work, name));
+  const git = (...args: string[]) => execFileSync("git", args, { cwd: clone, stdio: "pipe" }).toString().trim();
+  mkdirSync(clone);
+  mkdirSync(bin);
+  execFileSync("git", ["init", "--quiet", "--bare", remote]);
+  git("init", "--quiet", "--initial-branch=trunk");
+  writeFileSync(join(clone, "llms.txt"), "old\n");
+  git("add", ".");
+  git("-c", "user.name=t", "-c", "user.email=t@example.test", "commit", "--quiet", "-m", "start");
+  const sha = git("rev-parse", "HEAD");
+  const log = join(work, "gh.log");
+  writeFileSync(join(bin, "gh"), `#!/usr/bin/env bash\necho "$*" >> '${log}'\n[[ "$2" == list ]] && echo 7 || true\n`);
+  chmodSync(join(bin, "gh"), 0o755);
+  const env = {
+    ...process.env,
+    PATH: `${bin}${delimiter}${process.env.PATH}`,
+    GH_TOKEN: "t",
+    GITHUB_REPOSITORY: "owner/name",
+    GITHUB_SHA: sha,
+    GITHUB_RUN_ID: "12",
+    GITHUB_RUN_ATTEMPT: "1",
+    GIT_CONFIG_COUNT: "1",
+    GIT_CONFIG_KEY_0: `url.${remote}.insteadOf`,
+    GIT_CONFIG_VALUE_0: "https://x-access-token:t@github.com/owner/name.git",
+  };
+  const propose = () => execFileSync("bash", [join(ROOT, "scripts/propose-agent-index.sh")], { cwd: clone, env });
+
+  propose();
+  expect(existsSync(log)).toBe(false);
+
+  writeFileSync(join(clone, "llms.txt"), "new\n");
+  propose();
+  const branch = "automation/derived-artifacts-12-1";
+  expect(git("--git-dir", remote, "log", "--format=%s|%P", branch).split("\n")[0]).toBe(
+    `chore(evidence): regenerate derived artifacts for ${sha}|${sha}`,
+  );
+  const calls = readFileSync(log, "utf8");
+  expect(calls).toMatch(/pr close 7 .*\n.*pr create .*--title chore\(evidence\): regenerate derived artifacts --body/);
+  expect(calls).toContain(`pr merge ${branch}`);
 });
 
 it("lets the release pull request of a prerelease pass without an issue", () => {

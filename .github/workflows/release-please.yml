@@ -19,6 +19,8 @@ jobs:
   release-please:
     if: ${{ github.ref == 'refs/heads/trunk' }}
     runs-on: ubuntu-latest
+    outputs:
+      released: ${{ steps.release.outputs.releases_created }}
     concurrency:
       group: release-please-${{ github.repository }}
       cancel-in-progress: false
@@ -306,3 +308,55 @@ jobs:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
           skip-github-release: true
+
+  # Trunk owns the committed agent index, so a feature pull request cannot repair it.
+  agent-index:
+    name: Agent index
+    needs: release-please
+    if: ${{ !cancelled() && github.ref == 'refs/heads/trunk' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: "22.23.3"
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check the links of the committed index
+        id: links
+        run: node scripts/check-agent-index.mjs
+
+      - name: Generate the index
+        if: ${{ !cancelled() && (steps.links.outcome == 'failure' || needs.release-please.outputs.released == 'true') }}
+        run: |
+          npm run build
+          node scripts/check-api.mjs --index llms.txt
+          git rm --quiet --ignore-unmatch llms-full.txt
+
+      - name: Mint a token for the pull request
+        id: app-token
+        if: ${{ !cancelled() && (steps.links.outcome == 'failure' || needs.release-please.outputs.released == 'true') }}
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ secrets.BOT_APP_ID }}
+          private-key: ${{ secrets.BOT_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Open the pull request with the generated index
+        if: ${{ !cancelled() && steps.app-token.outcome == 'success' }}
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+        run: bash scripts/propose-agent-index.sh
