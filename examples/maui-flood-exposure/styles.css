@@ -1,0 +1,81 @@
+html,
+body {
+  margin: 0;
+  height: 100%;
+  font-family: "Inter", "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color: var(--honua-ink, #0f1b26);
+}
+
+.loading {
+  position: fixed;
+  inset: auto 0 50% 0;
+  margin: 0;
+  text-align: center;
+  font-size: 15px;
+  z-index: 5;
+}
+
+honua-exploration:defined ~ .loading,
+body:has(honua-exploration:defined) .loading {
+  display: none;
+}
+
+body[data-state="error"] .loading {
+  display: none;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.story {
+  max-width: 340px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.story h2 {
+  font-size: 14px;
+  margin: 4px 0 6px;
+}
+
+.doors {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 10px;
+  margin: 8px 0;
+}
+
+.doors dt {
+  font-weight: 600;
+}
+
+.doors dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.story blockquote {
+  margin: 8px 0;
+  padding: 8px 10px;
+  border-left: 3px solid #0b6e8c;
+  background: rgba(11, 110, 140, 0.06);
+  font-style: italic;
+}
+
+.note {
+  color: var(--honua-muted, #51606e);
+  font-size: 12px;
+}
+
+.credit {
+  position: fixed;
+  right: 8px;
+  bottom: 4px;
+  font-size: 11px;
+  color: var(--honua-muted, #51606e);
+  z-index: 4;
+}
