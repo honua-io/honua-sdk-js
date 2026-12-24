@@ -858,5 +858,15 @@
       "file": "packages/ui/test/browser/popup.browser.ts",
       "name": "keeps the popup of a mounted map open while its feature is clicked, and closes it beside the feature"
     }
+  },
+  {
+    "name": "Changes that come while the zones load raise no alert",
+    "file": "packages/sdk/src/geofences.ts",
+    "search": "if (watcher.waiting) watcher.waiting.push({ delta, cursor });\n      else compareWithZones",
+    "replacement": "compareWithZones",
+    "test": {
+      "file": "packages/sdk/test/geofence-zones.test.ts",
+      "name": "raises the alerts of changes that came before the zones had loaded, in their order"
+    }
   }
 ]
