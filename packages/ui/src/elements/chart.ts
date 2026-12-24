@@ -273,7 +273,7 @@ export class HonuaChartElement extends HonuaBaseElement {
       act,
     );
     this.on("[data-range-thumb]", () => this.#applyRange(bm, c), "input");
-    this.on<HTMLInputElement>("[data-range-thumb]", (slider, event) => moveWithArrow(slider, event), "keydown");
+    this.on("[data-range-thumb]", (_slider, event) => moveWithArrow(event), "keydown");
   }
 
   #showBins(

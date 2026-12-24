@@ -31,12 +31,23 @@ export function rangeFilter({ field, chosen, limits, encode = (end) => end, text
   return { expr: ends.length ? filter.and(...ends) : null, label: `${formatLabel(field)}: ${text}` };
 }
 
-const KEY_DIRECTIONS: Readonly<Record<string, number>> = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 };
+/** The way that an arrow key moves a slider. One on a page from right to left has its maximum on the left. */
+function directionOf(key: string, slider: Element): number {
+  const right = getComputedStyle(slider).direction === "rtl" ? -1 : 1;
+  const directions: Readonly<Record<string, number>> = {
+    ArrowUp: 1,
+    ArrowDown: -1,
+    ArrowRight: right,
+    ArrowLeft: -right,
+  };
+  return directions[key] ?? 0;
+}
 
 /** Move a slider without steps by a part of its range with an arrow key. Browsers do not agree on how far it moves. */
-export function moveWithArrow(slider: HTMLInputElement, event: Event, leastMove = 0): void {
+export function moveWithArrow(event: Event, leastMove = 0): void {
+  const slider = event.target as HTMLInputElement;
   const { key, altKey, ctrlKey, metaKey } = event as KeyboardEvent;
-  const direction = KEY_DIRECTIONS[key];
+  const direction = directionOf(key, slider);
   if (!direction || altKey || ctrlKey || metaKey || slider.step !== "any") return;
   event.preventDefault();
   const move = Math.max(leastMove, (Number(slider.max) - Number(slider.min)) / 100);

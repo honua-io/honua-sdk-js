@@ -2118,5 +2118,25 @@
       "file": "packages/ui/test/chart-timeseries-raster.test.ts",
       "name": "<honua-chart> moves the start of a timeseries by a hundredth of its range with an arrow key"
     }
+  },
+  {
+    "name": "An arrow key cannot move a time series of days",
+    "file": "packages/ui/src/elements/chart-timeseries.ts",
+    "search": "model.timeFormat.dateOnly ? ONE_DAY : model.isWhole ? 1 : 0",
+    "replacement": "model.isWhole ? 1 : 0",
+    "test": {
+      "file": "packages/ui/test/chart-timeseries-raster.test.ts",
+      "name": "<honua-chart> moves both ends of a timeseries of days by one day with the arrow keys, and back"
+    }
+  },
+  {
+    "name": "The arrow keys of a slider are swapped on a page from right to left",
+    "file": "packages/ui/src/elements/range-filter.ts",
+    "search": "=== \"rtl\" ? -1 : 1",
+    "replacement": "=== \"rtl\" ? 1 : 1",
+    "test": {
+      "file": "packages/ui/test/browser/filters.browser.ts",
+      "name": "moves the end of a range chart by a hundredth of its range with an arrow key"
+    }
   }
 ]

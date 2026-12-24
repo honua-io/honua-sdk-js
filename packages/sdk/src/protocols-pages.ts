@@ -167,6 +167,11 @@ function answerFromFile<P extends Record<string, unknown>>(
   return makeQueryResult({ ...meta, crs: answer.crs }, answer);
 }
 
+const pageWithoutRows = <P extends Record<string, unknown>>(
+  meta: Parameters<typeof makeQueryResult>[0],
+  query: HonuaQuery,
+): QueryResult<P> => makeQueryResult<P>({ ...meta, crs: requestedCrs(query) }, { features: [], truncated: false });
+
 interface UncheckedPage extends Pick<NamedPage, "payload" | "rows"> {
   readonly state: PageState;
 }
@@ -195,10 +200,8 @@ async function readPage<P extends Record<string, unknown>>(
   const start = performance.now();
   const { url, pushdown } = await buildRequest(query, ctx, state);
   const meta = { sourceId: ctx.id, protocol: ctx.protocol, start, pushdown };
-  if (url === undefined || (query.limit === 0 && !ctx.isStatic)) {
-    const nothing = makeQueryResult<P>({ ...meta, crs: requestedCrs(query) }, { features: [], truncated: false });
-    return { result: nothing, ...(url === undefined && { total: 0 }) };
-  }
+  if (url === undefined) return { result: pageWithoutRows<P>(meta, query), total: 0 };
+  if (query.limit === 0 && !ctx.isStatic) return { result: pageWithoutRows<P>(meta, query) };
   const { payload, effectiveUrl, contentCrs, seen, requested } = await fetchPage(url, ctx, state);
   const rows = await pageFeatures<P>(payload, effectiveUrl, ctx);
   seen?.add(requested).add(effectiveUrl);

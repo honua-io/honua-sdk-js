@@ -78,6 +78,8 @@ interface TsPlotModel {
   readonly coords: readonly (readonly [number, number, TsPoint])[];
 }
 
+const ONE_DAY = 86_400_000;
+
 type ApplyRangeFn = (a: number, b: number) => void;
 
 function parseTimeValue(raw: unknown): number {
@@ -223,8 +225,8 @@ function bindSliderEvents(host: TimeseriesRenderHost, model: TsPlotModel, apply:
   const read = (end: "min" | "max") =>
     Number(host.el.querySelector<HTMLInputElement>(`input[data-ts-thumb="${end}"]`)?.value);
   host.on("input[data-ts-thumb]", () => apply(read("min"), read("max")), "change");
-  const leastMove = model.isWhole ? 1 : 0;
-  host.on<HTMLInputElement>("input[data-ts-thumb]", (el, event) => moveWithArrow(el, event, leastMove), "keydown");
+  const leastMove = model.timeFormat.dateOnly ? ONE_DAY : model.isWhole ? 1 : 0;
+  host.on("input[data-ts-thumb]", (_slider, event) => moveWithArrow(event, leastMove), "keydown");
 }
 
 function releaseCapture(svgEl: SVGSVGElement, pointerId: number | null): void {

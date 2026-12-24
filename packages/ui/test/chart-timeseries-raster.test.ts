@@ -216,6 +216,32 @@ it("<honua-chart> moves the start of a timeseries by a hundredth of its range wi
   ctx.dispose();
 });
 
+it("<honua-chart> moves both ends of a timeseries of days by one day with the arrow keys, and back", async () => {
+  const features: Feature[] = Array.from({ length: 20 }, (_, index) => ({
+    type: "Feature",
+    id: index + 1,
+    geometry: null as never,
+    properties: { day: `2025-01-${String(index + 1).padStart(2, "0")}` },
+  }));
+  const ctx = createExplorationContext({ features, sourceId: "ts-days" });
+  const chart = await mountTimeseriesChart(ctx, { field: "day", bins: "24" });
+  const press = async (end: string, key: string) => {
+    const thumb = chart.querySelector<HTMLInputElement>(`input[data-ts-thumb="${end}"]`)!;
+    thumb.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+    await flush();
+    return Object.values(ctx.getSnapshot().filterClauses).map(({ label }) => label);
+  };
+  expect(await press("min", "ArrowRight")).toEqual(["Day: from 2025-01-02"]);
+  expect(await press("min", "ArrowRight")).toEqual(["Day: from 2025-01-03"]);
+  await press("min", "ArrowLeft");
+  expect(await press("min", "ArrowLeft")).toEqual([]);
+  expect(await press("max", "ArrowLeft")).toEqual(["Day: up to 2025-01-19"]);
+  expect(await press("max", "ArrowLeft")).toEqual(["Day: up to 2025-01-18"]);
+  await press("max", "ArrowRight");
+  expect(await press("max", "ArrowRight")).toEqual([]);
+  ctx.dispose();
+});
+
 it("<honua-chart> renders COG raster band histograms for source-mode='raster' and field='raster'", async () => {
   const ctx = createExplorationContext({ sourceId: "cog-dem" });
   const chart = document.createElement("honua-chart") as HonuaChartElement;

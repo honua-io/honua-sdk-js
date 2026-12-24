@@ -178,6 +178,13 @@ it("moves the end of a range chart by a hundredth of its range with an arrow key
   await end.press("ArrowRight");
   await end.press("ArrowRight");
   expect(await rangeOf()).toEqual([]);
+  await page.evaluate(() => {
+    document.documentElement.dir = "rtl";
+  });
+  await end.press("ArrowRight");
+  expect(await rangeOf()).toEqual([{ op: "and", exprs: [expect.objectContaining({ op: "lte" })] }]);
+  await end.press("ArrowLeft");
+  expect(await rangeOf()).toEqual([]);
 });
 
 it("leaves a thumb where the user drags it while the data refreshes", async () => {
