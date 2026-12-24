@@ -1278,5 +1278,195 @@
       "file": "packages/sdk/test/filter.test.ts",
       "name": "selects the same rows for lt of one field per another"
     }
+  },
+  {
+    "name": "An image's transparency mask is drawn as a smaller copy of the picture",
+    "file": "packages/sdk/src/cog-picture.ts",
+    "search": "if (role & TRANSPARENCY_MASK) masks.push(image);",
+    "replacement": "if (role & TRANSPARENCY_MASK) copies.push(image);",
+    "test": {
+      "file": "packages/sdk/test/raster-corpus.test.ts",
+      "name": "draws every pixel as the file stores it: 'overview of rgb-mask'"
+    }
+  },
+  {
+    "name": "The transparency mask of an image is not applied",
+    "file": "packages/sdk/src/cog-picture.ts",
+    "search": "if (!shown) return pixels;",
+    "replacement": "if (shown) return pixels;",
+    "test": {
+      "file": "packages/sdk/test/raster-corpus.test.ts",
+      "name": "draws every pixel as the file stores it: 'image of rgb-mask-one-level'"
+    }
+  },
+  {
+    "name": "The luminance and colour differences of a JPEG are drawn as red, green and blue",
+    "file": "packages/sdk/src/cog-layout.ts",
+    "search": "[6, \"ycbcr\"],",
+    "replacement": "[6, \"rgb\"],",
+    "test": {
+      "file": "packages/sdk/test/raster-corpus.test.ts",
+      "name": "draws every pixel as the file stores it: 'image of ycbcr-jpeg'"
+    }
+  },
+  {
+    "name": "The class numbers of a palette image are drawn as grey",
+    "file": "packages/sdk/src/cog-layout.ts",
+    "search": "[3, \"palette\"],",
+    "replacement": "[3, \"grey\"],",
+    "test": {
+      "file": "packages/sdk/test/raster-corpus.test.ts",
+      "name": "draws every pixel as the file stores it: 'image of palette'"
+    }
+  },
+  {
+    "name": "An image whose highest value is black is drawn inverted",
+    "file": "packages/sdk/src/cog-colors.ts",
+    "search": "layout.isInverted && colormap === \"grayscale\"",
+    "replacement": "false",
+    "test": {
+      "file": "packages/sdk/test/raster-corpus.test.ts",
+      "name": "draws every pixel as the file stores it: 'image of grey-white-is-zero'"
+    }
+  },
+  {
+    "name": "A band that the file does not declare as transparency hides the picture",
+    "file": "packages/sdk/src/cog-layout.ts",
+    "search": "extra === PREMULTIPLIED_ALPHA || extra === PLAIN_ALPHA",
+    "replacement": "extra >= 0",
+    "test": {
+      "file": "packages/sdk/test/raster-corpus.test.ts",
+      "name": "draws every pixel as the file stores it: 'image of rgb-infrared'"
+    }
+  },
+  {
+    "name": "Each tile of an image chooses its own colours for the stored values",
+    "file": "packages/sdk/src/cog.ts",
+    "search": "domain: sampled ?? file.firstDomain",
+    "replacement": "domain: domainOf(pixels, level.layout, nodata)",
+    "test": {
+      "file": "packages/sdk/test/raster-corpus.test.ts",
+      "name": "draws every pixel as the file stores it: 'image of rgb-16-bit'"
+    }
+  },
+  {
+    "name": "A rounded nodata text no longer matches the 32-bit values of an image",
+    "file": "packages/sdk/src/cog-colors.ts",
+    "search": "nodata != null && band instanceof Float32Array ? Math.fround(nodata) : nodata",
+    "replacement": "nodata",
+    "test": {
+      "file": "packages/sdk/test/raster-corpus.test.ts",
+      "name": "draws every pixel as the file stores it: 'image of heights-rounded-nodata'"
+    }
+  },
+  {
+    "name": "The transparency of a 16-bit array is read as 16 bits although its depth is not known",
+    "file": "packages/sdk/src/cog-colors.ts",
+    "search": "alphaBytes(stored[3], 8)",
+    "replacement": "alphaBytes(stored[3], 16)",
+    "test": {
+      "file": "packages/sdk/test/cog-protocol.test.ts",
+      "name": "keeps the transparency of 16-bit arrays from 0 to 255"
+    }
+  },
+  {
+    "name": "An image whose missing pixels cannot be read is drawn with a value in their place",
+    "file": "packages/sdk/src/cog-layout.ts",
+    "search": "if (compression === LERC)",
+    "replacement": "if (false)",
+    "test": {
+      "file": "packages/sdk/test/raster-corpus.test.ts",
+      "name": "refuses to draw 'heights-lerc', and names what it cannot draw"
+    }
+  },
+  {
+    "name": "Big-endian values with a predictor are drawn from the wrong bytes",
+    "file": "packages/sdk/src/cog-layout.ts",
+    "search": "image.littleEndian === false",
+    "replacement": "false",
+    "test": {
+      "file": "packages/sdk/test/raster-corpus.test.ts",
+      "name": "refuses to draw 'grey-big-endian-predictor', and names what it cannot draw"
+    }
+  },
+  {
+    "name": "One block that a file leaves out breaks every tile of the image",
+    "file": "packages/sdk/src/cog-picture.ts",
+    "search": "  return blocks.filter((block) => !isUnreadable(block));",
+    "replacement": "  return blocks;",
+    "test": {
+      "file": "packages/sdk/test/raster-corpus.test.ts",
+      "name": "with the tags that version 2 of geotiff gives draws the other tiles when the file leaves out every block that is sampled"
+    }
+  },
+  {
+    "name": "The smaller copy of a further page is drawn in place of the first page's",
+    "file": "packages/sdk/src/cog-picture.ts",
+    "search": " && !copies.some(hasSizeOf(image))",
+    "replacement": "",
+    "test": {
+      "file": "packages/sdk/test/raster-corpus.test.ts",
+      "name": "draws every pixel as the file stores it: 'overview of rgb-two-pages-copies'"
+    }
+  },
+  {
+    "name": "A tile smaller than a pixel of the image is empty",
+    "file": "packages/sdk/src/cog.ts",
+    "search": "  const holding = Math.max(0, Math.min(count - 1, Math.floor((from + to) / 2)));\n  return [holding, holding + 1];",
+    "replacement": "  return [start, start];",
+    "test": {
+      "file": "packages/sdk/test/raster-corpus.test.ts",
+      "name": "draws the pixel around a tile that is smaller than a pixel"
+    }
+  },
+  {
+    "name": "Decimal RGB from 0 to 1 is drawn black",
+    "file": "packages/sdk/src/cog-colors.ts",
+    "search": "isDecimal ? max : Math.max(255, max)",
+    "replacement": "Math.max(255, max)",
+    "test": {
+      "file": "packages/sdk/test/raster-corpus.test.ts",
+      "name": "draws every pixel as the file stores it: 'image of rgb-decimal-64-bit'"
+    }
+  },
+  {
+    "name": "A part that a file with colour differences leaves out is drawn in a colour",
+    "file": "packages/sdk/src/cog-colors.ts",
+    "search": "    if (isNodataColor([luma[pixel], blueness[pixel], redness[pixel]], nodata)) return;\n",
+    "replacement": "",
+    "test": {
+      "file": "packages/sdk/test/raster-corpus.test.ts",
+      "name": "draws every pixel as the file stores it: 'image of ycbcr-jpeg-left-out-block'"
+    }
+  },
+  {
+    "name": "A block that a file leaves out is drawn as 0 when its nodata is not a number",
+    "file": "packages/sdk/src/cog-layout.ts",
+    "search": "Number.isNaN(nodata) ? Number.POSITIVE_INFINITY : nodata",
+    "replacement": "nodata",
+    "test": {
+      "file": "packages/sdk/test/raster-corpus.test.ts",
+      "name": "draws every pixel as the file stores it: 'image of heights-nan-left-out-block'"
+    }
+  },
+  {
+    "name": "The range of an image comes from a copy so small that the extremes are gone",
+    "file": "packages/sdk/src/cog-picture.ts",
+    "search": ">= MIN_SAMPLED_PIXELS",
+    "replacement": "> 0",
+    "test": {
+      "file": "packages/sdk/test/raster-corpus.test.ts",
+      "name": "draws every pixel as the file stores it: 'image of heights-averaged-copies'"
+    }
+  },
+  {
+    "name": "A copy with another type of value is drawn in the range of the image",
+    "file": "packages/sdk/src/cog-picture.ts",
+    "search": "if (base.layout.isDrawnAsStored || level.layout.valueType === base.layout.valueType) levels.push(level);",
+    "replacement": "levels.push(level);",
+    "test": {
+      "file": "packages/sdk/test/raster-corpus.test.ts",
+      "name": "does not draw from a copy that stores another type of value"
+    }
   }
 ]
