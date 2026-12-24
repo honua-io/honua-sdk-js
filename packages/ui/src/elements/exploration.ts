@@ -246,9 +246,9 @@ export class HonuaExplorationElement extends BaseHTMLElement {
     return !this.#context.getSnapshot().filterClauses[ownerId]?.pinned;
   }
 
-  /** Whether the page names this basemap itself, on its map, in its switcher or in a step of its story. */
+  /** Whether the page names this basemap itself, on a map, in a switcher or in a step of a story. */
   #isOffered(basemap: string): boolean {
-    const elements = this.querySelectorAll("[basemap],[basemap-switcher],honua-basemap-switcher");
+    const elements = document.querySelectorAll("[basemap],[basemap-switcher],honua-basemap-switcher");
     const lists = [...elements].flatMap((el) => [
       el.getAttribute("basemap"),
       el.getAttribute("value"),
@@ -260,12 +260,14 @@ export class HonuaExplorationElement extends BaseHTMLElement {
   }
 
   /** The elements that offer a basemap can still be on their way while the page loads. */
-  #uBm(basemap?: string): void {
+  #restoreBasemap(basemap?: string): void {
     if (!basemap) return;
     if (isBuiltInBasemap(basemap) || this.#isOffered(basemap))
       this.#context.setBasemap(basemap, { actorId: "url-sync" });
     else if (document.readyState === "loading")
-      document.addEventListener("DOMContentLoaded", () => this.isConnected && this.#uBm(basemap), { once: true });
+      document.addEventListener("DOMContentLoaded", () => this.isConnected && this.#restoreBasemap(basemap), {
+        once: true,
+      });
   }
 
   #uFlt(params: URLSearchParams, opts: { readonly actorId: string }): void {
@@ -322,7 +324,7 @@ export class HonuaExplorationElement extends BaseHTMLElement {
     this.#syncingUrl = true;
     const opts = { actorId: "url-sync" };
     try {
-      this.#uBm(params.get("basemap")?.trim());
+      this.#restoreBasemap(params.get("basemap")?.trim());
       const q = params.get("search");
       if (q !== null) this.#context.setSearch(q, opts);
       const cam = params.get("cam")?.split(",").map(Number);
