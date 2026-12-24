@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { HonuaCapabilityNotSupportedError, HonuaValidationError, createHonua } from "../src/index.js";
+import { HonuaCapabilityNotSupportedError, HonuaValidationError, createHonua, filter } from "../src/index.js";
 
 function jsonResponse(payload: unknown): Response {
   return new Response(JSON.stringify(payload), {
@@ -40,7 +40,7 @@ const OWS_EXCEPTION_XML = `
   </ows:ExceptionReport>
 `;
 
-it("emits standard WFS 2.0 GetFeature params and omits cql_filter unless where/filter is set", async () => {
+it("emits standard WFS 2.0 GetFeature params and only standard conditions", async () => {
   const urls: URL[] = [];
   const mockFetch = vi.fn(async (input: RequestInfo | URL) => {
     urls.push(new URL(String(input)));
@@ -62,10 +62,11 @@ it("emits standard WFS 2.0 GetFeature params and omits cql_filter unless where/f
   expect(sp0.get("bbox")).toBe("-156.7,20.6,-156.2,21,urn:ogc:def:crs:OGC:1.3:CRS84");
   expect(sp0.get("count")).toBe("20");
   expect(sp0.get("startIndex")).toBe("40");
-  expect(sp0.get("cql_filter")).toBeNull();
+  expect(sp0.has("filter")).toBe(false);
 
-  await wfs.query({ where: "zone = 'R-1'" });
-  expect(urls[1].searchParams.get("cql_filter")).toBe("(zone = 'R-1')");
+  await wfs.query({ filter: filter.eq("zone", "R-1") });
+  expect(urls[1].searchParams.get("filter")).toContain("<fes:Literal>R-1</fes:Literal>");
+  expect(urls[1].searchParams.has("cql_filter")).toBe(false);
 });
 
 const WFS_SAMPLE_RING = [

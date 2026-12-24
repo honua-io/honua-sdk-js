@@ -1,4 +1,4 @@
-import type { FilterExpr, HonuaClient } from "@honua/sdk";
+import type { FilterExpr, HonuaClient, HonuaQuery } from "@honua/sdk";
 import { filter } from "@honua/sdk";
 import { queryAll } from "@honua/sdk/query";
 import { afterAll, beforeAll, expect, it } from "vitest";
@@ -122,6 +122,39 @@ for (const { name, layer, expr, where, selectsNothing = false, broken = [] } of 
       expect(stored.length === 0).toBe(selectsNothing);
       expect(features).toHaveLength(stored.length);
       expect(idsHash(features)).toBe(idsHash(stored));
+      expect(await source.count({ filter: expr })).toBe(stored.length);
     });
   }
 }
+
+const NAMES = Array.from({ length: 1_200 }, (_, index) => `editable ${index + 1}`);
+
+it.each([
+  ["a list longer than one request", { filter: filter.in("name", NAMES) }, "name LIKE 'editable %'"],
+  ["a ratio", { filter: filter.gt("amount", 40, "priority") }, "priority > 0 AND amount > 40 * priority"],
+  ["a condition as text", { where: "amount < 100" }, "amount < 100"],
+  [
+    "a condition as text beside a filter",
+    { where: "amount < 100", filter: isOpen },
+    "amount < 100 AND status = 'open'",
+  ],
+])("selects the rows of %s over wfs", async (_name, query, where) => {
+  const source = await openLayer({ transport: "wfs", layer: "editable", client });
+  const stored = (await storedRows("editable", where)).map(({ attributes }) => ({ id: String(attributes.objectid) }));
+  expect(stored.length).toBeGreaterThan(0);
+  expect(idsHash((await queryAll(source, query)).features)).toBe(idsHash(stored));
+  expect(await source.count(query)).toBe(stored.length);
+});
+
+it("selects the rows of a filter inside a box over wfs", async () => {
+  const [wfs, layer] = await Promise.all(
+    (["wfs", "geoservices-rest"] as const).map((transport) => openLayer({ transport, layer: "editable", client })),
+  );
+  const [west, south, east, north] = (await layer.extent({ filter: isOpen }))!;
+  const query: HonuaQuery = { filter: isOpen, bbox: [west, south, (west + east) / 2, north] };
+  const expected = await layer.count(query);
+  expect(expected).toBeGreaterThan(0);
+  expect(expected).toBeLessThan(await layer.count({ filter: isOpen }));
+  expect(await wfs.count(query)).toBe(expected);
+  expect(idsHash((await queryAll(wfs, query)).features)).toBe(idsHash((await queryAll(layer, query)).features));
+});

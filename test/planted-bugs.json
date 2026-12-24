@@ -1988,5 +1988,65 @@
       "file": "packages/sdk/test/odata-filter.test.ts",
       "name": "an OData filter refuses text that is not a property name in {\"op\":\"eq\",\"field\":\"a eq 1 or b\",\"value\":2}"
     }
+  },
+  {
+    "name": "A WFS gets a filter in a parameter that it ignores",
+    "file": "packages/sdk/src/wfs-query.ts",
+    "search": "  return { filter: xml };",
+    "replacement": "  return { cql_filter: buildWhereClause(query, \"cql2\") ?? \"\" };",
+    "test": {
+      "file": "packages/sdk/test/wfs-filters.test.ts",
+      "name": "gives a WFS that knows only the standard the filter of a query, a count, an extent and every page"
+    }
+  },
+  {
+    "name": "A WFS that ignores CQL counts as one that applies it",
+    "file": "packages/sdk/src/wfs-query.ts",
+    "search": "  wfsServer.readsCql = isApplied;\n  return isApplied;",
+    "replacement": "  wfsServer.readsCql = true;\n  return true;",
+    "test": {
+      "file": "packages/sdk/test/wfs-filters.test.ts",
+      "name": "does not take an empty layer as proof that a WFS applies CQL"
+    }
+  },
+  {
+    "name": "A box beside a filter is lost on a WFS",
+    "file": "packages/sdk/src/fes-filter.ts",
+    "search": "bbox ? element(\"And\", condition + insideBox(bbox)) : condition",
+    "replacement": "condition",
+    "test": {
+      "file": "packages/sdk/test/wfs-filters.test.ts",
+      "name": "puts a box inside the filter, because a WFS takes one or the other"
+    }
+  },
+  {
+    "name": "A long list nests as deep as it is long in a WFS filter",
+    "file": "packages/sdk/src/fes-filter.ts",
+    "search": "Math.ceil(conditions.length / 2)",
+    "replacement": "1",
+    "test": {
+      "file": "packages/sdk/test/wfs-filters.test.ts",
+      "name": "nests a long list in pairs, below the depth that servers accept"
+    }
+  },
+  {
+    "name": "A long filter reaches a WFS as a form, whose parameters have a limit",
+    "file": "packages/sdk/src/long-read.ts",
+    "search": "if (asDocument) return asDocument;",
+    "replacement": "if (asDocument) void asDocument;",
+    "test": {
+      "file": "packages/sdk/test/long-filters.test.ts",
+      "name": "sends a long filter to a WFS as a document, and keeps other parameters in the address"
+    }
+  },
+  {
+    "name": "An empty text in a WFS filter is read as no value",
+    "file": "packages/sdk/src/wfs-query.ts",
+    "search": "return expr.values.some(isBlank);",
+    "replacement": "return false;",
+    "test": {
+      "file": "packages/sdk/test/wfs-filters.test.ts",
+      "name": "compares with an empty text in CQL where a WFS applies it, because some read an empty literal as no value"
+    }
   }
 ]

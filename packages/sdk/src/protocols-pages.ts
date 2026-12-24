@@ -1,7 +1,6 @@
 import type { BBox, Feature, Geometry } from "geojson";
 import { CRS84, crsName, declaredCrs, requestedEpsg, resultCrs } from "./crs.js";
 import { HonuaValidationError } from "./errors.js";
-import { parseFeatureJson } from "./feature-json.js";
 import { computeFeaturesBBox } from "./filter.js";
 import { readPartPages, splitLongList, splitMatches, sumParts, unionBBox } from "./list-parts.js";
 import { answerInMemory } from "./memory-query.js";
@@ -14,6 +13,7 @@ import { extractFeatures, makeQueryResult } from "./protocols-result.js";
 import { type QueryContext, buildQueryUrl } from "./protocols.js";
 import { everyMatch, requirePageBounds } from "./query/page-bounds.js";
 import type { HonuaQuery, MatchingExtent, QueryResult, SourceProtocol } from "./types.js";
+import { HITS_ONLY, type WfsServer, buildWfsRequest, parseCount } from "./wfs-query.js";
 
 interface Reply {
   readonly payload: Record<string, unknown>;
@@ -24,6 +24,7 @@ interface Reply {
 
 interface PageContext extends QueryContext {
   readonly objectIdField?: string;
+  readonly wfsServer: WfsServer;
   readonly readObjectIdField: () => Promise<string | undefined>;
   readonly getJson: (url: string, signal?: AbortSignal, parse?: (text: string) => unknown) => Promise<Reply>;
   readonly signal?: AbortSignal;
@@ -63,14 +64,8 @@ const COUNT_PARAMS: Partial<Record<SourceProtocol, Readonly<Record<string, strin
   odata: { $count: "true", $top: "0" },
   ogc: { limit: "1" },
   stac: { limit: "1" },
-  wfs: { resultType: "hits" },
+  wfs: HITS_ONLY,
 };
-
-/** Read a number of matches, which a WFS may give in XML whatever format was asked for. */
-function parseCount(text: string): unknown {
-  if (!text.trimStart().startsWith("<")) return parseFeatureJson(text);
-  return { numberMatched: /\snumber(?:Matched|OfFeatures)="(\d+)"/.exec(text)?.[1] };
-}
 
 function pageTarget(url: string, ctx: PageContext, state: PageState) {
   const target = new URL(state.link ?? url);
@@ -117,6 +112,7 @@ async function buildLayerRequest(query: HonuaQuery, ctx: PageContext) {
 function buildRequest(query: HonuaQuery, ctx: PageContext, state: PageState) {
   if (ctx.isStatic) return buildQueryUrl(query, ctx);
   if (ctx.protocol === "geoservices") return buildLayerRequest(query, ctx);
+  if (ctx.protocol === "wfs") return buildWfsRequest(query, ctx);
   if (ctx.protocol !== "ogc" && ctx.protocol !== "stac") return buildQueryUrl(query, ctx);
   return buildItemsRequest(state.link ? { ...query, offset: undefined } : query, { ...ctx, isNextPage: !!state.track });
 }
@@ -199,8 +195,10 @@ async function readPage<P extends Record<string, unknown>>(
   const start = performance.now();
   const { url, pushdown } = await buildRequest(query, ctx, state);
   const meta = { sourceId: ctx.id, protocol: ctx.protocol, start, pushdown };
-  if (query.limit === 0 && !ctx.isStatic)
-    return { result: makeQueryResult<P>({ ...meta, crs: requestedCrs(query) }, { features: [], truncated: false }) };
+  if (url === undefined || (query.limit === 0 && !ctx.isStatic)) {
+    const nothing = makeQueryResult<P>({ ...meta, crs: requestedCrs(query) }, { features: [], truncated: false });
+    return { result: nothing, ...(url === undefined && { total: 0 }) };
+  }
   const { payload, effectiveUrl, contentCrs, seen, requested } = await fetchPage(url, ctx, state);
   const rows = await pageFeatures<P>(payload, effectiveUrl, ctx);
   seen?.add(requested).add(effectiveUrl);
