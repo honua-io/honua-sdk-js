@@ -392,8 +392,8 @@
   {
     "name": "Alternatives in a filter lose their parentheses",
     "file": "packages/sdk/src/filter.ts",
-    "search": "`(${expr.exprs.map((e) => compileFilter(e, dialect)).join(\" OR \")})`",
-    "replacement": "expr.exprs.map((e) => compileFilter(e, dialect)).join(\" OR \")",
+    "search": "`(${exprs.map((one) => compileFilter(one, dialect)).join(op === \"and\" ? \" AND \" : \" OR \")})`",
+    "replacement": "exprs.map((one) => compileFilter(one, dialect)).join(op === \"and\" ? \" AND \" : \" OR \")",
     "test": {
       "file": "packages/sdk/test/filter.test.ts",
       "name": "compiles 'an OR group inside AND' for each protocol"
@@ -2597,6 +2597,16 @@
     "test": {
       "file": "packages/ui/test/load-state.test.ts",
       "name": "shows the rows of a search that is typed while the fields of the layer are read"
+    }
+  },
+  {
+    "name": "A long run of digits that is no number stops the page",
+    "file": "packages/sdk/src/text-search.ts",
+    "search": "(?:\\d+(?:\\.\\d*)?|\\.\\d+)",
+    "replacement": "(?:\\d+\\.?\\d*|\\.\\d+)",
+    "test": {
+      "file": "packages/sdk/test/text-search.test.ts",
+      "name": "reads a long run of digits that is no number at once"
     }
   }
 ]

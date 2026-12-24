@@ -93,6 +93,11 @@ function compileContainsText(field: string, text: string, dialect: "sql" | "cql2
     : `LOWER(${column}) LIKE LOWER(${sqlLiteral(`%${text}%`)})`;
 }
 
+function joinConditions({ op, exprs }: Extract<FilterExpr, { op: "and" | "or" }>, dialect: "sql" | "cql2"): string {
+  if (exprs.length === 0) return op === "and" ? "1 = 1" : "1 = 0";
+  return `(${exprs.map((one) => compileFilter(one, dialect)).join(op === "and" ? " AND " : " OR ")})`;
+}
+
 export function compileFilter(expr: FilterExpr, dialect: "sql" | "cql2" = "sql"): string {
   switch (expr.op) {
     case "eq":
@@ -126,11 +131,8 @@ export function compileFilter(expr: FilterExpr, dialect: "sql" | "cql2" = "sql")
     case "isNotNull":
       return `${quoteField(expr.field, dialect)} IS NOT NULL`;
     case "and":
-      if (expr.exprs.length === 0) return "1 = 1";
-      return `(${expr.exprs.map((e) => compileFilter(e, dialect)).join(" AND ")})`;
     case "or":
-      if (expr.exprs.length === 0) return "1 = 0";
-      return `(${expr.exprs.map((e) => compileFilter(e, dialect)).join(" OR ")})`;
+      return joinConditions(expr, dialect);
     case "not":
       return `(NOT (${compileFilter(expr.expr, dialect)}))`;
   }

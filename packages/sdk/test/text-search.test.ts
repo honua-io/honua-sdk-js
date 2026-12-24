@@ -123,3 +123,9 @@ it("finds an id with and without the braces in which some servers write it", () 
   for (const typed of [ID, `{${ID}}`, ID.toUpperCase()])
     expect(filterFeaturesBySearch(rows, typed, fields)).toEqual(rows);
 });
+
+it("reads a long run of digits that is no number at once", () => {
+  const started = performance.now();
+  expect(typedNumber(`${"0".repeat(100_000)}x`)).toBeNull();
+  expect(performance.now() - started).toBeLessThan(1000);
+});

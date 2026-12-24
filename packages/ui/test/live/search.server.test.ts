@@ -56,7 +56,7 @@ const GIVES_PARTS_AS_TEXT: readonly Transport[] = ["geoservices-rest", "grpc"];
 const isSearched = (transport: Transport, text: string) => text !== "tags" || GIVES_PARTS_AS_TEXT.includes(transport);
 it.each(SEARCHES.flatMap((search) => TRANSPORTS.map((transport) => [transport, ...search] as const)))(
   "finds the same rows in the browser and on the server over %s in %s for %s",
-  async (transport, layer, text, count) => {
+  async (transport, ...[layer, text, count]) => {
     const inBrowser = await foundBy(transport, layer, { text, load: "all" });
     const onServer = await foundBy(transport, layer, { text, load: "page" });
     expect(onServer).toEqual(inBrowser);

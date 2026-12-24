@@ -120,11 +120,21 @@ export class HonuaFeatureTableElement extends HonuaBaseElement {
     super.attributeChangedCallback(name, oldValue, newValue);
   }
 
+  #readSort(): void {
+    if (this.#userSorted) return;
+    this.#sortField = this.ga("sort-by")?.trim() || null;
+    this.#sortDir = this.ga("sort-dir")?.trim().toLowerCase() === "desc" ? "desc" : "asc";
+  }
+
+  /** Another widget can clear the filter, so the box empties with it. */
+  #syncFilterBox(snapshot: ExplorationSnapshot): void {
+    const [, , , box, clearButton] = this.#dom ?? [];
+    if (box?.value && !snapshot.filterClauses["table-filter"]) box.value = "";
+    if (clearButton) clearButton.hidden = !box?.value;
+  }
+
   protected override render(snapshot: ExplorationSnapshot): void {
-    if (!this.#userSorted) {
-      this.#sortField = this.ga("sort-by")?.trim() || null;
-      this.#sortDir = this.ga("sort-dir")?.trim().toLowerCase() === "desc" ? "desc" : "asc";
-    }
+    this.#readSort();
     const label = this.ga("label") ?? "Features";
     const loadBody = this.loadBody(snapshot);
     if (loadBody) this.#stopVirtual();
@@ -136,9 +146,8 @@ export class HonuaFeatureTableElement extends HonuaBaseElement {
     const filterable = isTruthyAttr(this, "filterable") && this.canPublish("filters");
     const active = this.vis(snapshot);
     const [cols, numeric] = [this.#getCols(snapshot), this.#numFields(snapshot)];
-    if (this.#dom?.[3]?.value && !snapshot.filterClauses["table-filter"]) this.#dom[3].value = "";
     this.#ensureShell([label, cols, filterable, snapshot.capabilities.filter]);
-    if (this.#dom?.[4]) this.#dom[4].hidden = !this.#dom[3]?.value;
+    this.#syncFilterBox(snapshot);
     if (loadBody) {
       this.paint("", this.#dom![0]!);
       this.paint(loadBody, this.#dom![1]!);
