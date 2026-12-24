@@ -12,7 +12,7 @@ interface RequestMatch {
 }
 
 export interface Fault {
-  readonly kind: "drop-response" | "respond" | "refuse" | "next-link" | "redirect" | "delay" | "hold" | "cut";
+  readonly kind: "drop-response" | "respond" | "refuse" | "next-link" | "redirect" | "delay" | "hold" | "cut" | "cap";
   readonly times?: number | "until-cleared";
   readonly match?: RequestMatch;
   readonly status?: number;
@@ -23,6 +23,13 @@ export interface Fault {
   /** A cut stream ends after this many events that contain the text. */
   readonly afterEvents?: number;
   readonly eventText?: string;
+  /** A capped reply holds this many rows, and nothing in it says that there are more. */
+  readonly rows?: number;
+}
+
+export interface ArmedFault extends Fault {
+  /** How many requests it has acted on. */
+  readonly fired: number;
 }
 
 export interface LoggedRequest {
@@ -58,11 +65,14 @@ export async function clearFaults(): Promise<void> {
   await control(`${environment.proxyControlUrl}/faults`, { method: "DELETE" });
 }
 
-/** How many requests the armed faults of a kind have acted on. */
-export async function firedCount(kind: Fault["kind"]): Promise<number> {
-  const faults: (Fault & { readonly fired: number })[] = await control(`${environment.proxyControlUrl}/faults`);
-  return faults.filter((fault) => fault.kind === kind).reduce((sum, { fired }) => sum + fired, 0);
+export async function armedFaults(kind: Fault["kind"]): Promise<ArmedFault[]> {
+  const faults: ArmedFault[] = await control(`${environment.proxyControlUrl}/faults`);
+  return faults.filter((fault) => fault.kind === kind);
 }
+
+/** How many requests the armed faults of a kind have acted on. */
+export const firedCount = async (kind: Fault["kind"]): Promise<number> =>
+  (await armedFaults(kind)).reduce((sum, { fired }) => sum + fired, 0);
 
 export async function clearLogs(): Promise<void> {
   for (const url of [environment.proxyControlUrl, environment.secondOriginControlUrl]) {

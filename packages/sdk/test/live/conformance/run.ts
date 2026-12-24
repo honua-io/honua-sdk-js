@@ -5,6 +5,7 @@ import { buildDashboard, driveMap, saveOnce } from "./browser.js";
 import { explainFailures, keepCredentials } from "./failures.js";
 import { followChanges } from "./live-updates.js";
 import { shareClient } from "./load.js";
+import { mountWithFilter } from "./mounted-map.js";
 import { resolveConflict, roundTrip } from "./offline.js";
 import {
   combineConditions,
@@ -16,7 +17,14 @@ import {
   readWindows,
   sendLargeFilters,
 } from "./queries.js";
-import { changePageSize, discoverLayers, passHundredPages, readEverything, readUnderPrefix } from "./reads.js";
+import {
+  changePageSize,
+  discoverLayers,
+  passHundredPages,
+  readEverything,
+  readPastSilentCap,
+  readUnderPrefix,
+} from "./reads.js";
 import { type Parameters, type Scenario, type ScenarioCase, ScenarioRun, describeError } from "./scenario-run.js";
 import { isolateBadEdit, loseReply, readReceipts, retryInOrder, transferAttachments } from "./writes.js";
 
@@ -41,6 +49,7 @@ const SCENARIOS: Readonly<Record<string, Scenario>> = {
   R14: readUnderPrefix,
   R15: combineConditions,
   R16: shareClient,
+  R18: readPastSilentCap,
   W01: readReceipts,
   W02: loseReply,
   W03: retryInOrder,
@@ -52,6 +61,7 @@ const SCENARIOS: Readonly<Record<string, Scenario>> = {
   U01: buildDashboard,
   U02: driveMap,
   U03: saveOnce,
+  U04: mountWithFilter,
 };
 /** These only read and set no faults, so they may share the server. Paging in fives takes minutes. */
 const ONLY_READS = new Set(["R01", "R02", "R04", "R06", "R07", "R08", "R10", "R12", "R15"]);
