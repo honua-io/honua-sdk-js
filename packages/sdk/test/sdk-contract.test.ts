@@ -76,7 +76,9 @@ it("preserves unquoted Int64 IDs in GeoServices edit receipts and reads", async 
   const fetch = vi
     .fn()
     .mockResolvedValueOnce(new Response(`{"addResults":[{"objectId":${id},"success":true}]}`))
-    .mockResolvedValueOnce(new Response(`{"features":[{"attributes":{"OBJECTID":${id}}}]}`))
+    .mockResolvedValueOnce(
+      new Response(`{"features":[{"attributes":{"OBJECTID":${id}}}],"exceededTransferLimit":false}`),
+    )
     .mockResolvedValueOnce(new Response(`{"deleteResults":[{"objectId":${id},"success":true}]}`));
   await using client = createHonua({ baseUrl, fetch });
   const source = client.layer(parks, index);

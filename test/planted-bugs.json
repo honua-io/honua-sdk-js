@@ -10,6 +10,16 @@
     }
   },
   {
+    "name": "A layer that caps its reply without a word counts as read to the end",
+    "file": "packages/sdk/src/protocols-pages.ts",
+    "search": "state.countOnly || state.track ? undefined",
+    "replacement": "ctx ? undefined",
+    "test": {
+      "file": "packages/sdk/test/page-signals.test.ts",
+      "name": "reads every row of a layer that caps its replies and says nothing about it"
+    }
+  },
+  {
     "name": "The server's link to the next page is not used",
     "file": "packages/sdk/src/page-signals.ts",
     "search": "linkHrefs(payload, \"next\")[0]",
