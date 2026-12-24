@@ -248,3 +248,52 @@ it("filters by a stored value through a rule of another widget", async () => {
   const chosen = (await filters()).map(({ expr }) => expr);
   expect(chosen).toEqual(Array(2).fill({ op: "eq", field: "month", value: 3 }));
 });
+
+/** A table on a large layer loads no more than this. */
+const FIRST_PAGE_ROWS = 1000;
+const TABLE = '<honua-feature-table filterable fields="name,zone,rank,observed"></honua-feature-table>';
+const tableFilter = () => page.locator("[data-table-filter-input]");
+const contextState = () => inContext((context) => context.getSnapshot());
+
+it.each([
+  ["300", 300],
+  ["12,000", 12_000],
+])(
+  "filters a table of %s rows by a text in any column, with numbers and dates among them",
+  async (_label, rowCount) => {
+    const layer = pointLayer(rowCount);
+    await serveLayer(page, layer);
+    await openDashboard(page, TABLE);
+    for (const text of ["mill 77", "7"]) {
+      await trafficSettles(page, () => tableFilter().fill(text));
+      const expected = layer.select(
+        ({ name, zone, rank }) => `${name}\n${zone}`.toLowerCase().includes(text) || String(rank) === text,
+      );
+      const { error, features } = await contextState();
+      expect(error).toBeNull();
+      expect(features.length).toBe(Math.min(expected.length, FIRST_PAGE_ROWS));
+      expect(features.map(({ id }) => id)).toEqual(
+        expected.slice(0, FIRST_PAGE_ROWS).map(({ attributes }) => attributes.OBJECTID),
+      );
+    }
+  },
+);
+
+it("keeps the filter box of a table when the server refuses its filter, so that it can be emptied", async () => {
+  const served = await serveLayer(page, pointLayer(12_000));
+  await openDashboard(page, TABLE);
+  served.intercept((route, address) =>
+    address.searchParams.get("where")?.includes("LIKE")
+      ? route.fulfill({ json: { error: { code: 500, message: "Refused" } } })
+      : undefined,
+  );
+  await trafficSettles(page, () => tableFilter().fill("mill"));
+  expect((await contextState()).error).not.toBeNull();
+  expect(await page.locator("honua-feature-table .honua-error").count()).toBe(1);
+  expect(await tableFilter().count()).toBe(1);
+  expect(await tableFilter().inputValue()).toBe("mill");
+  expect(await tableFilter().isEnabled()).toBe(true);
+  await trafficSettles(page, () => tableFilter().fill(""));
+  expect((await contextState()).error).toBeNull();
+  expect(await page.locator("honua-feature-table tr[data-row-id]").count()).toBeGreaterThan(0);
+});

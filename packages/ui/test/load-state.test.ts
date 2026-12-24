@@ -542,6 +542,21 @@ it("counts the rows of a search that is there before the map says what it shows"
   await vi.waitFor(() => expect(textOf("honua-indicator .honua-kpi-value")).toBe(String(countNamed("Mill 77"))));
 });
 
+it("filters a table by the type that its rows show for a column that the layer does not list", async () => {
+  const { layer, source } = openPointLayer(LARGE);
+  const described = await source.inspect();
+  const fields = described.fields.filter(({ name }) => name !== "rank");
+  vi.spyOn(source, "inspect").mockResolvedValue({ ...described, fields });
+  const { context } = show('<honua-feature-table filterable fields="name,rank"></honua-feature-table>');
+  await context.attachSource(source);
+  const box = document.querySelector<HTMLInputElement>("[data-table-filter-input]")!;
+  box.value = "7777";
+  box.dispatchEvent(new Event("input", { bubbles: true }));
+  const expected = layer.select(({ name }) => String(name).includes("7777")).length;
+  await vi.waitFor(() => expect(context.getSnapshot().features).toHaveLength(expected));
+  expect(context.getSnapshot().error).toBeNull();
+});
+
 it("tells why the rows cannot be read when a search is there before them", async () => {
   const { source } = openUndescribedLayer();
   vi.spyOn(source, "query").mockRejectedValue(new HonuaNetworkError("connection lost"));
@@ -564,6 +579,35 @@ it("finds a value that only a later row has, or that is of another kind there", 
   expect(idsWith("urgent")).toEqual(["b"]);
   expect(idsWith("12a")).toEqual(["b"]);
   expect(idsWith("12")).toEqual(["a", "b"]);
+});
+
+it("keeps the fields of a layer that never lists them when a table filter leaves no rows", async () => {
+  const { source, countNamed } = openUndescribedLayer();
+  const { context } = show("<honua-feature-table filterable></honua-feature-table>");
+  await context.attachSource(source);
+  const box = document.querySelector<HTMLInputElement>("[data-table-filter-input]")!;
+  for (const [text, count] of [
+    ["zzz", 0],
+    ["mill 77", countNamed("Mill 77")],
+  ] as const) {
+    box.value = text;
+    box.dispatchEvent(new Event("input", { bubbles: true }));
+    await vi.waitFor(() => expect(context.getSnapshot().features).toHaveLength(count));
+    expect(context.getSnapshot().error).toBeNull();
+  }
+});
+
+it("offers to clear a refused filter in the place of the control that the error replaces", async () => {
+  const { source } = openPointLayer(LARGE);
+  const { context } = show('<honua-chart type="bar" group-by="zone"></honua-chart>');
+  await context.attachSource(source);
+  expect(document.querySelector("[data-undo]")).toBeNull();
+  context.setFilter("honua-chart", filter.like("rank", "%5%"));
+  await vi.waitFor(() => expect(textOf("honua-chart .honua-error")).not.toBe(""));
+  document.querySelector<HTMLButtonElement>("honua-chart [data-undo]")!.click();
+  await vi.waitFor(() => expect(context.getSnapshot().error).toBeNull());
+  await vi.waitFor(() => expect(document.querySelector("honua-chart .honua-error")).toBeNull());
+  expect(context.getSnapshot().filterClauses).toEqual({});
 });
 
 it("tells the view of a map that was turned within the same area", () => {

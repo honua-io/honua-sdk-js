@@ -1268,5 +1268,55 @@
       "file": "packages/ui/test/lifecycle.test.ts",
       "name": "keeps the view of a link in the address of a map without WebGL, and follows its buttons"
     }
+  },
+  {
+    "name": "The table filter asks a server for a part of a number",
+    "file": "packages/ui/src/elements/table.ts",
+    "search": ": searchFilter(query, fields);",
+    "replacement": ": searchFilter(query, fields.map(({ name }) => ({ name, type: \"string\" })));",
+    "test": {
+      "file": "packages/ui/test/browser/filters.browser.ts",
+      "name": "filters a table of 12,000 rows by a text in any column, with numbers and dates among them"
+    }
+  },
+  {
+    "name": "An error replaces the filter box of the table",
+    "file": "packages/ui/src/elements/table.ts",
+    "search": "if (snapshot.loading) {",
+    "replacement": "if (loadBody) {",
+    "test": {
+      "file": "packages/ui/test/browser/filters.browser.ts",
+      "name": "keeps the filter box of a table when the server refuses its filter, so that it can be emptied"
+    }
+  },
+  {
+    "name": "An error offers no way to clear the filter that caused it",
+    "file": "packages/ui/src/elements/base.ts",
+    "search": "errorHtml(error ?? fallbackError) + this.#undoHtml(snapshot)",
+    "replacement": "errorHtml(error ?? fallbackError)",
+    "test": {
+      "file": "packages/ui/test/load-state.test.ts",
+      "name": "offers to clear a refused filter in the place of the control that the error replaces"
+    }
+  },
+  {
+    "name": "A filter that leaves no rows makes the table forget its fields",
+    "file": "packages/ui/src/context.ts",
+    "search": "this.#applyFeatures(features, fields, label);",
+    "replacement": "this.#applyFeatures(features, undefined, label);",
+    "test": {
+      "file": "packages/ui/test/load-state.test.ts",
+      "name": "keeps the fields of a layer that never lists them when a table filter leaves no rows"
+    }
+  },
+  {
+    "name": "A table filter takes a column that the layer does not list for text",
+    "file": "packages/ui/src/elements/table.ts",
+    "search": "[...snap.fields, ...inferFields(snap.allFeatures)];",
+    "replacement": "[...snap.fields, { name: \"rank\", type: \"string\" } as const];",
+    "test": {
+      "file": "packages/ui/test/load-state.test.ts",
+      "name": "filters a table by the type that its rows show for a column that the layer does not list"
+    }
   }
 ]

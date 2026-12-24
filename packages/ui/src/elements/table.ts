@@ -1,5 +1,6 @@
-import { escapeHtml, filter } from "@honua/sdk";
+import { escapeHtml } from "@honua/sdk";
 import type { FilterExpr, SourceField } from "@honua/sdk";
+import { inferFields, searchFilter } from "@honua/sdk/cartography";
 import type { QueryFeature } from "@honua/sdk/query";
 import { isTruthyAttr, parseDeclarativeFilter } from "../cartography.js";
 import { getFeatureId } from "../context.js";
@@ -39,23 +40,10 @@ type RenderArgs = readonly [
   isPaged: boolean,
 ];
 
-function buildTableFilterExpr(
-  query: string,
-  col: string,
-  meta: readonly [readonly string[], ReadonlyMap<string, SourceField>],
-): FilterExpr | null {
-  const t = query.trim();
-  if (!t) return null;
-  const like = (c: string) => filter.like(c, `%${t}%`);
-  if (col) {
-    return /^([<>]=?|=)\s*-?\d/.test(t)
-      ? parseDeclarativeFilter(`${col}${t}`)
-      : meta[1].has(col) && /^-?\d+(?:\.\d+)?$/.test(t)
-        ? filter.eq(col, +t)
-        : like(col);
-  }
-  const c = meta[0].map(like);
-  return c.length > 1 ? filter.or(...c) : (c[0] ?? null);
+function buildTableFilterExpr(query: string, column: string, fields: readonly SourceField[]): FilterExpr | null {
+  return column && /^\s*([<>]=?|=)\s*-?\d/.test(query)
+    ? parseDeclarativeFilter(`${column}${query}`)
+    : searchFilter(query, fields);
 }
 
 function sortRows(rows: readonly QueryFeature[], field: string | null, dir: "asc" | "desc"): readonly QueryFeature[] {
@@ -135,8 +123,8 @@ export class HonuaFeatureTableElement extends HonuaBaseElement {
     }
     const label = this.ga("label") ?? "Features";
     const loadBody = this.loadBody(snapshot);
-    if (loadBody) {
-      this.#stopVirtual();
+    if (loadBody) this.#stopVirtual();
+    if (snapshot.loading) {
       this.#dom = null;
       this.innerHTML = panelHtml(escapeHtml(label), loadBody, "", "honua-chart-body");
       return;
@@ -147,6 +135,11 @@ export class HonuaFeatureTableElement extends HonuaBaseElement {
     if (this.#dom?.[3]?.value && !snapshot.filterClauses["table-filter"]) this.#dom[3].value = "";
     this.#ensureShell([label, cols, filterable, snapshot.capabilities.filter]);
     if (this.#dom?.[4]) this.#dom[4].hidden = !this.#dom[3]?.value;
+    if (loadBody) {
+      this.paint("", this.#dom![0]!);
+      this.paint(loadBody, this.#dom![1]!);
+      return;
+    }
     const ps = Math.floor(this.gn("page-size") ?? 0);
     const isPaged = ps > 0 && !isTruthyAttr(this, "virtual");
     const args: RenderArgs = [
@@ -338,7 +331,14 @@ export class HonuaFeatureTableElement extends HonuaBaseElement {
       const col = colEl.value;
       const val = inEl.value;
       this.#page = 0;
-      const expr = buildTableFilterExpr(val, col, [this.#getCols(snap), this.#numFields(snap)]);
+      const cols = col ? [col] : this.#getCols(snap);
+      const isListed = cols.every((name) => snap.fields.some((field) => field.name === name));
+      const known = isListed ? snap.fields : [...snap.fields, ...inferFields(snap.allFeatures)];
+      const expr = buildTableFilterExpr(
+        val,
+        col,
+        cols.map((name) => known.find((field) => field.name === name) ?? { name, type: "unknown" }),
+      );
       this.cx.setFilter("table-filter", expr, {
         ...this.ao,
         label: expr ? `${col ? formatLabel(col) : "Table"}: ${val.trim()}` : undefined,
