@@ -4,10 +4,13 @@ import { HonuaAbortError, HonuaValidationError, createHonua } from "@honua/sdk";
 import { createOfflineQueue } from "@honua/sdk/offline";
 import { expect, it, vi } from "vitest";
 
-/** Long enough on any computer for a replay in memory. One that waits for itself never ends. */
-const STUCK_AFTER_MS = 2_000;
-const unlessStuck = <T>(work: Promise<T>): Promise<T | "stuck"> =>
-  Promise.race([work, new Promise<"stuck">((resolve) => setTimeout(() => resolve("stuck"), STUCK_AFTER_MS))]);
+/** A replay in memory waits for nothing outside, so one that has not ended after these turns never ends. */
+const TURNS = 1_000;
+async function manyTurns(): Promise<"stuck"> {
+  for (let turn = 0; turn < TURNS; turn += 1) await new Promise((resolve) => setImmediate(resolve));
+  return "stuck";
+}
+const unlessStuck = <T>(work: Promise<T>): Promise<T | "stuck"> => Promise.race([work, manyTurns()]);
 
 const row = (id: number) => ({ type: "Feature" as const, id, geometry: null, properties: {} });
 
@@ -166,4 +169,34 @@ it("lets a resolver wait for a replay that was already waiting behind its own", 
   expect(await unlessStuck(outer)).toHaveLength(1);
   expect(await waiting).toEqual([]);
   expect([await a.count(), await b.count(), queue.size()]).toEqual([1, 1, 0]);
+});
+
+it("keeps the order of the edits of a row that a nested replay left behind", async () => {
+  const { queue, a } = await openTwo();
+  const edit = (id: number, status: string) => ({ ...row(id), properties: { status } });
+  queue.enqueue(a.id, { updates: [edit(1, "old"), edit(2, "old")] });
+  queue.enqueue(a.id, { updates: [edit(1, "new")] });
+  const sent: unknown[] = [];
+  let refusals = 1;
+  a.applyEdits = async ({ updates = [] }) => {
+    const rows = updates.map(({ id, properties }) => {
+      const success = id !== 1 || refusals-- <= 0;
+      sent.push([id, properties?.status, success]);
+      return { id, success };
+    });
+    return { committed: true, rollbackOnFailure: false, adds: [], updates: rows, deletes: [] };
+  };
+  let nested: Promise<unknown> | undefined;
+  await queue.replay(async () => {
+    nested ??= queue.replay(a, { rollbackOnFailure: false });
+    await nested;
+    return a;
+  });
+  expect(sent).toEqual([
+    [1, "old", false],
+    [2, "old", true],
+    [1, "old", true],
+    [1, "new", true],
+  ]);
+  expect(queue.size()).toBe(0);
 });

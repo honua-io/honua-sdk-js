@@ -17,18 +17,20 @@ const STORE = "https://data.example.org/a.zarr";
 /** A store of these files. It answers for the others with `missing`. */
 function serve(files: Readonly<Record<string, object | Uint8Array>>, missing = 404) {
   const requested: string[] = [];
+  const uncached: string[] = [];
   const client = createHonua({
     retries: 0,
-    fetch: async (input) => {
+    fetch: async (input, init) => {
       const address = new URL(String(input));
       requested.push(address.href);
+      if (init?.cache === "no-store") uncached.push(address.pathname);
       const file = files[address.pathname.replace("/a.zarr/", "")];
       if (!file) return new Response("", { status: missing });
       if (file instanceof Response) return file.clone();
       return file instanceof Uint8Array ? new Response(Uint8Array.from(file)) : Response.json(file);
     },
   });
-  return { client, requested };
+  return { client, requested, uncached };
 }
 
 describe("a store with a signed address", () => {
@@ -99,8 +101,10 @@ describe("a chunk that the store leaves out", () => {
 
   it("is an error once the sign-in has ended", async () => {
     const files: Record<string, object> = { ".zarray": ARRAY };
-    const store = await openZarrStore(serve(files, 403).client, STORE);
+    const { client, uncached } = serve(files, 403);
+    const store = await openZarrStore(client, STORE);
     expect(await store.readChunk("", [0])).toBeNull();
+    expect(uncached.at(-1)).toMatch(/\/\.zarray$/);
     files[".zarray"] = new Response("", { status: 403 });
     await expect(store.readChunk("", [1])).rejects.toMatchObject({ status: 403 });
   });

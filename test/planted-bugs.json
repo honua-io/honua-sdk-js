@@ -1412,8 +1412,8 @@
   {
     "name": "The smaller copy of a further page is drawn in place of the first page's",
     "file": "packages/sdk/src/cog-picture.ts",
-    "search": " && !copies.some(hasSizeOf(image))",
-    "replacement": "",
+    "search": "    if (!(role & (TRANSPARENCY_MASK | REDUCED_COPY))) break;\n    if (role & TRANSPARENCY_MASK) masks.push(image);\n    else if (widthOf(image) > 0 && !copies.some(hasSizeOf(image))) copies.push(image);",
+    "replacement": "    if (!(role & (TRANSPARENCY_MASK | REDUCED_COPY))) continue;\n    if (role & TRANSPARENCY_MASK) masks.push(image);\n    else if (widthOf(image) > 0) copies.push(image);",
     "test": {
       "file": "packages/sdk/test/raster-corpus.test.ts",
       "name": "draws every pixel as the file stores it: 'overview of rgb-two-pages-copies'"
@@ -1932,8 +1932,8 @@
   {
     "name": "Removing a batch while it is sent keeps the later batches back",
     "file": "packages/sdk/src/offline/replay.ts",
-    "search": "      if (remaining && !removedMeanwhile) heldRows.hold(remaining);",
-    "replacement": "      if (removedMeanwhile) break;\n      if (remaining) heldRows.hold(remaining);",
+    "search": "    if (unfinished) heldRows.hold(unfinished);",
+    "replacement": "    if (!unfinished) break;\n    heldRows.hold(unfinished);",
     "test": {
       "file": "packages/sdk/test/replay-order.test.ts",
       "name": "sends the other batches when one is removed while it is sent"
@@ -2272,8 +2272,8 @@
   {
     "name": "A batch is sent again after a nested replay left its outcome unknown",
     "file": "packages/sdk/src/offline/replay.ts",
-    "search": "  // A replay that ran while the source was opened can have changed the batch.\n  if (batch.needsReconciliation) indeterminateEdit();",
-    "replacement": "",
+    "search": "  if (!batch) return;\n  if (batch.needsReconciliation) indeterminateEdit();",
+    "replacement": "  if (!batch) return;",
     "test": {
       "file": "packages/sdk/test/replay-order.test.ts",
       "name": "does not send a batch whose outcome a nested replay left unknown"
@@ -2302,8 +2302,8 @@
   {
     "name": "Rows deleted during a read look like a server that repeats a page",
     "file": "packages/sdk/src/protocols-pages.ts",
-    "search": "if (truncated && !received && wasCountedBefore) throw rowsChanged();",
-    "replacement": "if (!ctx && !received && wasCountedBefore) throw rowsChanged();",
+    "search": "if (truncated && !received && wasCountedBefore)",
+    "replacement": "if (!truncated && !received && wasCountedBefore)",
     "test": {
       "file": "packages/sdk/test/page-signals.test.ts",
       "name": "says that the rows changed when some are deleted while a silent layer is read"
@@ -2312,8 +2312,8 @@
   {
     "name": "A resolver that waits for another replay hangs",
     "file": "packages/sdk/src/offline/replay.ts",
-    "search": "const line = lines[lines.length - 1];",
-    "replacement": "const line = lines[0];",
+    "search": "current: () => lines[lines.length - 1],",
+    "replacement": "current: () => lines[0],",
     "test": {
       "file": "packages/sdk/test/replay-order.test.ts",
       "name": "lets a resolver wait for the replay of another source, and then sends its own batch"
@@ -2322,7 +2322,7 @@
   {
     "name": "A resolver that waits for its own replay hangs",
     "file": "packages/sdk/src/offline/replay.ts",
-    "search": "if (asking && isSameRequest(asking, request)) return Promise.resolve([]);",
+    "search": "if (lines.isAskedBy(request)) return Promise.resolve([]);",
     "replacement": "",
     "test": {
       "file": "packages/sdk/test/replay-order.test.ts",
@@ -2337,6 +2337,36 @@
     "test": {
       "file": "packages/sdk/test/replay-order.test.ts",
       "name": "lets a resolver wait for a replay that was already waiting behind its own"
+    }
+  },
+  {
+    "name": "A later edit of a row overtakes the one that a nested replay left behind",
+    "file": "packages/sdk/src/offline/replay.ts",
+    "search": "  if (!batch) return;\n  if (batch.needs",
+    "replacement": "  if (batch?.id !== found.batch.id) return;\n  if (batch.needs",
+    "test": {
+      "file": "packages/sdk/test/replay-order.test.ts",
+      "name": "keeps the order of the edits of a row that a nested replay left behind"
+    }
+  },
+  {
+    "name": "The measures of a layer are looked up by a field that it lacks",
+    "file": "packages/sdk/src/measured-shapes.ts",
+    "search": "(await readObjectIdField()) ?? \"OBJECTID\"",
+    "replacement": "\"OBJECTID\"",
+    "test": {
+      "file": "packages/sdk/test/shape-heights.test.ts",
+      "name": "a GeoServices layer with measures finds the stored shape by the object ID field of the layer, also before a first query"
+    }
+  },
+  {
+    "name": "A cached file stands for a store that refuses the caller",
+    "file": "packages/sdk/src/zarr/store.ts",
+    "search": "{ ...request, cache: \"no-store\" }",
+    "replacement": "request",
+    "test": {
+      "file": "packages/sdk/test/zarr-store.test.ts",
+      "name": "a chunk that the store leaves out is an error once the sign-in has ended"
     }
   }
 ]

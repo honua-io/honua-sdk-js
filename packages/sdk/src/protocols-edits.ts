@@ -125,6 +125,7 @@ interface EditContext {
   readonly options: OpenOptions;
   readonly transport: HttpTransport;
   readonly describe: () => Promise<LayerDescription>;
+  readonly readObjectIdField: () => Promise<string | undefined>;
   readonly query: HonuaSource<any>["query"];
 }
 

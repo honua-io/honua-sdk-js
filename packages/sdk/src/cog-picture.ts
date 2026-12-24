@@ -43,8 +43,9 @@ const hasSizeOf = (image: GeoTiffImageLike) => (other: GeoTiffImageLike) =>
   widthOf(other) === widthOf(image) && heightOf(other) === heightOf(image);
 
 /**
- * The other images of a file are masks, smaller copies of the first one, or further pages, which are not drawn. A mask or
- * a copy belongs to the page before it, and of two copies with one size the later belongs to a further page.
+ * The other images of a file are masks, smaller copies of the first one, or further pages, which are not drawn. The
+ * format does not tell to which page a mask or a copy belongs. This takes the page before it, and of two copies with one
+ * size it takes the later for one of a further page.
  */
 async function sortImages(tiff: GeoTiffHandleLike) {
   const base = await tiff.getImage(0);

@@ -373,6 +373,7 @@ export function createRemoteFeatureSource<P extends Props = Props>(
         transport,
         wfsTypeName: ctx.wfsTypeName,
         describe: ctx.describe,
+        readObjectIdField: ctx.readObjectIdField,
         query: reads.query,
       });
     },

@@ -6,8 +6,7 @@ import type { FeatureUpdate, HonuaSource } from "./types.js";
 
 interface MeasuredLayer {
   readonly id: string;
-  /** The object ID field. */
-  readonly field: string;
+  readonly readObjectIdField: () => Promise<string | undefined>;
   readonly describe: () => Promise<LayerDescription>;
   readonly query: HonuaSource<any>["query"];
   readonly signal?: AbortSignal;
@@ -24,11 +23,12 @@ const lacksMeasures = ({ geometry }: FeatureUpdate): boolean => !!geometry && !h
  */
 export async function keepMeasures(
   updates: readonly FeatureUpdate[] | undefined,
-  { id, field, describe, query, signal }: MeasuredLayer,
+  { id, readObjectIdField, describe, query, signal }: MeasuredLayer,
 ): Promise<readonly FeatureUpdate[] | undefined> {
   const atRisk = new Set(updates?.filter(lacksMeasures));
   if (!updates || !atRisk.size || !(await describe()).hasMeasures) return updates;
   const values = [...atRisk].flatMap((update) => (update.id === undefined ? [] : [update.id]));
+  const field = (await readObjectIdField()) ?? "OBJECTID";
   const stored = await queryAll(
     { query } as HonuaSource<any>,
     { filter: { op: "in", field, values }, fields: [field] },

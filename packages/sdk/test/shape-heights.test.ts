@@ -145,38 +145,39 @@ it("keeps heights and measures in memory and in the offline queue", async () => 
   expect((await source.query()).features[0].geometry).toEqual(PIPE);
 });
 
+const RIVER: Geometry = { type: "LineString", coordinates: LINE };
+const ROUTE: Geometry = { type: "Point", coordinates: [1, 2] };
+
+/** GeoJSON has no place for measures, so the layer sends its shapes without them. */
+async function openMeasured(layer: { hasM: boolean; objectIdField?: string } = { hasM: true }) {
+  const { objectIdField = "OBJECTID" } = layer;
+  const saved: Record<string, any>[] = [];
+  const reads: string[] = [];
+  const client = createHonua({
+    retries: 0,
+    fetch: async (input, init) => {
+      const address = new URL(String(input));
+      if (address.pathname.endsWith("/applyEdits")) {
+        const updates = JSON.parse(new URLSearchParams(String(init?.body)).get("updates")!);
+        saved.push(...updates);
+        return Response.json({
+          updateResults: updates.map(({ attributes }: { attributes: Record<string, number> }) => ({
+            objectId: attributes[objectIdField],
+            success: true,
+          })),
+        });
+      }
+      if (!address.pathname.endsWith("/query")) return Response.json({ objectIdField, ...layer });
+      reads.push(address.searchParams.get("where")!);
+      const features = [RIVER, ROUTE].map((geometry, i) => ({ ...edited(geometry), id: i + 1 }));
+      return Response.json({ type: "FeatureCollection", features, exceededTransferLimit: false });
+    },
+  });
+  const source = await client.open("https://gis.example.org/rest/services/a/FeatureServer/0");
+  return { source, saved, reads };
+}
+
 describe("a GeoServices layer with measures", () => {
-  const RIVER: Geometry = { type: "LineString", coordinates: LINE };
-  const ROUTE: Geometry = { type: "Point", coordinates: [1, 2] };
-
-  /** GeoJSON has no place for measures, so the layer sends its shapes without them. */
-  async function openMeasured(layer: object = { hasM: true }) {
-    const saved: Record<string, any>[] = [];
-    const reads: string[] = [];
-    const client = createHonua({
-      retries: 0,
-      fetch: async (input, init) => {
-        const address = new URL(String(input));
-        if (address.pathname.endsWith("/applyEdits")) {
-          const updates = JSON.parse(new URLSearchParams(String(init?.body)).get("updates")!);
-          saved.push(...updates);
-          return Response.json({
-            updateResults: updates.map(({ attributes }: { attributes: { OBJECTID: number } }) => ({
-              objectId: attributes.OBJECTID,
-              success: true,
-            })),
-          });
-        }
-        if (!address.pathname.endsWith("/query")) return Response.json({ objectIdField: "OBJECTID", ...layer });
-        reads.push(address.searchParams.get("where")!);
-        const features = [RIVER, ROUTE].map((geometry, i) => ({ ...edited(geometry), id: i + 1 }));
-        return Response.json({ type: "FeatureCollection", features, exceededTransferLimit: false });
-      },
-    });
-    const source = await client.open("https://gis.example.org/rest/services/a/FeatureServer/0");
-    return { source, saved, reads };
-  }
-
   it("keeps them when a row is read, edited and saved", async () => {
     const { source, saved } = await openMeasured();
     const { features } = await source.query();
@@ -191,17 +192,25 @@ describe("a GeoServices layer with measures", () => {
     expect(saved).toEqual([]);
   });
 
+  it("finds the stored shape by the object ID field of the layer, also before a first query", async () => {
+    const { source, saved, reads } = await openMeasured({ hasM: true, objectIdField: "FID" });
+    await source.applyEdits({ updates: [{ ...edited(RIVER), properties: { FID: 1 } }] });
+    expect(reads).toEqual([expect.stringContaining("FID")]);
+    expect(saved).toHaveLength(1);
+    expect(saved[0].geometry).toBeUndefined();
+  });
+
   it("saves a changed shape that has its measures", async () => {
     const { source, saved, reads } = await openMeasured();
     await source.applyEdits({ updates: [edited(PIPE)] });
     expect(saved[0].geometry).toMatchObject({ hasZ: true, hasM: true });
     expect(reads).toEqual([]);
   });
+});
 
-  it("saves the shapes of a layer without measures as they are", async () => {
-    const { source, saved, reads } = await openMeasured({ hasM: false });
-    await source.applyEdits({ updates: [edited(RIVER)] });
-    expect(saved[0].geometry.paths).toEqual([LINE]);
-    expect(reads).toEqual([]);
-  });
+it("saves the shapes of a GeoServices layer without measures as they are", async () => {
+  const { source, saved, reads } = await openMeasured({ hasM: false });
+  await source.applyEdits({ updates: [edited(RIVER)] });
+  expect(saved[0].geometry.paths).toEqual([LINE]);
+  expect(reads).toEqual([]);
 });

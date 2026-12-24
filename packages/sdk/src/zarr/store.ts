@@ -231,10 +231,15 @@ function createRefusalCheck(transport: HttpTransport, base: string, metadataFile
   return async (request: ZarrRequestOptions): Promise<boolean> => {
     const statusOf = async (file: string): Promise<number | undefined> => {
       try {
-        return await transport.request(fileUrl(base, file), request, async ({ body, status }) => {
-          await body?.cancel();
-          return status;
-        });
+        // A copy in the cache of the browser does not show that the store can still be read.
+        return await transport.request(
+          fileUrl(base, file),
+          { ...request, cache: "no-store" },
+          async ({ body, status }) => {
+            await body?.cancel();
+            return status;
+          },
+        );
       } catch (error) {
         if (error instanceof HonuaHttpError) return error.status;
         throw error;
@@ -246,17 +251,20 @@ function createRefusalCheck(transport: HttpTransport, base: string, metadataFile
   };
 }
 
+async function loadStore(transport: HttpTransport, base: string, options: ZarrRequestOptions): Promise<LoadedStore> {
+  const v3 = await fetchJsonOrNull(transport, fileUrl(base, "zarr.json"), options);
+  return v3 && Number(v3.zarr_format) === 3
+    ? { format: 3, file: "zarr.json", metadata: v3, arrays: collectV3Arrays(v3) }
+    : { format: 2, ...(await loadV2Store(transport, base, options)) };
+}
+
 export async function openZarrStoreOver(
   transport: HttpTransport,
   url: string,
   options: ZarrRequestOptions,
 ): Promise<ZarrStore> {
   const base = storeAddress(url);
-  const v3 = await fetchJsonOrNull(transport, fileUrl(base, "zarr.json"), options);
-  const loaded: LoadedStore =
-    v3 && Number(v3.zarr_format) === 3
-      ? { format: 3, file: "zarr.json", metadata: v3, arrays: collectV3Arrays(v3) }
-      : { format: 2, ...(await loadV2Store(transport, base, options)) };
+  const loaded = await loadStore(transport, base, options);
   const isRefused = createRefusalCheck(transport, base, loaded.file);
 
   return {
