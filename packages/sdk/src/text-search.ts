@@ -20,7 +20,7 @@ function inPeriod(field: string, text: string): FilterExpr | null {
 }
 
 function matchField({ name, type }: SourceField, text: string): FilterExpr | null {
-  if (type === "string" || type === "json") return filter.containsText(name, text);
+  if (type === "string") return filter.containsText(name, text);
   if (type === "number") return NUMBER.test(text) ? filter.eq(name, Number(text)) : null;
   if (type === "boolean") return /^(?:true|false)$/i.test(text) ? filter.eq(name, /^t/i.test(text)) : null;
   if (type === "guid") return isUuid(text) ? filter.in(name, [text.toLowerCase(), text.toUpperCase()]) : null;
@@ -30,7 +30,8 @@ function matchField({ name, type }: SourceField, text: string): FilterExpr | nul
 /**
  * The condition for a text that a user typed to find rows, or null for an empty one. Text fields contain it in upper
  * or lower case, number and id fields equal it, and date fields lie in the year, month or day that it names. A field of
- * an unknown type counts as text when there is no other. Every server can apply the condition, so it selects the same
+ * an unknown type counts as text when there is no other. Lists and objects are not searched, because a server cannot
+ * compare them with a text. Every server can apply the condition, so it selects the same
  * rows there and in the browser.
  */
 export function searchFilter(typed: string, fields: readonly SourceField[]): FilterExpr | null {

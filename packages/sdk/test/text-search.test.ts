@@ -11,6 +11,7 @@ const FIELDS: readonly SourceField[] = [
   { name: "key", type: "guid" },
   { name: "shape", type: "geometry" },
   { name: "photo", type: "unknown" },
+  { name: "tags", type: "json" },
 ];
 const nameHas = (text: string) => filter.containsText("name", text);
 const observedFrom = (start: string, end: string) =>
@@ -58,13 +59,18 @@ it.each([
 });
 
 it.each<[string, readonly unknown[], number]>([
-  ["harbor", [{ tags: ["Harbor"] }, { tags: ["Mill"] }], 1],
   ["12a", [12, "12A"], 1],
   ["mill", [...Array.from({ length: 70 }, () => "2024-01-05"), "Mill"], 1],
   ["pier", [...Array.from({ length: 70 }, () => null), "Pier"], 1],
 ])("finds %s in rows of which only some show the kind of the field", (text, values, count) => {
   const features = values.map((place) => ({ type: "Feature" as const, geometry: null, properties: { place } }));
   expect(filterFeaturesBySearch(features, text)).toHaveLength(count);
+});
+
+it("leaves lists and objects out in the browser too, where a server could not search them", () => {
+  const rows = [{ name: "Harbor", tags: ["Mill"] }, { name: "Mill" }];
+  const features = rows.map((properties) => ({ type: "Feature" as const, geometry: null, properties }));
+  expect(filterFeaturesBySearch(features, "mill")).toEqual([features[1]]);
 });
 
 it("counts a truth value as the number by which its server stores it", () => {

@@ -1162,7 +1162,7 @@
   {
     "name": "A search in the browser finds a number by a part of it",
     "file": "packages/sdk/src/text-search.ts",
-    "search": "if (type === \"string\" || type === \"json\") return",
+    "search": "if (type === \"string\") return",
     "replacement": "if (type === \"string\" || type === \"number\") return",
     "test": {
       "file": "packages/sdk/test/text-search.test.ts",
@@ -1367,6 +1367,16 @@
     "test": {
       "file": "packages/ui/test/browser/map.browser.ts",
       "name": "saves in the address the view that a link or the page sets, without a flight to it"
+    }
+  },
+  {
+    "name": "A search asks the server for a text in a list",
+    "file": "packages/sdk/src/text-search.ts",
+    "search": "if (type === \"string\") return",
+    "replacement": "if (type === \"string\" || type === \"json\") return",
+    "test": {
+      "file": "packages/sdk/test/text-search.test.ts",
+      "name": "leaves lists and objects out in the browser too, where a server could not search them"
     }
   }
 ]
