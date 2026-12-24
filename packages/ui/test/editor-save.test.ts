@@ -140,6 +140,15 @@ it("keeps an unanswered edit while another feature is selected", async () => {
   expect(editor.isDirty).toBe(false);
 });
 
+it("does not say that a save failed when the fetch function followed a redirect", async () => {
+  const { editor } = await openEditor();
+  const followed = Object.defineProperty(Response.json({}), "redirected", { value: true });
+  const source = await createHonua({ fetch: async () => followed }).open(layerUrl);
+  Object.assign(editor, { source });
+  editor.setFieldValue("name", "Pump B");
+  expect(await editor.save()).toMatchObject({ ok: false, outcome: "unknown" });
+});
+
 it("does not send a new record again when the source cannot recognise a repeat", async () => {
   const { context, editor } = await openEditor();
   const fetch = vi.fn(async () => {
