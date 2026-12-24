@@ -1,5 +1,5 @@
 /**
- * Palettes, class breaks, basemaps, legend and chart models, and map snapshots.
+ * Palettes, class breaks, basemaps, and legend and chart models.
  * @packageDocumentation
  */
 
@@ -82,14 +82,6 @@ export type {
   ScatterModelOptions,
   ScatterPointItem,
 } from "./chart-models.js";
-export { SnapshotPainter, captureMapSnapshot, legendModelToSnapshot } from "./snapshot.js";
-export type {
-  CartoucheTextStyle,
-  MapSnapshotOptions,
-  SnapshotLegend,
-  SnapshotLegendItem,
-  SnapshotLegendLayout,
-} from "./snapshot.js";
 export {
   aggregateMetric,
   exportFeaturesCsv,

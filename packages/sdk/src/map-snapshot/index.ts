@@ -1,7 +1,12 @@
+/**
+ * Pictures of a map with its title, legend, scale and attribution.
+ * @packageDocumentation
+ */
+
+import type { MapTheme } from "../cartography/color.js";
+import { type LegendModel, type LegendModelInput, buildLegendModel } from "../cartography/legend-model.js";
 import { resolveMutedBasemapPalette } from "../style.js";
 import type { QueryFeature } from "../types.js";
-import type { MapTheme } from "./color.js";
-import { type LegendModel, type LegendModelInput, buildLegendModel } from "./legend-model.js";
 
 export interface SnapshotLegendItem {
   readonly label: string;

@@ -16,6 +16,7 @@ export default defineConfig({
       "@honua/sdk/offline": resolve(ROOT, "packages/sdk/src/offline/index.ts"),
       "@honua/sdk/admin": resolve(ROOT, "packages/sdk/src/admin/index.ts"),
       "@honua/sdk/geocoding": resolve(ROOT, "packages/sdk/src/geocoding/index.ts"),
+      "@honua/sdk/map-snapshot": resolve(ROOT, "packages/sdk/src/map-snapshot/index.ts"),
       "@honua/sdk/routing": resolve(ROOT, "packages/sdk/src/routing/index.ts"),
       "@honua/sdk/deck": resolve(ROOT, "packages/sdk/src/deck/index.ts"),
       "@honua/sdk/analytics": resolve(ROOT, "packages/sdk/src/analytics/index.ts"),
