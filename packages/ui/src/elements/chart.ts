@@ -23,6 +23,7 @@ import {
 } from "../format.js";
 import type { ChartGroupDatum, ExplorationSnapshot, MetricStat, ReadingStatus } from "../types.js";
 import { HONUA_COUPLING_ATTRIBUTES, HonuaBaseElement } from "./base.js";
+import { isSamePlace, moveWithArrow, rangeFilter } from "./range-filter.js";
 
 type TsModule = typeof import("./chart-timeseries.js");
 let tsMod: TsModule | null = null;
@@ -243,9 +244,9 @@ export class HonuaChartElement extends HonuaBaseElement {
   }
 
   #applyRange({ min, max }: NumericBinsModel, c: Cfg): void {
-    const [lo, hi] = this.#thumbValues().sort((a, b) => a - b);
-    const expr = lo <= min && hi >= max ? null : filter.and(filter.gte(c.nf, lo), filter.lte(c.nf, hi));
-    const label = `${formatLabel(c.nf)}: ${this.#fm(lo, c.f)}–${this.#fm(hi, c.f)}`;
+    const [low, high] = this.#thumbValues().sort((a, b) => a - b);
+    const textOf = (end: number) => this.#fm(end, c.f);
+    const { expr, label } = rangeFilter({ field: c.nf, chosen: [low, high], limits: [min, max], textOf });
     this.cx?.setFilter(c.ow, expr, { ...this.ao, label });
   }
 
@@ -257,10 +258,11 @@ export class HonuaChartElement extends HonuaBaseElement {
     const fl = escapeHtml(formatLabel(c.nf));
     const thumbs = this.#thumbValues();
     // Each thumb keeps its place when the user has dragged one past the other.
-    const isShown = Math.min(...thumbs) === bm.curLo && Math.max(...thumbs) === bm.curHi;
+    const isAt = (place: number, end: number) => isSamePlace(place, end, [bm.min, bm.max]);
+    const isShown = isAt(Math.min(...thumbs), bm.curLo) && isAt(Math.max(...thumbs), bm.curHi);
     const [first, second] = isShown ? thumbs : [bm.curLo, bm.curHi];
     const thumb = (end: string, name: string, value: number) =>
-      `<input type="range" class="honua-range-in" data-range-thumb="${end}" min="${bm.min}" max="${bm.max}" step="${bm.sliderStep}" value="${value}" aria-label="${name} ${fl}"${c.xo ? "" : " disabled"}/>`;
+      `<input type="range" class="honua-range-in" data-range-thumb="${end}" min="${bm.min}" max="${bm.max}" step="any" value="${value}" aria-label="${name} ${fl}"${c.xo ? "" : " disabled"}/>`;
     const bars = bm.items.map(
       ({ mid, pct }) =>
         `<span class="honua-range-bar${mid >= bm.curLo && mid <= bm.curHi ? " is-in" : ""}" style="height:${pct}%"></span>`,
@@ -271,6 +273,7 @@ export class HonuaChartElement extends HonuaBaseElement {
       act,
     );
     this.on("[data-range-thumb]", () => this.#applyRange(bm, c), "input");
+    this.on("[data-range-thumb]", (_slider, event) => moveWithArrow(event), "keydown");
   }
 
   #showBins(

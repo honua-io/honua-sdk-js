@@ -123,6 +123,125 @@ it("<honua-chart> filters timeseries via SVG pointer drag", async () => {
   ctx.dispose();
 });
 
+it("<honua-chart> leaves the end of a binned timeseries open when only the start is moved", async () => {
+  const features: Feature[] = Array.from({ length: 30 }, (_, index) => ({
+    type: "Feature",
+    id: index + 1,
+    geometry: null as never,
+    properties: { observed_at: new Date(Date.UTC(2025, 0, index + 1)).toISOString() },
+  }));
+  const ctx = createExplorationContext({ features, sourceId: "ts-binned" });
+  const chart = await mountTimeseriesChart(ctx, { field: "observed_at", bins: "5" });
+  const thumb = (end: string) => chart.querySelector<HTMLInputElement>(`input[data-ts-thumb="${end}"]`)!;
+  const move = async (end: string, day: number) => {
+    thumb(end).value = String(Date.UTC(2025, 0, day));
+    thumb(end).dispatchEvent(new Event("change", { bubbles: true }));
+    await flush();
+  };
+  const shownIds = () => ctx.getSnapshot().features.map(({ id }) => id);
+  const labels = () => Object.values(ctx.getSnapshot().filterClauses).map(({ label }) => label);
+
+  await move("min", 20);
+  expect(shownIds()).toEqual([20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30]);
+  expect(labels()).toEqual(["Observed At: from 2025-01-20"]);
+  await move("max", 25);
+  expect(shownIds()).toEqual([20, 21, 22, 23, 24, 25]);
+  expect(labels()).toEqual(["Observed At: 2025-01-20–2025-01-25"]);
+  chart.querySelector<HTMLButtonElement>("[data-chart-reset]")!.click();
+  await flush();
+  await move("max", 12);
+  expect(shownIds()).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+  expect(labels()).toEqual(["Observed At: up to 2025-01-12"]);
+  chart.querySelector<HTMLButtonElement>("[data-chart-reset]")!.click();
+  await flush();
+
+  const svg = chart.querySelector<SVGSVGElement>("svg.honua-ts-svg")!;
+  svg.dispatchEvent(new MouseEvent("pointerdown", { clientX: 130, bubbles: true }));
+  svg.dispatchEvent(new MouseEvent("pointerup", { clientX: 239, bubbles: true }));
+  await flush();
+  expect(shownIds()).toContain(30);
+  expect(shownIds()).not.toContain(1);
+  ctx.dispose();
+});
+
+async function mountNumericTimeseries(values: readonly number[], bins: string) {
+  const features: Feature[] = values.map((moment, index) => ({
+    type: "Feature",
+    id: index + 1,
+    geometry: null as never,
+    properties: { moment },
+  }));
+  const ctx = createExplorationContext({ features, sourceId: "ts-numbers" });
+  const chart = await mountTimeseriesChart(ctx, { field: "moment", bins });
+  const start = chart.querySelector<HTMLInputElement>('input[data-ts-thumb="min"]')!;
+  const clause = () => Object.values(ctx.getSnapshot().filterClauses)[0];
+  const moveStart = async (value: number) => {
+    start.value = String(value);
+    start.dispatchEvent(new Event("change", { bubbles: true }));
+    await flush();
+  };
+  const press = async (init: KeyboardEventInit) => {
+    const event = new KeyboardEvent("keydown", { ...init, bubbles: true, cancelable: true });
+    start.dispatchEvent(event);
+    await flush();
+    return event.defaultPrevented;
+  };
+  return { ctx, clause, moveStart, press };
+}
+
+it("<honua-chart> keeps fractions between the whole ends of a timeseries", async () => {
+  const { ctx, clause, moveStart } = await mountNumericTimeseries([0, 1.2, 1.6, 2.4, 3], "12");
+  await moveStart(1.55);
+  expect(clause()).toMatchObject({ expr: { exprs: [{ op: "gte", value: 1.55 }] }, label: "Moment: from 1.55" });
+  expect(ctx.getSnapshot().features.map(({ id }) => id)).toEqual([3, 4, 5]);
+  ctx.dispose();
+});
+
+it("<honua-chart> selects the whole number that the label of a binned timeseries names", async () => {
+  const years = Array.from({ length: 30 }, (_, index) => 1990 + index);
+  const { ctx, clause, moveStart, press } = await mountNumericTimeseries(years, "5");
+  await moveStart(2000.4);
+  expect(clause()).toMatchObject({ expr: { exprs: [{ op: "gte", value: 2000 }] }, label: "Moment: from 2000" });
+  expect(await press({ key: "ArrowRight" })).toBe(true);
+  expect(clause()).toMatchObject({ expr: { exprs: [{ op: "gte", value: 2001 }] } });
+  expect(await press({ key: "ArrowLeft", altKey: true })).toBe(false);
+  expect(clause()).toMatchObject({ expr: { exprs: [{ op: "gte", value: 2001 }] } });
+  ctx.dispose();
+});
+
+it("<honua-chart> moves the start of a timeseries by a hundredth of its range with an arrow key", async () => {
+  const { ctx, clause, press } = await mountNumericTimeseries([0.5, 1, 2.5], "12");
+  await press({ key: "ArrowUp" });
+  expect(clause()).toMatchObject({ expr: { exprs: [{ op: "gte", value: 0.52 }] } });
+  ctx.dispose();
+});
+
+it("<honua-chart> moves both ends of a timeseries of days by one day with the arrow keys, and back", async () => {
+  const features: Feature[] = Array.from({ length: 20 }, (_, index) => ({
+    type: "Feature",
+    id: index + 1,
+    geometry: null as never,
+    properties: { day: `2025-01-${String(index + 1).padStart(2, "0")}` },
+  }));
+  const ctx = createExplorationContext({ features, sourceId: "ts-days" });
+  const chart = await mountTimeseriesChart(ctx, { field: "day", bins: "24" });
+  const press = async (end: string, key: string) => {
+    const thumb = chart.querySelector<HTMLInputElement>(`input[data-ts-thumb="${end}"]`)!;
+    thumb.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+    await flush();
+    return Object.values(ctx.getSnapshot().filterClauses).map(({ label }) => label);
+  };
+  expect(await press("min", "ArrowRight")).toEqual(["Day: from 2025-01-02"]);
+  expect(await press("min", "ArrowRight")).toEqual(["Day: from 2025-01-03"]);
+  await press("min", "ArrowLeft");
+  expect(await press("min", "ArrowLeft")).toEqual([]);
+  expect(await press("max", "ArrowLeft")).toEqual(["Day: up to 2025-01-19"]);
+  expect(await press("max", "ArrowLeft")).toEqual(["Day: up to 2025-01-18"]);
+  await press("max", "ArrowRight");
+  expect(await press("max", "ArrowRight")).toEqual([]);
+  ctx.dispose();
+});
+
 it("<honua-chart> renders COG raster band histograms for source-mode='raster' and field='raster'", async () => {
   const ctx = createExplorationContext({ sourceId: "cog-dem" });
   const chart = document.createElement("honua-chart") as HonuaChartElement;

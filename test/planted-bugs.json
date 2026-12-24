@@ -1990,6 +1990,156 @@
     }
   },
   {
+    "name": "A WFS gets a filter in a parameter that it ignores",
+    "file": "packages/sdk/src/wfs-query.ts",
+    "search": "  return { filter: xml };",
+    "replacement": "  return { cql_filter: buildWhereClause(query, \"cql2\") ?? \"\" };",
+    "test": {
+      "file": "packages/sdk/test/wfs-filters.test.ts",
+      "name": "gives a WFS that knows only the standard the filter of a query, a count, an extent and every page"
+    }
+  },
+  {
+    "name": "A WFS that ignores CQL counts as one that applies it",
+    "file": "packages/sdk/src/wfs-query.ts",
+    "search": "  wfsServer.readsCql = isApplied;\n  return isApplied;",
+    "replacement": "  wfsServer.readsCql = true;\n  return true;",
+    "test": {
+      "file": "packages/sdk/test/wfs-filters.test.ts",
+      "name": "does not take an empty layer as proof that a WFS applies CQL"
+    }
+  },
+  {
+    "name": "A box beside a filter is lost on a WFS",
+    "file": "packages/sdk/src/fes-filter.ts",
+    "search": "bbox ? element(\"And\", condition + insideBox(bbox)) : condition",
+    "replacement": "condition",
+    "test": {
+      "file": "packages/sdk/test/wfs-filters.test.ts",
+      "name": "puts a box inside the filter, because a WFS takes one or the other"
+    }
+  },
+  {
+    "name": "A long list nests as deep as it is long in a WFS filter",
+    "file": "packages/sdk/src/fes-filter.ts",
+    "search": "Math.ceil(conditions.length / 2)",
+    "replacement": "1",
+    "test": {
+      "file": "packages/sdk/test/wfs-filters.test.ts",
+      "name": "nests a long list in pairs, below the depth that servers accept"
+    }
+  },
+  {
+    "name": "A long filter reaches a WFS as a form, whose parameters have a limit",
+    "file": "packages/sdk/src/long-read.ts",
+    "search": "if (asDocument) return asDocument;",
+    "replacement": "if (asDocument) void asDocument;",
+    "test": {
+      "file": "packages/sdk/test/long-filters.test.ts",
+      "name": "sends a long filter to a WFS as a document, and keeps other parameters in the address"
+    }
+  },
+  {
+    "name": "An empty text in a WFS filter is read as no value",
+    "file": "packages/sdk/src/wfs-query.ts",
+    "search": "return expr.values.some(isBlank);",
+    "replacement": "return false;",
+    "test": {
+      "file": "packages/sdk/test/wfs-filters.test.ts",
+      "name": "compares with an empty text in CQL where a WFS applies it, because some read an empty literal as no value"
+    }
+  },
+  {
+    "name": "The end of a time series that nobody moved cuts off the newest rows",
+    "file": "packages/ui/src/elements/range-filter.ts",
+    "search": "!isSamePlace(high, limits[1], limits)",
+    "replacement": "true",
+    "test": {
+      "file": "packages/ui/test/chart-timeseries-raster.test.ts",
+      "name": "<honua-chart> leaves the end of a binned timeseries open when only the start is moved"
+    }
+  },
+  {
+    "name": "A time series slider cannot reach its last moment",
+    "file": "packages/ui/src/elements/chart-timeseries.ts",
+    "search": "model.spanT <= 100 ? 1 : \"any\"",
+    "replacement": "model.spanT <= 100 ? 1 : Math.max(1, Math.round(model.spanT / 100))",
+    "test": {
+      "file": "packages/ui/test/browser/filters.browser.ts",
+      "name": "keeps the last rows when only the start of a timeseries chart of depth is moved"
+    }
+  },
+  {
+    "name": "A range slider cannot reach the largest value",
+    "file": "packages/ui/src/elements/chart.ts",
+    "search": "step=\"any\"",
+    "replacement": "step=\"${Number(((bm.max - bm.min) / 100).toPrecision(3))}\"",
+    "test": {
+      "file": "packages/ui/test/browser/filters.browser.ts",
+      "name": "keeps the last rows when only the start of a range chart of depth is moved"
+    }
+  },
+  {
+    "name": "A slider value that the browser rounded counts as a moved end",
+    "file": "packages/ui/src/elements/range-filter.ts",
+    "search": "(last - first) * 1e-6",
+    "replacement": "0",
+    "test": {
+      "file": "packages/ui/test/browser/filters.browser.ts",
+      "name": "keeps the last rows when only the start of a range chart of depth is moved"
+    }
+  },
+  {
+    "name": "A WFS that refuses CQL fails a query that the standard can say",
+    "file": "packages/sdk/src/wfs-query.ts",
+    "search": "if (refusesParameter(error)) return undefined;",
+    "replacement": "",
+    "test": {
+      "file": "packages/sdk/test/wfs-filters.test.ts",
+      "name": "uses the standard filter where a WFS refuses CQL with InvalidParameterValue and status 400"
+    }
+  },
+  {
+    "name": "The chosen ends of a time series of fractions become whole numbers",
+    "file": "packages/ui/src/elements/chart-timeseries.ts",
+    "search": "return isWhole ? Math.round(t) : t;",
+    "replacement": "return Math.round(t);",
+    "test": {
+      "file": "packages/ui/test/chart-timeseries-raster.test.ts",
+      "name": "<honua-chart> keeps fractions between the whole ends of a timeseries"
+    }
+  },
+  {
+    "name": "An arrow key moves a slider as far as each browser likes",
+    "file": "packages/ui/src/elements/range-filter.ts",
+    "search": "if (!direction || altKey",
+    "replacement": "if (direction || altKey",
+    "test": {
+      "file": "packages/ui/test/chart-timeseries-raster.test.ts",
+      "name": "<honua-chart> moves the start of a timeseries by a hundredth of its range with an arrow key"
+    }
+  },
+  {
+    "name": "An arrow key cannot move a time series of days",
+    "file": "packages/ui/src/elements/chart-timeseries.ts",
+    "search": "model.timeFormat.dateOnly ? ONE_DAY : model.isWhole ? 1 : 0",
+    "replacement": "model.isWhole ? 1 : 0",
+    "test": {
+      "file": "packages/ui/test/chart-timeseries-raster.test.ts",
+      "name": "<honua-chart> moves both ends of a timeseries of days by one day with the arrow keys, and back"
+    }
+  },
+  {
+    "name": "The arrow keys of a slider are swapped on a page from right to left",
+    "file": "packages/ui/src/elements/range-filter.ts",
+    "search": "=== \"rtl\" ? -1 : 1",
+    "replacement": "=== \"rtl\" ? 1 : 1",
+    "test": {
+      "file": "packages/ui/test/browser/filters.browser.ts",
+      "name": "moves the end of a range chart by a hundredth of its range with an arrow key"
+    }
+  },
+  {
     "name": "A search on the server tells upper from lower case",
     "file": "packages/sdk/src/filter.ts",
     "search": "`LOWER(${column}) LIKE LOWER(${sqlLiteral(`%${text}%`)})`",

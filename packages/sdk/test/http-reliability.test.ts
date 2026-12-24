@@ -10,6 +10,9 @@ const REFUSED = { status: 401, body: { message: "Token expired" } };
 const TOKEN_EXPIRED_IN_BODY = { body: { error: { code: 498, message: "Invalid token." } } };
 const rateLimited = (retryAfter: string) => ({ status: 429, headers: { "Retry-After": retryAfter } });
 
+/** The fake clock outruns a slow socket, so a client has no timeout unless the test is about one. */
+const NO_TIMEOUT = { timeoutMs: 0 };
+
 let server: ScriptedServer;
 
 beforeEach(() => {
@@ -22,9 +25,16 @@ afterEach(async () => {
   await server?.close();
 });
 
+/** Tells by the real clock, which is not faked, when a test has waited long enough for the network. */
+function patience(ms = 4_000): () => boolean {
+  const end = process.hrtime.bigint() + BigInt(ms) * 1_000_000n;
+  return () => process.hrtime.bigint() < end;
+}
+
 /** Let real network events happen without moving the fake clock. */
 async function until(reached: () => boolean): Promise<void> {
-  for (let turn = 0; turn < 20_000 && !reached(); turn += 1) await new Promise((resolve) => setImmediate(resolve));
+  const mayWait = patience();
+  while (!reached() && mayWait()) await turns(1);
   expect(reached()).toBe(true);
 }
 
@@ -48,7 +58,8 @@ function track<T>(work: Promise<T>) {
 /** Move the clock whenever the call waits, and report how much time it took. */
 async function finish(call: { readonly settled: boolean }, stepMs = 50): Promise<number> {
   const start = performance.now();
-  for (let step = 0; step < 4_000 && !call.settled; step += 1) {
+  const mayWait = patience();
+  while (!call.settled && mayWait()) {
     await turns(20);
     if (!call.settled) await vi.advanceTimersByTimeAsync(stepMs);
   }
@@ -58,7 +69,7 @@ async function finish(call: { readonly settled: boolean }, stepMs = 50): Promise
 
 async function send(steps: readonly Step[], options: HonuaOptions = {}, request: object = {}) {
   server = await startScriptedServer(steps);
-  const transport = createHttpTransport({ baseUrl: server.origin, ...options });
+  const transport = createHttpTransport({ baseUrl: server.origin, ...NO_TIMEOUT, ...options });
   return track(transport.json("/answer", request));
 }
 
@@ -94,10 +105,13 @@ it.each([
 
 it("counts waits between attempts towards the timeout", async () => {
   const call = await send([rateLimited("1"), "hang"], { timeoutMs: 2_500 });
+  await untilPausedFor(1_000);
+  await vi.advanceTimersByTimeAsync(1_000);
+  await until(() => server.requests.length === 2);
   const elapsed = await finish(call);
   expect(kindOf(call)).toBe("timeout");
-  expect(elapsed).toBeGreaterThanOrEqual(2_400);
-  expect(elapsed).toBeLessThanOrEqual(2_600);
+  expect(elapsed).toBeGreaterThanOrEqual(1_400);
+  expect(elapsed).toBeLessThanOrEqual(1_600);
   expect(server.requests).toHaveLength(2);
 });
 
@@ -192,7 +206,7 @@ it("asks a token callback without a token once for a call", async () => {
 
 it("does not ask again when reading the reply fails", async () => {
   server = await startScriptedServer([OK, OK]);
-  const transport = createHttpTransport({ baseUrl: server.origin });
+  const transport = createHttpTransport({ baseUrl: server.origin, ...NO_TIMEOUT });
   const call = track(transport.request("/answer", {}, async () => new DataView(new ArrayBuffer(1)).getUint32(0)));
   await finish(call);
   expect(call.error).toMatchObject({ code: "honua.reply.unreadable", retryable: false });
@@ -251,11 +265,11 @@ it.each<[string, Step]>([
   ["the reply stops halfway", "half-reset"],
 ])("sends an edit once when %s", async (_case, step) => {
   server = await startScriptedServer([step, { body: { addResults: [{ objectId: 1, success: true }] } }]);
-  const client = createHonua({ baseUrl: server.origin, retries: 5 });
+  const client = createHonua({ baseUrl: server.origin, retries: 5, ...NO_TIMEOUT });
   const adds = [{ type: "Feature" as const, geometry: null, properties: { name: "Park" } }];
   const call = track(client.layer("parks", 0).applyEdits({ adds }));
   await finish(call);
-  expect(call.error).toBeDefined();
+  expect(call.error).toMatchObject({ code: "honua.edit.indeterminate" });
   expect(server.requests).toHaveLength(1);
 });
 
@@ -269,7 +283,7 @@ it("repeats a POST only when its caller says it may be repeated", async () => {
   await server.close();
 
   server = await startScriptedServer([BUSY, { body: { features: [] } }]);
-  const client = createHonua({ baseUrl: server.origin });
+  const client = createHonua({ baseUrl: server.origin, ...NO_TIMEOUT });
   await finish(track(clusterCollection(client, "parks", { algorithm: "kmeans", k: 2 })));
   expect(server.requests.map(({ method }) => method)).toEqual(["POST", "POST"]);
 });

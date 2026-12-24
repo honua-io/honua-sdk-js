@@ -110,13 +110,31 @@ it("counts every row, whatever the page size of the query", async () => {
   expect(await source.count({ limit: 2 })).toBe(7);
 });
 
-it("sends a long filter to a WFS as a form", async () => {
-  const { client, requests, forms } = serving(() => ({ type: "FeatureCollection", features: [] }));
-  const source = await client.open("https://gis.test/wfs", { protocol: "wfs", typeName: "roads" });
-  await source.query({ filter: filter.eq("name", LONG_TEXT) });
+it("sends a long filter to a WFS as a document, and keeps other parameters in the address", async () => {
+  const { client, requests } = serving(() => ({ type: "FeatureCollection", features: [] }));
+  const source = await client.open("https://gis.test/wfs?map=a%26b", { protocol: "wfs", typeName: "a:roads" });
+  await source.query({
+    filter: filter.eq("name", LONG_TEXT),
+    fields: ["name", "lanes"],
+    orderBy: [{ field: "name", dir: "desc" }, { field: "lanes" }],
+    limit: 5,
+    offset: 10,
+  });
   expect(requests[0].method).toBe("POST");
-  expect(forms[0].get("cql_filter")).toContain(LONG_TEXT);
-  expect(forms[0].get("request")).toBe("GetFeature");
+  expect(requests[0].headers.get("Content-Type")).toBe("application/xml");
+  expect(requests[0].url).toBe("https://gis.test/wfs?map=a%26b");
+  const text = await requests[0].text();
+  expect(text).toMatch(
+    /^<wfs:GetFeature service="WFS" version="2.0.0" outputFormat="application\/json" count="5" startIndex="10" xmlns:wfs/,
+  );
+  expect(text).toContain('<wfs:Query typeNames="a:roads" srsName="EPSG:4326">');
+  expect(text).toContain(
+    "<wfs:PropertyName>name</wfs:PropertyName><wfs:PropertyName>lanes</wfs:PropertyName><fes:Filter",
+  );
+  expect(text).toContain(`<fes:Literal>${LONG_TEXT}</fes:Literal>`);
+  const sorted = (field: string, order: string) =>
+    `<fes:SortProperty><fes:ValueReference>${field}</fes:ValueReference><fes:SortOrder>${order}</fes:SortOrder></fes:SortProperty>`;
+  expect(text).toContain(`</fes:Filter><fes:SortBy>${sorted("name", "DESC")}${sorted("lanes", "ASC")}</fes:SortBy>`);
 });
 
 describe("an OData service", () => {
