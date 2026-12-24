@@ -30,7 +30,12 @@ beforeEach(() => {
 });
 
 /** Put a map of the places on the page and record the events it sends to the page. */
-async function placeMap(...[attributes = "", source = "places", html]: string[]): Promise<void> {
+const placeMap = (attributes = "", source = "places"): Promise<void> =>
+  placePage(
+    `<honua-exploration source="${source}"><honua-map style="${MAP_STYLE}" ${attributes}></honua-map></honua-exploration>`,
+  );
+
+async function placePage(content: string): Promise<void> {
   await page.evaluate(
     ([html, places]) => {
       const features = Object.entries(places).map(([name, coordinates], index) => ({
@@ -47,11 +52,7 @@ async function placeMap(...[attributes = "", source = "places", html]: string[])
       Object.assign(globalThis, { events });
       document.body.innerHTML = html;
     },
-    [
-      html ??
-        `<honua-exploration source="${source}"><honua-map style="${MAP_STYLE}" ${attributes}></honua-map></honua-exploration>`,
-      PLACES,
-    ] as const,
+    [content, PLACES] as const,
   );
 }
 
@@ -498,7 +499,7 @@ const [, README_PAGE] = /```html\n(<honua-exploration [\s\S]*?)```/.exec(readFil
 it("saves where the user moved the map of the page that the README shows", async () => {
   const source = /endpoint="[^"]*" source="[^"]*"/;
   expect(README_PAGE).toMatch(source);
-  await placeMap("", "places", README_PAGE.replace(source, 'source="places"'));
+  await placePage(README_PAGE.replace(source, 'source="places"'));
   await mapIsStill();
   const before = await mapView();
   await dragMap(before);

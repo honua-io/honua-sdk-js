@@ -6,6 +6,7 @@ import { computeFeaturesBBox } from "./filter.js";
 import { type HttpTransport, withSourceAccess } from "./http.js";
 import { extractFeatures, makeQueryResult } from "./protocols-result.js";
 import { createFeatureStream, createLayerStream } from "./realtime.js";
+import { isRefusal, untilCancelled } from "./server-description.js";
 import type {
   EditItemResult,
   FeatureEdits,
@@ -31,7 +32,12 @@ import { DEFAULT_CAPS, remoteCapabilities, requireCap } from "./source-capabilit
 
 const isStr = (v: unknown): v is string => typeof v === "string";
 
+/** The id field of a layer that does not say, or that keeps its description private. */
 const DEFAULT_ID_FIELD = "OBJECTID";
+
+/** Whether the edits write the id field. Nothing needs to be read for the others. */
+const namesRows = ({ adds = [], updates = [] }: FeatureEdits): boolean =>
+  updates.length > 0 || adds.some(({ id }) => id !== undefined);
 
 function resolveUpdateIds<P extends Record<string, unknown>>(
   edits: FeatureEdits<P>,
@@ -279,7 +285,10 @@ function remoteContext(url: string, transport: HttpTransport, options: RemoteOpt
   const { protocol } = options;
   const base = transport.resolveUrl(url);
   const id =
-    options.id ?? layerAddress(base)?.id ?? (base.split(/[?#]/)[0].split("/").filter(Boolean).pop() || protocol);
+    options.id ??
+    layerAddress(base)?.id ??
+    options.typeName ??
+    (base.split(/[?#]/)[0].split("/").filter(Boolean).pop() || protocol);
   const capabilities = remoteCapabilities(protocol, base, id);
   const wfsTypeName = resolveWfsTypeName(base, id, options.typeName);
   const reader = remoteReader(base, transport, options);
@@ -294,8 +303,14 @@ function remoteContext(url: string, transport: HttpTransport, options: RemoteOpt
     wfsServer: {},
     ...reader,
     readObjectIdField,
-    readIdField: async () =>
-      reader.learnedIdField() ?? (reader.isGs ? await readObjectIdField() : undefined) ?? DEFAULT_ID_FIELD,
+    readIdField: async (edits: FeatureEdits, signal?: AbortSignal): Promise<string> => {
+      const known = reader.learnedIdField();
+      if (known || !reader.isGs || !namesRows(edits)) return known ?? DEFAULT_ID_FIELD;
+      const described = untilCancelled(readObjectIdField(), signal).catch((error) => {
+        if (!isRefusal(error)) throw error;
+      });
+      return (await described) ?? DEFAULT_ID_FIELD;
+    },
     extensions: loadOnce(async () => {
       const { ogcExtensions } = await import("./ogc-extensions.js");
       return ogcExtensions({ base, getJson: reader.getJson, geometryProperty: options.geometryProperty });
@@ -366,8 +381,7 @@ export function createRemoteFeatureSource<P extends Props = Props>(
     },
     async applyEdits(input, editOpts = {}) {
       ctx.capabilities.requireEdits(input);
-      // Only an update names the field, so nothing is read for other edits.
-      const field = input.updates?.length ? await ctx.readIdField() : DEFAULT_ID_FIELD;
+      const field = await ctx.readIdField(input, editOpts.signal);
       const edits = ctx.isGs ? resolveUpdateIds(input, field) : input;
       const { postEdits } = await import("./protocols-edits.js");
       return postEdits(edits, editOpts, {

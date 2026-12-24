@@ -10,7 +10,7 @@ import { HonuaError, HonuaNetworkError, HonuaValidationError, parseRetryAfterMs 
 import { mayHoldCredential } from "./redaction.js";
 import { fetchWithinScope } from "./redirects.js";
 import { type RequestContext, readRefusal, readReply } from "./server-reply.js";
-import type { HonuaClient, HonuaOptions, HonuaSource } from "./types.js";
+import type { FeatureEdits, HonuaClient, HonuaOptions, HonuaSource } from "./types.js";
 
 /** A server that asks for a longer wait is reported to the caller instead. */
 const MAX_RETRY_WAIT_MS = 10_000;
@@ -145,8 +145,8 @@ export function clientTransport(client: HonuaClient): HttpTransport {
 
 /** How a source reaches its address, for tiles and statistics requested on its behalf. */
 export interface SourceAccess {
-  /** Attribute that holds the feature ID. */
-  readonly readIdField?: () => Promise<string>;
+  /** Attribute that holds the feature ID, for edits that write it. */
+  readonly readIdField?: (edits: FeatureEdits, signal?: AbortSignal) => Promise<string>;
   readonly transport: HttpTransport;
   readonly headers?: Readonly<Record<string, string>>;
   /** The library that the caller passed in to read this source. */

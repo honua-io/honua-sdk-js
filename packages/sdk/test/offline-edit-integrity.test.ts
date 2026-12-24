@@ -70,7 +70,7 @@ it("allows null receipt buckets only for operations without submitted rows", asy
     }),
   );
   await using client = createHonua({ fetch });
-  const source = await client.open(layerUrl, { objectIdField: "OBJECTID" });
+  const source = await client.open(layerUrl);
   await expect(source.applyEdits({ updates: [feature(7)] })).resolves.toMatchObject({
     committed: true,
     adds: [],
@@ -171,7 +171,7 @@ it("serializes overlapping flush and replay without removing a failed successor"
     return Response.json({ deleteResults: [{ objectId: id, success: id === 1 }] });
   });
   await using client = createHonua({ fetch });
-  const source = await client.open(layerUrl, { objectIdField: "OBJECTID" });
+  const source = await client.open(layerUrl);
   const load = queueFactory(client);
   const queue = load();
   queue.enqueue(source.id, { deletes: [1] });
@@ -191,7 +191,7 @@ it("sends the next batch when the one before it was removed in flight", async ()
   await using client = createHonua({ fetch });
   const load = queueFactory(client);
   const queue = load();
-  const source = await client.open(layerUrl, { objectIdField: "OBJECTID" });
+  const source = await client.open(layerUrl);
   const first = queue.enqueue(source.id, { deletes: [1] });
   const second = queue.enqueue(source.id, { deletes: [2] });
   await queue.flush(source);
@@ -206,7 +206,7 @@ it("reuses the idempotency key on retry and generates a new key after a drained 
     return Response.json({ deletes: [{ success: keys.length > 1 }] });
   });
   await using client = createHonua({ fetch });
-  const source = await client.open(layerUrl, { objectIdField: "OBJECTID" });
+  const source = await client.open(layerUrl);
   const load = queueFactory(client);
   const first = load().enqueue(source.id, { deletes: [10] });
   await load().flush(source);
@@ -311,7 +311,7 @@ it("skips batches for another source in a direct flush and preserves them for th
     return Response.json({ deleteResults: [{ success: true }] });
   });
   await using client = createHonua({ fetch });
-  const source = await client.open(layerUrl, { objectIdField: "OBJECTID" });
+  const source = await client.open(layerUrl);
   const other = await client.open(layerUrl.replace("Maui", "Other"), { id: "other-parcels" });
   const load = queueFactory(client);
   const queue = load();
@@ -340,7 +340,7 @@ it.each([layerUrl, "https://example.org/wfs/parcels"])(
         ),
     );
     await using client = createHonua({ fetch });
-    const source = await client.open(url);
+    const source = await client.open(url, { objectIdField: "OBJECTID" });
     const load = queueFactory(client);
     const batch = load().enqueue(source.id, { adds: [feature(1)] });
     await expect(load().flush(source)).rejects.toMatchObject({ code: "honua.edit.indeterminate", retryable: false });

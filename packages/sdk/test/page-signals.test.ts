@@ -143,6 +143,19 @@ it.each([
   await expect(page.nextPage?.()).rejects.toMatchObject({ status });
 });
 
+it("does not take the largest offset of a server for the end of its rows", async () => {
+  const fetch = async (input: RequestInfo | URL) => {
+    const offset = Number(new URL(String(input)).searchParams.get("offset"));
+    if (offset > 1) return Response.json({ title: "offset must not exceed 1" }, { status: 400 });
+    return Response.json({ type: "FeatureCollection", features: rows.slice(offset, offset + 1) });
+  };
+  await using client = createHonua({ fetch });
+  const source = await client.open(addresses.stac, { protocol: "stac" });
+  const second = await (await source.query({ limit: 1 })).nextPage?.();
+  expect(second?.features.map(({ id }) => id)).toEqual([2]);
+  await expect(second?.nextPage?.()).rejects.toMatchObject({ status: 400 });
+});
+
 interface LayerServer {
   readonly signal?: "top-level transfer limit" | "transfer limit under properties";
   readonly counts?: boolean;

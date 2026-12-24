@@ -2642,8 +2642,8 @@
   {
     "name": "A drawn area over 180 degrees leaves out one side of local data",
     "file": "packages/sdk/src/filter.ts",
-    "search": "[-360, 360].some((turn)",
-    "replacement": "[0].some((turn)",
+    "search": "Boolean(a && b && (compare(a, b) || compare(shapeOnGlobe(a), shapeOnGlobe(b))))",
+    "replacement": "Boolean(a && b && compare(a, b))",
     "test": {
       "file": "packages/sdk/test/antimeridian.test.ts",
       "name": "an area drawn over the antimeridian that passes 180 degrees selects the rows on both sides"
@@ -2692,7 +2692,7 @@
   {
     "name": "Layers of two servers with the same id count as one",
     "file": "packages/ui/src/context.ts",
-    "search": "this.#sourceId !== source.id || this.#data !== data",
+    "search": "this.#sourceId !== source.id || (this.#data && this.#data !== data)",
     "replacement": "this.#sourceId !== source.id",
     "test": {
       "file": "packages/ui/test/source-switch.test.ts",
@@ -2722,8 +2722,8 @@
   {
     "name": "The first edit of a layer guesses its id field",
     "file": "packages/sdk/src/feature-source.ts",
-    "search": "reader.learnedIdField() ?? (reader.isGs ? await readObjectIdField() : undefined) ?? DEFAULT_ID_FIELD",
-    "replacement": "reader.learnedIdField() ?? DEFAULT_ID_FIELD",
+    "search": "if (known || !reader.isGs || !namesRows(edits)) return",
+    "replacement": "if (known || !namesRows(edits) || edits) return",
     "test": {
       "file": "packages/sdk/test/first-edit.test.ts",
       "name": "names the row of the first edit by the id field of the layer"
@@ -2797,6 +2797,116 @@
     "test": {
       "file": "packages/ui/test/load-state.test.ts",
       "name": "finds with a new search what a lost request had hidden from the one before"
+    }
+  },
+  {
+    "name": "A created row writes its id to a guessed field",
+    "file": "packages/sdk/src/feature-source.ts",
+    "search": "updates.length > 0 || adds.some(({ id }) => id !== undefined);",
+    "replacement": "updates.length > 0 || adds.length < 0;",
+    "test": {
+      "file": "packages/sdk/test/first-edit.test.ts",
+      "name": "writes the id of a created row to the field that the layer describes"
+    }
+  },
+  {
+    "name": "A layer with a private description cannot be saved",
+    "file": "packages/sdk/src/feature-source.ts",
+    "search": "if (!isRefusal(error)) throw error;",
+    "replacement": "throw error;",
+    "test": {
+      "file": "packages/sdk/test/first-edit.test.ts",
+      "name": "saves with the usual id field when the description of a layer answers 403"
+    }
+  },
+  {
+    "name": "A cancelled edit waits for the description of its layer",
+    "file": "packages/sdk/src/feature-source.ts",
+    "search": "untilCancelled(readObjectIdField(), signal)",
+    "replacement": "untilCancelled(readObjectIdField(), signal && undefined)",
+    "test": {
+      "file": "packages/sdk/test/first-edit.test.ts",
+      "name": "ends a cancelled edit while the layer still has to describe itself"
+    }
+  },
+  {
+    "name": "The largest offset of a server counts as the end of its rows",
+    "file": "packages/sdk/src/protocols-pages.ts",
+    "search": "  !hasSentOffset &&\n",
+    "replacement": "",
+    "test": {
+      "file": "packages/sdk/test/page-signals.test.ts",
+      "name": "does not take the largest offset of a server for the end of its rows"
+    }
+  },
+  {
+    "name": "A spatial join leaves out one side of 180 degrees",
+    "file": "packages/sdk/src/spatial/join.ts",
+    "search": "!bboxesIntersect(tBox, item.bbox)",
+    "replacement": "tBox[0] > item.bbox[2] || tBox[2] < item.bbox[0]",
+    "test": {
+      "file": "packages/sdk/test/antimeridian.test.ts",
+      "name": "a spatial join counts an area over 180 degrees for the points on both sides"
+    }
+  },
+  {
+    "name": "A shape that touches 180 degrees gets a part without an area",
+    "file": "packages/sdk/src/geometry/clip.ts",
+    "search": "out.length < 3 || out.every(([lng]) => lng === splitLng)",
+    "replacement": "out.length < 3",
+    "test": {
+      "file": "packages/sdk/test/antimeridian.test.ts",
+      "name": "sends no part without an area for a drawn area that begins at 180 degrees"
+    }
+  },
+  {
+    "name": "A view wider than the world is asked for as it is",
+    "file": "packages/sdk/src/query/row-loader.ts",
+    "search": "return east - west >= 360 ? [-180, 180] : [west, east];",
+    "replacement": "return [west, east];",
+    "test": {
+      "file": "packages/sdk/test/load-modes.test.ts",
+      "name": "reads where the visible area meets the area of the query around the whole world"
+    }
+  },
+  {
+    "name": "Two layers of one WFS have the same id",
+    "file": "packages/sdk/src/feature-source.ts",
+    "search": "    options.typeName ??\n",
+    "replacement": "",
+    "test": {
+      "file": "packages/ui/test/source-switch.test.ts",
+      "name": "shows only the values of the feature itself after a switch between two layers of one WFS"
+    }
+  },
+  {
+    "name": "Rows of the application keep the values of the source before them",
+    "file": "packages/ui/src/context.ts",
+    "search": "sourceId === undefined ? this.#followed.isActive : sourceId !== this.#sourceId",
+    "replacement": "sourceId !== undefined && sourceId !== this.#sourceId",
+    "test": {
+      "file": "packages/ui/test/source-switch.test.ts",
+      "name": "shows only the values of the feature itself after a switch between two ways to show rows, a source and then a list"
+    }
+  },
+  {
+    "name": "A selection from rows without a source stays with the next source",
+    "file": "packages/ui/src/context.ts",
+    "search": "this.#sourceId !== null || this.#allFeatures.length",
+    "replacement": "this.#sourceId !== null",
+    "test": {
+      "file": "packages/ui/test/source-switch.test.ts",
+      "name": "shows only the values of the feature itself after a switch between two ways to show rows, a list and then a source"
+    }
+  },
+  {
+    "name": "The source of the first rows counts as another one",
+    "file": "packages/ui/src/context.ts",
+    "search": "(this.#data && this.#data !== data)",
+    "replacement": "this.#data !== data",
+    "test": {
+      "file": "packages/ui/test/source-switch.test.ts",
+      "name": "keeps rows and selection when the source of the first rows is attached"
     }
   }
 ]

@@ -174,6 +174,7 @@ const pageWithoutRows = <P extends Record<string, unknown>>(
 ): QueryResult<P> => makeQueryResult<P>({ ...meta, crs: requestedCrs(query) }, { features: [], truncated: false });
 
 interface EarlierPage extends Pick<PageState, "matched">, Pick<Reply, "payload"> {
+  readonly hasSentOffset: boolean;
   readonly ctx: PageContext;
 }
 
@@ -198,13 +199,15 @@ async function countBehind(
 }
 
 /**
- * Whether an items server refused the offset of a page that only a full page before it made likely. It links to its next
- * page when there is one, and has just answered the same request without the offset.
+ * Whether an items server refused the first offset that it was sent, for a page that only the full page before it made
+ * likely. Such a server knows no offset, so a next page would have had a link. One that took an offset before can
+ * refuse a larger one with rows still to come.
  */
-const isPastTheEnd = (error: unknown, { payload, matched, ctx }: EarlierPage): boolean =>
+const isPastTheEnd = (error: unknown, { payload, matched, hasSentOffset, ctx }: EarlierPage): boolean =>
   isHonuaError(error) &&
   error.status === 400 &&
   (ctx.protocol === "ogc" || ctx.protocol === "stac") &&
+  !hasSentOffset &&
   matched === undefined &&
   !isMarked(payload);
 
@@ -254,7 +257,8 @@ async function readPage<P extends Record<string, unknown>>(
 
   const next = { ...query, offset: nextOffset ?? offset + received };
   const nextState = { link, seen, track, matched, delivered: link ? delivered + received : 0 };
-  const endWhenRefused = endAt(pageWithoutRows<P>(meta, query), { payload, matched, ctx });
+  const hasSentOffset = !state.link && Boolean(query.offset);
+  const endWhenRefused = endAt(pageWithoutRows<P>(meta, query), { payload, matched, hasSentOffset, ctx });
   const nextPage = loadOnce(async () => (await readPage<P>(next, ctx, nextState).catch(endWhenRefused)).result);
   return { result: { ...result, nextPage }, total };
 }
