@@ -3,6 +3,11 @@
   "version": "1.0.0-alpha.0",
   "description": "Unified Honua Web Components and React hooks powered by one ExplorationContext store.",
   "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/honua-io/honua-sdk-js.git",
+    "directory": "packages/ui"
+  },
   "type": "module",
   "sideEffects": [
     "./dist/index.js"

@@ -19,6 +19,8 @@ jobs:
   release-please:
     if: ${{ github.ref == 'refs/heads/trunk' }}
     runs-on: ubuntu-latest
+    outputs:
+      released: ${{ steps.release.outputs.releases_created }}
     concurrency:
       group: release-please-${{ github.repository }}
       cancel-in-progress: false
@@ -48,53 +50,6 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "22.23.3"
-
-      - name: Label merged companion release pull requests Release Please left unlabeled
-        if: ${{ github.event_name == 'push' }}
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ steps.app-token.outputs.token }}
-        run: |
-          set -euo pipefail
-          read_at() {
-            gh api "repos/${GITHUB_REPOSITORY}/contents/$1?ref=$2" -H "Accept: application/vnd.github.raw"
-          }
-          manifest="$(read_at .release-please-manifest.json "${GITHUB_SHA}")"
-          for companion in "packages/create-honua-app:create-honua-app"; do
-            path="${companion%%:*}"
-            component="${companion#*:}"
-            version="$(jq -er --arg path "${path}" '.[$path]' <<<"${manifest}")"
-            tag="${component}-v${version}"
-            tag_count="$(gh api "repos/${GITHUB_REPOSITORY}/git/matching-refs/tags/${tag}" \
-              --jq "[.[] | select(.ref == \"refs/tags/${tag}\")] | length")"
-            if [[ "${tag_count}" != "0" ]]; then
-              continue
-            fi
-            candidates="$(gh pr list --repo "${GITHUB_REPOSITORY}" --state merged --base trunk \
-              --head "release-please--branches--trunk--components--${component}" --limit 20 \
-              --json number,title,author,isCrossRepository,labels,mergeCommit \
-              --jq "[.[] | select(.title == \"chore(trunk): release ${component} ${version}\"
-                and .author.login == \"app/honua-io-bot\"
-                and (.isCrossRepository | not)
-                and ([.labels[].name | select(startswith(\"autorelease:\"))] | length == 0))
-                | \"\(.number) \(.mergeCommit.oid)\"] | .[]")"
-            if [[ -z "${candidates}" ]]; then
-              continue
-            fi
-            if [[ "$(wc -l <<<"${candidates}")" != "1" ]]; then
-              echo "::warning::More than one unlabeled merged release pull request names ${tag}; none was labeled."
-              continue
-            fi
-            read -r number merge_sha <<<"${candidates}"
-            merged_version="$(read_at "${path}/package.json" "${merge_sha}" | jq -er .version)"
-            if [[ "${merged_version}" != "${version}" ]]; then
-              echo "::warning::Merged PR ${number} left ${path}/package.json at ${merged_version}, not ${version}; skipped labeling."
-              continue
-            fi
-            gh api --method POST "repos/${GITHUB_REPOSITORY}/issues/${number}/labels" \
-              -f "labels[]=autorelease: pending" >/dev/null
-            echo "::notice::Labeled merged release PR ${number} 'autorelease: pending' for ${tag}."
-          done
 
       - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5
         id: release
@@ -353,3 +308,62 @@ jobs:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
           skip-github-release: true
+
+  # Trunk owns the committed agent index, so a feature pull request cannot repair it.
+  agent-index:
+    name: Agent index
+    needs: release-please
+    if: ${{ !cancelled() && github.ref == 'refs/heads/trunk' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: agent-index
+      cancel-in-progress: false
+    permissions:
+      checks: read
+      contents: read
+      pull-requests: read
+      statuses: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: "22.23.3"
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check the links of the committed index
+        id: links
+        run: node scripts/check-agent-index.mjs
+
+      - name: Generate the index
+        id: generated
+        if: ${{ !cancelled() && (steps.links.outcome == 'failure' || needs.release-please.outputs.released == 'true') }}
+        run: |
+          npm run build
+          node scripts/check-api.mjs --index llms.txt
+
+      - name: Mint a token for the pull request
+        id: app-token
+        if: ${{ !cancelled() && steps.generated.outcome == 'success' }}
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ secrets.BOT_APP_ID }}
+          private-key: ${{ secrets.BOT_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Open the pull request with the generated index
+        if: ${{ !cancelled() && steps.app-token.outcome == 'success' }}
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          READ_TOKEN: ${{ github.token }}
+        run: bash scripts/propose-agent-index.sh

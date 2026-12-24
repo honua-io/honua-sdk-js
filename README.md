@@ -292,7 +292,7 @@ npx --package @honua/sdk honua-skills print build-a-map-app  # print a skill to 
 npx --package @honua/sdk honua-skills install  # install into .agents/skills/honua-sdk-js/
 ```
 
-Both packages contain `llms.txt`, an index of their modules, elements and skills. It is generated from the code when a package is packed. The [copy in this repository](./llms.txt) is older.
+Both packages contain `llms.txt`, an index of their modules, elements and skills. It is generated from the code when a package is packed. A release brings the [copy in this repository](./llms.txt) up to date.
 
 ---
 

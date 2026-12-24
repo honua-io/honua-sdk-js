@@ -49,10 +49,11 @@ jobs:
       - name: Binary artifact policy
         run: npm run security:binary-artifacts
 
-      - name: Verify publishable workspace tarballs
+      - name: Pack every package, build each application template and rehearse the publication
         run: |
-          npm pack --dry-run -w @honua/sdk
-          npm pack --dry-run -w @honua/ui
+          node scripts/pack-release.mjs "$RUNNER_TEMP/packed-release"
+          node scripts/test-scaffolder.mjs "$RUNNER_TEMP/packed-release"
+          node scripts/publish-release.mjs "$RUNNER_TEMP/packed-release" --dry-run
 
   browser:
     name: Real browser

@@ -1,0 +1,32 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "id": 1,
+      "properties": { "name": "Civic center service zone", "status": "Monitoring", "category": "Operations" },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[-157.866, 21.302], [-157.856, 21.302], [-157.856, 21.311], [-157.866, 21.311], [-157.866, 21.302]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": 2,
+      "properties": { "name": "Harbor response district", "status": "Field review", "category": "Maritime" },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[-157.891, 21.294], [-157.879, 21.294], [-157.879, 21.304], [-157.891, 21.304], [-157.891, 21.294]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": 3,
+      "properties": { "name": "Kakaako utility corridor", "status": "Ready", "category": "Infrastructure" },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[-157.87, 21.286], [-157.856, 21.286], [-157.856, 21.296], [-157.87, 21.296], [-157.87, 21.286]]]
+      }
+    }
+  ]
+}

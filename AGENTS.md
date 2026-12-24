@@ -53,7 +53,7 @@ whole workflow. Release-lineage, drift and network gates (`test:conformance`, pl
   do not regenerate them in a PR; trunk does. CONTRIBUTING.md "What a feature PR should contain".
 - **A size ceiling**: change every file that holds it (CONTRIBUTING.md "Keeping a PR mergeable").
 - **Package layout or entrypoints**: docs/split-packages.md, `scripts/prepare-split-packages.mjs`. MapLibre peer:
-  docs/maplibre-runtime.md. Scaffold: docs/create-honua-app.md.
+  docs/maplibre-runtime.md. Scaffold: packages/create-honua-app/README.md.
 
 ## Issues and PRs
 - The required `PR Issue Disposition` check (`scripts/check-pr-issue-disposition.mjs`) fails a PR
