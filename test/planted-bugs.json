@@ -1671,7 +1671,7 @@
   },
   {
     "name": "A swipe leaves out the part of a line up to the divider",
-    "file": "packages/sdk/src/geometry/index.ts",
+    "file": "packages/sdk/src/geometry/clip.ts",
     "search": "if (previous && isInside(previous) !== isInside(position)) part.push(",
     "replacement": "if (previous && isInside(previous) && !isInside(position) && !part.length) part.push(",
     "test": {
@@ -2607,6 +2607,76 @@
     "test": {
       "file": "packages/sdk/test/text-search.test.ts",
       "name": "reads a long run of digits that is no number at once"
+    }
+  },
+  {
+    "name": "A server is asked for a box beyond 180 degrees",
+    "file": "packages/sdk/src/query/on-globe.ts",
+    "search": "if (!reachesOver180(bbox)) return bbox;",
+    "replacement": "if (bbox.length) return bbox;",
+    "test": {
+      "file": "packages/sdk/test/antimeridian.test.ts",
+      "name": "a request over wfs names longitudes that every server takes for a box that passes 180 degrees"
+    }
+  },
+  {
+    "name": "The totals of a server are asked for a box beyond 180 degrees",
+    "file": "packages/sdk/src/analytics/provider.ts",
+    "search": "onGlobe(buildScopeQuery(request))",
+    "replacement": "buildScopeQuery(request)",
+    "test": {
+      "file": "packages/sdk/test/antimeridian.test.ts",
+      "name": "a request over geoservices names longitudes that every server takes for a box that passes 180 degrees"
+    }
+  },
+  {
+    "name": "A server is asked for a drawn area beyond 180 degrees",
+    "file": "packages/sdk/src/query/on-globe.ts",
+    "search": "if (!box || !reachesOver180(box)) return shape;",
+    "replacement": "if (!box || shape.type) return shape;",
+    "test": {
+      "file": "packages/sdk/test/antimeridian.test.ts",
+      "name": "cuts a drawn area at 180 degrees for a server"
+    }
+  },
+  {
+    "name": "A drawn area over 180 degrees leaves out one side of local data",
+    "file": "packages/sdk/src/filter.ts",
+    "search": "[-360, 360].some((turn)",
+    "replacement": "[0].some((turn)",
+    "test": {
+      "file": "packages/sdk/test/antimeridian.test.ts",
+      "name": "an area drawn over the antimeridian that passes 180 degrees selects the rows on both sides"
+    }
+  },
+  {
+    "name": "A view on the other side of 180 degrees misses the area of its query",
+    "file": "packages/sdk/src/query/row-loader.ts",
+    "search": "[-360, 0, 360]",
+    "replacement": "[0]",
+    "test": {
+      "file": "packages/sdk/test/load-modes.test.ts",
+      "name": "reads where the visible area meets the area of the query on the other side of 180 degrees"
+    }
+  },
+  {
+    "name": "A gRPC count is asked for a box beyond 180 degrees",
+    "file": "packages/sdk/src/grpc-web/query.ts",
+    "search": "sumParts(splitMatches(onGlobe(query), \"grpc\")",
+    "replacement": "sumParts(splitMatches(query, \"grpc\")",
+    "test": {
+      "file": "packages/sdk/test/grpc-query.test.ts",
+      "name": "asks for a box that passes 180 degrees with longitudes that the server takes"
+    }
+  },
+  {
+    "name": "The rows in view are only those on one side of 180 degrees",
+    "file": "packages/ui/src/context-aggregation.ts",
+    "search": "bboxesIntersect(b, extent)",
+    "replacement": "!(b[2] < extent[0] || b[0] > extent[2] || b[3] < extent[1] || b[1] > extent[3])",
+    "test": {
+      "file": "packages/ui/test/load-state.test.ts",
+      "name": "counts the rows in view and in a drawn area on both sides of 180 degrees"
     }
   }
 ]

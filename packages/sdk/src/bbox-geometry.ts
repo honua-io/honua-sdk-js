@@ -22,6 +22,24 @@ const canBeInDegrees = ([west, south, east, north]: Sides): boolean =>
   Math.abs(west + east) / 2 <= 360 &&
   Math.max(Math.abs(south), Math.abs(north)) <= 90;
 
+/** Whether a box in degrees has a side beyond 180° of longitude, as the area of a map over the Pacific has. */
+export function reachesOver180(bbox: BBox): boolean {
+  const box = flatBBox(bbox);
+  return canBeInDegrees(box) && (Math.min(box[0], box[2]) < -180 || Math.max(box[0], box[2]) > 180);
+}
+
+const turnPositions = <T>(positions: T, degrees: number): T =>
+  (positions as readonly unknown[]).map((one, index) =>
+    Array.isArray(one) ? turnPositions(one, degrees) : index === 0 ? Number(one) + degrees : one,
+  ) as T;
+
+/** The same shape with other longitudes. A turn of 360 degrees leaves it at the same place on the globe. */
+export function turnGeometry<G extends Geometry>(geometry: G, degrees: number): G {
+  if (geometry.type === "GeometryCollection")
+    return { ...geometry, geometries: geometry.geometries.map((part) => turnGeometry(part, degrees)) };
+  return { ...geometry, coordinates: turnPositions(geometry.coordinates, degrees) };
+}
+
 /** The sides of a box, and those of the same box once around the world when it reaches over 180° of longitude. */
 export function boxesAround(bbox: BBox): Sides[] {
   const box = flatBBox(bbox);

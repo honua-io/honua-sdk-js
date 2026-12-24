@@ -54,19 +54,24 @@ export function lonLatExtent(metadata: SourceMetadata | null): BBox | null {
   return bbox && (crs ? isLonLat(crs) : fitsDegrees(bbox)) ? flatBBox(bbox) : null;
 }
 
-/** A view that reaches over the edge of the world reads the full width, so no row on the other side is missed. */
-function withinWorld([west, south, east, north]: BBox): BBox {
-  const crossesEdge = west < -180 || east > 180;
-  return [crossesEdge ? -180 : west, Math.max(-90, south), crossesEdge ? 180 : east, Math.min(90, north)];
-}
-
-/** The part of the visible area inside the query's own area, or null when they do not touch. */
+/**
+ * The part of the visible area inside the query's own area, or null when they do not touch. Both are on one line of
+ * longitudes, on which the own area comes back with every turn around the world.
+ */
 function overlap(area: BBox, own: BBox | undefined): BBox | null {
-  if (!own) return area;
-  const [ownWest, ownSouth, ownEast, ownNorth] = flatBBox(own);
-  const [west, south] = [Math.max(area[0], ownWest), Math.max(area[1], ownSouth)];
-  const [east, north] = [Math.min(area[2], ownEast), Math.min(area[3], ownNorth)];
-  return west <= east && south <= north ? [west, south, east, north] : null;
+  const [west, south, areaEast, north] = [area[0], Math.max(-90, area[1]), area[2], Math.min(90, area[3])];
+  if (!own) return [west, south, areaEast, north];
+  const east = areaEast < west ? areaEast + 360 : areaEast;
+  const [ownWest, ownSouth, side, ownNorth] = flatBBox(own);
+  const ownEast = side < ownWest ? side + 360 : side;
+  const [lower, upper] = [Math.max(south, ownSouth), Math.min(north, ownNorth)];
+  const parts = [-360, 0, 360]
+    .map((turn) => [Math.max(west, ownWest + turn), Math.min(east, ownEast + turn)])
+    .filter(([from, to]) => from <= to);
+  if (!parts.length || lower > upper) return null;
+  // Two parts are no box, and the own area holds them both.
+  const [from, to] = parts.length === 1 ? parts[0] : [ownWest, side];
+  return [from, lower, to, upper];
 }
 
 async function countOf(source: HonuaSource<any>, query: HonuaQuery, signal?: AbortSignal): Promise<number | null> {
@@ -117,7 +122,7 @@ async function readVisibleArea<P extends Record<string, unknown>>(
   area: BBox,
 ): Promise<LoadedFeatures<P>> {
   const { source, query, signal, countRows } = reader;
-  const bbox = overlap(withinWorld(area), query.bbox);
+  const bbox = overlap(area, query.bbox);
   const areaQuery = { ...query, limit: query.limit ?? VISIBLE_AREA_ROW_LIMIT, ...(bbox && { bbox }) };
   const readNothing = async () => ({ ...(await source.query({ ...query, limit: 0 }, { signal })), truncated: false });
   const [rows, rowsTotal] = await Promise.all([

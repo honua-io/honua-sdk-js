@@ -1,4 +1,5 @@
 import type { BBox } from "geojson";
+import { bboxesIntersect } from "../bbox-geometry.js";
 import { HonuaValidationError, assertNotAborted } from "../errors.js";
 import { type HttpTransport, clientTransport } from "../http.js";
 import { parseBody, readReply, readReplyText, rejectFailure } from "../server-reply.js";
@@ -22,24 +23,6 @@ function normalizeBBox2D(raw: readonly unknown[]): readonly [number, number, num
     return [Number(raw[0]), Number(raw[1]), Number(raw[2]), Number(raw[3])];
   }
   return undefined;
-}
-
-/** A box whose west side is east of its east side crosses the 180th meridian and covers two ranges. */
-const longitudes = (west: number, east: number): readonly (readonly [number, number])[] =>
-  west <= east
-    ? [[west, east]]
-    : [
-        [west, 180],
-        [-180, east],
-      ];
-
-function bboxesOverlap(a: BBox, b: BBox): boolean {
-  const a2 = normalizeBBox2D(a);
-  const b2 = normalizeBBox2D(b);
-  if (!a2 || !b2) return true;
-  if (a2[3] < b2[1] || a2[1] > b2[3]) return false;
-  const others = longitudes(b2[0], b2[2]);
-  return longitudes(a2[0], a2[2]).some(([west, east]) => others.some((other) => west <= other[1] && east >= other[0]));
 }
 
 function extractNodeBBox(doc: Record<string, unknown>): BBox | undefined {
@@ -135,7 +118,7 @@ async function walkStacCatalog(
   state.visited.add(url);
   const { doc, finalUrl } = await fetchStacNode(state, url);
   const { summary, collectionId } = buildNodeSummary(doc, finalUrl, ctx.parentCollectionId);
-  if (state.options.bbox && summary.bbox && !bboxesOverlap(state.options.bbox, summary.bbox)) return null;
+  if (state.options.bbox && summary.bbox && !bboxesIntersect(state.options.bbox, summary.bbox)) return null;
 
   state.allAssets.push(...summary.assets);
   if (summary.type === "Collection") state.collections.push(summary);

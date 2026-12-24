@@ -1,5 +1,5 @@
 import type { BBox, Feature, Geometry, Position } from "geojson";
-import { sidesMeet } from "./bbox-geometry.js";
+import { reachesOver180, sidesMeet, turnGeometry } from "./bbox-geometry.js";
 import { compareCells, isSameValue } from "./cell-value.js";
 import { type Answer, joinAnswers, opposite } from "./sql-answer.js";
 import type { FilterExpr, FilterValue } from "./types.js";
@@ -470,8 +470,25 @@ function atomicGeometryIntersects(a: Geometry, b: Geometry): boolean {
   return true;
 }
 
-export function geometryIntersects(a: Geometry | null | undefined, b: Geometry | null | undefined): boolean {
-  if (!a || !b) return false;
+type MaybeGeometry = Geometry | null | undefined;
+
+/** Compare two shapes, and once around the world to each side when one of them reaches over 180° of longitude. */
+const onGlobe =
+  (compare: (a: Geometry, b: Geometry) => boolean) =>
+  (a: MaybeGeometry, b: MaybeGeometry): boolean => {
+    if (!a || !b) return false;
+    if (compare(a, b)) return true;
+    const reachesOver = [a, b].some((shape) => {
+      const box = computeGeometryBBox(shape);
+      return box !== null && reachesOver180(box);
+    });
+    return reachesOver && [-360, 360].some((turn) => compare(turnGeometry(a, turn), b));
+  };
+
+export const geometryIntersects = onGlobe(intersectsFlat);
+export const geometryWithin = onGlobe(isWithinFlat);
+
+function intersectsFlat(a: Geometry, b: Geometry): boolean {
   const ba = computeGeometryBBox(a);
   const bb = computeGeometryBBox(b);
   if (!ba || !bb || !sidesMeet(ba, bb)) return false;
@@ -615,8 +632,7 @@ function atomicGeometryWithin(inner: Geometry, outer: Geometry): boolean {
   return false;
 }
 
-export function geometryWithin(inner: Geometry | null | undefined, outer: Geometry | null | undefined): boolean {
-  if (!inner || !outer) return false;
+function isWithinFlat(inner: Geometry, outer: Geometry): boolean {
   const bi = computeGeometryBBox(inner);
   const bo = computeGeometryBBox(outer);
   if (!bi || !bo || !bboxContains(bo, bi)) return false;

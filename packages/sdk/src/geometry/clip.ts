@@ -1,0 +1,89 @@
+import type { Feature, Geometry, Position } from "geojson";
+
+/** Where the straight line between two positions crosses a longitude. */
+function crossing([startLng, startLat]: Position, [endLng, endLat]: Position, lng: number): Position {
+  const width = endLng - startLng;
+  return Math.abs(width) < 1e-12 ? [lng, startLat] : [lng, startLat + ((lng - startLng) / width) * (endLat - startLat)];
+}
+
+function clipRingByHalfPlane(ring: readonly Position[], splitLng: number, side: "left" | "right"): Position[] {
+  if (ring.length < 3) return [];
+  const inside = (p: Position) => (side === "left" ? p[0] <= splitLng : p[0] >= splitLng);
+  const out: Position[] = [];
+  for (let i = 0; i < ring.length; i += 1) {
+    const curr = ring[i];
+    const prev = ring[(i + ring.length - 1) % ring.length];
+    const ci = inside(curr);
+    const pi = inside(prev);
+    if (ci) {
+      if (!pi) out.push(crossing(prev, curr, splitLng));
+      out.push(curr);
+    } else if (pi) out.push(crossing(prev, curr, splitLng));
+  }
+  if (out.length < 3) return [];
+  if (out[0][0] !== out[out.length - 1][0] || out[0][1] !== out[out.length - 1][1]) out.push([out[0][0], out[0][1]]);
+  return out;
+}
+
+export type Side = "left" | "right";
+
+/** The parts of a line on one side, cut where the line crosses the split. */
+function clipLine(line: readonly Position[], splitLng: number, side: Side): Position[][] {
+  const isInside = ([lng]: Position) => (side === "left" ? lng <= splitLng : lng >= splitLng);
+  const parts: Position[][] = [];
+  let part: Position[] = [];
+  line.forEach((position, index) => {
+    const previous = line[index - 1];
+    if (previous && isInside(previous) !== isInside(position)) part.push(crossing(previous, position, splitLng));
+    if (isInside(position)) part.push(position);
+    else {
+      parts.push(part);
+      part = [];
+    }
+  });
+  // A line that only touches the split has no part there, and one along the split belongs to the left side.
+  const isPart = (one: Position[]) =>
+    one.some(([lng, lat]) => lng !== splitLng || (side === "left" && lat !== one[0][1]));
+  return [...parts, part].filter((one) => one.length > 1 && isPart(one));
+}
+
+/** The part of a shape on one side of a longitude, or null when it has none. */
+export function clipGeometry(geometry: Geometry, splitLng: number, side: Side): Geometry | null {
+  const isInside = ([lng]: Position) => (side === "left" ? lng <= splitLng : lng > splitLng);
+  const clipPolygon = (rings: readonly Position[][]) =>
+    rings.map((ring) => clipRingByHalfPlane(ring, splitLng, side)).filter((ring) => ring.length >= 4);
+  switch (geometry.type) {
+    case "Point":
+      return isInside(geometry.coordinates) ? geometry : null;
+    case "MultiPoint": {
+      const coordinates = geometry.coordinates.filter(isInside);
+      return coordinates.length ? { type: "MultiPoint", coordinates } : null;
+    }
+    case "LineString":
+    case "MultiLineString": {
+      const lines = geometry.type === "LineString" ? [geometry.coordinates] : geometry.coordinates;
+      const coordinates = lines.flatMap((line) => clipLine(line, splitLng, side));
+      if (coordinates.length === 1) return { type: "LineString", coordinates: coordinates[0] };
+      return coordinates.length ? { type: "MultiLineString", coordinates } : null;
+    }
+    case "Polygon": {
+      const coordinates = clipPolygon(geometry.coordinates);
+      return coordinates.length ? { type: "Polygon", coordinates } : null;
+    }
+    case "MultiPolygon": {
+      const coordinates = geometry.coordinates.map(clipPolygon).filter((rings) => rings.length > 0);
+      return coordinates.length ? { type: "MultiPolygon", coordinates } : null;
+    }
+    case "GeometryCollection": {
+      const parts = geometry.geometries.flatMap((part) => clipGeometry(part, splitLng, side) ?? []);
+      return parts.length ? { type: "GeometryCollection", geometries: parts } : null;
+    }
+  }
+}
+
+/** The part of every feature on one side of a longitude. */
+export const clipFeaturesByLng = (features: readonly Feature[], splitLng: number, side: Side): Feature[] =>
+  features.flatMap((feature) => {
+    const geometry = feature.geometry && clipGeometry(feature.geometry, splitLng, side);
+    return geometry ? [{ ...feature, geometry }] : [];
+  });

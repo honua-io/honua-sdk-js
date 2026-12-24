@@ -11,6 +11,7 @@ import { firstCount, isMarked, linkHrefs, matchedRows, moreRowsRemain, nextPageH
 import { loadOnce, trackPages } from "./page-tracker.js";
 import { extractFeatures, makeQueryResult } from "./protocols-result.js";
 import { type QueryContext, buildQueryUrl } from "./protocols.js";
+import { onGlobe } from "./query/on-globe.js";
 import { everyMatch, requirePageBounds } from "./query/page-bounds.js";
 import type { HonuaQuery, MatchingExtent, QueryResult, SourceProtocol } from "./types.js";
 import { HITS_ONLY, type WfsServer, buildWfsRequest, parseCount } from "./wfs-query.js";
@@ -235,11 +236,14 @@ async function readPage<P extends Record<string, unknown>>(
 
 export async function readQuery<P extends Record<string, unknown>>(query: HonuaQuery, ctx: PageContext) {
   requirePageBounds(query);
-  return readPartPages<P>(splitLongList(query, ctx.protocol), async (part) => (await readPage<P>(part, ctx)).result);
+  return readPartPages<P>(
+    splitLongList(onGlobe(query), ctx.protocol),
+    async (part) => (await readPage<P>(part, ctx)).result,
+  );
 }
 
 export const readCount = (query: HonuaQuery, ctx: PageContext): Promise<number> =>
-  sumParts(splitMatches(query, ctx.protocol), (part) => countRows(part, ctx));
+  sumParts(splitMatches(onGlobe(query), ctx.protocol), (part) => countRows(part, ctx));
 
 async function countRows(query: HonuaQuery, ctx: PageContext): Promise<number> {
   const { result, total } = await readPage(query, ctx, { countOnly: true });
@@ -285,7 +289,7 @@ async function extentOfRows(query: HonuaQuery, ctx: PageContext): Promise<Matchi
 }
 
 export async function readExtent(query: HonuaQuery, ctx: PageContext): Promise<MatchingExtent | null> {
-  const [matches] = splitMatches(query, ctx.protocol);
+  const [matches] = splitMatches(onGlobe(query), ctx.protocol);
   const answer = ctx.protocol === "geoservices" ? await askExtent(matches, ctx) : undefined;
   return answer === undefined ? extentOfRows(query, ctx) : answer;
 }

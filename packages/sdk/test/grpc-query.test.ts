@@ -100,3 +100,15 @@ describe("a reply that claims success but is not gRPC-Web", () => {
     await expect(refusal).rejects.toThrow(explanation);
   });
 });
+
+it("asks for a box that passes 180 degrees with longitudes that the server takes", async () => {
+  const { source, requests } = openGrpcLayer(() => ({ count: 0n }));
+  for (const bbox of [[170, -20, 190, -10] as const, [170, -20, -170, -10] as const]) {
+    await source.query({ bbox: [...bbox] });
+    await source.count({ bbox: [...bbox] });
+    await source.extent({ bbox: [...bbox] });
+  }
+  const areas = requests.map(({ spatialFilter }) => spatialFilter);
+  expect(areas).toHaveLength(6);
+  expect(areas.slice(0, 3)).toEqual(areas.slice(3));
+});
