@@ -2438,5 +2438,15 @@
       "file": "packages/sdk/test/text-search.test.ts",
       "name": "takes a field with some whole numbers that are too long for a number for a number field"
     }
+  },
+  {
+    "name": "A search over WFS tells upper from lower case",
+    "file": "packages/sdk/src/fes-filter.ts",
+    "search": "%`, \"false\");",
+    "replacement": "%`, \"true\");",
+    "test": {
+      "file": "packages/sdk/test/wfs-filters.test.ts",
+      "name": "in the filter language of the standard"
+    }
   }
 ]
