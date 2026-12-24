@@ -72,6 +72,8 @@ interface LegendBuildCtx {
   readonly scopeFeatures: readonly QueryFeature[];
   readonly opts: LegendModelOptions;
   readonly theme: MapTheme;
+  /** The unit as it follows a number. */
+  readonly unit: string;
   readonly fb: (v: number) => string;
   readonly fs: (f: string) => string;
 }
@@ -97,8 +99,7 @@ function countChoroplethBins(
 
 function makeNoDataItem(
   ctx: LegendBuildCtx,
-  field: string,
-  meta: { readonly fl: string; readonly count: number; readonly explicitColor?: string; readonly expr?: FilterExpr },
+  meta: { readonly fl: string; readonly count: number; readonly explicitColor?: string; readonly expr: FilterExpr },
 ): LegendInteractiveItem {
   const filterLabel = `${meta.fl}: No data`;
   return {
@@ -107,10 +108,35 @@ function makeNoDataItem(
     color: resolveNullColor(meta.explicitColor, ctx.theme),
     count: meta.count,
     active: ctx.opts.activeClause?.label === filterLabel,
-    expr: meta.expr ?? filter.isNull(field),
+    expr: meta.expr,
     filterLabel,
     kind: "nodata",
   };
+}
+
+/** Short numbers for the breaks, or all their digits when short ones would make two breaks look the same. */
+function classTicks(breaks: readonly number[]): (value: number) => string {
+  const isShortEnough = new Set(breaks.map(formatTick)).size === breaks.length;
+  return isShortEnough ? formatTick : (value) => value.toLocaleString("en-US", { maximumFractionDigits: 15 });
+}
+
+/** The limits of a class. The first class has no lower one, and the last class no upper one. */
+type ClassLimits = readonly [lower: number | undefined, upper: number | undefined];
+
+function classLabel([lower, upper]: ClassLimits, tick: (value: number) => string): string {
+  if (lower === undefined) return `< ${tick(upper!)}`;
+  return upper === undefined ? `≥ ${tick(lower)}` : `${tick(lower)} – ${tick(upper)}`;
+}
+
+function classFilter(
+  { field, normalizeBy }: Extract<VisualizationPreset, { kind: "choropleth" }>,
+  [lower, upper]: ClassLimits,
+): FilterExpr {
+  const bounds = [
+    ...(lower === undefined ? [] : [filter.gte(field, lower, normalizeBy)]),
+    ...(upper === undefined ? [] : [filter.lt(field, upper, normalizeBy)]),
+  ];
+  return bounds.length === 1 ? bounds[0] : filter.and(...bounds);
 }
 
 function buildChoroplethItems(
@@ -123,14 +149,10 @@ function buildChoroplethItems(
   const sp = samplePalette(pal, br.length + 1);
   const { counts, nulls } = countChoroplethBins(ctx.scopeFeatures, field, { breaks: br, normalizeBy });
   const fl = formatLabel(field);
+  const tick = classTicks(br);
   const items: LegendInteractiveItem[] = (br.length ? counts : []).map((count, i) => {
-    const [lo, hi] = [i ? br[i - 1] : null, i < br.length ? br[i] : null];
-    const [label, expr] =
-      lo === null && hi !== null
-        ? ([`< ${ctx.fb(hi)}`, filter.lt(field, hi)] as const)
-        : lo !== null && hi !== null
-          ? ([`${formatTick(lo)} – ${ctx.fb(hi)}`, filter.and(filter.gte(field, lo), filter.lt(field, hi))] as const)
-          : ([`≥ ${ctx.fb(lo ?? 0)}`, filter.gte(field, lo ?? 0)] as const);
+    const limits: ClassLimits = [br[i - 1], br[i]];
+    const label = `${classLabel(limits, tick)}${ctx.unit}`;
     const filterLabel = `${fl}: ${label}`;
     return {
       key: `bin:${i}`,
@@ -138,11 +160,14 @@ function buildChoroplethItems(
       color: sp[i] ?? sp[sp.length - 1],
       count,
       active: ctx.opts.activeClause?.label === filterLabel,
-      expr,
+      expr: classFilter(viz, limits),
       filterLabel,
     };
   });
-  if (nulls) items.push(makeNoDataItem(ctx, field, { fl, count: nulls, explicitColor: viz.nullColor }));
+  const expr = normalizeBy
+    ? filter.or(filter.isNull(field), filter.isNull(normalizeBy), filter.lte(normalizeBy, 0))
+    : filter.isNull(field);
+  if (nulls) items.push(makeNoDataItem(ctx, { fl, count: nulls, explicitColor: viz.nullColor, expr }));
   const cls = viz.classification && viz.classification !== "manual" ? ` · ${formatLabel(viz.classification)}` : "";
   return { subtitle: `${ctx.fs(field)}${cls}`, items };
 }
@@ -209,7 +234,7 @@ function buildCategoricalItems(ctx: LegendBuildCtx): { subtitle: string; items: 
   if (g.unknown) {
     const { count, storedValues } = g.unknown;
     const explicitColor = cat?.nullColor ?? ext?.nullColor;
-    items.push(makeNoDataItem(ctx, field, { fl, count, explicitColor, expr: storedValueFilter(field, storedValues) }));
+    items.push(makeNoDataItem(ctx, { fl, count, explicitColor, expr: storedValueFilter(field, storedValues) }));
   }
   return { subtitle: ext ? `${ctx.fs(field)} · 3D Extrusion` : ctx.fs(field), items };
 }
@@ -275,6 +300,7 @@ function createLegendBuildCtx(
     scopeFeatures,
     opts,
     theme,
+    unit: uSfx,
     fb: (v) => `${formatTick(v)}${uSfx}`,
     fs: (f) => {
       const l = formatLabel(f);

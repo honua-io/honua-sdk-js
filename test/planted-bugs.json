@@ -522,8 +522,8 @@
   {
     "name": "A map without its basemap stays empty",
     "file": "packages/ui/src/elements/map-gl.ts",
-    "search": "    on(\"error\", () => this.#handleMapError(map));\n",
-    "replacement": "    on(\"failure\", () => this.#handleMapError(map));\n",
+    "search": "on(\"error\", (event) => {",
+    "replacement": "on(\"failure\", (event) => {",
     "test": {
       "file": "packages/ui/test/browser/map.browser.ts",
       "name": "keeps the features when its basemap cannot be loaded"
@@ -632,8 +632,8 @@
   {
     "name": "Only one text of an instant has a color",
     "file": "packages/sdk/src/cartography/color.ts",
-    "search": "for (const value of group.storedValues) colorMap[`${value}`] = color;",
-    "replacement": "colorMap[key] = color;",
+    "search": "for (const value of storedValues) colorMap[`${value}`] = color;",
+    "replacement": "colorMap[`${storedValues[0]}`] = color;",
     "test": {
       "file": "packages/sdk/test/stored-values.test.ts",
       "name": "gives every text of one instant the color of its legend entry"
@@ -1137,6 +1137,146 @@
     "test": {
       "file": "packages/sdk/test/unencrypted-http.test.ts",
       "name": "unencrypted HTTP to another host is refused before the application is asked for a token"
+    }
+  },
+  {
+    "name": "A mounted map keeps only the number at the start of an id",
+    "file": "packages/sdk/src/drawn-feature.ts",
+    "search": "{ [DRAWN_ID]: feature.id })",
+    "replacement": "{ [DRAWN_ID]: Number.parseInt(`${feature.id}`, 10) || 0 })",
+    "test": {
+      "file": "packages/ui/test/browser/feature-ids.browser.ts",
+      "name": "the id that a mounted map reports is the id of the row from OData"
+    }
+  },
+  {
+    "name": "A mounted map draws rows without their ids",
+    "file": "packages/sdk/src/mount.ts",
+    "search": "const drawable = { ...rows, features: rows.features.map(toDrawnFeature) };",
+    "replacement": "const drawable = { ...rows, features: rows.features.map((row) => ({ ...toDrawnFeature(row), properties: row.properties })) };",
+    "test": {
+      "file": "packages/ui/test/browser/feature-ids.browser.ts",
+      "name": "the id that a mounted map reports is the id of the row from rows in memory"
+    }
+  },
+  {
+    "name": "The property that carries an id is shown in the popup",
+    "file": "packages/sdk/src/drawn-feature.ts",
+    "search": "  return Object.assign(drawn, { id, properties });",
+    "replacement": "  return Object.assign(drawn, { id, properties: { ...properties, [DRAWN_ID]: id } });",
+    "test": {
+      "file": "packages/ui/test/browser/feature-ids.browser.ts",
+      "name": "shows and reports only the properties that the row has"
+    }
+  },
+  {
+    "name": "Choosing Daylight brings back the basemap of the page",
+    "file": "packages/ui/src/context.ts",
+    "search": "hasChosenBasemap: true });",
+    "replacement": "hasChosenBasemap: next !== \"daylight\" });",
+    "test": {
+      "file": "packages/ui/test/browser/basemap-choice.browser.ts",
+      "name": "draws the basemap that a person chooses, with the theme dark and the map attributes 'basemap=\"paper\"'"
+    }
+  },
+  {
+    "name": "The switcher marks a basemap that the map does not draw",
+    "file": "packages/ui/src/elements/basemap-switcher.ts",
+    "search": "snapshot.hasChosenBasemap ? snapshot.basemap : themeBasemap(this)",
+    "replacement": "snapshot.hasChosenBasemap ? themeBasemap(this) : snapshot.basemap",
+    "test": {
+      "file": "packages/ui/test/browser/basemap-choice.browser.ts",
+      "name": "follows the theme until a basemap is chosen"
+    }
+  },
+  {
+    "name": "A map without the data of its last basemap refuses the next one",
+    "file": "packages/ui/src/elements/map-gl.ts",
+    "search": "if (!event?.sourceId) this.#handleMapError(map);",
+    "replacement": "this.#handleMapError(map);",
+    "test": {
+      "file": "packages/ui/test/browser/basemap-choice.browser.ts",
+      "name": "draws the chosen basemap when the data of the one before it fails in the meantime"
+    }
+  },
+  {
+    "name": "A shared link forgets that Daylight was chosen",
+    "file": "packages/ui/src/elements/exploration.ts",
+    "search": "if (snap.hasChosenBasemap) params",
+    "replacement": "if (snap.basemap !== \"daylight\") params",
+    "test": {
+      "file": "packages/ui/test/browser/basemap-choice.browser.ts",
+      "name": "opens a shared link with the basemap that was chosen"
+    }
+  },
+  {
+    "name": "The default palette has fewer colors than categories",
+    "file": "packages/sdk/src/style.ts",
+    "search": "\"#8c6d1f\", \"#9966ff\", \"#882255\"]",
+    "replacement": "\"#8c6d1f\"]",
+    "test": {
+      "file": "packages/ui/test/browser/map-classes.browser.ts",
+      "name": "categories have the same color on the map, in the legend and in the chart, and each its own"
+    }
+  },
+  {
+    "name": "A mounted map gives a color of the palette to a second category",
+    "file": "packages/sdk/src/mount.ts",
+    "search": "Math.min(maxCategories, pal.length));\n    const departed = isFull ? listed.find((name) => !counts.has(name)) : undefined;\n    if (isFull && departed === undefined) break;\n    const color = departed === undefined ? pal[listed.length]",
+    "replacement": "maxCategories);\n    const departed = isFull ? listed.find((name) => !counts.has(name)) : undefined;\n    if (isFull && departed === undefined) break;\n    const color = departed === undefined ? pal[listed.length % pal.length]",
+    "test": {
+      "file": "packages/ui/test/browser/map-classes.browser.ts",
+      "name": "categories share the color of the others when the palette has no more"
+    }
+  },
+  {
+    "name": "A dashboard gives a color that the page chose to a second category",
+    "file": "packages/ui/src/context.ts",
+    "search": "unusedColors(colors, Object.values(known))[0]",
+    "replacement": "unusedColors(colors, [])[Object.keys(known).length]",
+    "test": {
+      "file": "packages/ui/test/browser/map-classes.browser.ts",
+      "name": "categories have the same colors in every widget with one color that is in the palette"
+    }
+  },
+  {
+    "name": "Class breaks always have three digits",
+    "file": "packages/sdk/src/style.ts",
+    "search": "if (partsAlike && Math.abs(rounded - limit) <= tolerance) return rounded;",
+    "replacement": "if (partsAlike || rounded) return rounded;",
+    "test": {
+      "file": "packages/ui/test/browser/map-classes.browser.ts",
+      "name": "classes of values that are close together each have as many places on a mounted map"
+    }
+  },
+  {
+    "name": "The legend shortens different class breaks to the same number",
+    "file": "packages/sdk/src/cartography/legend-model.ts",
+    "search": "return isShortEnough ? formatTick :",
+    "replacement": "return isShortEnough || breaks.length ? formatTick :",
+    "test": {
+      "file": "packages/ui/test/browser/map-classes.browser.ts",
+      "name": "classes of values that are close together have names of their own in the legend, with the number of places that the map draws"
+    }
+  },
+  {
+    "name": "A legend class of a divided field filters the undivided one",
+    "file": "packages/sdk/src/cartography/legend-model.ts",
+    "search": "filter.gte(field, lower, normalizeBy)",
+    "replacement": "filter.gte(field, lower)",
+    "test": {
+      "file": "packages/ui/test/browser/map-classes.browser.ts",
+      "name": "filters the places of the legend class that is clicked when the map divides one field by another"
+    }
+  },
+  {
+    "name": "A comparison per another field accepts rows without any of it",
+    "file": "packages/sdk/src/filter.ts",
+    "search": "if (!(Number(divisor) > 0)) return false;",
+    "replacement": "",
+    "test": {
+      "file": "packages/sdk/test/filter.test.ts",
+      "name": "selects the same rows for lt of one field per another"
     }
   }
 ]

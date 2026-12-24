@@ -180,7 +180,7 @@ describe("@honua/sdk cartographic visualization presets", () => {
     expect(resolvePalette("blue-neutral-rust")).toEqual(HONUA_PALETTES["blue-neutral-rust"]);
     expect(resolvePalette("teal-gold")).toEqual(HONUA_PALETTES["teal-gold"]);
     expect(resolvePalette("viridis")).toEqual(HONUA_PALETTES.viridis);
-    expect(resolvePalette("okabe-ito")).toHaveLength(7);
+    expect(new Set(resolvePalette("okabe-ito")).size).toBe(9);
 
     // Choropleth auto-computes breaks when omitted and handles missing/null values with neutral nullColor
     const choroplethLayers = buildVisualizationPreset("parcels", {
@@ -237,7 +237,7 @@ describe("@honua/sdk cartographic visualization presets", () => {
   it("caps categorical hues at 9 by default (preserving 3x3 bivariate) with neutral Other overflow, explicit nullColor, and building-safe label sandwiching", async () => {
     const elevenCategories: Record<string, string> = {};
     for (let i = 1; i <= 11; i += 1) {
-      elevenCategories[`Cat-${i}`] = HONUA_PALETTES["okabe-ito"][(i - 1) % 7];
+      elevenCategories[`Cat-${i}`] = HONUA_PALETTES["okabe-ito"][(i - 1) % 9];
     }
     const catLayers = buildVisualizationPreset("zones", {
       kind: "categorical",
@@ -430,9 +430,44 @@ describe("rows of a mounted map", () => {
     const adding = mounted.addLayer(wells, { visualization: { kind: "choropleth", field: "rainfall" } });
     mounted.setFeatures([SAMPLE_POINTS[1]], "wells");
     await adding;
-    expect(mock.sources.get("wells").data.features).toEqual([SAMPLE_POINTS[1]]);
+    const properties = expect.objectContaining(SAMPLE_POINTS[1].properties!);
+    expect(mock.sources.get("wells").data.features).toEqual([{ ...SAMPLE_POINTS[1], properties }]);
     expect(mock.layers.has("wells-choropleth-circle")).toBe(true);
     await mounted.dispose();
+  });
+});
+
+const inSteps = (first: number, step: number) => Array.from({ length: 50 }, (_, index) => first + index * step);
+
+describe("class breaks", () => {
+  const sizesOf = (values: readonly number[], breaks: readonly number[]) => {
+    const classOf = (value: number) => breaks.filter((limit) => limit <= value).length;
+    return [...breaks, 0].map((_, index) => values.filter((value) => classOf(value) === index).length);
+  };
+
+  it.each([
+    ["years", inSteps(1975, 1)],
+    ["prices", inSteps(1_250_000, 1)],
+    ["moments", inSteps(Date.UTC(2026, 0, 1), 1_000)],
+    ["fractions", inSteps(0.501, 0.0001)],
+    ["negative numbers", inSteps(-10_049, 1)],
+    ["tiny numbers", inSteps(3e-9, 1e-12)],
+  ])("divide %s that are close together evenly", (_name, values) => {
+    for (const method of ["quantile", "equal-interval", "jenks"] as const) {
+      const sizes = sizesOf(values, classifyBreaks(values, method, 5));
+      expect(sizes, method).toHaveLength(5);
+      expect(Math.max(...sizes) - Math.min(...sizes), method).toBeLessThanOrEqual(2);
+    }
+  });
+
+  it("are as short as the values allow", () => {
+    expect(classifyBreaks([1_000, 2_000, 3_000, 90_000], "quantile", 2)).toEqual([3_000]);
+    expect(classifyBreaks([0.123456, 0.2, 0.678912, 0.9], "equal-interval", 2)).toEqual([0.512]);
+  });
+
+  it("have no class without values at the bottom", () => {
+    expect(classifyBreaks([0, 0, 0, 0, 0, 0, 1, 2], "quantile", 4)).toEqual([1]);
+    expect(classifyBreaks([7, 7, 7], "quantile", 4)).toEqual([7]);
   });
 });
 

@@ -15,7 +15,9 @@ import {
   inferFields,
   isUnknownGroup,
   reorderLayerList,
+  resolvePalette,
   summarizeGroups,
+  unusedColors,
 } from "@honua/sdk/cartography";
 import { computeGeometryBBox } from "@honua/sdk/geometry";
 import type { LoadedRows, QueryFeature } from "@honua/sdk/query";
@@ -98,6 +100,12 @@ interface SubscriberEntry {
 
 const FALLBACK_COLOR = "#94a3b8";
 
+type CategoricalLook = Partial<Extract<VisualizationPreset, { kind: "categorical" }>>;
+
+/** What a preset says about the colors of categories. */
+const lookOf = ({ palette, categories, otherColor }: CategoricalLook): string =>
+  JSON.stringify([palette, categories, otherColor]);
+
 const nowIso = () => new Date().toISOString();
 
 const PROVIDER_ALERT = "agg";
@@ -124,6 +132,8 @@ export class ExplorationContext implements Disposable {
   #alerts: AlertMessage[] = [];
   #colorField: string | null;
   #categoryColors: Record<string, string> = {};
+  /** The look of the preset for which the categories got their colors. */
+  #look = lookOf({});
   #storedValues = new Map<string, StoredValue>();
   #rules: readonly InteractionRule[] = [];
   #version = 0;
@@ -174,6 +184,7 @@ export class ExplorationContext implements Disposable {
     if (options.camera) this.#state.camera = { ...options.camera, seq: ++this.#cameraSeq };
     if (options.baseFilter) this.#setBaseFilter(options.baseFilter);
     this.#rules = options.rules ?? [];
+    this.#resetCategoryColors();
     this.#buildCategoryColors();
     this.#snapshot = this.#buildSnapshot();
   }
@@ -222,16 +233,28 @@ export class ExplorationContext implements Disposable {
   setColorField(field: string | null, options?: MutationOptions): void {
     if (this.#colorField === field) return;
     this.#colorField = field;
-    this.#categoryColors = {};
+    this.#resetCategoryColors();
     this.#buildCategoryColors();
     this.#commitKeepingAggregation(options);
   }
 
+  get #categoricalLook(): CategoricalLook {
+    const { visualization } = this.#state;
+    return visualization?.kind === "categorical" && visualization.field === this.#colorField ? visualization : {};
+  }
+
+  #resetCategoryColors(): void {
+    this.#categoryColors = { ...this.#categoricalLook.categories };
+    this.#look = lookOf(this.#categoricalLook);
+  }
+
   getCategoryColor(category: string): string {
-    const cc = this.#categoryColors;
-    if (Object.hasOwn(cc, category)) return cc[category];
-    const color = this.#palette[Object.keys(cc).length] ?? FALLBACK_COLOR;
-    this.#categoryColors = { ...cc, [category]: color };
+    const known = this.#categoryColors;
+    if (Object.hasOwn(known, category) && known[category]) return known[category];
+    const { palette, otherColor } = this.#categoricalLook;
+    const colors = palette ? resolvePalette(palette, "okabe-ito") : this.#palette;
+    const color = unusedColors(colors, Object.values(known))[0] ?? otherColor ?? FALLBACK_COLOR;
+    this.#categoryColors = { ...known, [category]: color };
     return color;
   }
 
@@ -348,7 +371,7 @@ export class ExplorationContext implements Disposable {
     if (options?.capabilities) this.#capabilities = { ...this.#capabilities, ...options.capabilities };
     if (options?.colorField !== undefined && options.colorField !== this.#colorField) {
       this.#colorField = options.colorField;
-      this.#categoryColors = {};
+      this.#resetCategoryColors();
     }
     this.#applyFeatures(features, options?.fields, options?.label);
     this.#commit(options);
@@ -558,9 +581,10 @@ export class ExplorationContext implements Disposable {
   setVisualization(preset: VisualizationPreset | null, options?: MutationOptions): void {
     if (this.#disposed) return;
     this.#state.visualization = preset;
-    if (preset?.kind === "categorical" && preset.field && this.#colorField !== preset.field) {
+    const isCategorical = preset?.kind === "categorical" && preset.field;
+    if (isCategorical && (this.#colorField !== preset.field || this.#look !== lookOf(preset))) {
       this.#colorField = preset.field;
-      this.#categoryColors = { ...preset.categories };
+      this.#resetCategoryColors();
       this.#buildCategoryColors();
     }
     this.#commitKeepingAggregation(options);
@@ -568,8 +592,8 @@ export class ExplorationContext implements Disposable {
 
   setBasemap(basemap: string, options?: MutationOptions): void {
     const next = basemap.trim() || "daylight";
-    if (this.#disposed || this.#state.basemap === next) return;
-    this.#state.basemap = next;
+    if (this.#disposed || (this.#state.hasChosenBasemap && this.#state.basemap === next)) return;
+    Object.assign(this.#state, { basemap: next, hasChosenBasemap: true });
     this.#commitKeepingAggregation(options);
   }
 

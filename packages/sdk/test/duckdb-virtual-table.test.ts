@@ -99,6 +99,7 @@ it("compiles every FilterExpr operator accurately", () => {
   expect(compileFilterToSql(filter.between("year", 2020, 2025))).toBe('"year" BETWEEN 2020 AND 2025');
   expect(compileFilterToSql(filter.isNull("deleted_at"))).toBe('"deleted_at" IS NULL');
   expect(compileFilterToSql(filter.isNotNull("geom"))).toBe('"geom" IS NOT NULL');
+  expect(compileFilterToSql(filter.lt("people", 5, "area"))).toBe('("area" > 0 AND "people" < 5 * "area")');
 });
 
 it("compiles in, and, or, and not expressions including edge cases", () => {

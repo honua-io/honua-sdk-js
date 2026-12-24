@@ -1,12 +1,14 @@
 import type { VisualizationPreset } from "@honua/sdk";
 import {
   DEFAULT_TERRAIN_DEM_URL,
+  DRAWN_ID,
   applyPrimaryLayerOpacity,
   buildOverlayLayerSpecs,
   buildPrimaryLayerSpecs,
   buildSkySpec,
   buildTerrainDemSource,
   buildTerrainHillshadeLayer,
+  drawnIdOf,
   findFirstLabelLayerId,
   fitPresetToRows,
   geometryForPreset,
@@ -270,7 +272,7 @@ export class MapGlLayerManager {
   #wrapGhostFeature(feature: Feature, index: number, wrapCtx: PrimaryWrapContext): Feature {
     const props = {
       ...(feature.properties ?? {}),
-      __honuaId: this.#host.glBridge.fid(feature, index),
+      [DRAWN_ID]: this.#host.glBridge.fid(feature, index),
       __honuaColor: wrapCtx.ghostColor,
       __honuaRadius: 4.5,
       __honuaSelected: 0,
@@ -285,7 +287,7 @@ export class MapGlLayerManager {
     const allFeatures = wrapCtx.snapshot.allFeatures;
     const properties = {
       ...(feature.properties ?? {}),
-      __honuaId: featureId,
+      [DRAWN_ID]: featureId,
       __honuaColor: resolveFeatureFillColor(feature, allFeatures, wrapCtx.fillOptions),
       __honuaRadius: resolveFeatureSymbolRadius(feature, allFeatures, viz),
       __honuaSelected: wrapCtx.snapshot.selectedFeatureId === featureId ? 1 : 0,
@@ -368,10 +370,9 @@ export class MapGlLayerManager {
     const host = this.#host;
     const map = host.ml!;
     const bridge = host.glBridge;
-    const propsOf = (feat?: Feature) => feat?.properties as Record<string, unknown> | null;
     const pickFeature = (event: MapEventPayload) => {
-      const hit = event?.features?.find((feat) => propsOf(feat)?.__honuaGhost !== 1);
-      const id = hit ? String(propsOf(hit)?.__honuaId ?? "") : "";
+      const hit = event?.features?.find((feat) => feat.properties?.__honuaGhost !== 1);
+      const id = drawnIdOf(hit);
       return id ? bridge.sn()?.features.find((feat, idx) => bridge.fid(feat, idx) === id) : undefined;
     };
     const tooltipEl = host.glDom.tt;

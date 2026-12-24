@@ -38,7 +38,7 @@ import {
 } from "../format.js";
 import { parseDeclarativeActionString } from "../interactions.js";
 import type { CameraState, ExplorationSnapshot, LayerEntry } from "../types.js";
-import { HONUA_COUPLING_ATTRIBUTES, HonuaBaseElement } from "./base.js";
+import { HONUA_COUPLING_ATTRIBUTES, HonuaBaseElement, themeBasemap } from "./base.js";
 
 export type MapLibreLike = MountedMap["map"] & {
   project?(lngLat: [number, number]): { x: number; y: number };
@@ -55,6 +55,7 @@ export type MapEventPayload = {
   readonly lngLat?: { readonly lng: number; readonly lat: number };
   readonly point?: { readonly x: number; readonly y: number };
   readonly features?: readonly Feature[];
+  readonly sourceId?: string;
   preventDefault?(): void;
 };
 
@@ -414,7 +415,7 @@ export class HonuaMapElement extends HonuaBaseElement {
     const cf = this.ga("color-field");
     if (cf) cx.setColorField(cf, this.ao);
     const bm = this.ga("basemap");
-    if (bm && this.canPublish("basemap") && cx.getSnapshot().basemap === "daylight") cx.setBasemap(bm, this.ao);
+    if (bm && this.canPublish("basemap") && !cx.getSnapshot().hasChosenBasemap) cx.setBasemap(bm, this.ao);
   }
 
   /** Do what the attributes say, and get the snapshot after it. A preset without a field waits for the one of the rows. */
@@ -532,12 +533,7 @@ export class HonuaMapElement extends HonuaBaseElement {
   }
 
   #bmK(snapshot?: ExplorationSnapshot | null): string {
-    const cb = snapshot?.basemap;
-    if (cb && cb !== "daylight") return cb;
-    const ab = this.ga("basemap");
-    if (ab) return ab;
-    const ht = this.closest("[theme],[data-honua-theme]");
-    return (ht?.getAttribute("theme") ?? ht?.getAttribute("data-honua-theme")) === "dark" ? "dark" : (cb ?? "daylight");
+    return (snapshot?.hasChosenBasemap && snapshot.basemap) || this.ga("basemap") || themeBasemap(this);
   }
 
   #apCam(snapshot: ExplorationSnapshot): void {

@@ -269,7 +269,7 @@ async function openParquetFile(file: ParquetFileRequest): Promise<OpenedParquetF
 
 function collectFilterFields(expr: FilterExpr | undefined): string[] {
   if (!expr) return [];
-  if ("field" in expr) return [expr.field];
+  if ("field" in expr) return "per" in expr && expr.per ? [expr.field, expr.per] : [expr.field];
   if (expr.op === "not") return collectFilterFields(expr.expr);
   return expr.exprs.flatMap(collectFilterFields);
 }
