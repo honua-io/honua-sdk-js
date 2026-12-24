@@ -45,3 +45,20 @@ it("reads the values inside lists, structs and maps like those of a column", asy
     no_struct: null,
   });
 });
+
+it("reads a map with any key, and leaves out keys that are unsafe as names", async () => {
+  const connection = await openEngine();
+  const table = createDuckDbVirtualTable({ connection, tableName: "prices", url: "https://files.test/prices.parquet" });
+  const [row] = await table.querySql(`SELECT
+    MAP {{'a': 1}: 2} AS by_struct,
+    MAP {[1, 2]: 3} AS by_list,
+    MAP {1.5::DECIMAL(4, 1): 4} AS by_number,
+    MAP {'__proto__': 1, 'b': 2} AS by_name`);
+  expect(JSON.parse(JSON.stringify(row))).toEqual({
+    by_struct: { '{"a":1}': 2 },
+    by_list: { "[1,2]": 3 },
+    by_number: { "1.5": 4 },
+    by_name: { b: 2 },
+  });
+  expect(Object.keys(row.by_name as object)).toEqual(["b"]);
+});

@@ -838,5 +838,25 @@
       "file": "packages/sdk/test/forgotten-ids.test.ts",
       "name": "keeps a limited number of forgotten ids, the latest ones"
     }
+  },
+  {
+    "name": "A polygon that follows a side out and back loses that side in a buffer",
+    "file": "packages/sdk/src/spatial/self-crossing.ts",
+    "search": "    { type: \"MultiLineString\", coordinates: rings },\n",
+    "replacement": "",
+    "test": {
+      "file": "packages/sdk/test/shape-buffer.test.ts",
+      "name": "buffers a side that a polygon follows out and back"
+    }
+  },
+  {
+    "name": "A SQL map with a struct as key fails the query",
+    "file": "packages/sdk/src/duckdb/index.ts",
+    "search": "typeof key === \"object\" ? JSON.stringify(key) : String(key)",
+    "replacement": "key as string",
+    "test": {
+      "file": "packages/sdk/test/duckdb-nested-values.test.ts",
+      "name": "reads a map with any key, and leaves out keys that are unsafe as names"
+    }
   }
 ]

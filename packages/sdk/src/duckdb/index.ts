@@ -165,12 +165,15 @@ const readList =
   (cell) =>
     cell ? Array.from(cell as Iterable<unknown>, (item) => readItem(item)) : null;
 
+const nameOf = (key: unknown): string => (typeof key === "object" ? JSON.stringify(key) : String(key));
+
 const readMap =
   ([key, value]: readonly DuckDbFieldLike[]): CellReader =>
   (cell) => {
     if (!cell) return null;
     const [readKey, readValue] = [cellReaderOf(key), cellReaderOf(value)];
-    return Object.fromEntries(Array.from(cell as Iterable<[unknown, unknown]>, ([k, v]) => [readKey(k), readValue(v)]));
+    const entries = Array.from(cell as Iterable<[unknown, unknown]>, ([k, v]) => [nameOf(readKey(k)), readValue(v)]);
+    return Object.fromEntries(entries.filter(([name]) => !UNSAFE_ROW_KEYS.has(name as string)));
   };
 
 /** How to read the cells of a column. Many of them mean nothing without its type. */

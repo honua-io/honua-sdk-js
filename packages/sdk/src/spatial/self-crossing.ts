@@ -7,8 +7,30 @@ interface Segment {
   readonly to: Position;
 }
 
-const west = ({ from, to }: Segment): number => Math.min(from[0], to[0]);
-const east = ({ from, to }: Segment): number => Math.max(from[0], to[0]);
+type Axis = 0 | 1;
+
+const lowest = ({ from, to }: Segment, axis: Axis): number => Math.min(from[axis], to[axis]);
+const highest = ({ from, to }: Segment, axis: Axis): number => Math.max(from[axis], to[axis]);
+
+/** The segments in the order in which a line across the axis meets them, each with the end of those it overlaps. */
+function sweepAlong(axis: Axis, segments: readonly Segment[]) {
+  const ordered = [...segments].sort((a, b) => lowest(a, axis) - lowest(b, axis));
+  const starts = ordered.map((segment) => lowest(segment, axis));
+  const ends = ordered.map((segment) => countUpTo(starts, highest(segment, axis)));
+  const pairs = ends.reduce((sum, end, at) => sum + end - at - 1, 0);
+  return { axis, ordered, ends, pairs };
+}
+
+/** How many of the ascending numbers are not above the limit. */
+function countUpTo(ascending: readonly number[], limit: number): number {
+  let [low, high] = [0, ascending.length];
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (ascending[middle] <= limit) low = middle + 1;
+    else high = middle;
+  }
+  return low;
+}
 
 function segmentsOf(ring: readonly Position[]): Segment[] {
   const corners = ring.filter(([x, y], n) => n === 0 || x !== ring[n - 1][0] || y !== ring[n - 1][1]);
@@ -18,16 +40,20 @@ function segmentsOf(ring: readonly Position[]): Segment[] {
 /** Whether a ring meets itself anywhere but at the corners between two of its sides. */
 function meetsItself(ring: readonly Position[]): boolean {
   const segments = segmentsOf(ring);
-  const eastward = [...segments].sort((a, b) => west(a) - west(b));
+  const [eastward, northward] = [sweepAlong(0, segments), sweepAlong(1, segments)];
+  const { axis, ordered, ends } = eastward.pairs <= northward.pairs ? eastward : northward;
+  const across = axis === 0 ? 1 : 0;
   const areNeighbours = (a: Segment, b: Segment) => {
     const apart = Math.abs(a.index - b.index);
     return apart === 1 || apart === segments.length - 1;
   };
-  return eastward.some((segment, at) => {
-    for (let next = at + 1; next < eastward.length && west(eastward[next]) <= east(segment); next += 1) {
-      const other = eastward[next];
-      if (!areNeighbours(segment, other) && segmentsIntersect(segment.from, segment.to, other.from, other.to))
-        return true;
+  const areApart = (a: Segment, b: Segment) =>
+    lowest(a, across) > highest(b, across) || lowest(b, across) > highest(a, across);
+  return ordered.some((segment, at) => {
+    for (let next = at + 1; next < ends[at]; next += 1) {
+      const other = ordered[next];
+      if (areApart(segment, other) || areNeighbours(segment, other)) continue;
+      if (segmentsIntersect(segment.from, segment.to, other.from, other.to)) return true;
     }
     return false;
   });
@@ -44,12 +70,28 @@ function untangle(coordinates: Position[][], join: JoinPolygons): Position[][][]
   return joined.type === "Polygon" ? [joined.coordinates] : joined.coordinates;
 }
 
-/** The same shape, with every polygon that crosses itself as the areas that its line goes around. */
-export function withoutCrossings(geometry: Geometry, join: JoinPolygons): Geometry {
-  if (geometry.type === "GeometryCollection")
-    return { ...geometry, geometries: geometry.geometries.map((member) => withoutCrossings(member, join)) };
-  if (geometry.type !== "Polygon" && geometry.type !== "MultiPolygon") return geometry;
-  const polygons = geometry.type === "Polygon" ? [geometry.coordinates] : geometry.coordinates;
-  if (!polygons.some((rings) => rings.some(meetsItself))) return geometry;
-  return { type: "MultiPolygon", coordinates: polygons.flatMap((rings) => untangle(rings, join)) };
+/** A polygon as parts that do not cross themselves, with its sides as lines, because some go around no area. */
+function partsOf(rings: Position[][], join: JoinPolygons): Geometry[] {
+  if (!rings.some(meetsItself)) return [{ type: "Polygon", coordinates: rings }];
+  return [
+    { type: "MultiPolygon", coordinates: untangle(rings, join) },
+    { type: "MultiLineString", coordinates: rings },
+  ];
 }
+
+const isTangled = (geometry: Geometry): boolean => {
+  if (geometry.type === "GeometryCollection") return geometry.geometries.some(isTangled);
+  if (geometry.type === "Polygon") return geometry.coordinates.some(meetsItself);
+  return geometry.type === "MultiPolygon" && geometry.coordinates.some((rings) => rings.some(meetsItself));
+};
+
+function membersOf(geometry: Geometry, join: JoinPolygons): Geometry[] {
+  if (geometry.type === "GeometryCollection") return geometry.geometries.flatMap((member) => membersOf(member, join));
+  if (geometry.type === "Polygon") return partsOf(geometry.coordinates, join);
+  if (geometry.type === "MultiPolygon") return geometry.coordinates.flatMap((rings) => partsOf(rings, join));
+  return [geometry];
+}
+
+/** The same shape, with every polygon that crosses itself as the areas and the sides that its line goes around. */
+export const withoutCrossings = (geometry: Geometry, join: JoinPolygons): Geometry =>
+  isTangled(geometry) ? { type: "GeometryCollection", geometries: membersOf(geometry, join) } : geometry;

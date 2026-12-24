@@ -8,6 +8,8 @@ import {
 import { createSpatialEngine, loadTurfSpatialEngine } from "@honua/sdk/spatial";
 import type { Geometry, LineString, MultiPolygon, Polygon, Position } from "geojson";
 import { afterEach, expect, it, vi } from "vitest";
+import * as filter from "../src/filter.js";
+import { withoutCrossings } from "../src/spatial/self-crossing.js";
 
 const RADIUS = 1000;
 
@@ -76,6 +78,7 @@ function randomNumbers(seed: number): () => number {
 afterEach(() => {
   vi.doUnmock("@turf/turf");
   vi.resetModules();
+  vi.restoreAllMocks();
 });
 
 it("keeps the whole edge of the buffer of random elbows at the distance", async () => {
@@ -386,4 +389,60 @@ it("refuses a polygon that crosses itself when the package cannot take it apart"
   const bowTie = crossing([west, 21], [east, 21.1], [east, 21], [west, 21.1]);
   expect(() => engine.buffer(bowTie, { radiusMeters: RADIUS })).toThrow("a polygon that crosses itself");
   expect(engine.buffer(elbow(-157, 21, [0.1, 0.02]), { radiusMeters: RADIUS }).geometry.type).toBe("Polygon");
+});
+
+it("buffers a side that a polygon follows out and back", async () => {
+  const outline = square(5, 5, 0.1);
+  const spur = [
+    [5, 5.1],
+    [5, 5.15],
+    [5, 5.1],
+  ];
+  const withSpur: Polygon = { type: "Polygon", coordinates: [[...outline.slice(0, 3), ...spur, outline[0]]] };
+  const areaOf = async (shape: Geometry) => geodesicAreaSqMeters(await buffer(shape, 100));
+  const spurMeters = haversineDistanceMeters(spur[0], spur[1]);
+  const added = (await areaOf(withSpur)) - (await areaOf({ type: "Polygon", coordinates: [outline] }));
+  expect(added / (spurMeters * 200)).toBeCloseTo(1, 1);
+});
+
+/** Teeth from one side of a square almost to the other, which never cross. */
+function comb(teeth: number, at: (long: number, across: number) => Position): Polygon {
+  const step = 0.2 / teeth;
+  const ring = Array.from({ length: teeth }, (_, n) => [
+    at(0.01, n * step),
+    at(0.2, n * step),
+    at(0.2, (n + 0.5) * step),
+    at(0.01, (n + 0.5) * step),
+  ]).flat();
+  return { type: "Polygon", coordinates: [[at(0, 0), ...ring, at(0, 0.2), at(0, 0)]] };
+}
+
+it.each<[string, (long: number, across: number) => Position]>([
+  ["east", (long, across) => [long, across]],
+  ["north", (long, across) => [across, long]],
+])("compares few sides of a valid polygon with long teeth to the %s", (_direction, at) => {
+  const compared = vi.spyOn(filter, "segmentsIntersect");
+  const shape = comb(1000, at);
+  expect(withoutCrossings(shape, () => null)).toBe(shape);
+  expect(compared.mock.calls.length).toBeLessThan(20 * shape.coordinates[0].length);
+});
+
+it("shrinks a polygon that crosses itself, and nothing is left of its sides", async () => {
+  const bow: Polygon = {
+    type: "Polygon",
+    coordinates: [
+      [
+        [5, 5],
+        [5.1, 5.1],
+        [5.1, 5],
+        [5, 5.1],
+        [5, 5],
+      ],
+    ],
+  };
+  const [shrunk, whole] = [await buffer(bow, -100), await buffer(bow, 100)].map(geodesicAreaSqMeters);
+  const area = (haversineDistanceMeters([5, 5], [5.1, 5]) * haversineDistanceMeters([5, 5], [5, 5.1])) / 2;
+  expect(shrunk).toBeGreaterThan(area * 0.8);
+  expect(shrunk).toBeLessThan(area);
+  expect(whole).toBeGreaterThan(area);
 });
