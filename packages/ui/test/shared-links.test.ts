@@ -166,4 +166,68 @@ describe("the filters of a shared link", () => {
     follow({ filters: [{ ownerId: "legend", expr: everything, label: "All" }] });
     expect(Object.keys(context.getSnapshot().filterClauses)).toEqual(["base", "district", "draw", "legend"]);
   });
+
+  it.each([
+    ["a value without its operator", { field: "zone", value: "A" }],
+    ["an unknown operator", { op: "regex", field: "zone", value: "A" }],
+    ["a list without its parts", { op: "and" }],
+    ["a damaged part", { op: "not", expr: { op: "or", exprs: [inZoneA, null] } }],
+    ["a comparison with an object", { op: "eq", field: "zone", value: {} }],
+    ["values that are no list", { op: "in", field: "zone", values: "A" }],
+    ["a range without its end", { op: "between", field: "zone", min: 1 }],
+    ["a divisor that is no field", { op: "gt", field: "zone", value: 1, per: {} }],
+    ["a search for a number", { op: "containsText", field: "zone", value: 1 }],
+  ])("are all left out, with a warning, when one has %s", (_name, expr) => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { context } = openPage({
+      filters: [
+        { ownerId: "legend", expr },
+        { ownerId: "table", expr: inZoneA },
+      ],
+    });
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("filters"));
+    context.setFeatures(parcels, { sourceId: "parcels" });
+    context.setSearch("B");
+    expect(context.getSnapshot().features).toHaveLength(2);
+    expect(context.getSnapshot().filterClauses).toEqual({});
+  });
+
+  it("are left out, with a warning, when the link is cut off", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { context } = openPage({ filters: '[{"ownerId":"legend","expr":{"op":"eq"' });
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("filters"));
+    expect(context.getSnapshot().filterClauses).toEqual({});
+  });
+
+  it("can be of every kind that a control or a page can set", () => {
+    const every = [
+      filter.eq("zone", null),
+      filter.neq("zone", true),
+      filter.like("zone", "A%"),
+      filter.gte("rank", 2),
+      { op: "lt", field: "rank", value: 2, per: "size" } as const,
+      { op: "containsText", field: "zone", value: "a" } as const,
+      filter.in("zone", ["A", 1, null]),
+      filter.between("rank", 1, "9"),
+      filter.isNull("zone"),
+      filter.not(filter.and(filter.isNotNull("zone"), filter.or(inZoneA))),
+    ];
+    const { context } = openPage({ filters: every.map((expr, index) => ({ ownerId: `f${index}`, expr })) });
+    expect(Object.values(context.getSnapshot().filterClauses).map(({ expr }) => expr)).toEqual(every);
+  });
+
+  it("say which are pinned, and pin nothing for who opens the link", () => {
+    const { context } = openPage({});
+    context.setFilter("district", inZoneA, { pinned: true });
+    context.setFilter("legend", everything);
+    const link = document.querySelector<HonuaExplorationElement>("honua-exploration")!.getShareUrl();
+    const shared = new URLSearchParams(new URL(link).hash.slice(1)).get("filters")!;
+    expect(JSON.parse(shared)).toEqual([
+      { ownerId: "district", expr: inZoneA, pinned: true },
+      { ownerId: "legend", expr: everything },
+    ]);
+    const reader = openPage({ filters: shared }).context;
+    reader.clearFilters();
+    expect(reader.getSnapshot().filterClauses).toEqual({});
+  });
 });

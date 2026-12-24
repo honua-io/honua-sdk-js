@@ -1,5 +1,5 @@
 import { MUTED_BASEMAP_PALETTES } from "../style.js";
-import type { VisualizationPreset } from "../types.js";
+import type { FilterExpr, VisualizationPreset } from "../types.js";
 
 /** Whether this is the name of a built-in basemap, and not the address of a style. */
 export const isBuiltInBasemap = (basemap: string): boolean =>
@@ -37,4 +37,45 @@ export function readSharedPreset(shared: unknown): VisualizationPreset | null {
   return Object.fromEntries(
     colors.length ? [...accepted, ["categories", Object.fromEntries(colors)]] : accepted,
   ) as unknown as VisualizationPreset;
+}
+
+type Part = Readonly<Record<string, unknown>>;
+
+const isScalar = (value: unknown): boolean =>
+  value === null || typeof value === "string" || typeof value === "boolean" || Number.isFinite(value);
+
+function isFilterExpr(shared: unknown): shared is FilterExpr {
+  const { op, field, value, values, min, max, per, expr, exprs } = (shared ?? {}) as Part;
+  if (op === "and" || op === "or") return Array.isArray(exprs) && exprs.every(isFilterExpr);
+  if (op === "not") return isFilterExpr(expr);
+  if (typeof field !== "string" || (per !== undefined && typeof per !== "string")) return false;
+  if (op === "isNull" || op === "isNotNull") return true;
+  if (op === "in") return Array.isArray(values) && values.every(isScalar);
+  if (op === "between") return [min, max].every((bound) => typeof bound === "string" || Number.isFinite(bound));
+  if (op === "containsText") return typeof value === "string";
+  return /^(?:eq|neq|like|[gl]te?)$/.test(String(op)) && isScalar(value);
+}
+
+export interface SharedFilter {
+  readonly ownerId: string;
+  readonly label?: string;
+  readonly expr: FilterExpr;
+}
+
+/** Read the filters of a shared link, or null when one of them is no filter. A part of them would show other rows. */
+export function readSharedFilters(text: string): readonly SharedFilter[] | null {
+  try {
+    const shared = JSON.parse(text) as unknown;
+    if (!Array.isArray(shared)) return null;
+    const filters = shared.map(({ ownerId, label, expr }: Part) => ({
+      ownerId,
+      expr,
+      ...(typeof label === "string" && { label }),
+    }));
+    return filters.every(({ ownerId, expr }) => typeof ownerId === "string" && isFilterExpr(expr))
+      ? (filters as SharedFilter[])
+      : null;
+  } catch {
+    return null;
+  }
 }

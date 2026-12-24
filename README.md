@@ -260,7 +260,7 @@ Built-in basemap presets work out of the box with zero API keys:
 
 - **Basemap.** A built-in one, or a style that the page names itself: in `basemap` on the map or a story step, or in the `presets` of a basemap switcher.
 - **Colors.** Values that are no colors are left out, and the default color is used.
-- **Filters.** The `base` filter and the filters set with `{ pinned: true }` stay as your application set them. Filters shape what a page shows and are no access control: that belongs on the server.
+- **Filters.** The `base` filter and the filters set with `{ pinned: true }` stay as your application set them. Filters shape what a page shows and are no access control: that belongs on the server. A link marks a pinned filter with `"pinned": true`. On a page that does not set this filter itself, the reader can clear it. When one filter of a link is damaged, all of them are left out and the console says so.
 
 `applyNaturalLanguageResult` from `@honua/sdk/nl` treats a translated result the same way. Name your own basemap styles in its `basemaps` option.
 

@@ -1,6 +1,6 @@
 import type { BBox, Feature, Geometry } from "geojson";
 import { CRS84, crsName, declaredCrs, requestedEpsg, resultCrs } from "./crs.js";
-import { HonuaValidationError } from "./errors.js";
+import { HonuaValidationError, isHonuaError } from "./errors.js";
 import { computeFeaturesBBox } from "./filter.js";
 import { readPartPages, splitLongList, splitMatches, sumParts, unionBBox } from "./list-parts.js";
 import { answerInMemory } from "./memory-query.js";
@@ -173,6 +173,10 @@ const pageWithoutRows = <P extends Record<string, unknown>>(
   query: HonuaQuery,
 ): QueryResult<P> => makeQueryResult<P>({ ...meta, crs: requestedCrs(query) }, { features: [], truncated: false });
 
+interface EarlierPage extends Pick<PageState, "matched">, Pick<Reply, "payload"> {
+  readonly ctx: PageContext;
+}
+
 interface UncheckedPage extends Pick<NamedPage, "payload" | "rows"> {
   readonly state: PageState;
 }
@@ -192,6 +196,28 @@ async function countBehind(
   const [matches] = splitMatches(query, ctx.protocol);
   return (await readPage(matches, ctx, { countOnly: true })).total;
 }
+
+/**
+ * Whether an items server refused the offset of a page that only a full page before it made likely. It links to its next
+ * page when there is one, and has just answered the same request without the offset.
+ */
+const isPastTheEnd = (error: unknown, { payload, matched, ctx }: EarlierPage): boolean =>
+  isHonuaError(error) &&
+  error.status === 400 &&
+  (ctx.protocol === "ogc" || ctx.protocol === "stac") &&
+  matched === undefined &&
+  !isMarked(payload);
+
+const endAt =
+  <P extends Record<string, unknown>>(result: QueryResult<P>, earlier: EarlierPage) =>
+  (error: unknown) => {
+    if (isPastTheEnd(error, earlier)) return { result };
+    throw error;
+  };
+
+/** An OData limit counts the rows of all linked pages together. Elsewhere it is the size of each page. */
+const withoutDelivered = (query: HonuaQuery, delivered: number, { protocol }: PageContext): HonuaQuery =>
+  protocol === "odata" && query.limit !== undefined ? { ...query, limit: Math.max(0, query.limit - delivered) } : query;
 
 async function readPage<P extends Record<string, unknown>>(
   query: HonuaQuery,
@@ -218,11 +244,9 @@ async function readPage<P extends Record<string, unknown>>(
   const matched = reported ?? (await countBehind({ payload, rows, state }, query, ctx));
   const received = features.length;
   const { delivered = 0 } = state;
-  // An OData limit counts the rows of all linked pages together. Elsewhere it is the size of each page.
-  const isSharedLimit = ctx.protocol === "odata" && query.limit !== undefined;
-  const wanted = isSharedLimit ? { ...query, limit: Math.max(0, query.limit - delivered) } : query;
+  const wanted = withoutDelivered(query, delivered, ctx);
   const { offset, truncated, nextOffset } = continuation(payload, wanted, { link, received, matched });
-  const crs = resultCrs(query, { protocol: ctx.protocol, id: ctx.id }, namedCrs({ payload, contentCrs, rows }));
+  const crs = resultCrs(query, ctx, namedCrs({ payload, contentCrs, rows }));
   const result = makeQueryResult({ ...meta, crs }, { features, truncated, nextOffset });
   const track = state.track ?? trackPages(offset);
   track(result);
@@ -230,7 +254,8 @@ async function readPage<P extends Record<string, unknown>>(
 
   const next = { ...query, offset: nextOffset ?? offset + received };
   const nextState = { link, seen, track, matched, delivered: link ? delivered + received : 0 };
-  const nextPage = loadOnce(async () => (await readPage<P>(next, ctx, nextState)).result);
+  const endWhenRefused = endAt(pageWithoutRows<P>(meta, query), { payload, matched, ctx });
+  const nextPage = loadOnce(async () => (await readPage<P>(next, ctx, nextState).catch(endWhenRefused)).result);
   return { result: { ...result, nextPage }, total };
 }
 

@@ -1820,13 +1820,13 @@
     }
   },
   {
-    "name": "Zones that share a name are taken for one zone",
+    "name": "Zones that share an id are taken for one zone",
     "file": "packages/sdk/src/geofences.ts",
-    "search": "for (const [index, zone] of this.#zones.entries()) {",
-    "replacement": "for (const [place, zone] of this.#zones.entries()) {\n      const index = Number.parseInt(zoneIdentifier(zone, place), 36);",
+    "search": "for (const [index, { feature: zone, id: zoneId }] of this.#zones.entries()) {",
+    "replacement": "for (const { feature: zone, id: zoneId } of this.#zones) {\n      const index = Number.parseInt(zoneId, 36);",
     "test": {
       "file": "packages/sdk/test/geofence-identity.test.ts",
-      "name": "keeps zones that share a name apart"
+      "name": "keeps zones that share an id apart"
     }
   },
   {
@@ -2202,7 +2202,7 @@
   {
     "name": "A layer that does not list its fields cannot be searched",
     "file": "packages/ui/src/layer-feed.ts",
-    "search": "if (this.#fields.length) return;",
+    "search": "if (this.#fields.length && !this.#sampling && isAnswered) return;",
     "replacement": "if (!this.#fields.length) return;",
     "test": {
       "file": "packages/ui/test/load-state.test.ts",
@@ -2262,8 +2262,8 @@
   {
     "name": "The totals of a search stay unread until the map says what it shows",
     "file": "packages/ui/src/layer-feed.ts",
-    "search": "      if (mode !== \"all\") await this.#knowFields();\n",
-    "replacement": "      if (reader.readScope().visibleArea) await this.#knowFields();\n",
+    "search": "      if (mode !== \"all\") await this.#knowFields(reader.readScope().searchText);\n",
+    "replacement": "      if (reader.readScope().visibleArea) await this.#knowFields(reader.readScope().searchText);\n",
     "test": {
       "file": "packages/ui/test/load-state.test.ts",
       "name": "counts the rows of a search that is there before the map says what it shows"
@@ -2562,8 +2562,8 @@
   {
     "name": "A slow look for empty fields loses the fields that are known",
     "file": "packages/sdk/src/query/sample-fields.ts",
-    "search": "if (isHonuaError(error) && error.retryable) return [];",
-    "replacement": "if (isHonuaError(error) && error.retryable) throw error;",
+    "search": "        onFailure?.(error);\n        return [];",
+    "replacement": "        throw error;",
     "test": {
       "file": "packages/sdk/test/sample-fields.test.ts",
       "name": "keeps the fields of the first rows when the server has no time to look for others"
@@ -2592,7 +2592,7 @@
   {
     "name": "An older load cancels the rows of a newer one after both read the fields",
     "file": "packages/ui/src/layer-feed.ts",
-    "search": "if (mode !== \"all\") await this.#knowFields();\n      // An older load that asked for its rows now would cancel the request of the newer one.\n      if (isOvertaken()) return null;",
+    "search": "if (mode !== \"all\") await this.#knowFields(reader.readScope().searchText);\n      // An older load that asked for its rows now would cancel the request of the newer one.\n      if (isOvertaken()) return null;",
     "replacement": "if (mode !== \"all\" && !this.#fields.length) await this.#sampleFields();",
     "test": {
       "file": "packages/ui/test/load-state.test.ts",
@@ -2697,6 +2697,106 @@
     "test": {
       "file": "packages/ui/test/source-switch.test.ts",
       "name": "shows only the values of the feature itself after a switch between two servers with the same id for a layer"
+    }
+  },
+  {
+    "name": "A GeoJSON file on disk loses digits of its ids",
+    "file": "packages/sdk/src/node/index.ts",
+    "search": "parseFeatureJson(text) as unknown as",
+    "replacement": "JSON.parse(text) as",
+    "test": {
+      "file": "packages/sdk/test/large-numbers.test.ts",
+      "name": "keeps every digit of the ids in a file on disk"
+    }
+  },
+  {
+    "name": "A feature layer is asked for a time in the zone of the computer",
+    "file": "packages/sdk/src/protocols.ts",
+    "search": "Date.parse(boundText(bound))",
+    "replacement": "+new Date(bound)",
+    "test": {
+      "file": "packages/sdk/test/time-filter.test.ts",
+      "name": "refuses to ask a feature layer for the time 2026"
+    }
+  },
+  {
+    "name": "The first edit of a layer guesses its id field",
+    "file": "packages/sdk/src/feature-source.ts",
+    "search": "reader.learnedIdField() ?? (reader.isGs ? await readObjectIdField() : undefined) ?? DEFAULT_ID_FIELD",
+    "replacement": "reader.learnedIdField() ?? DEFAULT_ID_FIELD",
+    "test": {
+      "file": "packages/sdk/test/first-edit.test.ts",
+      "name": "names the row of the first edit by the id field of the layer"
+    }
+  },
+  {
+    "name": "A relative base address is not completed by the page",
+    "file": "packages/sdk/src/http.ts",
+    "search": "trimTrailingSlashes(withinPage(rawBase))",
+    "replacement": "trimTrailingSlashes(rawBase)",
+    "test": {
+      "file": "packages/sdk/test/base-url.test.ts",
+      "name": "takes the base address /gis from the page that it is on"
+    }
+  },
+  {
+    "name": "A refused page after the last full one is an error",
+    "file": "packages/sdk/src/protocols-pages.ts",
+    "search": "if (isPastTheEnd(error, earlier)) return { result };",
+    "replacement": "",
+    "test": {
+      "file": "packages/sdk/test/page-signals.test.ts",
+      "name": "ends after the last full page of an ogc server that refuses an offset, in pages of 3"
+    }
+  },
+  {
+    "name": "A refused page counts as the end although the server counts more rows",
+    "file": "packages/sdk/src/protocols-pages.ts",
+    "search": " &&\n  matched === undefined &&\n  !isMarked(payload);",
+    "replacement": ";",
+    "test": {
+      "file": "packages/sdk/test/page-signals.test.ts",
+      "name": "does not take a refused page for the end when the server counts more rows"
+    }
+  },
+  {
+    "name": "Zones that share a name have the same id",
+    "file": "packages/sdk/src/geofences.ts",
+    "search": "(isShared(name) ? undefined : name)",
+    "replacement": "name",
+    "test": {
+      "file": "packages/sdk/test/geofence-identity.test.ts",
+      "name": "keeps zones that share a name apart"
+    }
+  },
+  {
+    "name": "A damaged filter of a link is used",
+    "file": "packages/sdk/src/cartography/shared-link.ts",
+    "search": "return isFilterExpr(expr);",
+    "replacement": "return true;",
+    "test": {
+      "file": "packages/ui/test/shared-links.test.ts",
+      "name": "the filters of a shared link are all left out, with a warning, when one has a damaged part"
+    }
+  },
+  {
+    "name": "A link does not say which filters are pinned",
+    "file": "packages/ui/src/elements/exploration.ts",
+    "search": "...(c.pinned && { pinned: true }),",
+    "replacement": "",
+    "test": {
+      "file": "packages/ui/test/shared-links.test.ts",
+      "name": "the filters of a shared link say which are pinned, and pin nothing for who opens the link"
+    }
+  },
+  {
+    "name": "A lost request hides fields from every later search",
+    "file": "packages/ui/src/layer-feed.ts",
+    "search": "!this.#unsampled || !searchText || searchText === this.#sampledFor",
+    "replacement": "true",
+    "test": {
+      "file": "packages/ui/test/load-state.test.ts",
+      "name": "finds with a new search what a lost request had hidden from the one before"
     }
   }
 ]

@@ -44,7 +44,7 @@ it("leaves a geometry that an update omits out of the request", async () => {
 it("does not send a null geometry in an update", async () => {
   const fetch = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => new Response("", { status: 400 }));
   await using client = createHonua({ fetch });
-  const source = await client.open(layerUrl);
+  const source = await client.open(layerUrl, { objectIdField: "OBJECTID" });
   const updates = [{ type: "Feature" as const, id: 7, geometry: null, properties: { name: "new" } }];
   await expect(source.applyEdits({ updates })).rejects.toMatchObject({ status: 400 });
   const body = decodeURIComponent(String(fetch.mock.calls[0][1]?.body));

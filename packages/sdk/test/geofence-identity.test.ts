@@ -35,18 +35,23 @@ async function alertsOf(zones: Feature<Polygon, Record<string, unknown>>[], chan
   return alerts;
 }
 
-it.each<[string, Partial<Feature>, string]>([
-  ["a name", { properties: { name: "School" } }, "School"],
-  ["an id", { id: "school" }, "school"],
-])("keeps zones that share %s apart", async (_shared, zone, zoneId) => {
+it.each<[string, Partial<Feature>, string[]]>([
+  ["a name", { properties: { name: "School" } }, ["zone-0", "zone-1"]],
+  ["an id", { id: "school" }, ["school", "school"]],
+])("keeps zones that share %s apart", async (_shared, zone, [first, second]) => {
   const zones = [square(0, zone), square(100, zone)];
   const there: Geometry = { type: "Point", coordinates: [105, 5] };
   const changes = [moved(INSIDE), moved(INSIDE), moved(there), moved(there)];
   expect((await alertsOf(zones, changes)).toSorted()).toEqual([
-    `truck enters ${zoneId}`,
-    `truck enters ${zoneId}`,
-    `truck leaves ${zoneId}`,
+    `truck enters ${first}`,
+    `truck enters ${second}`,
+    `truck leaves ${first}`,
   ]);
+});
+
+it("names a zone by its own name while no other zone has it", async () => {
+  const zones = [square(0, { properties: { name: "School" } }), square(100, { properties: { name: "Park" } })];
+  expect(await alertsOf(zones, [moved(INSIDE)])).toEqual(["truck enters School"]);
 });
 
 it("numbers a zone whose name is null", async () => {

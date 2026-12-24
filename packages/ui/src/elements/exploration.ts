@@ -1,6 +1,6 @@
 import { createHonua, escapeHtml } from "@honua/sdk";
-import type { FilterExpr, HonuaClient } from "@honua/sdk";
-import { isBuiltInBasemap, readSharedPreset } from "@honua/sdk/cartography";
+import type { HonuaClient } from "@honua/sdk";
+import { isBuiltInBasemap, readSharedFilters, readSharedPreset } from "@honua/sdk/cartography";
 import type { QueryFeature } from "@honua/sdk/query";
 import { isTruthyAttr, openRing, parseLoadMode } from "../cartography.js";
 import { isStoredId } from "../context-aggregation.js";
@@ -211,7 +211,12 @@ export class HonuaExplorationElement extends BaseHTMLElement {
     }
     const flt = Object.values(snap.filterClauses)
       .filter((c) => c.ownerId !== "base" && !c.geometry)
-      .map((c) => ({ ownerId: c.ownerId, expr: c.expr, ...(c.label ? { label: c.label } : {}) }));
+      .map((c) => ({
+        ownerId: c.ownerId,
+        expr: c.expr,
+        ...(c.label && { label: c.label }),
+        ...(c.pinned && { pinned: true }),
+      }));
     if (flt.length) params.set("filters", JSON.stringify(flt));
     const dg = snap.filterClauses.draw?.geometry;
     if (dg?.type === "Polygon" && dg.coordinates[0]?.length >= 4) {
@@ -272,15 +277,11 @@ export class HonuaExplorationElement extends BaseHTMLElement {
   #uFlt(params: URLSearchParams, opts: { readonly actorId: string }): void {
     const flt = params.get("filters");
     if (flt) {
-      try {
-        const arr = JSON.parse(flt) as Array<{ ownerId: string; expr: FilterExpr; label?: string }>;
-        if (Array.isArray(arr)) {
-          this.#context.clearFilters({ keepBase: true, keepPinned: true, ...opts });
-          for (const x of arr)
-            if (this.#isLinkFilter(x?.ownerId) && x.expr)
-              this.#context.setFilter(x.ownerId, x.expr, { ...opts, label: x.label });
-        }
-      } catch {}
+      const shared = readSharedFilters(flt);
+      if (shared) this.#context.clearFilters({ keepBase: true, keepPinned: true, ...opts });
+      else console.warn("The filters in the address of this page are damaged and are left out");
+      for (const { ownerId, expr, label } of shared ?? [])
+        if (this.#isLinkFilter(ownerId)) this.#context.setFilter(ownerId, expr, { ...opts, label });
     }
     const draw = params.get("draw");
     if (draw && this.#isLinkFilter("draw")) {

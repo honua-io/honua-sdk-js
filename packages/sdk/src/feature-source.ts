@@ -31,9 +31,11 @@ import { DEFAULT_CAPS, remoteCapabilities, requireCap } from "./source-capabilit
 
 const isStr = (v: unknown): v is string => typeof v === "string";
 
+const DEFAULT_ID_FIELD = "OBJECTID";
+
 function resolveUpdateIds<P extends Record<string, unknown>>(
   edits: FeatureEdits<P>,
-  field = "OBJECTID",
+  field = DEFAULT_ID_FIELD,
 ): FeatureEdits<P> {
   if (!edits.updates?.length) return edits;
   const updates = edits.updates.map((feature) => {
@@ -243,7 +245,7 @@ function remoteReader(base: string, transport: HttpTransport, options: RemoteOpt
   const isGs = options.protocol === "geoservices";
   const isItems = options.protocol === "ogc" || options.protocol === "stac";
   const accept = isItems ? "application/geo+json, application/json;q=0.9" : "application/json";
-  let objectIdField = options.objectIdField ?? "OBJECTID";
+  let objectIdField = options.objectIdField;
   const getJson = async (u: string, signal?: AbortSignal, parse: (text: string) => unknown = parseFeatureJson) => {
     const read: ReadRequest = isFile ? { url: u, options: {} } : await readRequest(u, options.protocol);
     const { payload: p, ...reply } = await transport.request(
@@ -266,10 +268,11 @@ function remoteReader(base: string, transport: HttpTransport, options: RemoteOpt
     );
     const field = p.objectIdFieldName ?? p.objectIdField;
     if (isGs && !options.objectIdField && isStr(field) && field) objectIdField = field;
-    const payload = isGs && Array.isArray(p.features) ? { ...p, objectIdFieldName: objectIdField } : p;
+    const payload =
+      isGs && Array.isArray(p.features) ? { ...p, objectIdFieldName: objectIdField ?? DEFAULT_ID_FIELD } : p;
     return { ...reply, payload };
   };
-  return { getJson, isGs, field: () => objectIdField };
+  return { getJson, isGs, learnedIdField: () => objectIdField };
 }
 
 function remoteContext(url: string, transport: HttpTransport, options: RemoteOptions) {
@@ -281,6 +284,7 @@ function remoteContext(url: string, transport: HttpTransport, options: RemoteOpt
   const wfsTypeName = resolveWfsTypeName(base, id, options.typeName);
   const reader = remoteReader(base, transport, options);
   const describe = layerDescription(base, transport, options);
+  const readObjectIdField = async () => options.objectIdField ?? (await describe()).objectIdField;
   return {
     base,
     protocol,
@@ -289,7 +293,9 @@ function remoteContext(url: string, transport: HttpTransport, options: RemoteOpt
     isStatic: isStaticFile(protocol, base),
     wfsServer: {},
     ...reader,
-    readObjectIdField: async () => options.objectIdField ?? (await describe()).objectIdField,
+    readObjectIdField,
+    readIdField: async () =>
+      reader.learnedIdField() ?? (reader.isGs ? await readObjectIdField() : undefined) ?? DEFAULT_ID_FIELD,
     extensions: loadOnce(async () => {
       const { ogcExtensions } = await import("./ogc-extensions.js");
       return ogcExtensions({ base, getJson: reader.getJson, geometryProperty: options.geometryProperty });
@@ -360,7 +366,8 @@ export function createRemoteFeatureSource<P extends Props = Props>(
     },
     async applyEdits(input, editOpts = {}) {
       ctx.capabilities.requireEdits(input);
-      const field = ctx.field();
+      // Only an update names the field, so nothing is read for other edits.
+      const field = input.updates?.length ? await ctx.readIdField() : DEFAULT_ID_FIELD;
       const edits = ctx.isGs ? resolveUpdateIds(input, field) : input;
       const { postEdits } = await import("./protocols-edits.js");
       return postEdits(edits, editOpts, {
@@ -374,5 +381,5 @@ export function createRemoteFeatureSource<P extends Props = Props>(
       });
     },
   };
-  return withSourceAccess(source, { transport, headers: options.headers, objectIdField: ctx.field });
+  return withSourceAccess(source, { transport, headers: options.headers, readIdField: ctx.readIdField });
 }

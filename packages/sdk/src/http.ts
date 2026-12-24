@@ -145,8 +145,8 @@ export function clientTransport(client: HonuaClient): HttpTransport {
 
 /** How a source reaches its address, for tiles and statistics requested on its behalf. */
 export interface SourceAccess {
-  /** Attribute that holds the feature ID, as far as the source knows it now. */
-  readonly objectIdField?: () => string;
+  /** Attribute that holds the feature ID. */
+  readonly readIdField?: () => Promise<string>;
   readonly transport: HttpTransport;
   readonly headers?: Readonly<Record<string, string>>;
   /** The library that the caller passed in to read this source. */
@@ -169,9 +169,17 @@ function requireEncryption(target: string, headers: Readonly<Record<string, stri
   throw new HonuaError(message, { kind: "auth", code: "honua.auth.insecure_http", url: target });
 }
 
+const isAbsolute = (address: string): boolean => /^(?:https?|wss?):\/\//i.test(address);
+
+/** The address on the origin of the page when it has none itself, or the address as it is where there is no page. */
+function withinPage(address: string): string {
+  const page = globalThis.location?.href;
+  return !isAbsolute(address) && page && isAbsolute(page) ? new URL(address, page).href : address;
+}
+
 export function createHttpTransport(options: HonuaOptions = {}): HttpTransport {
   const rawBase = options.baseUrl ?? options.url;
-  const baseUrl = rawBase ? trimTrailingSlashes(rawBase) : undefined;
+  const baseUrl = rawBase ? trimTrailingSlashes(withinPage(rawBase)) : undefined;
   const fetchImpl = options.fetch ?? globalThis.fetch.bind(globalThis);
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const retries = options.retries ?? DEFAULT_RETRIES;
@@ -179,12 +187,12 @@ export function createHttpTransport(options: HonuaOptions = {}): HttpTransport {
   if (!(maxReplyBytes > 0)) throw new HonuaValidationError("maxReplyBytes must be a positive number");
 
   function resolveUrl(pathOrUrl: string): string {
-    if (/^(?:https?|wss?):\/\//i.test(pathOrUrl)) {
-      return pathOrUrl;
-    }
+    if (isAbsolute(pathOrUrl)) return pathOrUrl;
     if (!baseUrl) {
       return pathOrUrl;
     }
+    if (!isAbsolute(baseUrl))
+      throw new HonuaValidationError(`baseUrl "${rawBase}" needs its scheme and host, because no page tells them`);
     return `${baseUrl}/${trimLeadingSlashes(pathOrUrl)}`;
   }
 

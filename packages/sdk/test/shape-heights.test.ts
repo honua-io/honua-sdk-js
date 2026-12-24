@@ -41,7 +41,7 @@ async function openRemote(protocol: "wfs" | "geoservices") {
   });
   const url =
     protocol === "wfs" ? "https://gis.example.org/wfs" : "https://gis.example.org/rest/services/a/FeatureServer/0";
-  return { sent, source: await client.open(url, { protocol, typeName: "pipes" }) };
+  return { sent, source: await client.open(url, { protocol, typeName: "pipes", objectIdField: "OBJECTID" }) };
 }
 
 /** The heights in the order of the shape's positions. */

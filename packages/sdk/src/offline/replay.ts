@@ -136,7 +136,11 @@ async function replayBatch(record: BatchRecord, request: ReplayRequest): Promise
   const source = await openSource(request, batch.sourceId);
   if (!isQueued(records, record)) return { removedMeanwhile: true };
   const result = await sendBatch(source, record, request);
-  const idField = sourceAccess(source)?.objectIdField?.() ?? DEFAULT_ID_FIELD;
+  // The edits are saved by now, so a failure to read the name must not hide that.
+  const idField =
+    (await sourceAccess(source)
+      ?.readIdField?.()
+      .catch(() => null)) ?? DEFAULT_ID_FIELD;
   const assignedIds = linkCreatedFeatures(record, result, { records, idField });
   if (!isQueued(records, record)) return { result, removedMeanwhile: true };
   const unfinished = result.committed ? rejectedRows(batch, result) : batch;

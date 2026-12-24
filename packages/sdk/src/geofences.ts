@@ -40,10 +40,22 @@ function normalizeStaticZones(input: GeofenceZoneInput): Feature<Geometry, Recor
   return [];
 }
 
-function zoneIdentifier(zone: Feature<Geometry, Record<string, unknown>>, index: number): string {
-  if (zone.id !== undefined && zone.id !== null) return String(zone.id);
-  const propId = zone.properties?.id ?? zone.properties?.zoneId ?? zone.properties?.name;
-  return propId != null ? String(propId) : `zone-${index}`;
+interface Zone {
+  readonly feature: Feature<Geometry, Record<string, unknown>>;
+  readonly id: string;
+}
+
+/** Zones with an id for each. A name that several zones share tells none of them apart. */
+function identifyZones(zones: readonly Feature<Geometry | null, Record<string, unknown>>[]): Zone[] {
+  const features = zones.filter(hasGeometry);
+  const nameOf = ({ properties }: (typeof features)[number]) => properties?.name;
+  const isShared = (name: unknown) => features.filter((zone) => nameOf(zone) === name).length > 1;
+  return features.map((feature, index) => {
+    const { id, properties } = feature;
+    const name = nameOf(feature);
+    const known = id ?? properties?.id ?? properties?.zoneId ?? (isShared(name) ? undefined : name);
+    return { feature, id: String(known ?? `zone-${index}`) };
+  });
 }
 
 function featureIdentifier(
@@ -80,7 +92,7 @@ class ZoneWatcher<P extends Record<string, unknown>> {
   /** For each feature, the positions in `#zones` of those it is in. Zones can share an id or a name. */
   readonly #insideByFeature = new Map<string, Set<number>>();
   readonly #end = new AbortController();
-  #zones: readonly Feature<Geometry, Record<string, unknown>>[] = [];
+  #zones: readonly Zone[] = [];
   /** The changes that came while the zones load, or null once each change is compared with them right away. */
   #waiting: StreamChange<P>[] | null = null;
 
@@ -91,7 +103,7 @@ class ZoneWatcher<P extends Record<string, unknown>> {
 
   watch(zones: GeofenceZoneInput): void {
     if (isHonuaSource(zones)) void this.#load(zones);
-    else this.#zones = normalizeStaticZones(zones).filter(hasGeometry);
+    else this.#zones = identifyZones(normalizeStaticZones(zones));
   }
 
   accept(change: StreamChange<P>): void {
@@ -110,7 +122,7 @@ class ZoneWatcher<P extends Record<string, unknown>> {
     this.#waiting = waiting;
     try {
       const { features } = await queryAll(source, {}, { signal });
-      this.#zones = features.filter(hasGeometry);
+      this.#zones = identifyZones(features);
       // A handler can end its watch, or push a change that then waits its turn.
       for (const change of waiting) if (!signal.aborted) this.#raiseLate(change);
     } catch (err) {
@@ -146,7 +158,7 @@ class ZoneWatcher<P extends Record<string, unknown>> {
     const fid = featureIdentifier(feature, id);
     const inside = this.#insideByFeature.get(fid) ?? new Set<number>();
     this.#insideByFeature.set(fid, inside);
-    for (const [index, zone] of this.#zones.entries()) {
+    for (const [index, { feature: zone, id: zoneId }] of this.#zones.entries()) {
       const isInside = geometryIntersects(feature.geometry, zone.geometry);
       if (inside.has(index) === isInside) continue;
       if (isInside) inside.add(index);
@@ -158,7 +170,7 @@ class ZoneWatcher<P extends Record<string, unknown>> {
         time: new Date().toISOString(),
         sourceId: this.#stream.sourceId,
         ...(cursor ? { cursor } : {}),
-        data: { feature, featureId: fid, zone, zoneId: zoneIdentifier(zone, index), transition },
+        data: { feature, featureId: fid, zone, zoneId, transition },
       });
     }
   }

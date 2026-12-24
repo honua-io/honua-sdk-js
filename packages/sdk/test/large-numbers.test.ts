@@ -1,4 +1,8 @@
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createHonua } from "@honua/sdk";
+import { openLocalGeoJson } from "@honua/sdk/node";
 import { expect, it } from "vitest";
 import { connected, frame, streamReply } from "./support/event-stream.js";
 
@@ -35,4 +39,17 @@ it("reads the large decimal numbers of a stream", async () => {
   const stream = client.layer("parks", 3).stream({ reconnect: false });
   for await (const { data: delta } of stream) expect(delta.feature?.properties).toEqual({ v: 1e20 });
   expect.assertions(1);
+});
+
+it("keeps every digit of the ids in a file on disk", async () => {
+  const folder = await mkdtemp(join(tmpdir(), "honua-ids-"));
+  try {
+    const path = join(folder, "places.geojson");
+    await writeFile(path, PAGE.replace('"id":1', '"id":9007199254740993'));
+    const [{ id, properties }] = (await (await openLocalGeoJson(path)).query()).features;
+    expect(id).toBe("9007199254740993");
+    expect(properties).toEqual(PROPERTIES);
+  } finally {
+    await rm(folder, { recursive: true });
+  }
 });

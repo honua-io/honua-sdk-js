@@ -17,7 +17,7 @@ it("rejects conflicting update identifiers before any memory mutation or GeoServ
   const fetch = vi.fn(async () => Response.json({}));
   await using client = createHonua({ fetch });
   const memory = await client.open({ features: [feature(7), feature(42)] });
-  const remote = await client.open(layerUrl);
+  const remote = await client.open(layerUrl, { objectIdField: "OBJECTID" });
   for (const source of [memory, remote]) {
     for (const key of ["OBJECTID", "objectid", "ObjectID"]) {
       const edits = { adds: [feature(8)], updates: [feature(7, { [key]: 42 })] };
@@ -39,7 +39,6 @@ it("checks a custom ID field from metadata or explicit options and preserves unr
   });
   await using client = createHonua({ fetch });
   const inferred = await client.open(layerUrl);
-  await inferred.inspect();
   const explicit = await client.open(layerUrl, { objectIdField: "RowKey" });
   for (const source of [inferred, explicit]) {
     await expect(source.applyEdits({ updates: [feature(7, { ROWKEY: 42 })] })).rejects.toThrow("object ID");
@@ -71,7 +70,7 @@ it("allows null receipt buckets only for operations without submitted rows", asy
     }),
   );
   await using client = createHonua({ fetch });
-  const source = await client.open(layerUrl);
+  const source = await client.open(layerUrl, { objectIdField: "OBJECTID" });
   await expect(source.applyEdits({ updates: [feature(7)] })).resolves.toMatchObject({
     committed: true,
     adds: [],
@@ -172,7 +171,7 @@ it("serializes overlapping flush and replay without removing a failed successor"
     return Response.json({ deleteResults: [{ objectId: id, success: id === 1 }] });
   });
   await using client = createHonua({ fetch });
-  const source = await client.open(layerUrl);
+  const source = await client.open(layerUrl, { objectIdField: "OBJECTID" });
   const load = queueFactory(client);
   const queue = load();
   queue.enqueue(source.id, { deletes: [1] });
@@ -192,7 +191,7 @@ it("sends the next batch when the one before it was removed in flight", async ()
   await using client = createHonua({ fetch });
   const load = queueFactory(client);
   const queue = load();
-  const source = await client.open(layerUrl);
+  const source = await client.open(layerUrl, { objectIdField: "OBJECTID" });
   const first = queue.enqueue(source.id, { deletes: [1] });
   const second = queue.enqueue(source.id, { deletes: [2] });
   await queue.flush(source);
@@ -207,7 +206,7 @@ it("reuses the idempotency key on retry and generates a new key after a drained 
     return Response.json({ deletes: [{ success: keys.length > 1 }] });
   });
   await using client = createHonua({ fetch });
-  const source = await client.open(layerUrl);
+  const source = await client.open(layerUrl, { objectIdField: "OBJECTID" });
   const load = queueFactory(client);
   const first = load().enqueue(source.id, { deletes: [10] });
   await load().flush(source);
@@ -229,7 +228,7 @@ it("keeps only rejected operations under a new key after a partial commit", asyn
     return Response.json({ success: keys.length > 1, addResults: rows, updateResults: rows, deleteResults: rows });
   });
   await using client = createHonua({ fetch });
-  const source = await client.open(layerUrl);
+  const source = await client.open(layerUrl, { objectIdField: "OBJECTID" });
   const load = queueFactory(client);
   const first = load().enqueue(source.id, {
     adds: [feature(10), feature(20)],
@@ -292,7 +291,7 @@ it("correlates partial receipts against the private enqueue snapshot even when c
   await using client = createHonua({ fetch });
   const load = queueFactory(client);
   const queue = load();
-  const source = await client.open(layerUrl);
+  const source = await client.open(layerUrl, { objectIdField: "OBJECTID" });
   const batch = queue.enqueue(source.id, { adds });
   for (const visible of [batch, queue.list()[0], queue.pending(source.id)[0]]) {
     visible.edits.adds![0].properties!.name = "changed";
@@ -312,7 +311,7 @@ it("skips batches for another source in a direct flush and preserves them for th
     return Response.json({ deleteResults: [{ success: true }] });
   });
   await using client = createHonua({ fetch });
-  const source = await client.open(layerUrl);
+  const source = await client.open(layerUrl, { objectIdField: "OBJECTID" });
   const other = await client.open(layerUrl.replace("Maui", "Other"), { id: "other-parcels" });
   const load = queueFactory(client);
   const queue = load();
