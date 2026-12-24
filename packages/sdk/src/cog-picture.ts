@@ -38,8 +38,13 @@ const TRANSPARENCY_MASK = 4;
 
 const widthOf = (image: GeoTiffImageLike) => image.getWidth?.() ?? 0;
 const heightOf = (image: GeoTiffImageLike) => image.getHeight?.() ?? 0;
+const hasSizeOf = (image: GeoTiffImageLike) => (other: GeoTiffImageLike) =>
+  widthOf(other) === widthOf(image) && heightOf(other) === heightOf(image);
 
-/** The other images of a file are masks, smaller copies of the first one, or further pages, which are not drawn. */
+/**
+ * The other images of a file are masks, smaller copies of the first one, or further pages, which are not drawn. Of two
+ * copies with one size the later belongs to a further page.
+ */
 async function sortImages(tiff: GeoTiffHandleLike) {
   const base = await tiff.getImage(0);
   const copies: GeoTiffImageLike[] = [];
@@ -49,15 +54,13 @@ async function sortImages(tiff: GeoTiffHandleLike) {
     const image = await tiff.getImage(index);
     const role = image.fileDirectory ? Number((await readTag(image, "NewSubfileType")) ?? 0) : REDUCED_COPY;
     if (role & TRANSPARENCY_MASK) masks.push(image);
-    else if (role & REDUCED_COPY && widthOf(image) > 0) copies.push(image);
+    else if (role & REDUCED_COPY && widthOf(image) > 0 && !copies.some(hasSizeOf(image))) copies.push(image);
   }
   return { base, masks, copies: copies.sort((a, b) => widthOf(b) - widthOf(a)) };
 }
 
 export async function openPicture(tiff: GeoTiffHandleLike, url: string): Promise<CogPicture> {
   const { base: baseImage, copies, masks } = await sortImages(tiff);
-  const hasSizeOf = (image: GeoTiffImageLike) => (mask: GeoTiffImageLike) =>
-    widthOf(mask) === widthOf(image) && heightOf(mask) === heightOf(image);
   const baseMask = masks.find(hasSizeOf(baseImage));
   const describe = async (image: GeoTiffImageLike): Promise<PictureLevel> => {
     const mask = masks.find(hasSizeOf(image)) ?? baseMask;

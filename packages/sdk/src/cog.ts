@@ -308,6 +308,15 @@ const PIXEL_TOLERANCE = 1e-3;
 const floorPixel = (position: number) => Math.floor(position + PIXEL_TOLERANCE);
 const ceilPixel = (position: number) => Math.ceil(position - PIXEL_TOLERANCE);
 
+/** The pixels between two positions: at least the one that holds them, as in a tile smaller than a pixel. */
+function pixelsBetween(from: number, to: number, count: number): readonly [number, number] {
+  const clamp = (pixel: number) => Math.max(0, Math.min(count, pixel));
+  const [start, end] = [clamp(floorPixel(from)), clamp(ceilPixel(to))];
+  if (end > start) return [start, end];
+  const holding = Math.max(0, Math.min(count - 1, Math.floor((from + to) / 2)));
+  return [holding, holding + 1];
+}
+
 function computeTileDstRect(
   clip: readonly [number, number, number, number],
   tileBBox: readonly [number, number, number, number],
@@ -346,11 +355,9 @@ function computePixelWindow(image: GeoTiffImageLike, ctx: PixelWindowContext): P
       ? computeTileDstRect(wgs84BBoxToMercator(clip), ctx.mercBBox, ctx.tileSize)
       : computeTileDstRect(clip, ctx.tileBBox, ctx.tileSize);
   if (!dst) return { kind: "empty" };
-  const x0 = Math.max(0, Math.min(imgWidth, floorPixel(((clip[0] - imgMinX) / imgW) * imgWidth)));
-  const x1 = Math.max(0, Math.min(imgWidth, ceilPixel(((clip[2] - imgMinX) / imgW) * imgWidth)));
-  const y0 = Math.max(0, Math.min(imgHeight, floorPixel(((imgMaxY - clip[3]) / imgH) * imgHeight)));
-  const y1 = Math.max(0, Math.min(imgHeight, ceilPixel(((imgMaxY - clip[1]) / imgH) * imgHeight)));
-  if (x1 <= x0 || y1 <= y0) return { kind: "empty" };
+  const [columns, rows] = [imgWidth / imgW, imgHeight / imgH];
+  const [x0, x1] = pixelsBetween((clip[0] - imgMinX) * columns, (clip[2] - imgMinX) * columns, imgWidth);
+  const [y0, y1] = pixelsBetween((imgMaxY - clip[3]) * rows, (imgMaxY - clip[1]) * rows, imgHeight);
   const latRange: readonly [number, number] | undefined =
     ctx.epsg === 4326 ? [imgMaxY - (y1 / imgHeight) * imgH, imgMaxY - (y0 / imgHeight) * imgH] : undefined;
   return { kind: "window", window: [x0, y0, x1, y1], dst, latRange };

@@ -1,7 +1,7 @@
 import { HonuaCapabilityNotSupportedError, createHonua } from "@honua/sdk";
 import { registerCogProtocol, tileToMercatorBBox } from "@honua/sdk/cog";
 import * as version2 from "geotiff-2";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createMapLibrary, mountOn, rangeServer } from "./support/map-library.js";
 import {
   CORPUS,
@@ -52,17 +52,56 @@ it.each(refused)("refuses to mount $name", async ({ name, refused: feature }) =>
   await expect(mounting).rejects.toThrow(feature);
 });
 
+it("draws the pixel around a tile that is smaller than a pixel", async () => {
+  const image = {
+    getWidth: () => 1440,
+    getHeight: () => 1440,
+    getSamplesPerPixel: () => 3,
+    getBoundingBox: () => tileToMercatorBBox(0, 0, 0),
+    readRasters: async ({ window: [west] = [-1] }: { window?: readonly number[] }) =>
+      [west, 0, 0].map((value) => new Uint8Array(TILE_SIDE ** 2).fill(value)),
+  };
+  const library = createMapLibrary();
+  await registerCogProtocol(createHonua(), library, {
+    driver: { fromCustomClient: async () => ({ getImage: async () => image }) },
+    tileSize: TILE_SIDE,
+    encodeTile: async (rgba) => Uint8Array.from(rgba),
+  });
+  const address = encodeURIComponent("https://gis.example.org/world.tif");
+  const columns = [131070, 131071, 131072];
+  const tiles = await Promise.all(columns.map((x) => library.readTile(`cog://${address}/22/${x}/${x}`)));
+  expect(tiles.map(({ data }) => [...(data as Uint8Array).slice(0, 4)])).toEqual([
+    [44, 0, 0, 255],
+    [44, 0, 0, 255],
+    [45, 0, 0, 255],
+  ]);
+});
+
 describe("with version 2 of geotiff", () => {
   const open = (name: string) => openTiles(readCorpusFile(name), { driver: version2 });
 
-  it.each(drawn.filter(({ name }) => name !== LEFT_OUT_BLOCK))("draws every pixel of the $part", async (file) => {
-    const image = await drawLevel(await open(file.name), file.level);
-    expect(findDifferences(image, expectedPixels(file.name, file.level), file.tolerance ?? 0)).toEqual([]);
-  });
+  it.each(drawn.filter(({ name }) => !name.endsWith("left-out-block")))(
+    "draws every pixel of the $part",
+    async (file) => {
+      const image = await drawLevel(await open(file.name), file.level);
+      expect(findDifferences(image, expectedPixels(file.name, file.level), file.tolerance ?? 0)).toEqual([]);
+    },
+  );
 
   it.each(refused)("refuses to draw $name", async ({ name, refused: feature }) => {
     const { z, x, y } = FIRST_TILE;
     await expect((await open(name))(z, x, y)).rejects.toThrow(feature);
+  });
+
+  it("refuses three bands with WebP compression, which it reads as four", async () => {
+    const readRasters = vi.fn();
+    const fileDirectory = { Compression: 50001, BitsPerSample: [8, 8, 8], PhotometricInterpretation: 2 };
+    const image = { fileDirectory, getSamplesPerPixel: () => 3, getBoundingBox: () => [0, 0, 1, 1], readRasters };
+    const readTile = await openTiles(new ArrayBuffer(0), {
+      driver: { fromCustomClient: async () => ({ getImage: async () => image }) },
+    });
+    await expect(readTile(0, 0, 0)).rejects.toThrow("WebP");
+    expect(readRasters).not.toHaveBeenCalled();
   });
 
   it("refuses only the tile of a block that the file leaves out", async () => {

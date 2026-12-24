@@ -90,7 +90,7 @@ const isByteBand = (band: RasterValueArray) => band instanceof Uint8Array || ban
  */
 export function domainOf(
   { bands, alpha }: PicturePixels,
-  { model }: Pick<RasterLayout, "model">,
+  { model, isDecimal }: Pick<RasterLayout, "model" | "isDecimal">,
   nodata: number | null | undefined,
 ): ValueDomain | undefined {
   const missing = nodataIn(bands[0], nodata);
@@ -106,7 +106,7 @@ export function domainOf(
   }
   if (max < min) return undefined;
   if (model !== "rgb") return [min, max];
-  return [0, bands[0] instanceof Float32Array ? max : Math.max(255, max)];
+  return [0, isDecimal ? max : Math.max(255, max)];
 }
 
 type Color = [red: number, green: number, blue: number];
@@ -149,6 +149,7 @@ function rgbPainter(bands: readonly RasterValueArray[], { domain, nodata }: Pain
 
 function ycbcrPainter([luma, blueness, redness]: readonly RasterValueArray[], { nodata }: Painting): Painter {
   return (pixel) => {
+    if (isNodataColor([luma[pixel], blueness[pixel], redness[pixel]], nodata)) return;
     const y = luma[pixel];
     const cb = blueness[pixel] - 128;
     const cr = redness[pixel] - 128;
@@ -216,7 +217,12 @@ export function renderRasterToRgba(
   const model = stored.length >= 3 ? "rgb" : "grey";
   const bands = stored.slice(0, model === "rgb" ? 3 : 1);
   const pixels = { bands, alpha: stored.length > 3 ? alphaBytes(stored[3], 8) : undefined };
-  const layout = { model, isInverted: false, isDrawnAsStored: model === "rgb" && isByteBand(bands[0]) } as const;
+  const layout = {
+    model,
+    isInverted: false,
+    isDecimal: false,
+    isDrawnAsStored: model === "rgb" && isByteBand(bands[0]),
+  } as const;
   const domain = options.domain ?? domainOf(pixels, layout, options.nodata);
   return renderPicture(pixels, layout, { ...options, domain });
 }

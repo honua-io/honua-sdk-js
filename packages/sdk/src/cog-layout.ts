@@ -48,6 +48,8 @@ export interface RasterLayout {
   readonly model: ColorModel;
   /** The highest stored value is black. */
   readonly isInverted: boolean;
+  /** The values are decimal numbers, which have no usual highest value. */
+  readonly isDecimal: boolean;
   /** The stored values are the colours, without a stretch. */
   readonly isDrawnAsStored: boolean;
   /** Red, green and blue of each class of a palette. */
@@ -61,10 +63,10 @@ const UNSIGNED = 1;
 const FLOAT = 3;
 const JPEG = 7;
 const LERC = 34887;
+const WEBP = 50001;
 const NO_PREDICTOR = 1;
 const DIFFERENCES = 2;
 const FLOAT_DIFFERENCES = 3;
-const WHOLE_NUMBER_BITS = 32;
 const SEPARATE_BANDS = 2;
 const PREMULTIPLIED_ALPHA = 1;
 const PLAIN_ALPHA = 2;
@@ -103,7 +105,10 @@ interface StoredSamples {
 
 type Refuse = (feature: string) => never;
 
-const isWholeNumberSize = (bits: number) => bits <= WHOLE_NUMBER_BITS && bits !== 24;
+const isWholeNumberSize = (bits: number) => bits <= 16 || bits === 32;
+
+/** Version 2 of the peer gives the tags as properties, and version 3 through a method. */
+const isVersion2 = ({ fileDirectory }: GeoTiffImageLike) => Boolean(fileDirectory && !fileDirectory.loadValue);
 
 /** The peer undoes the predictor in the byte order of the computer, and passes over the ones it does not know. */
 async function checkPredictor(image: GeoTiffImageLike, { bits, format }: StoredSamples, refuse: Refuse) {
@@ -116,14 +121,25 @@ async function checkPredictor(image: GeoTiffImageLike, { bits, format }: StoredS
     refuse(`big-endian values with predictor ${predictor}`);
 }
 
+/** The peer unpacks values of odd sizes, and fills the blocks that a file leaves out, in the byte order of the computer. */
+async function checkByteOrder(image: GeoTiffImageLike, { bits }: StoredSamples, refuse: Refuse): Promise<void> {
+  if (image.littleEndian !== false || bits <= 8) return;
+  if (bits % 8 !== 0) refuse(`big-endian ${bits}-bit values`);
+  const sizes = [...(await readNumbers(image, "TileByteCounts")), ...(await readNumbers(image, "StripByteCounts"))];
+  if (sizes.includes(0)) refuse("big-endian values with parts that the file leaves out");
+}
+
 /** The peer reads these from the wrong place, in the wrong order, or without the pixels that the file leaves out. */
 async function checkEncoding(image: GeoTiffImageLike, stored: StoredSamples, refuse: Refuse): Promise<void> {
-  const { bits, format } = stored;
+  const { bits, count, format, areSeparate } = stored;
   const compression = await readNumber(image, "Compression");
   if (((await readNumber(image, "FillOrder")) ?? 1) !== 1) refuse("values in reversed bit order (FillOrder 2)");
   if (compression === LERC && format === FLOAT) refuse("decimal values with LERC compression");
   if (compression === JPEG && bits !== 8) refuse(`${bits}-bit values with JPEG compression`);
+  if (compression === WEBP && count === 3 && !areSeparate && isVersion2(image))
+    refuse("three bands with WebP compression before geotiff 3");
   await checkPredictor(image, stored, refuse);
+  await checkByteOrder(image, stored, refuse);
 }
 
 /** The peer reads samples of other sizes from the wrong place, or not at all. */
@@ -158,9 +174,10 @@ export const checkMask = (mask: GeoTiffImageLike, url: string) => readStoredSamp
  * Whether the file leaves out blocks of the image. Version 2 of the peer cannot read those. Version 3 can, and would
  * have to load the sizes of every block for the answer.
  */
-export function leftOutBlocks({ fileDirectory }: GeoTiffImageLike): ReadonlySet<number> {
-  if (!fileDirectory || fileDirectory.loadValue) return new Set();
-  const sizes = Array.from((fileDirectory.TileByteCounts ?? fileDirectory.StripByteCounts ?? []) as ArrayLike<number>);
+export function leftOutBlocks(image: GeoTiffImageLike): ReadonlySet<number> {
+  if (!isVersion2(image)) return new Set();
+  const { TileByteCounts, StripByteCounts } = image.fileDirectory ?? {};
+  const sizes = Array.from((TileByteCounts ?? StripByteCounts ?? []) as ArrayLike<number>);
   return new Set(sizes.flatMap((size, block) => (size === 0 ? [block] : [])));
 }
 
@@ -197,10 +214,13 @@ export async function readLayout(image: GeoTiffImageLike, url: string): Promise<
   const colorCount = model === "rgb" || model === "ycbcr" ? 3 : 1;
   if (bands.length < colorCount) refuse(`RGB colours in ${bands.length} bands`);
   if (model === "rgb" && stored.bits < 8) refuse(`${stored.bits}-bit RGB colours`);
+  const isDecimal = stored.format === FLOAT;
+  if (isDecimal && alphaSample !== undefined) refuse("a transparency band of decimal numbers");
   const samples = bands.slice(0, colorCount).concat(alphaSample ?? []);
   return {
     model,
     isInverted: (await readNumber(image, "PhotometricInterpretation")) === WHITE_IS_ZERO,
+    isDecimal,
     isDrawnAsStored: model === "rgb" ? stored.format === UNSIGNED && stored.bits === 8 : model !== "grey",
     palette: model === "palette" ? await readPalette(image, refuse) : undefined,
     samples: samples.length < stored.count ? samples : undefined,

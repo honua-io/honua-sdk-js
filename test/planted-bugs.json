@@ -1218,5 +1218,45 @@
       "file": "packages/sdk/test/raster-corpus.test.ts",
       "name": "with version 2 of geotiff refuses only the tile of a block that the file leaves out"
     }
+  },
+  {
+    "name": "The smaller copy of a further page is drawn in place of the first page's",
+    "file": "packages/sdk/src/cog-picture.ts",
+    "search": " && !copies.some(hasSizeOf(image))",
+    "replacement": "",
+    "test": {
+      "file": "packages/sdk/test/raster-corpus.test.ts",
+      "name": "draws every pixel as the file stores it: 'overview of rgb-two-pages-copies'"
+    }
+  },
+  {
+    "name": "A tile smaller than a pixel of the image is empty",
+    "file": "packages/sdk/src/cog.ts",
+    "search": "  const holding = Math.max(0, Math.min(count - 1, Math.floor((from + to) / 2)));\n  return [holding, holding + 1];",
+    "replacement": "  return [start, start];",
+    "test": {
+      "file": "packages/sdk/test/raster-corpus.test.ts",
+      "name": "draws the pixel around a tile that is smaller than a pixel"
+    }
+  },
+  {
+    "name": "Decimal RGB from 0 to 1 is drawn black",
+    "file": "packages/sdk/src/cog-colors.ts",
+    "search": "isDecimal ? max : Math.max(255, max)",
+    "replacement": "Math.max(255, max)",
+    "test": {
+      "file": "packages/sdk/test/raster-corpus.test.ts",
+      "name": "draws every pixel as the file stores it: 'image of rgb-decimal-64-bit'"
+    }
+  },
+  {
+    "name": "A part that a file with colour differences leaves out is drawn in a colour",
+    "file": "packages/sdk/src/cog-colors.ts",
+    "search": "    if (isNodataColor([luma[pixel], blueness[pixel], redness[pixel]], nodata)) return;\n",
+    "replacement": "",
+    "test": {
+      "file": "packages/sdk/test/raster-corpus.test.ts",
+      "name": "draws every pixel as the file stores it: 'image of ycbcr-jpeg-left-out-block'"
+    }
   }
 ]

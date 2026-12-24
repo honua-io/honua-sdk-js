@@ -147,7 +147,8 @@ def rewrite(path, *, lowest_bit_first=False, replaced=None):
 
 
 def write(name, bands, *, colors=None, has_overview=False, mask=None, layout="GTiff", refused=None, tolerance=0,
-          interpretation=None, second_page=None, rewritten=None, **options):
+          interpretation=None, second_page=None, has_second_overview=False,
+          rewritten=None, **options):
     bands = bands if bands.ndim == 3 else bands[None]
     path = HERE / f"{name}.tif"
     created = {"tiled": True, "blockxsize": 64, "blockysize": 64, "compress": "DEFLATE", **options}
@@ -166,9 +167,13 @@ def write(name, bands, *, colors=None, has_overview=False, mask=None, layout="GT
             with rasterio.open(first, "r+") as image:
                 image.build_overviews([2], Resampling.nearest)
         if second_page is not None:
-            with rasterio.open(first, "w", driver="GTiff", width=64, height=64, count=len(second_page), dtype="uint8",
+            with rasterio.open(first, "w", driver="GTiff", width=second_page.shape[2],
+                               height=second_page.shape[1], count=len(second_page), dtype="uint8",
                                append_subdataset="YES", photometric="RGB", compress="DEFLATE") as image:
                 image.write(second_page)
+            if has_second_overview:
+                with rasterio.open(f"GTIFF_DIR:3:{first}", "r+") as image:
+                    image.build_overviews([2], Resampling.nearest)
         if layout == "COG":
             copy(first, path, driver="COG", BLOCKSIZE=128, COMPRESS=created["compress"],
                  OVERVIEWS="FORCE_USE_EXISTING")
@@ -203,10 +208,14 @@ write("rgb-premultiplied-alpha",
       photometric="RGB", alpha="PREMULTIPLIED", interpretation=premultiplied_picture)
 write("rgb-infrared", with_alpha(PICTURE, SOFT_EDGE), alpha="NO", **RGB)
 write("rgb-two-pages", PICTURE, second_page=255 - PICTURE[:, :64, :64], **RGB)
+write("rgb-two-pages-copies", PICTURE, has_overview=True, second_page=255 - PICTURE, has_second_overview=True,
+      **RGB)
 write("rgb-jpeg", SMOOTH, compress="JPEG", jpeg_quality=95, tolerance=3, **RGB)
 
 YCBCR = {"compress": "JPEG", "jpeg_quality": 95, "photometric": "YCBCR", "tolerance": 3, "interpretation": picture}
 write("ycbcr-jpeg", SMOOTH, has_overview=True, **YCBCR)
+write("ycbcr-jpeg-left-out-block", np.where((row < 64) & (column < 64), 255, SMOOTH).astype("uint8"), nodata=255,
+      sparse_ok="YES", **YCBCR)
 write("ycbcr-jpeg-mask", SMOOTH, mask=INSIDE, has_overview=True, layout="COG", **YCBCR)
 
 PALETTE = {"photometric": "PALETTE", "colors": COLORS, "interpretation": palette}
@@ -238,6 +247,8 @@ write("rgb-16-bit", WIDE_PICTURE, has_overview=True, **WIDE_RGB)
 write("rgb-16-bit-one-level", WIDE_PICTURE, **WIDE_RGB)
 write("rgb-alpha-16-bit", with_alpha(WIDE_PICTURE, WIDE_EDGE), alpha="YES", has_overview=True, **WIDE_RGB)
 write("rgb-decimal", UNIT_PICTURE, photometric="RGB", interpretation=unit_picture)
+write("rgb-decimal-64-bit", (WIDE_PICTURE / 4000).astype("float64"), predictor=3, photometric="RGB",
+      interpretation=unit_picture)
 write("three-bands-16-bit", WIDE_PICTURE, interpretation=wide_picture, **BLACK)
 
 write("cmyk", with_alpha(PICTURE, SOFT_EDGE), photometric="CMYK", refused="CMYK")
@@ -246,6 +257,12 @@ write("rgb-12-bit", WIDE_PICTURE, photometric="RGB", nbits=12, refused="12-bit")
 write("complex", HEIGHTS.astype("complex64"), refused="sample format 6")
 write("grey-64-bit", GREY.astype("int64"), refused="64-bit")
 write("grey-24-bit", GREY.astype("uint32"), nbits=24, refused="24-bit")
+write("grey-20-bit", GREY.astype("uint32"), nbits=20, refused="20-bit")
+write("grey-12-bit-big-endian", WIDE, nbits=12, endianness="BIG", refused="big-endian 12-bit")
+write("heights-big-endian-left-out-block", np.where((row < 64) & (column < 64), -9999, HEIGHTS), nodata=-9999,
+      endianness="BIG", predictor=1, sparse_ok="YES", refused="leaves out")
+write("rgb-alpha-decimal", with_alpha(UNIT_PICTURE, np.where(INSIDE, 1, 0).astype("float32")), photometric="RGB",
+      alpha="YES", refused="decimal numbers")
 write("grey-12-bit-jpeg", WIDE, nbits=12, compress="JPEG", refused="JPEG")
 write("grey-big-endian-predictor", WIDE, endianness="BIG", refused="big-endian")
 write("heights-big-endian-predictor", HEIGHTS, endianness="BIG", predictor=3, refused="big-endian")
