@@ -730,6 +730,136 @@
     }
   },
   {
+    "name": "Rows in memory are named longitude and latitude whatever the query asks for",
+    "file": "packages/sdk/src/memory-query.ts",
+    "search": "  requireRowsCrs(query, source, crs);\n",
+    "replacement": "",
+    "test": {
+      "file": "packages/sdk/test/local-crs.test.ts",
+      "name": "the coordinate system of rows from memory is longitude and latitude, in any spelling, and no other can be asked for"
+    }
+  },
+  {
+    "name": "An area in degrees over a projected file matches nothing without a word",
+    "file": "packages/sdk/src/query/area-units.ts",
+    "search": "  if (!area || !bbox || fitsDegrees(bbox)) return;",
+    "replacement": "  return;",
+    "test": {
+      "file": "packages/sdk/test/local-crs.test.ts",
+      "name": "an area in degrees over a projected file: GeoParquet with a declared area is refused, because it would match no row"
+    }
+  },
+  {
+    "name": "The lowest height of a box is read as its east side",
+    "file": "packages/sdk/src/filter.ts",
+    "search": "const [upperA, upperB] = [a.length / 2, b.length / 2];",
+    "replacement": "const [upperA, upperB] = [2, 2];",
+    "test": {
+      "file": "packages/sdk/test/local-crs.test.ts",
+      "name": "a box with heights selects by its sides: GeoParquet"
+    }
+  },
+  {
+    "name": "Removing a batch keeps the temporary ids that it would have created",
+    "file": "packages/sdk/src/offline/assigned-ids.ts",
+    "search": "  if (!isUnapplied(record, records)) return;",
+    "replacement": "  return;",
+    "test": {
+      "file": "packages/sdk/test/forgotten-ids.test.ts",
+      "name": "the temporary id of a batch that was removed is forgotten, because no server has the feature"
+    }
+  },
+  {
+    "name": "A batch that the server refused as one too many counts as possibly applied",
+    "file": "packages/sdk/src/offline/replay.ts",
+    "search": "error.kind === \"rate_limit\" || ",
+    "replacement": "",
+    "test": {
+      "file": "packages/sdk/test/forgotten-ids.test.ts",
+      "name": "a batch that the server refused as one too many is known not to be applied"
+    }
+  },
+  {
+    "name": "A new row in memory gets the id of a later row in the same batch",
+    "file": "packages/sdk/src/feature-source.ts",
+    "search": "  for (const { id } of adds) ids.reserve(id);\n",
+    "replacement": "",
+    "test": {
+      "file": "packages/sdk/test/memory-source.test.ts",
+      "name": "ids of features that are added without one leave room for the ids that the application gives in the same batch"
+    }
+  },
+  {
+    "name": "Decimals inside a list keep the words that the SQL engine stores",
+    "file": "packages/sdk/src/duckdb/index.ts",
+    "search": "  if (typeId === ARROW_LIST || typeId === ARROW_FIXED_SIZE_LIST) return readList(cellReaderOf(children[0]));\n",
+    "replacement": "",
+    "test": {
+      "file": "packages/sdk/test/duckdb-nested-values.test.ts",
+      "name": "reads the values inside lists, structs and maps like those of a column"
+    }
+  },
+  {
+    "name": "An archive without an area is placed at zero",
+    "file": "packages/sdk/src/pmtiles.ts",
+    "search": "(bounds.some(Boolean) ? bounds : undefined)",
+    "replacement": "bounds",
+    "test": {
+      "file": "packages/sdk/test/archive-bounds.test.ts",
+      "name": "the area of a tile archive is not known when its header has only zeros for it"
+    }
+  },
+  {
+    "name": "A polygon that crosses itself loses one side in a buffer",
+    "file": "packages/sdk/src/spatial/turf-buffer.ts",
+    "search": "geometry: untangled(turf, moveEast(geometry, -middle))",
+    "replacement": "geometry: moveEast(geometry, -middle)",
+    "test": {
+      "file": "packages/sdk/test/shape-buffer.test.ts",
+      "name": "keeps both sides of a polygon that crosses itself"
+    }
+  },
+  {
+    "name": "A row cannot be replaced by one with the same id",
+    "file": "packages/sdk/src/feature-source.ts",
+    "search": "for (const id of deletes) taken.delete(id);",
+    "replacement": "",
+    "test": {
+      "file": "packages/sdk/test/memory-source.test.ts",
+      "name": "replaces a row by adding one with the id that the same edits delete"
+    }
+  },
+  {
+    "name": "Forgotten temporary ids fill the storage",
+    "file": "packages/sdk/src/offline/queue-records.ts",
+    "search": "for (const { key } of earlier.slice(Math.max(0, MAX_FORGOTTEN_IDS - added.size))) store.remove(key);",
+    "replacement": "",
+    "test": {
+      "file": "packages/sdk/test/forgotten-ids.test.ts",
+      "name": "keeps a limited number of forgotten ids, the latest ones"
+    }
+  },
+  {
+    "name": "A polygon that follows a side out and back loses that side in a buffer",
+    "file": "packages/sdk/src/spatial/self-crossing.ts",
+    "search": "    { type: \"MultiLineString\", coordinates: rings },\n",
+    "replacement": "",
+    "test": {
+      "file": "packages/sdk/test/shape-buffer.test.ts",
+      "name": "buffers a side that a polygon follows out and back"
+    }
+  },
+  {
+    "name": "A SQL map with a struct as key fails the query",
+    "file": "packages/sdk/src/duckdb/index.ts",
+    "search": "typeof key === \"object\" ? JSON.stringify(key) : String(key)",
+    "replacement": "key as string",
+    "test": {
+      "file": "packages/sdk/test/duckdb-nested-values.test.ts",
+      "name": "reads a map with any key, and leaves out keys that are unsafe as names"
+    }
+  },
+  {
     "name": "The smallest value of no rows is zero",
     "file": "packages/sdk/src/cartography/format.ts",
     "search": "(stat === \"count\" || stat === \"sum\" ? 0 : null)",
@@ -877,6 +1007,26 @@
     "test": {
       "file": "packages/sdk/test/inspect-server.test.ts",
       "name": "ends a cancelled call that others still wait for, over http"
+    }
+  },
+  {
+    "name": "A map that comes after the rows shows a projected Layer as empty",
+    "file": "packages/ui/src/followed-source.ts",
+    "search": "if (this.#drawingError) this.#follower.showFailure(errMsg(this.#drawingError));",
+    "replacement": "",
+    "test": {
+      "file": "packages/ui/test/load-state.test.ts",
+      "name": "rows in meters that are shown before there is a map, in the system EPSG:32604 are refused when a map comes later, without a request: all"
+    }
+  },
+  {
+    "name": "A table stays unreadable after the map that could not draw its rows has left",
+    "file": "packages/ui/src/followed-source.ts",
+    "search": "if (this.#feed && this.#drawingError) this.#reload(this.#feed);\n    else if",
+    "replacement": "if",
+    "test": {
+      "file": "packages/ui/test/load-state.test.ts",
+      "name": "rows in meters that are shown before there is a map, in the system EPSG:32604 are shown again when the last map leaves: all"
     }
   }
 ]

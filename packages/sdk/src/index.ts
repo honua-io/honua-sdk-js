@@ -40,6 +40,7 @@ export type {
   InspectOptions,
   HonuaStream,
   HonuaSubscription,
+  MatchingExtent,
   MountedMap,
   MountOptions,
   PopupConfig,

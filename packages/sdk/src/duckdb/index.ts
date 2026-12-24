@@ -50,14 +50,19 @@ export {
   quoteSqlLiteral,
 };
 
+/** A column of an Arrow table, or a part of a column that holds lists, structs or maps. */
+export interface DuckDbFieldLike {
+  readonly name: string;
+  readonly type: {
+    readonly typeId: number;
+    readonly scale?: number;
+    readonly unit?: number;
+    readonly children?: readonly DuckDbFieldLike[] | null;
+  };
+}
 export interface DuckDbResultTableLike {
   toArray(): unknown[];
-  readonly schema?: {
-    readonly fields: readonly {
-      readonly name: string;
-      readonly type: { readonly typeId: number; readonly scale?: number; readonly unit?: number };
-    }[];
-  };
+  readonly schema?: { readonly fields: readonly DuckDbFieldLike[] };
 }
 export interface DuckDbConnectionLike {
   query(sql: string): Promise<DuckDbResultTableLike | readonly Record<string, unknown>[]>;
@@ -136,10 +141,15 @@ const ARROW_DECIMAL = 7;
 const ARROW_DATE = 8;
 const ARROW_TIME = 9;
 const ARROW_TIMESTAMP = 10;
+const ARROW_LIST = 12;
+const ARROW_STRUCT = 13;
+const ARROW_FIXED_SIZE_LIST = 16;
+const ARROW_MAP = 17;
 /** Each unit of an Arrow time is a thousandth of the one before it, and the first is a second. */
 const DIGITS_PER_UNIT = 3;
 
 type CellReader = (cell: unknown) => unknown;
+type CellReaders = ReadonlyMap<string, CellReader>;
 
 const readMilliseconds =
   (writeDate: (milliseconds: number) => string | null): CellReader =>
@@ -168,20 +178,43 @@ const readDecimal =
       ? decimalValue(joinParts(Array.from(cell as Uint32Array).reverse(), 32), scale)
       : cellValue(cell);
 
-/** The columns whose cells mean nothing without their type. */
-function cellReadersOf(result: unknown): ReadonlyMap<string, CellReader> {
-  const { fields = [] } = (result as DuckDbResultTableLike | undefined)?.schema ?? {};
-  const readers = new Map<string, CellReader>();
-  for (const { name, type } of fields) {
-    if (type.typeId === ARROW_DATE) readers.set(name, readMilliseconds(dayText));
-    if (type.typeId === ARROW_TIME) readers.set(name, readTime((type.unit ?? 0) * DIGITS_PER_UNIT));
-    if (type.typeId === ARROW_TIMESTAMP) readers.set(name, readMilliseconds(instantText));
-    if (type.typeId === ARROW_DECIMAL) readers.set(name, readDecimal(type.scale ?? 0));
-  }
-  return readers;
+/** Items arrive as an Arrow vector, of which only the type of the list says how to read them. */
+const readList =
+  (readItem: CellReader): CellReader =>
+  (cell) =>
+    cell ? Array.from(cell as Iterable<unknown>, (item) => readItem(item)) : null;
+
+const nameOf = (key: unknown): string => (typeof key === "object" ? JSON.stringify(key) : String(key));
+
+const readMap =
+  ([key, value]: readonly DuckDbFieldLike[]): CellReader =>
+  (cell) => {
+    if (!cell) return null;
+    const [readKey, readValue] = [cellReaderOf(key), cellReaderOf(value)];
+    const entries = Array.from(cell as Iterable<[unknown, unknown]>, ([k, v]) => [nameOf(readKey(k)), readValue(v)]);
+    return Object.fromEntries(entries.filter(([name]) => !UNSAFE_ROW_KEYS.has(name as string)));
+  };
+
+/** How to read the cells of a column. Many of them mean nothing without its type. */
+function cellReaderOf({ type }: DuckDbFieldLike): CellReader {
+  const { typeId, scale = 0, unit = 0 } = type;
+  const children = type.children ?? [];
+  if (typeId === ARROW_DATE) return readMilliseconds(dayText);
+  if (typeId === ARROW_TIME) return readTime(unit * DIGITS_PER_UNIT);
+  if (typeId === ARROW_TIMESTAMP) return readMilliseconds(instantText);
+  if (typeId === ARROW_DECIMAL) return readDecimal(scale);
+  if (!children.length) return cellValue;
+  if (typeId === ARROW_LIST || typeId === ARROW_FIXED_SIZE_LIST) return readList(cellReaderOf(children[0]));
+  if (typeId === ARROW_MAP) return readMap(children[0].type.children ?? []);
+  if (typeId !== ARROW_STRUCT) return cellValue;
+  const readers = cellReadersOf(children);
+  return (cell) => (cell ? normalizeRow(cell, readers) : null);
 }
 
-function normalizeRow(raw: unknown, readers: ReadonlyMap<string, CellReader>): Record<string, unknown> {
+const cellReadersOf = (fields: readonly DuckDbFieldLike[] = []): CellReaders =>
+  new Map(fields.map((field) => [field.name, cellReaderOf(field)]));
+
+function normalizeRow(raw: unknown, readers: CellReaders): Record<string, unknown> {
   const safe: Record<string, unknown> = Object.create(null);
   if (!raw || typeof raw !== "object") return safe;
   const candidate =
@@ -208,7 +241,7 @@ async function runQueryRows(
     : result && typeof (result as DuckDbResultTableLike).toArray === "function"
       ? (result as DuckDbResultTableLike).toArray()
       : [];
-  const readers = cellReadersOf(result);
+  const readers = cellReadersOf((result as DuckDbResultTableLike | undefined)?.schema?.fields);
   return rawRows.map((row) => normalizeRow(row, readers));
 }
 

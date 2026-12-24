@@ -1,5 +1,6 @@
 import type { BBox } from "geojson";
-import { CRS84 } from "./crs.js";
+import { flatBBox } from "./bbox-geometry.js";
+import { CRS84, declaredCrs } from "./crs.js";
 import { computeFeaturesBBox } from "./filter.js";
 import type { HttpTransport } from "./http.js";
 import { inferFields } from "./infer-fields.js";
@@ -15,6 +16,8 @@ export interface InspectedSource {
   readonly base: string;
   readonly id: string;
   readonly protocol: SourceProtocol;
+  /** Whether the address is a file and not a service. */
+  readonly isStatic: boolean;
   readonly capabilities: ReturnType<typeof remoteCapabilities>;
   readonly query: HonuaSource<any>["query"];
   readonly getJson: (url: string, signal?: AbortSignal) => Promise<{ readonly payload: Payload }>;
@@ -37,12 +40,13 @@ function withParams(rawUrl: string, params: Record<string, string>): string {
   return parsed.toString();
 }
 
+const isBox = (v: unknown): v is BBox => Array.isArray(v) && (v.length === 4 || v.length === 6);
+
 function parseExtentMetadata(raw: unknown): { readonly bbox?: BBox; readonly crs?: string } {
   if (!isObj(raw)) return {};
   const [bounds] = isObj(raw.spatial) && Array.isArray(raw.spatial.bbox) ? raw.spatial.bbox : [];
   if (Array.isArray(bounds) && bounds.every(Number.isFinite)) {
-    if (bounds.length === 4) return { bbox: bounds as BBox };
-    if (bounds.length === 6) return { bbox: [bounds[0], bounds[1], bounds[3], bounds[4]] };
+    if (isBox(bounds)) return { bbox: flatBBox(bounds) };
   }
   const coords = [raw.xmin, raw.ymin, raw.xmax, raw.ymax];
   if (!coords.every(Number.isFinite)) return {};
@@ -72,20 +76,22 @@ async function readDescription(source: InspectedSource, signal?: AbortSignal): P
   // An entity set is a data endpoint. Honua Features requires a LayerId filter.
   if (protocol === "odata") return { metadata: { ...known, name: id, fields: [] } };
   if (protocol === "geojson") {
-    const { features } = await source.query({}, { signal });
+    const { features, crs } = await source.query({}, { signal });
     const bbox = computeFeaturesBBox(features) ?? undefined;
-    return { metadata: { ...known, bbox, featureCount: features.length, fields: inferFields(features) } };
+    return {
+      metadata: { ...known, crs: crs ?? CRS84, bbox, featureCount: features.length, fields: inferFields(features) },
+    };
   }
   const address = protocol === "geoservices" ? withParams(base, { f: "json" }) : collectionAddress(base, protocol);
   const { payload } = await source.getJson(address, signal);
   const { crs, name, title } = payload;
   const extent = parseExtentMetadata(payload.extent);
-  const bbox = Array.isArray(payload.bbox) && payload.bbox.length === 4 ? (payload.bbox as BBox) : undefined;
+  const bbox = isBox(payload.bbox) ? flatBBox(payload.bbox) : undefined;
   const metadata = {
     ...known,
     capabilities: capabilities.inspect(payload.capabilities),
     name: isStr(name) ? name : isStr(title) ? title : id,
-    crs: isStr(crs) ? crs : (!bbox && extent.crs) || CRS84,
+    crs: isStr(crs) ? crs : (source.isStatic && declaredCrs(payload)) || (!bbox && extent.crs) || CRS84,
     bbox: bbox ?? extent.bbox,
     fields: layerFields(payload.fields),
   };

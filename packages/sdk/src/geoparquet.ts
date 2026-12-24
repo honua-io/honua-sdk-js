@@ -23,9 +23,11 @@ import {
   topLevelColumns,
 } from "./geoparquet-schema.js";
 import type { HttpTransport } from "./http.js";
+import { unionBBox } from "./list-parts.js";
 import { applyQueryInMemory, matchesEveryRow } from "./memory-query.js";
 import { loadLibrary } from "./optional-peer.js";
 import { makeQueryResult } from "./protocols-result.js";
+import { requireAreaInRowUnits } from "./query/area-units.js";
 import { everyMatch, requirePageBounds } from "./query/page-bounds.js";
 import { readBytes } from "./server-reply.js";
 import { timeAsFilter } from "./time-filter.js";
@@ -467,6 +469,13 @@ function pruneRowGroups(
   return { candidates, pruned };
 }
 
+/** Where the rows are, as far as the footer tells. */
+function declaredArea({ metadata, fileMeta, geometryColumn, coveringKeys }: LoadedHeader): BBox | undefined {
+  if (metadata.bbox) return metadata.bbox;
+  const parts = (fileMeta.row_groups ?? []).map((part) => extractRowGroupBBox(part, geometryColumn.name, coveringKeys));
+  return parts.reduce<BBox | undefined>((area, part) => unionBBox(area ?? null, part ?? null) ?? undefined, undefined);
+}
+
 function coalesceRowRanges(ranges: readonly RowRange[]): RowRange[] {
   const coalesced: RowRange[] = [];
   for (const c of ranges) {
@@ -617,10 +626,14 @@ export function createGeoParquetSource<P extends Record<string, unknown> = Recor
     return loaded;
   }
 
+  const requireArea = (query: HonuaQuery, { crs }: LoadedHeader, locate: () => BBox | null | undefined) =>
+    requireAreaInRowUnits(query, { protocol: "geoparquet", id }, { crs, locate });
+
   /** The header of the file, once the file can answer in the coordinate system of the query. */
   async function headerFor(query: HonuaQuery = {}, signal?: AbortSignal): Promise<LoadedHeader> {
     const header = await getHeader(signal);
     requireRowsCrs(query, { protocol: "geoparquet", id }, header.crs);
+    requireArea(query, header, () => declaredArea(header));
     return header;
   }
 
@@ -686,8 +699,10 @@ export function createGeoParquetSource<P extends Record<string, unknown> = Recor
         const file = bindRangeSignal(header.source, opSignal);
         const rgRes = await loadRowGroupFeatures<P>(header, query, { file, projectedCols, pushdown });
         if (rgRes.prunedAll) return makeQueryResult(meta, NO_ROWS);
-        sourceFeatures = rgRes.features ?? (await readAllFeatures({ header, file, projectedCols }));
+        const rows = rgRes.features ?? (await readAllFeatures({ header, file, projectedCols }));
+        sourceFeatures = rows;
         stoppedEarlyWithMore = rgRes.stoppedEarlyWithMore;
+        requireArea(query, header, () => computeFeaturesBBox(rows));
       }
       if (header.metadata.geoparquet?.coveringColumn && !pushdown.includes("bbox-covering")) {
         pushdown.push("bbox-covering");

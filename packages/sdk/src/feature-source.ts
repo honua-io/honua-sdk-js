@@ -1,6 +1,6 @@
 import type { FeatureCollection, Geometry } from "geojson";
 import { cellValue, cellValues } from "./cell-value.js";
-import { CRS84 } from "./crs.js";
+import { CRS84, declaredCrs } from "./crs.js";
 import { HonuaValidationError } from "./errors.js";
 import { computeFeaturesBBox } from "./filter.js";
 import { type HttpTransport, withSourceAccess } from "./http.js";
@@ -72,20 +72,43 @@ const loadMemoryQuery = () => import("./memory-query.js");
 /** Gives a new feature the whole number after the largest one that is an id, or its digits above 2^53. */
 function createIdAllocator(store: readonly QueryFeature[]) {
   let nextId = 1n;
-  const skip = (id: unknown) => {
+  const reserve = (id: unknown) => {
     const isWhole = typeof id === "string" ? /^\d+$/.test(id) : Number.isInteger(id);
     const used = isWhole ? BigInt(id as string | number) : 0n;
     if (used >= nextId) nextId = used + 1n;
   };
-  for (const { id } of store) skip(id);
-  return (id: number | string = cellValue(nextId) as number | string) => {
-    skip(id);
+  for (const { id } of store) reserve(id);
+  const allocate = () => {
+    const id = cellValue(nextId) as number | string;
+    reserve(id);
     return id;
   };
+  return { reserve, allocate };
+}
+
+type FailItem = (id: string | number | undefined, error: string) => EditItemResult;
+
+/** Adds rows under their own ids, or under new ones. An id of a stored row is free when the same edits delete that row. */
+function addRows<P extends Props>(
+  store: QueryFeature<P>[],
+  { adds = [], deletes = [] }: FeatureEdits<P>,
+  { ids, fail }: { ids: ReturnType<typeof createIdAllocator>; fail: FailItem },
+): EditItemResult[] {
+  for (const { id } of adds) ids.reserve(id);
+  const hasOwnIds = adds.some(({ id }) => id != null);
+  const taken = new Set(hasOwnIds ? store.map(({ id }) => id) : []);
+  for (const id of deletes) taken.delete(id);
+  return adds.map((item) => {
+    if (item.id != null && taken.has(item.id)) return fail(item.id, "Feature id is already in use");
+    const id = item.id ?? ids.allocate();
+    taken.add(id);
+    store.push({ ...item, id });
+    return { id, success: true };
+  });
 }
 
 function memoryEditor<P extends Props>(store: QueryFeature<P>[]): HonuaSource<P>["applyEdits"] {
-  const allocate = createIdAllocator(store);
+  const ids = createIdAllocator(store);
   return async (input, options = {}) => {
     const rollbackOnFailure = options.rollbackOnFailure ?? true;
     const edits = resolveUpdateIds({
@@ -95,20 +118,17 @@ function memoryEditor<P extends Props>(store: QueryFeature<P>[]): HonuaSource<P>
     });
     const snapshot = rollbackOnFailure ? store.slice() : undefined;
     let failed = false;
+    const fail: FailItem = (id, error) => {
+      failed = true;
+      return { id, success: false, error };
+    };
     const mutate = (id: string | number | undefined, fn: (idx: number) => void): EditItemResult => {
       const idx = store.findIndex((f) => f.id === id);
-      if (idx < 0) {
-        failed = true;
-        return { id, success: false, error: "Feature not found" };
-      }
+      if (idx < 0) return fail(id, "Feature not found");
       fn(idx);
       return { id, success: true };
     };
-    const adds = (edits.adds ?? []).map((item) => {
-      const id = allocate(item.id);
-      store.push({ ...item, id });
-      return { id, success: true };
-    });
+    const adds = addRows(store, edits, { ids, fail });
     const updates = (edits.updates ?? []).map((item) =>
       mutate(item.id, (i) => {
         const geometry = item.geometry ?? store[i].geometry;
@@ -131,16 +151,16 @@ interface MemoryInput {
 
 function memoryReads<P extends Props>(
   store: QueryFeature<P>[],
-  ctx: { id: string; protocol: "memory"; caps: SourceCapabilities },
+  ctx: { id: string; protocol: "memory"; caps: SourceCapabilities; crs?: string },
   fields?: readonly SourceField[],
 ): Pick<HonuaSource<P>, "inspect" | "query" | "count" | "extent"> {
-  const { id, protocol, caps } = ctx;
+  const { id, protocol, caps, crs = CRS84 } = ctx;
   return {
     async inspect() {
       return {
         id,
         protocol,
-        crs: CRS84,
+        crs,
         bbox: computeFeaturesBBox(store) ?? undefined,
         featureCount: store.length,
         fields: fields ?? inferFields(store),
@@ -151,8 +171,8 @@ function memoryReads<P extends Props>(
       requireCap("query", ctx);
       const start = performance.now();
       const { answerInMemory } = await loadMemoryQuery();
-      const page = answerInMemory({ id, protocol, fields, rows: store }, query);
-      return makeQueryResult({ sourceId: id, protocol, start, pushdown: [] }, page);
+      const page = answerInMemory({ id, protocol, fields, rows: store, crs }, query);
+      return makeQueryResult({ sourceId: id, protocol, start, pushdown: [], crs }, page);
     },
     async count(query) {
       return (await this.query(everyMatch(query))).features.length;
@@ -170,7 +190,12 @@ export function createMemorySource<P extends Props = Props>(
   const id = input.id ?? "memory";
   const list = "features" in input.features ? input.features.features : input.features;
   const store = (list as readonly QueryFeature<P>[]).map(plainFeature);
-  const ctx = { caps: { ...DEFAULT_CAPS, ...input.capabilities }, protocol: "memory" as const, id };
+  const ctx = {
+    caps: { ...DEFAULT_CAPS, ...input.capabilities },
+    protocol: "memory" as const,
+    id,
+    crs: declaredCrs(input.features),
+  };
   const apply = memoryEditor(store);
   return {
     id,
@@ -283,9 +308,11 @@ function remoteReads<P extends Props>(ctx: RemoteContext): Pick<HonuaSource<P>, 
       requireCap("query", ctx);
       if (protocol === "geojson") {
         const meta = { sourceId: id, protocol, start: performance.now(), pushdown: [] };
-        const features = extractFeatures<P>((await getJson(base, opts?.signal)).payload);
+        const { payload } = await getJson(base, opts?.signal);
+        const rows = extractFeatures<P>(payload);
         const { answerInMemory } = await loadMemoryQuery();
-        return makeQueryResult(meta, answerInMemory({ id, protocol, rows: features }, query ?? {}));
+        const answer = answerInMemory({ id, protocol, rows, crs: declaredCrs(payload) }, query ?? {});
+        return makeQueryResult({ ...meta, crs: answer.crs }, answer);
       }
       const { readQuery } = await import("./protocols-pages.js");
       return readQuery<P>(query ?? {}, { ...ctx, signal: opts?.signal });

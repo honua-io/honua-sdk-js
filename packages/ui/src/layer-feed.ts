@@ -34,6 +34,8 @@ export interface FedLayer {
   readonly loadedRows: LoadedRows;
   /** The rows follow as soon as the map has said what it shows. */
   readonly isWaiting: boolean;
+  /** Why no map can draw the rows, which have no shapes then. Reading again helps only when the check itself failed. */
+  readonly drawingError: unknown;
 }
 
 export interface LayerFeedOptions {
@@ -152,24 +154,25 @@ export class LayerFeed {
     const scope = readScope();
     if (mode === "viewport" && !scope.visibleArea && this.extent && expectsVisibleArea()) {
       const loadedRows = { rowsLoaded: 0, rowsTotal: null, partialReason: "viewport" } as const;
-      return { metadata, features: [], loadedRows, isWaiting: true };
+      return { metadata, features: [], loadedRows, isWaiting: true, drawingError: null };
     }
     const loaded = await this.#loader.load(mode === "all" ? {} : this.#toRowScope(scope), this.#signal);
     if (!loaded) return null;
-    const hasMap = scope.visibleArea !== null || expectsVisibleArea();
-    if (hasMap) await requireDrawable(this.#source, loaded, this.#signal);
-    const features = hasMap ? loaded.features : await this.#withoutMisplacedShapes(loaded);
-    return { metadata, features, loadedRows: loaded.loadedRows, isWaiting: false };
+    return {
+      metadata,
+      loadedRows: loaded.loadedRows,
+      isWaiting: false,
+      ...(await this.#withoutMisplacedShapes(loaded)),
+    };
   }
 
   /** Tables and charts need no shapes, so the rows only lose those that a map would draw at a wrong place. */
-  async #withoutMisplacedShapes(loaded: LoadedFeatures<any>): Promise<readonly QueryFeature[]> {
+  async #withoutMisplacedShapes(loaded: LoadedFeatures<any>): Promise<Pick<FedLayer, "features" | "drawingError">> {
     try {
       await requireDrawable(this.#source, loaded, this.#signal);
-      return loaded.features;
-    } catch (error) {
-      console.warn("The rows are shown without their shapes", error);
-      return loaded.features.map((row) => ({ ...row, geometry: null }));
+      return { features: loaded.features, drawingError: null };
+    } catch (drawingError) {
+      return { features: loaded.features.map((row) => ({ ...row, geometry: null })), drawingError };
     }
   }
 

@@ -87,9 +87,10 @@ async function openSource(resolveSource: OfflineSourceResolver, sourceId: string
   return source;
 }
 
-/** The server answered that it did not apply the edits. */
+/** The server answered that it did not apply the edits. One that gets too many requests does so before it reads them. */
 const wasRefused = (error: unknown) =>
-  isHonuaError(error) && !error.retryable && (error.status ?? 0) < 500 && error.kind !== "aborted";
+  isHonuaError(error) &&
+  (error.kind === "rate_limit" || (!error.retryable && (error.status ?? 0) < 500 && error.kind !== "aborted"));
 
 const isQueued = (records: BatchRecords, { key, batch }: BatchRecord) => records.read(key)?.id === batch.id;
 

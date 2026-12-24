@@ -21,10 +21,14 @@ export interface PMTilesHeaderInfo {
   readonly tileType: string;
   readonly minZoom: number;
   readonly maxZoom: number;
-  readonly bounds: BBox;
+  /** Missing when the header does not say where the tiles are. */
+  readonly bounds?: BBox;
   readonly center: readonly [number, number, number];
   readonly clustered: boolean;
 }
+
+/** A header with nothing but zeros does not say where its tiles are. */
+export const declaredBounds = (bounds: BBox): BBox | undefined => (bounds.some(Boolean) ? bounds : undefined);
 
 /** Parses the 127-byte PMTiles v3 binary header directly without requiring any runtime peer. */
 export function parsePMTilesHeader(buffer: ArrayBuffer): PMTilesHeaderInfo {
@@ -58,7 +62,7 @@ export function parsePMTilesHeader(buffer: ArrayBuffer): PMTilesHeaderInfo {
     tileType: TILE_TYPE_NAMES[tileTypeCode] ?? "unknown",
     minZoom,
     maxZoom,
-    bounds: [minLon, minLat, maxLon, maxLat],
+    bounds: declaredBounds([minLon, minLat, maxLon, maxLat]),
     center: [centerLon, centerLat, centerZoom],
     clustered,
   };

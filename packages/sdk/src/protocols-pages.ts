@@ -153,6 +153,24 @@ function nextLink(payload: Record<string, unknown>, base: string, seen?: Readonl
   return link || undefined;
 }
 
+/** A file has all its rows on one page, and names their coordinate system itself. */
+function answerFromFile<P extends Record<string, unknown>>(
+  {
+    payload,
+    rows,
+    meta,
+  }: {
+    payload: Record<string, unknown>;
+    rows: QueryResult<P>["features"];
+    meta: Parameters<typeof makeQueryResult>[0];
+  },
+  query: HonuaQuery,
+): QueryResult<P> {
+  const { sourceId: id, protocol } = meta;
+  const answer = answerInMemory({ id, protocol, rows, crs: declaredCrs(payload) }, query);
+  return makeQueryResult({ ...meta, crs: answer.crs }, answer);
+}
+
 async function readPage<P extends Record<string, unknown>>(
   query: HonuaQuery,
   ctx: PageContext,
@@ -161,13 +179,12 @@ async function readPage<P extends Record<string, unknown>>(
   const start = performance.now();
   const { url, pushdown } = await buildRequest(query, ctx, state);
   const meta = { sourceId: ctx.id, protocol: ctx.protocol, start, pushdown };
-  if (query.limit === 0)
+  if (query.limit === 0 && !ctx.isStatic)
     return { result: makeQueryResult<P>({ ...meta, crs: requestedCrs(query) }, { features: [], truncated: false }) };
   const { payload, effectiveUrl, contentCrs, seen, requested } = await fetchPage(url, ctx, state);
   const rows = await pageFeatures<P>(payload, effectiveUrl, ctx);
   seen?.add(requested).add(effectiveUrl);
-  if (ctx.isStatic)
-    return { result: makeQueryResult(meta, answerInMemory({ id: ctx.id, protocol: ctx.protocol, rows }, query)) };
+  if (ctx.isStatic) return { result: answerFromFile<P>({ payload, rows, meta }, query) };
   const fields = pushdown.includes("fields") ? undefined : query.fields;
   const features = rows.map((row) => trimFeature(row, { fields, includeGeometry: query.includeGeometry }));
 

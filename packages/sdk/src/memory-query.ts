@@ -1,14 +1,17 @@
 import type { Feature, Geometry } from "geojson";
 import { compareCells } from "./cell-value.js";
+import { CRS84, requireRowsCrs } from "./crs.js";
 import { HonuaCapabilityNotSupportedError } from "./errors.js";
 import {
   bboxesIntersect,
+  computeFeaturesBBox,
   computeGeometryBBox,
   evaluateFilter,
   geometryIntersects,
   geometryWithin,
   getProperty,
 } from "./filter.js";
+import { requireAreaInRowUnits } from "./query/area-units.js";
 import { requirePageBounds } from "./query/page-bounds.js";
 import { type TimedRows, timeAsFilter } from "./time-filter.js";
 import type { HonuaQuery, HonuaSource, QueryFeature } from "./types.js";
@@ -67,11 +70,19 @@ export function applyQueryInMemory<P extends Props>(
     : { features: page, truncated: false };
 }
 
-/** Answer a query from every row of a source, its time included. */
-export const answerInMemory = <P extends Props>(
-  source: TimedRows & { readonly rows: readonly QueryFeature<P>[] },
-  query: HonuaQuery,
-) => applyQueryInMemory(source.rows, timeAsFilter(query, source));
+interface HeldRows<P extends Props> extends Omit<TimedRows, "rows"> {
+  readonly rows: readonly QueryFeature<P>[];
+  /** The system that the rows came with. Without one they are in longitude and latitude. */
+  readonly crs?: string;
+}
+
+/** Answer a query from every row of a source, its time included, in the coordinate system of those rows. */
+export function answerInMemory<P extends Props>(source: HeldRows<P>, query: HonuaQuery) {
+  const { rows, crs = CRS84 } = source;
+  requireRowsCrs(query, source, crs);
+  requireAreaInRowUnits(query, source, { crs, locate: () => computeFeaturesBBox(rows) });
+  return { ...applyQueryInMemory(rows, timeAsFilter(query, source)), crs };
+}
 
 /** Whether nothing in the query leaves a row out, apart from its page. */
 export const matchesEveryRow = (query: HonuaQuery): boolean =>

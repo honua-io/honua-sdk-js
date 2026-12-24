@@ -1,9 +1,11 @@
 import type { BBox, Geometry } from "geojson";
+import { flatBBox } from "../bbox-geometry.js";
 import { HonuaCapabilityNotSupportedError, HonuaValidationError } from "../errors.js";
 import { filter } from "../filter.js";
 import type { FilterExpr, HonuaQuery, HonuaSource, LoadMode, LoadedRows, SourceMetadata } from "../types.js";
 import { type CollectedFeatures, queryAll } from "./collect.js";
 import { fitsDegrees, isLonLat } from "./degrees.js";
+import { requireDrawable } from "./drawable.js";
 
 /** A Layer with more rows than this is not loaded whole unless `load` is `all`. */
 export const WHOLE_LAYER_ROW_LIMIT = 10_000;
@@ -49,7 +51,7 @@ const either = (caller: AbortSignal | undefined, own: AbortSignal) => (caller ? 
 /** The extent that a source declares, when it is in longitude and latitude. */
 export function lonLatExtent(metadata: SourceMetadata | null): BBox | null {
   const { bbox, crs } = metadata ?? {};
-  return bbox && (crs ? isLonLat(crs) : fitsDegrees(bbox)) ? bbox : null;
+  return bbox && (crs ? isLonLat(crs) : fitsDegrees(bbox)) ? flatBBox(bbox) : null;
 }
 
 /** A view that reaches over the edge of the world reads the full width, so no row on the other side is missed. */
@@ -61,8 +63,9 @@ function withinWorld([west, south, east, north]: BBox): BBox {
 /** The part of the visible area inside the query's own area, or null when they do not touch. */
 function overlap(area: BBox, own: BBox | undefined): BBox | null {
   if (!own) return area;
-  const [west, south] = [Math.max(area[0], own[0]), Math.max(area[1], own[1])];
-  const [east, north] = [Math.min(area[2], own[2]), Math.min(area[3], own[3])];
+  const [ownWest, ownSouth, ownEast, ownNorth] = flatBBox(own);
+  const [west, south] = [Math.max(area[0], ownWest), Math.max(area[1], ownSouth)];
+  const [east, north] = [Math.min(area[2], ownEast), Math.min(area[3], ownNorth)];
   return west <= east && south <= north ? [west, south, east, north] : null;
 }
 
@@ -100,6 +103,15 @@ async function readAll<P extends Record<string, unknown>>(reader: RowReader<P>):
   return describe(rows, isPartial ? await countRows() : null, isPartial ? "limit" : null);
 }
 
+/** A map shows degrees, so a source that refuses its area for that has rows that the map cannot draw. */
+async function explainRefusedArea(source: HonuaSource<any>, refusal: unknown, signal: AbortSignal): Promise<never> {
+  if (refusal instanceof HonuaCapabilityNotSupportedError) {
+    const described = await source.inspect({ signal }).catch(() => null);
+    if (described) await requireDrawable(source, { crs: described.crs ?? null, features: [] }, signal);
+  }
+  throw refusal;
+}
+
 async function readVisibleArea<P extends Record<string, unknown>>(
   reader: RowReader<P>,
   area: BBox,
@@ -109,7 +121,9 @@ async function readVisibleArea<P extends Record<string, unknown>>(
   const areaQuery = { ...query, limit: query.limit ?? VISIBLE_AREA_ROW_LIMIT, ...(bbox && { bbox }) };
   const readNothing = async () => ({ ...(await source.query({ ...query, limit: 0 }, { signal })), truncated: false });
   const [rows, rowsTotal] = await Promise.all([
-    bbox ? queryAll(source, areaQuery, { signal }) : readNothing(),
+    bbox
+      ? queryAll(source, areaQuery, { signal }).catch((error) => explainRefusedArea(source, error, signal))
+      : readNothing(),
     countRows(),
   ]);
   const isWhole = !rows.truncated && rows.features.length === rowsTotal;

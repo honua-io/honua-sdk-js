@@ -3,6 +3,7 @@ import { HonuaCapabilityNotSupportedError, HonuaValidationError } from "../error
 import { computeGeometryBBox, visitPositions } from "../filter.js";
 import { aroundPole, bufferPoint, haversineDistanceMeters } from "../geometry/points.js";
 import { requireValidShape } from "../geometry/valid-shape.js";
+import { withoutCrossings } from "./self-crossing.js";
 import type { SpatialBufferOptions, TurfModuleLike } from "./types.js";
 
 export function missingTurfCapability(op: string, turfMethod: string): HonuaCapabilityNotSupportedError {
@@ -102,6 +103,13 @@ function joinParts(turf: TurfModuleLike, result: ReturnType<NonNullable<TurfModu
   return invokeUnionTurfOp(turf.union!, result.features as Feature<Polygon | MultiPolygon>[]);
 }
 
+/** Turf drops the parts of a polygon that its line goes around in the other direction, so they become areas first. */
+const untangled = (turf: TurfModuleLike, geometry: Geometry): Geometry =>
+  withoutCrossings(geometry, (parts) => {
+    if (!turf.union) throw missingTurfCapability("buffer of a polygon that crosses itself", "union");
+    return invokeUnionTurfOp(turf.union, parts);
+  });
+
 export function bufferWithTurf(
   turf: TurfModuleLike | undefined,
   input: Geometry | Feature,
@@ -125,7 +133,7 @@ export function bufferWithTurf(
   // Turf keeps longitudes within 180° of zero, so the shape is measured there and an outline can pass 180° unbroken.
   const middle = (extent[0] + extent[2]) / 2;
   const measured = turf.buffer(
-    { type: "Feature", geometry: moveEast(geometry, -middle), properties },
+    { type: "Feature", geometry: untangled(turf, moveEast(geometry, -middle)), properties },
     radiusMeters / 1000,
     { units: "kilometers", steps: Math.max(2, Math.ceil(steps / 4)) },
   );
