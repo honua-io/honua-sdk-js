@@ -35,19 +35,21 @@ async function openFile(
   return openFlatGeobufFile(driver, await openRemoteBytes({ url, transport, headers, signal }));
 }
 
+type OpenedFile = Awaited<ReturnType<typeof openFor>>;
+
 /** Every row that matches, wherever the query starts or stops. */
-async function readMatches(file: FlatGeobufFile, wanted: HonuaQuery) {
+async function readMatches({ file, crs, wanted }: OpenedFile) {
   const query = everyMatch(wanted);
   const box = queryBox(query);
   const rows = await file.readRows(box ? { box } : undefined);
-  return applyQueryInMemory(rows, query).features;
+  return applyQueryInMemory(rows, query, crs).features;
 }
 
-async function readPage(file: FlatGeobufFile, query: HonuaQuery) {
+async function readPage({ file, crs, wanted: query }: OpenedFile) {
   const { offset = 0, limit } = query;
   const pushdown = (...parts: string[]) => (file.readsParts ? ["http-range", ...parts] : []);
   const box = queryBox(query);
-  if (box) return { ...applyQueryInMemory(await file.readRows({ box }), query), pushdown: pushdown("bbox-index") };
+  if (box) return { ...applyQueryInMemory(await file.readRows({ box }), query, crs), pushdown: pushdown("bbox-index") };
   if (!file.readsParts || limit === undefined || query.orderBy?.length || !matchesEveryRow(query)) {
     return { ...applyQueryInMemory(await file.readRows(), query), pushdown: pushdown() };
   }
@@ -95,22 +97,24 @@ function flatGeobufReads<P extends Record<string, unknown>>(
     async query(query = {}, opts = {}) {
       requirePageBounds(query);
       const start = performance.now();
-      const { file, crs, wanted } = await openFor(source, query, opts.signal);
-      const page = await readPage(file, wanted);
+      const opened = await openFor(source, query, opts.signal);
+      const page = await readPage(opened);
       return makeQueryResult(
-        { sourceId: source.id, protocol: "flatgeobuf", start, pushdown: page.pushdown, crs },
+        { sourceId: source.id, protocol: "flatgeobuf", start, pushdown: page.pushdown, crs: opened.crs },
         page,
       );
     },
     async count(query = {}, opts = {}) {
-      const { file, wanted } = await openFor(source, query, opts.signal);
+      const opened = await openFor(source, query, opts.signal);
+      const { file } = opened;
       const declared = matchesEveryRow(query) && file.header?.featuresCount;
-      return declared || (await readMatches(file, wanted)).length;
+      return declared || (await readMatches(opened)).length;
     },
     async extent(query = {}, opts = {}) {
-      const { file, wanted } = await openFor(source, query, opts.signal);
+      const opened = await openFor(source, query, opts.signal);
+      const { file } = opened;
       const declared = matchesEveryRow(query) && file.header && headerExtent(file.header);
-      return declared || computeFeaturesBBox(await readMatches(file, wanted));
+      return declared || computeFeaturesBBox(await readMatches(opened));
     },
   };
 }

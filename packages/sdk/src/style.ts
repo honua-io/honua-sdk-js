@@ -279,6 +279,19 @@ export function resolvePalette(
   return HONUA_PALETTES[fallback];
 }
 
+/** From how many points on a cluster is drawn as a medium and as a large one. */
+export const CLUSTER_STEPS = [25, 100] as const;
+
+/** A value for the small, the medium and the large clusters. */
+export const bySize = <Value>(small: Value, medium: Value, large: Value) =>
+  ["step", ["get", "point_count"], small, CLUSTER_STEPS[0], medium, CLUSTER_STEPS[1], large] as const;
+
+/** How a source groups its points for a visualization. */
+export const clusterSourceOptions = (preset: VisualizationPreset | null | undefined): Record<string, unknown> =>
+  preset?.kind === "cluster"
+    ? { cluster: true, clusterRadius: preset.radius ?? 50, clusterMaxZoom: preset.maxZoom ?? 14 }
+    : {};
+
 const EVERY_DIGIT = 17;
 /** How far from its place a break of equal steps may be, as a part of the step. */
 const EQUAL_STEP_TOLERANCE = 0.05;
@@ -703,8 +716,8 @@ export function buildVisualizationPreset(
       makeLayer(
         { sourceId, suffix: "clusters", type: "circle", filter: ["has", "point_count"] },
         {
-          "circle-color": ["step", ["get", "point_count"], c0, 25, c1, 100, c2],
-          "circle-radius": ["step", ["get", "point_count"], 16, 25, 22, 100, 28],
+          "circle-color": bySize(c0, c1, c2),
+          "circle-radius": bySize(16, 22, 28),
           "circle-stroke-color": "#ffffff",
           "circle-stroke-width": 2,
         },

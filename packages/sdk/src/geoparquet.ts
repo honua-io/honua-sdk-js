@@ -1,8 +1,9 @@
 import type { BBox, Feature, Geometry } from "geojson";
+import { bboxesIntersect } from "./bbox-geometry.js";
 import { cellValues, dayText } from "./cell-value.js";
 import { CRS84, crsName, requireRowsCrs } from "./crs.js";
 import { HonuaCapabilityNotSupportedError, HonuaValidationError } from "./errors.js";
-import { bboxesIntersect, computeFeaturesBBox } from "./filter.js";
+import { computeFeaturesBBox } from "./filter.js";
 import { type GeometryColumn, readGeometry, requireReadableEncoding } from "./geoparquet-geometry.js";
 import {
   type ParameterizedGeometryType,
@@ -510,14 +511,7 @@ async function readEarlyStopRows<P extends Record<string, unknown>>(
     });
     const decoded = decodeRows<P>(rows, header.geometryColumn, r.rowStart);
     for (const feat of decoded) features.push(feat);
-    if (opts.query.bbox) {
-      for (const f of decoded) {
-        const fb = computeFeaturesBBox([f]);
-        if (fb && bboxesIntersect(fb, opts.query.bbox)) matched += 1;
-      }
-    } else {
-      matched += decoded.length;
-    }
+    matched += applyQueryInMemory(decoded, { bbox: opts.query.bbox }, header.crs).features.length;
     if (matched >= opts.target) return { features, stoppedEarlyWithMore: i < candidates.length - 1 };
   }
   return { features, stoppedEarlyWithMore: false };
@@ -588,7 +582,7 @@ function finalizeGeoParquetQuery<P extends Record<string, unknown>>(
   query: HonuaQuery,
   { stoppedEarly, ...meta }: Parameters<typeof makeQueryResult>[0] & { readonly stoppedEarly: boolean },
 ): QueryResult<P> {
-  const applied = applyQueryInMemory(sourceFeatures, query);
+  const applied = applyQueryInMemory(sourceFeatures, query, meta.crs);
   const truncated =
     applied.truncated || (stoppedEarly && query.limit !== undefined && applied.features.length >= query.limit);
   const nextOffset =

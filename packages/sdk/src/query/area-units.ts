@@ -1,7 +1,8 @@
 import type { BBox } from "geojson";
+import { sidesMeet } from "../bbox-geometry.js";
 import { epsgCode } from "../crs.js";
 import { HonuaCapabilityNotSupportedError } from "../errors.js";
-import { bboxesIntersect, computeGeometryBBox } from "../filter.js";
+import { computeGeometryBBox } from "../filter.js";
 import type { HonuaQuery } from "../types.js";
 import { fitsDegrees, isLonLat } from "./degrees.js";
 
@@ -33,6 +34,6 @@ export function requireAreaInRowUnits(
   const area = queryBox(query);
   const bbox = asksInDegrees(query, crs) ? locate() : null;
   if (!area || !bbox || fitsDegrees(bbox)) return;
-  if (!(crs && epsgCode(crs)) && bboxesIntersect(area, bbox)) return;
+  if (!(crs && epsgCode(crs)) && sidesMeet(area, bbox)) return;
   throw new HonuaCapabilityNotSupportedError(`an area in degrees over ${crs ?? "undefined"} coordinates`, protocol, id);
 }

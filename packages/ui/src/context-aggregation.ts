@@ -1,7 +1,7 @@
 import { filter } from "@honua/sdk";
 import type { FilterExpr } from "@honua/sdk";
 import type { GroupSummary } from "@honua/sdk/cartography";
-import { computeGeometryBBox } from "@honua/sdk/geometry";
+import { bboxesIntersect, computeGeometryBBox } from "@honua/sdk/geometry";
 import type { QueryFeature } from "@honua/sdk/query";
 import type { BBox, Geometry } from "geojson";
 import type { LayerEntry, MetricResult, MetricStat, ReadingStatus } from "./types.js";
@@ -168,9 +168,6 @@ export const errMsg = (e: unknown): string => (e instanceof Error ? e.message : 
 
 export const combineFilterExprs = (exprs: readonly FilterExpr[]): FilterExpr | null =>
   exprs.length > 1 ? filter.and(...exprs) : (exprs[0] ?? null);
-
-export const bboxesIntersect = (a: BBox, b: BBox): boolean =>
-  !(a[2] < b[0] || a[0] > b[2] || a[3] < b[1] || a[1] > b[3]);
 
 export const bboxesEqual = (a: BBox | null, b: BBox | null): boolean =>
   a === b || (!!a && !!b && a.every((v, i) => Math.abs(v - b[i]) <= 1e-6));

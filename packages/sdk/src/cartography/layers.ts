@@ -3,6 +3,7 @@ import {
   LINE_FILTER,
   POINT_FILTER,
   POLYGON_FILTER,
+  bySize,
   makeLayer,
   resolveThreeStops,
   zoomLinear,
@@ -61,8 +62,8 @@ function buildClusterSpecs(
     makeLayer(
       { sourceId, suffix: "clusters", type: "circle", filter: hasCount },
       {
-        "circle-color": ["step", ["get", "point_count"], c0, 15, c1, 50, c2],
-        "circle-radius": ["step", ["get", "point_count"], 16, 15, 22, 50, 28],
+        "circle-color": bySize(c0, c1, c2),
+        "circle-radius": bySize(16, 22, 28),
         "circle-stroke-color": "#fff",
         "circle-stroke-width": 2,
       },

@@ -243,6 +243,7 @@ it("<honua-chart> takes no drag or click once the page switches that off", async
   ])
     chart.setAttribute(name, value);
   chart.setAttribute("publish", "none");
+  await vi.waitFor(() => expect(chart.querySelector("[data-scatter-idx]")).not.toBeNull());
   chart.querySelector("[data-scatter-idx]")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
   await flush();
   expect(ctx.getSnapshot().selectedFeatureId).toBeNull();

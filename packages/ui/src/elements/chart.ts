@@ -3,7 +3,6 @@ import {
   type NumericBinsModel,
   type ScatterPointItem,
   buildNumericBinsModel,
-  buildScatterModel,
   storedValueFilter,
 } from "@honua/sdk/cartography";
 import type { WidgetAggregationQuery, WidgetAggregationResult } from "../context-aggregation.js";
@@ -28,6 +27,7 @@ import { HONUA_COUPLING_ATTRIBUTES, HonuaBaseElement } from "./base.js";
 type TsModule = typeof import("./chart-timeseries.js");
 let tsMod: TsModule | null = null;
 let tsLoad: Promise<TsModule> | null = null;
+let scatterModule: typeof import("./chart-scatter.js") | null = null;
 
 interface Cfg {
   readonly m: string;
@@ -205,54 +205,41 @@ export class HonuaChartElement extends HonuaBaseElement {
     this.#bindReset(c.ow);
   }
 
-  #bindScatterEvents(pts: readonly ScatterPointItem[]): void {
-    for (const type of ["click", "keydown"] as const) {
-      this.on(
-        "[data-scatter-idx]",
-        (el, ev) => {
-          if (type === "keydown") {
-            const k = (ev as KeyboardEvent).key;
-            if (k !== "Enter" && k !== " ") return;
-            ev.preventDefault();
-          }
-          const pt = pts[Number(el.getAttribute("data-scatter-idx"))];
-          if (!pt || !this.cx || !this.canPublish("selection")) return;
-          this.cx.selectFeature(pt.feature, { ...this.ao, openDrawer: true });
-          this.cx.dispatchInteraction({
-            type: "chart.selected",
-            from: this.actorId,
-            feature: { ...pt.feature, properties: pt.feature.properties ?? {} },
-            featureId: pt.id,
-          });
-        },
-        type,
-      );
-    }
+  #selectPoint(point: ScatterPointItem | undefined): void {
+    if (!point || !this.cx || !this.canPublish("selection")) return;
+    this.cx.selectFeature(point.feature, { ...this.ao, openDrawer: true });
+    this.cx.dispatchInteraction({
+      type: "chart.selected",
+      from: this.actorId,
+      feature: { ...point.feature, properties: point.feature.properties ?? {} },
+      featureId: point.id,
+    });
   }
 
   #rScat(snap: ExplorationSnapshot, c: Cfg): void {
-    const cf =
-      snap.colorField ?? (snap.visualization && "field" in snap.visualization ? snap.visualization.field : null);
-    const sm = buildScatterModel(this.vis(snap), [c.xf, c.yf], {
-      colorField: cf,
-      categoryColors: snap.categoryColors,
+    if (!scatterModule) {
+      void this.#loadScatter(c);
+      return;
+    }
+    const { points, svg } = scatterModule.drawScatter(this.vis(snap), [c.xf, c.yf], {
+      snapshot: snap,
+      label: c.l,
       getId: getFeatureId,
+      storedIdOf,
+      formats: [this.#formatOf(snap, c.xf), this.#formatOf(snap, c.yf)],
     });
-    const pts: readonly ScatterPointItem[] = sm?.points ?? [];
-    const [xFormat, yFormat] = [this.#formatOf(snap, c.xf), this.#formatOf(snap, c.yf)];
-    const tk = (n: number) => escapeHtml(formatTick(n));
-    const body = !sm
-      ? emptyHtml(`No numeric pairs for ${escapeHtml(formatLabel(c.xf))} & ${escapeHtml(formatLabel(c.yf))}.`)
-      : `<svg class="honua-scatter" viewBox="0 0 240 128" role="img" aria-label="${escapeHtml(c.l)}"><path class="honua-scatter-ax" d="M36 8V104H230" fill="none"/><text class="honua-scatter-tick" x="32" y="15" text-anchor="end">${tk(sm.maxY)}</text><text class="honua-scatter-tick" x="32" y="104" text-anchor="end">${tk(sm.minY)}</text><text class="honua-scatter-tick" x="36" y="117">${tk(sm.minX)}</text><text class="honua-scatter-tick" x="133" y="117" text-anchor="middle">${tk((sm.minX + sm.maxX) / 2)}</text><text class="honua-scatter-tick" x="230" y="117" text-anchor="end">${tk(sm.maxX)}</text>${pts
-          .map((p, i) => {
-            const sel = snap.selectedFeatureId === p.id;
-            const id = storedIdOf(p.feature);
-            const tip = escapeHtml(`${id && `${id}: `}${this.#fm(p.x, xFormat)}, ${this.#fm(p.y, yFormat)}`);
-            return `<circle class="honua-scatter-pt${sel ? " is-selected" : ""}" data-scatter-idx="${i}" data-feature-id="${escapeHtml(p.id)}" cx="${p.cx}" cy="${p.cy}" r="${sel ? 5 : 3.5}" fill="${escapeHtml(p.color)}" tabindex="0" role="button" aria-label="${tip}"><title>${tip}</title></circle>`;
-          })
-          .join("")}</svg>`;
-    this.#paint(c, body, metaHtml(`${pts.length} pts`));
-    this.#bindScatterEvents(pts);
+    const names = `${escapeHtml(formatLabel(c.xf))} & ${escapeHtml(formatLabel(c.yf))}`;
+    this.#paint(c, svg || emptyHtml(`No numeric pairs for ${names}.`), metaHtml(`${points.length} pts`));
+    for (const type of ["click", "keydown"])
+      this.on("[data-scatter-idx]", (el, event) => this.#selectPoint(scatterModule?.pointOf(points, el, event)), type);
+  }
+
+  async #loadScatter(c: Cfg): Promise<void> {
+    const loaded = await import("./chart-scatter.js").catch(() => null);
+    scatterModule ??= loaded;
+    if (loaded && this.isConnected && this.cx) this.render(this.cx.getSnapshot());
+    else if (!loaded && this.ga("type")?.toLowerCase() === c.m)
+      this.#paint(c, errorHtml("The chart could not be loaded."), "");
   }
 
   #applyRange({ min, max }: NumericBinsModel, c: Cfg): void {

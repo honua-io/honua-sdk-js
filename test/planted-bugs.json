@@ -751,9 +751,9 @@
   },
   {
     "name": "The lowest height of a box is read as its east side",
-    "file": "packages/sdk/src/filter.ts",
-    "search": "const [upperA, upperB] = [a.length / 2, b.length / 2];",
-    "replacement": "const [upperA, upperB] = [2, 2];",
+    "file": "packages/sdk/src/bbox-geometry.ts",
+    "search": "const upper = bbox.length / 2;",
+    "replacement": "const upper = bbox.length > 4 ? 2 : bbox.length / 2;",
     "test": {
       "file": "packages/sdk/test/local-crs.test.ts",
       "name": "a box with heights selects by its sides: GeoParquet"
@@ -1467,6 +1467,296 @@
     "test": {
       "file": "packages/sdk/test/raster-corpus.test.ts",
       "name": "does not draw from a copy that stores another type of value"
+    }
+  },
+  {
+    "name": "The window of a time slider hides the rows between two ticks",
+    "file": "packages/ui/src/elements/time-slider.ts",
+    "search": "filter.and(filter.gte(field, start), filter.lt(field, end))",
+    "replacement": "filter.eq(field, start)",
+    "test": {
+      "file": "packages/ui/test/browser/widget-filters.browser.ts",
+      "name": "shows every row in one window of a time slider with a step"
+    }
+  },
+  {
+    "name": "A time slider leaves out its last value when the steps pass it",
+    "file": "packages/ui/src/elements/time-slider.ts",
+    "search": "...(max > min ? [max] : [])",
+    "replacement": "...(max < min ? [max] : [])",
+    "test": {
+      "file": "packages/ui/test/browser/widget-filters.browser.ts",
+      "name": "shows every row in one window of a time slider with a step"
+    }
+  },
+  {
+    "name": "A filter reads a code as a number",
+    "file": "packages/sdk/src/cartography/filter-preset.ts",
+    "search": "return isPlainNumber(value) ? Number(value) : value;",
+    "replacement": "return Number.isFinite(Number(value)) || isPlainNumber(value) ? Number(value) : value;",
+    "test": {
+      "file": "packages/sdk/test/declarative-filter.test.ts",
+      "name": "a declarative filter keeps the value of zone=1E5 as it is written"
+    }
+  },
+  {
+    "name": "A widget shows no error for a filter that cannot be read",
+    "file": "packages/ui/src/format.ts",
+    "search": "return [null, errorHtml(errMsg(error))];",
+    "replacement": "return [null, error ? \"\" : errorHtml(errMsg(error))];",
+    "test": {
+      "file": "packages/ui/test/browser/widget-filters.browser.ts",
+      "name": "shows an error in an indicator with a condition that cannot be read"
+    }
+  },
+  {
+    "name": "A value in a filter does not get the type of its field",
+    "file": "packages/sdk/src/cartography/filter-preset.ts",
+    "search": "const type = fields.find(({ name }) => name === field)?.type;",
+    "replacement": "const type = fields.find(({ name }) => name === `${field}?`)?.type;",
+    "test": {
+      "file": "packages/sdk/test/declarative-filter.test.ts",
+      "name": "a declarative filter gives a value the type of its field"
+    }
+  },
+  {
+    "name": "A table compares a text column with a number",
+    "file": "packages/ui/src/elements/table.ts",
+    "search": "return filter[compare](col, isNumber ? +text : text);",
+    "replacement": "return filter[compare](col, +text);",
+    "test": {
+      "file": "packages/ui/test/browser/widget-filters.browser.ts",
+      "name": "filters a table by a comparison with the code that the user types"
+    }
+  },
+  {
+    "name": "The hole of an area counts as a part of it",
+    "file": "packages/sdk/src/geometry/points.ts",
+    "search": "leftOut(enclosedBy(hole))",
+    "replacement": "leftOut(leftOut(enclosedBy(hole)))",
+    "test": {
+      "file": "packages/sdk/test/centroid.test.ts",
+      "name": "the centroid of a square with a hole is its middle"
+    }
+  },
+  {
+    "name": "The center of an area follows its corners",
+    "file": "packages/sdk/src/geometry/points.ts",
+    "search": "[areas, segments, corners].find(",
+    "replacement": "[corners, segments, areas].find(",
+    "test": {
+      "file": "packages/sdk/test/centroid.test.ts",
+      "name": "the centroid decides which feature is nearest"
+    }
+  },
+  {
+    "name": "A ring without area moves the center of the others",
+    "file": "packages/sdk/src/geometry/points.ts",
+    "search": " : NOTHING;",
+    "replacement": " : { weight, x, y };",
+    "test": {
+      "file": "packages/sdk/test/centroid.test.ts",
+      "name": "the centroid of a square beside a ring without area is its middle"
+    }
+  },
+  {
+    "name": "A box over the antimeridian has no other side",
+    "file": "packages/sdk/src/bbox-geometry.ts",
+    "search": "return [box, [west + turn, south, east + turn, north]];",
+    "replacement": "return turn ? [box] : [];",
+    "test": {
+      "file": "packages/sdk/test/antimeridian.test.ts",
+      "name": "a box over the antimeridian that passes 180 degrees selects the rows on both sides"
+    }
+  },
+  {
+    "name": "DuckDB ignores a search that its table is not configured for",
+    "file": "packages/sdk/src/duckdb/sql.ts",
+    "search": "if (trimmedSearch) predicates.push(",
+    "replacement": "if (trimmedSearch && geomConfig?.searchFields?.length) predicates.push(",
+    "test": {
+      "file": "packages/sdk/test/duckdb-virtual-table.test.ts",
+      "name": "refuses a search that the table is not configured for"
+    }
+  },
+  {
+    "name": "DuckDB ignores an extent that its table is not configured for",
+    "file": "packages/sdk/src/duckdb/sql.ts",
+    "search": "if (req.extent) predicates.push(",
+    "replacement": "if (req.extent && (geomConfig?.geometryColumn || geomConfig?.lngField)) predicates.push(",
+    "test": {
+      "file": "packages/sdk/test/duckdb-virtual-table.test.ts",
+      "name": "refuses an extent that the table is not configured for"
+    }
+  },
+  {
+    "name": "A page from DuckDB has no geometry for a WKB column",
+    "file": "packages/sdk/src/duckdb/index.ts",
+    "search": "if (raw instanceof Uint8Array) return parseWkb(raw);",
+    "replacement": "if (raw instanceof Uint8Array && raw.length === 0) return parseWkb(raw);",
+    "test": {
+      "file": "packages/sdk/test/duckdb-virtual-table.test.ts",
+      "name": "reads the geometry of a WKB column"
+    }
+  },
+  {
+    "name": "A histogram from DuckDB leaves out its empty bins",
+    "file": "packages/sdk/src/duckdb/index.ts",
+    "search": "{ length: width > 0 ? count : 1 },",
+    "replacement": "{ length: width > 0 && count > 0 ? filled.length : 1 },",
+    "test": {
+      "file": "packages/sdk/test/duckdb-virtual-table.test.ts",
+      "name": "keeps the empty bins of a histogram"
+    }
+  },
+  {
+    "name": "A mounted map keeps the first radius of its clusters",
+    "file": "packages/sdk/src/mount.ts",
+    "search": "if (shown !== wanted && entry.lastFc) {",
+    "replacement": "if (shown.length !== wanted.length && !shown && entry.lastFc) {",
+    "test": {
+      "file": "packages/ui/test/browser/mounted-layers.browser.ts",
+      "name": "clusters follow a new radius on a mounted map"
+    }
+  },
+  {
+    "name": "A dashboard keeps the first radius of its clusters",
+    "file": "packages/ui/src/elements/map-gl-layers.ts",
+    "search": "this.#grouping !== grouping",
+    "replacement": "this.#grouping.length !== grouping.length && !this.#grouping",
+    "test": {
+      "file": "packages/ui/test/browser/mounted-layers.browser.ts",
+      "name": "clusters follow a new radius on a dashboard"
+    }
+  },
+  {
+    "name": "The legend of clusters names other sizes than the map draws",
+    "file": "packages/sdk/src/cartography/legend-model.ts",
+    "search": "const [medium, large] = CLUSTER_STEPS;",
+    "replacement": "const [medium, large] = [CLUSTER_STEPS[1], 200];",
+    "test": {
+      "file": "packages/ui/test/browser/mounted-layers.browser.ts",
+      "name": "clusters have the colors that the legend gives their sizes"
+    }
+  },
+  {
+    "name": "A mounted map reports a hover only with a tooltip",
+    "file": "packages/sdk/src/mount-interactions.ts",
+    "search": "for (const [type, handler] of Object.entries(handlers)) {",
+    "replacement": "for (const [type, handler] of Object.entries(layerOpts.tooltip ? handlers : { click: onClick })) {",
+    "test": {
+      "file": "packages/ui/test/browser/mounted-layers.browser.ts",
+      "name": "a mounted map reports the feature under the pointer without a tooltip"
+    }
+  },
+  {
+    "name": "A click on the edge of an area reports it for each of its layers",
+    "file": "packages/sdk/src/mount-interactions.ts",
+    "search": "      map.on(type, layerIds, handler);\n",
+    "replacement": "      for (const layerId of layerIds) map.on(type, layerId, handler);\n",
+    "test": {
+      "file": "packages/ui/test/browser/mounted-layers.browser.ts",
+      "name": "a mounted map reports a click on the edge of an area once"
+    }
+  },
+  {
+    "name": "A swipe leaves out the part of a line up to the divider",
+    "file": "packages/sdk/src/geometry/index.ts",
+    "search": "if (previous && isInside(previous) !== isInside(position)) part.push(",
+    "replacement": "if (previous && isInside(previous) && !isInside(position) && !part.length) part.push(",
+    "test": {
+      "file": "packages/sdk/test/antimeridian.test.ts",
+      "name": "a swipe split cuts a line where it crosses the divider"
+    }
+  },
+  {
+    "name": "A picture whose code cannot be loaded fails without a word",
+    "file": "packages/ui/src/elements/controls.ts",
+    "search": "          this.cx.notify({ severity: \"warning\",",
+    "replacement": "          if (code !== null) this.cx.notify({ severity: \"warning\",",
+    "test": {
+      "file": "packages/ui/test/browser/code-on-demand.browser.ts",
+      "name": "says so when the code that saves a picture cannot be loaded"
+    }
+  },
+  {
+    "name": "A story compares a text with a number before the fields are known",
+    "file": "packages/ui/src/elements/story.ts",
+    "search": "this.#fields ? readable : null",
+    "replacement": "snap ? readable : null",
+    "test": {
+      "file": "packages/ui/test/browser/widget-filters.browser.ts",
+      "name": "starts a story with the rows of a code in a layer that is not loaded whole and has described field types"
+    }
+  },
+  {
+    "name": "A filter with one value and a bar compares with the bar",
+    "file": "packages/sdk/src/cartography/filter-preset.ts",
+    "search": "isEquality ? values[0] : text",
+    "replacement": "isEquality && !text ? values[0] : text",
+    "test": {
+      "file": "packages/sdk/test/declarative-filter.test.ts",
+      "name": "a declarative filter keeps the value of status=open| as it is written"
+    }
+  },
+  {
+    "name": "A box on a plan goes on at the other side of 180",
+    "file": "packages/sdk/src/query/degrees.ts",
+    "search": "crs && !isLonLat(crs) ? sidesMeet : bboxesIntersect",
+    "replacement": "crs === \"\" ? sidesMeet : bboxesIntersect",
+    "test": {
+      "file": "packages/sdk/test/local-crs.test.ts",
+      "name": "a box in the system of the rows does not go on at the other side of 180: FlatGeobuf"
+    }
+  },
+  {
+    "name": "A 3D layer draws the rows without a value or a position",
+    "file": "packages/sdk/src/deck/complete-rows.ts",
+    "search": "data.filter(isComplete)",
+    "replacement": "data.filter((row) => isComplete(row) || data.length > 0)",
+    "test": {
+      "file": "packages/sdk/test/deck.test.ts",
+      "name": "hexbinLayer leaves out the rows without a value or a position and reports how many"
+    }
+  },
+  {
+    "name": "A page from DuckDB with unreadable shapes looks like one without shapes",
+    "file": "packages/sdk/src/duckdb/index.ts",
+    "search": "if (stored instanceof Uint8Array && !(",
+    "replacement": "if (stored instanceof Uint8Array && !stored.length && !(",
+    "test": {
+      "file": "packages/sdk/test/duckdb-virtual-table.test.ts",
+      "name": "refuses a page whose geometry column is not WKB"
+    }
+  },
+  {
+    "name": "A scatter chart whose code cannot be loaded stays empty",
+    "file": "packages/ui/src/elements/chart.ts",
+    "search": "(!loaded && this.ga(\"type\")?.toLowerCase() === c.m)",
+    "replacement": "(!loaded && !c.m)",
+    "test": {
+      "file": "packages/ui/test/browser/code-on-demand.browser.ts",
+      "name": "says so when the code that draws a scatter chart cannot be loaded"
+    }
+  },
+  {
+    "name": "A story keeps the fields of the source before",
+    "file": "packages/ui/src/elements/story.ts",
+    "search": "[this.#sourceId, this.#fields] = [sourceId, null];",
+    "replacement": "[this.#sourceId, this.#fields] = [sourceId, this.#fields];",
+    "test": {
+      "file": "packages/ui/test/browser/widget-filters.browser.ts",
+      "name": "reads the filter of a story again for the fields of another source"
+    }
+  },
+  {
+    "name": "A story drops its filter when the first area has no rows",
+    "file": "packages/ui/src/elements/story.ts",
+    "search": "const isOver = !loading && !error && (sourceId || allFeatures.length);",
+    "replacement": "const isOver = !loading && !error && sourceId && allFeatures.length;",
+    "test": {
+      "file": "packages/ui/test/browser/widget-filters.browser.ts",
+      "name": "keeps the filter of a story when the first area on the map has no rows"
     }
   },
   {
