@@ -1,17 +1,10 @@
-import { type IncomingHttpHeaders, type IncomingMessage, type ServerResponse, createServer } from "node:http";
+import { type IncomingMessage, type ServerResponse, createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-
-/** `hang` never answers, `reset` drops the connection, and the `half` variants do so after half a body. */
-export type Step =
-  | "hang"
-  | "reset"
-  | "half-hang"
-  | "half-reset"
-  | { readonly status?: number; readonly headers?: Readonly<Record<string, string>>; readonly body?: unknown };
+import { type RecordedRequest, type Step, UNEXPECTED_REQUEST } from "./scripted-steps.js";
 
 export interface ScriptedServer {
   readonly origin: string;
-  readonly requests: { readonly method: string; readonly url: string; readonly headers: IncomingHttpHeaders }[];
+  readonly requests: RecordedRequest[];
   close(): Promise<void>;
 }
 
@@ -26,7 +19,7 @@ function perform(step: Step, response: ServerResponse): void {
     response.write('{"half":', () => step === "half-reset" && response.destroy());
     return;
   }
-  const { status = 200, headers, body = {} } = step;
+  const { status = 200, headers, body = {} } = step as Exclude<Step, string>;
   response.writeHead(status, { "Content-Type": "application/json", ...headers });
   response.end(typeof body === "string" ? body : JSON.stringify(body));
 }
@@ -37,10 +30,10 @@ async function drain(request: IncomingMessage): Promise<void> {
 
 /** Answer each request with the next step; a request after the last step gets status 418. */
 export async function startScriptedServer(steps: readonly Step[]): Promise<ScriptedServer> {
-  const requests: ScriptedServer["requests"] = [];
+  const requests: RecordedRequest[] = [];
   const server = createServer(async (request, response) => {
     await drain(request);
-    const step = steps[requests.length] ?? { status: 418, body: { message: "Unexpected request" } };
+    const step = steps[requests.length] ?? UNEXPECTED_REQUEST;
     requests.push({ method: request.method ?? "", url: request.url ?? "", headers: request.headers });
     perform(step, response);
   });

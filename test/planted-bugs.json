@@ -276,7 +276,7 @@
     "replacement": "",
     "test": {
       "file": "packages/sdk/test/http-reliability.test.ts",
-      "name": "stops at once when cancelled while waiting for the reply"
+      "name": "stops at once when cancelled while waiting for the reply, 50 ms late"
     }
   },
   {
@@ -286,7 +286,7 @@
     "replacement": "await elapsed.finally",
     "test": {
       "file": "packages/sdk/test/http-reliability.test.ts",
-      "name": "stops at once when cancelled between two attempts"
+      "name": "stops at once when cancelled between two attempts, 50 ms late"
     }
   },
   {
@@ -2137,6 +2137,46 @@
     "test": {
       "file": "packages/ui/test/browser/filters.browser.ts",
       "name": "moves the end of a range chart by a hundredth of its range with an arrow key"
+    }
+  },
+  {
+    "name": "The call limit ends before the reply is read, so its timeout does too",
+    "file": "packages/sdk/src/http.ts",
+    "search": "handedOver = !consume;",
+    "replacement": "handedOver = !consume;\n          limit.release(handedOver);",
+    "test": {
+      "file": "packages/sdk/test/http-reliability.test.ts",
+      "name": "ends at the timeout when the server stops halfway through its reply, 300 ms late"
+    }
+  },
+  {
+    "name": "The call limit ends before the reply is read, so cancelling does nothing",
+    "file": "packages/sdk/src/http.ts",
+    "search": "handedOver = !consume;",
+    "replacement": "handedOver = !consume;\n          limit.release(handedOver);",
+    "test": {
+      "file": "packages/sdk/test/http-reliability.test.ts",
+      "name": "stops at once when cancelled while reading the reply, 300 ms late"
+    }
+  },
+  {
+    "name": "A call never runs out of time",
+    "file": "packages/sdk/src/call-limit.ts",
+    "search": "const timer = timeoutMs > 0 ?",
+    "replacement": "const timer = timeoutMs < 0 ?",
+    "test": {
+      "file": "packages/sdk/test/http-reliability.test.ts",
+      "name": "ends at the timeout when the server does not answer, 300 ms late"
+    }
+  },
+  {
+    "name": "The type of the sketch depends on the order in which the compiler reads files",
+    "file": "packages/ui/src/elements/map.ts",
+    "search": "dGeom: (): Polygon | LineString | null => this.#dGeom()",
+    "replacement": "dGeom: () => this.#dGeom()",
+    "test": {
+      "file": "packages/ui/test/declaration-order.test.ts",
+      "name": "declares the map element the same way in whatever order the compiler reads the shapes"
     }
   }
 ]
