@@ -30,7 +30,7 @@ export interface PictureLevel {
 export interface CogPicture {
   readonly tiff: GeoTiffHandleLike;
   readonly base: PictureLevel;
-  /** From the whole image to its smallest copy. */
+  /** From the whole image to its smallest copy. A copy whose values mean something else is left out. */
   readonly levels: readonly PictureLevel[];
 }
 
@@ -73,7 +73,8 @@ export async function openPicture(tiff: GeoTiffHandleLike, url: string): Promise
   const levels = [base];
   for (const copy of copies) {
     try {
-      levels.push(await describe(copy));
+      const level = await describe(copy);
+      if (base.layout.isDrawnAsStored || level.layout.valueType === base.layout.valueType) levels.push(level);
     } catch (error) {
       if (!(error instanceof HonuaCapabilityNotSupportedError)) throw error;
     }
@@ -178,6 +179,7 @@ export async function readArea({ tiff, base }: CogPicture, options: GeoTiffReadO
 }
 
 const BLOCK_SIDE = 256;
+const MIN_SAMPLED_PIXELS = 256 * 256;
 const MAX_SAMPLED_PIXELS = 1024 * 1024;
 const MAX_SAMPLED_BLOCKS = 16;
 
@@ -214,12 +216,24 @@ function sampleWindows(level: PictureLevel): PixelWindow[] {
   return blocks.filter((block) => !isUnreadable(block));
 }
 
-/** The range of the stored values, from the same pixels whichever tile asks for it. */
-export async function sampleDomain(
-  { levels }: CogPicture,
-  { pool, nodata, url }: { readonly pool?: unknown; readonly nodata: number | null; readonly url: string },
-): Promise<ValueDomain | undefined> {
-  const level = levels[levels.length - 1];
+interface SampleOptions {
+  readonly pool?: unknown;
+  readonly nodata: number | null;
+  readonly url: string;
+}
+
+/**
+ * The range of the stored values, from the same pixels whichever tile asks for it. The pixels of a very small copy are
+ * averages of so many others that the extremes are gone.
+ */
+export async function sampleDomain(picture: CogPicture, options: SampleOptions): Promise<ValueDomain | undefined> {
+  const { base, levels } = picture;
+  const smallest = levels.filter(({ image }) => widthOf(image) * heightOf(image) >= MIN_SAMPLED_PIXELS).pop() ?? base;
+  const domain = await domainOfLevel(smallest, options);
+  return domain ?? (smallest === base ? undefined : domainOfLevel(base, options));
+}
+
+async function domainOfLevel(level: PictureLevel, { pool, nodata, url }: SampleOptions) {
   const shared = pool === undefined ? {} : { pool };
   const sampled = await Promise.all(
     sampleWindows(level).map(async (window) =>
@@ -228,5 +242,6 @@ export async function sampleDomain(
   );
   const domains = sampled.filter((domain) => domain !== undefined);
   if (domains.length === 0) return undefined;
-  return [Math.min(...domains.map(([min]) => min)), Math.max(...domains.map(([, max]) => max))];
+  const domain: ValueDomain = [Math.min(...domains.map(([min]) => min)), Math.max(...domains.map(([, max]) => max))];
+  return domain;
 }

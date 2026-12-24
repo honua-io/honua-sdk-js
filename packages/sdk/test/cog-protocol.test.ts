@@ -205,8 +205,8 @@ function createOverviewCogDriver(fullBBox: readonly [number, number, number, num
     fromCustomClient: vi.fn(async () => ({
       getImageCount: async () => 2,
       getImage: async (idx = 0) => ({
-        getWidth: () => (idx === 0 ? 2048 : 32),
-        getHeight: () => (idx === 0 ? 2048 : 32),
+        getWidth: () => (idx === 0 ? 2048 : 256),
+        getHeight: () => (idx === 0 ? 2048 : 256),
         getBoundingBox: () => fullBBox,
         getGDALNoData: () => null,
         readRasters: idx === 0 ? mainRead : overviewRead,

@@ -30,6 +30,7 @@
     {"name": "grey-alpha-16-bit", "levels": [0], "tolerance": 0},
     {"name": "grey-big-endian-16-bit", "levels": [0], "tolerance": 0},
     {"name": "heights", "levels": [0], "tolerance": 0},
+    {"name": "heights-averaged-copies", "levels": [0], "tolerance": 0},
     {"name": "heights-rounded-nodata", "levels": [0], "tolerance": 0},
     {"name": "heights-left-out-block", "levels": [0], "tolerance": 0},
     {"name": "rgb-16-bit", "levels": [0, 1], "tolerance": 0},

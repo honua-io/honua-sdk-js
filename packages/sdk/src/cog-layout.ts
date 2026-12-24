@@ -54,6 +54,8 @@ export interface RasterLayout {
   readonly nodata?: number | null;
   /** The value to read in the parts that the file leaves out. */
   readonly blank?: number | null;
+  /** The kind and the size of the numbers. Values of two types cannot share one range. */
+  readonly valueType?: string;
   /** The stored values are the colours, without a stretch. */
   readonly isDrawnAsStored: boolean;
   /** Red, green and blue of each class of a palette. */
@@ -157,6 +159,7 @@ async function readStoredSamples(image: GeoTiffImageLike, refuse: Refuse): Promi
   const count = image.getSamplesPerPixel?.() ?? 1;
   const sizes = await readNumbers(image, "BitsPerSample");
   const formats = await readNumbers(image, "SampleFormat");
+  if (image.fileDirectory && sizes.length === 0) refuse("values without a stated size");
   const [bits = 8] = sizes;
   const [format = UNSIGNED] = formats;
   const areSeparate = (await readNumber(image, "PlanarConfiguration")) === SEPARATE_BANDS;
@@ -254,6 +257,7 @@ export async function readLayout(image: GeoTiffImageLike, url: string): Promise<
     isDecimal,
     nodata: nodata === blank ? nodata : null,
     blank,
+    valueType: `${stored.format}:${stored.bits}`,
     isDrawnAsStored: model === "rgb" ? stored.format === UNSIGNED && stored.bits === 8 : model !== "grey",
     palette: model === "palette" ? await readPalette(image, refuse) : undefined,
     samples: samples.length < stored.count ? samples : undefined,

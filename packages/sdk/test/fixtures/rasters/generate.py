@@ -159,6 +159,7 @@ class Recipe:
     colors: dict = None
     mask: np.ndarray = None
     has_overview: bool = False
+    has_averaged_copies: bool = False
     second_page: np.ndarray = None
     has_second_overview: bool = False
     layout: str = "GTiff"
@@ -183,6 +184,12 @@ def add_overview(path):
         image.build_overviews([2], Resampling.nearest)
 
 
+def add_averaged_copies(path):
+    """Add copies down to a single pixel, which holds none of the extremes."""
+    with rasterio.open(path, "r+") as image:
+        image.build_overviews([2, 4, 8, 16, 32, 64, 128], Resampling.average)
+
+
 def add_page(path, bands):
     count, height, width = bands.shape
     with rasterio.open(path, "w", driver="GTiff", width=width, height=height, count=count, dtype="uint8",
@@ -196,6 +203,8 @@ def write_file(path, bands, recipe, creation):
         write_image(first, bands, recipe, creation)
         if recipe.has_overview:
             add_overview(first)
+        if recipe.has_averaged_copies:
+            add_averaged_copies(first)
         if recipe.second_page is not None:
             add_page(first, recipe.second_page)
         if recipe.has_second_overview:
@@ -275,6 +284,7 @@ write("grey-white-is-zero-16-bit", WIDE, interpretation=inverted_wide_grey, **WH
 write("grey-alpha-16-bit", with_alpha(WIDE, WIDE_EDGE), alpha="YES", interpretation=wide_grey, **BLACK)
 write("grey-big-endian-16-bit", WIDE, endianness="BIG", predictor=1, interpretation=wide_grey, **BLACK)
 write("heights", HEIGHTS, nodata=-9999, interpretation=heights, **BLACK)
+write("heights-averaged-copies", HEIGHTS, nodata=-9999, has_averaged_copies=True, interpretation=heights, **BLACK)
 write("heights-rounded-nodata", np.where(HEIGHTS == -9999, LOWEST, HEIGHTS), nodata=float(LOWEST),
       rewrite=replace_text(b"-3.4028234663852886e+38", b"-3.40282346638529e+38"), interpretation=heights, **BLACK)
 write("heights-left-out-block", np.where((row < 64) & (column < 64), -9999, HEIGHTS), nodata=-9999, sparse_ok="YES",

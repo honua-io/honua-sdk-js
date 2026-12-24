@@ -1318,5 +1318,25 @@
       "file": "packages/sdk/test/raster-corpus.test.ts",
       "name": "refuses to draw 'grey-alpha-lerc', and names what it cannot draw"
     }
+  },
+  {
+    "name": "The range of an image comes from a copy so small that the extremes are gone",
+    "file": "packages/sdk/src/cog-picture.ts",
+    "search": ">= MIN_SAMPLED_PIXELS",
+    "replacement": "> 0",
+    "test": {
+      "file": "packages/sdk/test/raster-corpus.test.ts",
+      "name": "draws every pixel as the file stores it: 'image of heights-averaged-copies'"
+    }
+  },
+  {
+    "name": "A copy with another type of value is drawn in the range of the image",
+    "file": "packages/sdk/src/cog-picture.ts",
+    "search": "if (base.layout.isDrawnAsStored || level.layout.valueType === base.layout.valueType) levels.push(level);",
+    "replacement": "levels.push(level);",
+    "test": {
+      "file": "packages/sdk/test/raster-corpus.test.ts",
+      "name": "does not draw from a copy that stores another type of value"
+    }
   }
 ]

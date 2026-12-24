@@ -232,6 +232,53 @@ it("loads an image of one block once for its range and once for a tile", async (
   expect(image.readRasters).toHaveBeenCalledTimes(2);
 });
 
+/** Draw the one pixel at the west of an image whose copies are 512 and 256 pixels wide. Its range is 0 to 1. */
+async function drawBesideCopies(copies: { bits: number; value: number }[]) {
+  const describeImage = (side: number, bits: number, valueAt: (column: number) => number, subfile: number) => ({
+    fileDirectory: { BitsPerSample: [bits], NewSubfileType: subfile, TileByteCounts: [1, 1, 1, 1] },
+    getWidth: () => side,
+    getHeight: () => side,
+    getBoundingBox: () => tileToMercatorBBox(0, 0, 0),
+    getGDALNoData: () => 9,
+    readRasters: async ({
+      window: [west, north, east, south] = [0, 0, side, side],
+      width = east - west,
+      height = south - north,
+    }) => [
+      Uint8Array.from({ length: width * height }, (_, i) => valueAt(west + ((i % width) * (east - west)) / width)),
+    ],
+  });
+  const images = [
+    describeImage(1024, 8, (column) => (column < 512 ? 1 : 0), 0),
+    ...copies.map(({ bits, value }, i) => describeImage(512 >> i, bits, () => value, 1)),
+  ];
+  const readTile = await openTiles(new ArrayBuffer(0), {
+    driver: {
+      fromCustomClient: async () => ({
+        getImage: async (i = 0) => images[i],
+        getImageCount: async () => images.length,
+      }),
+    },
+  });
+  return readTile;
+}
+
+it("does not take the range of the values from a copy without data", async () => {
+  const readTile = await drawBesideCopies([{ bits: 8, value: 9 }]);
+  const tiles = [await readTile(4, 12, 1), await readTile(4, 1, 1)];
+  expect(tiles.map(([grey]) => grey)).toEqual([0, 255]);
+});
+
+it("does not draw from a copy that stores another type of value", async () => {
+  const readTile = await drawBesideCopies([
+    { bits: 16, value: 200 },
+    { bits: 16, value: 100 },
+  ]);
+  expect((await readTile(4, 1, 1))[0]).toBe(255);
+  const whole = await readTile(0, 0, 0);
+  expect([whole[0], whole[63 * 4]]).toEqual([255, 0]);
+});
+
 it("gives a stored value one colour when the sampled blocks have no data", async () => {
   const { readGrey } = await openLargeImage((column, row) => (row < 2 ? column : Number.NaN));
   const tiles = await Promise.all([readGrey(40, 0), readGrey(200, 0), readGrey(40, 1), readGrey(200, 1)]);

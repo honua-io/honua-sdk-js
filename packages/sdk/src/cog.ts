@@ -45,6 +45,7 @@ export interface CogProtocolOptions {
   readonly colormap?: CogColorMapName;
   /**
    * The stored values to draw as the darkest and the brightest colour of a grey band, or of RGB with more than 8 bits.
+   * They change places in the greyscale of a file that declares its lowest value as white.
    * When omitted, one sample of each image sets them for all of its tiles.
    */
   readonly domain?: readonly [number, number];
