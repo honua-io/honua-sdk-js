@@ -552,3 +552,43 @@ it("puts a group without any value to compare last", async () => {
     ["Empty", null],
   ]);
 });
+
+const partOfUnknown = (zone: string | null, stat_value: number | null, valueCount: number) => ({
+  attributes: { zone, stat_value, stat_count: 10, stat_value_count: valueCount },
+});
+
+it.each([
+  ["avg", partOfUnknown(null, 40, 1), partOfUnknown("", 10, 9), 13],
+  ["avg", partOfUnknown(null, null, 0), partOfUnknown("", 10, 10), 10],
+  ["avg", partOfUnknown(null, null, 0), partOfUnknown("", null, 0), null],
+  ["min", partOfUnknown(null, null, 0), partOfUnknown("", 5, 1), 5],
+  ["max", partOfUnknown(null, -5, 1), partOfUnknown("", null, 0), -5],
+  ["sum", partOfUnknown(null, null, 0), partOfUnknown("", 5, 1), 5],
+] as const)("puts the %s of the rows without a group together from their values only", async (stat, ...rest) => {
+  const [withNull, withEmpty, value] = rest;
+  const { source } = createSpySource({ fetch: async () => makeJsonResponse({ features: [withNull, withEmpty] }) });
+  const provider = createSourceAggregationProvider(source);
+  const result = await provider.aggregate({ kind: "groupBy", field: "zone", stat, valueField: "value" });
+  expect(result?.groups).toEqual([{ category: "Unknown", storedValues: [null, ""], value, count: 20 }]);
+});
+
+it("asks the server how many values an average has", async () => {
+  const urls: URL[] = [];
+  const { source } = createSpySource({
+    fetch: async (input) => {
+      urls.push(new URL(String(input)));
+      return makeJsonResponse({ features: [partOfUnknown(null, 40, 1)] });
+    },
+  });
+  await createSourceAggregationProvider(source).aggregate({
+    kind: "groupBy",
+    field: "zone",
+    stat: "avg",
+    valueField: "value",
+  });
+  expect(JSON.parse(urls[0].searchParams.get("outStatistics") ?? "[]")).toContainEqual({
+    statisticType: "count",
+    onStatisticField: "value",
+    outStatisticFieldName: "stat_value_count",
+  });
+});

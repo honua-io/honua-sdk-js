@@ -55,7 +55,7 @@ export interface DuckDbResultTableLike {
   readonly schema?: {
     readonly fields: readonly {
       readonly name: string;
-      readonly type: { readonly typeId: number; readonly scale?: number };
+      readonly type: { readonly typeId: number; readonly scale?: number; readonly unit?: number };
     }[];
   };
 }
@@ -134,7 +134,10 @@ const GEOJSON_TYPES = new Set([
 /** Numbers by which an Arrow table marks the type of a column. */
 const ARROW_DECIMAL = 7;
 const ARROW_DATE = 8;
+const ARROW_TIME = 9;
 const ARROW_TIMESTAMP = 10;
+/** Each unit of an Arrow time is a thousandth of the one before it, and the first is a second. */
+const DIGITS_PER_UNIT = 3;
 
 type CellReader = (cell: unknown) => unknown;
 
@@ -142,6 +145,20 @@ const readMilliseconds =
   (writeDate: (milliseconds: number) => string | null): CellReader =>
   (cell) =>
     typeof cell === "number" || typeof cell === "bigint" ? writeDate(Number(cell)) : cellValue(cell);
+
+/** Write a time of the day as text, with a fraction of a second only when it has one. */
+const readTime =
+  (digits: number): CellReader =>
+  (cell) => {
+    if (typeof cell !== "number" && typeof cell !== "bigint") return cellValue(cell);
+    const [ticks, second] = [BigInt(cell), 10n ** BigInt(digits)];
+    const seconds = ticks / second;
+    const clock = [seconds / 3600n, (seconds / 60n) % 60n, seconds % 60n].map((part) => String(part).padStart(2, "0"));
+    const fraction = String(ticks % second)
+      .padStart(digits, "0")
+      .replace(/0+$/, "");
+    return clock.join(":") + (fraction && `.${fraction}`);
+  };
 
 /** A decimal arrives as words of 32 bits, the lowest first. */
 const readDecimal =
@@ -157,6 +174,7 @@ function cellReadersOf(result: unknown): ReadonlyMap<string, CellReader> {
   const readers = new Map<string, CellReader>();
   for (const { name, type } of fields) {
     if (type.typeId === ARROW_DATE) readers.set(name, readMilliseconds(dayText));
+    if (type.typeId === ARROW_TIME) readers.set(name, readTime((type.unit ?? 0) * DIGITS_PER_UNIT));
     if (type.typeId === ARROW_TIMESTAMP) readers.set(name, readMilliseconds(instantText));
     if (type.typeId === ARROW_DECIMAL) readers.set(name, readDecimal(type.scale ?? 0));
   }
@@ -315,6 +333,7 @@ function mapAggregationRows(
       stored: readStoredValue(row["stored"], String(row["type"])),
       value: toOptionalFiniteNumber(row["value"]),
       count: toFiniteNumber(row["count"], 0),
+      valueCount: toFiniteNumber(row["value_count"], toFiniteNumber(row["count"], 0)),
     }));
     return { groups: mergeAnswers(answers, req.stat ?? "count") };
   }

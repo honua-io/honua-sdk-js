@@ -42,6 +42,7 @@ import {
   upsertBy,
   widgetSlot,
   withId,
+  withSelectedId,
 } from "./context-aggregation.js";
 import { type ContextUiState, type ExplorationContextOptions, initialState } from "./context-state.js";
 import { combineClauses, selectFeatures } from "./filter-clauses.js";
@@ -235,7 +236,8 @@ export class ExplorationContext implements Disposable {
   }
 
   #applyFeatures(features: readonly QueryFeature[], fields: readonly SourceField[] | undefined, label?: string): void {
-    this.#allFeatures = features.map(withId);
+    const rows = withSelectedId(features, this.#allFeatures, this.#selectedFeatureId);
+    this.#allFeatures = rows.map(withId);
     this.#fields = fields?.length ? [...fields] : inferFields(this.#allFeatures);
     this.#hasData = true;
     Object.assign(this.#state, { loading: false, refreshing: false, error: null });

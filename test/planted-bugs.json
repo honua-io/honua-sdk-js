@@ -788,5 +788,65 @@
       "file": "packages/ui/test/load-state.test.ts",
       "name": "shows no date in the time slider when no row has one and the server computes no statistics"
     }
+  },
+  {
+    "name": "A slider that only has the focus keeps its place when the filters are cleared",
+    "file": "packages/ui/src/paint.ts",
+    "search": "control.type === \"range\" ? \":active\" : \":focus\"",
+    "replacement": "\":focus\"",
+    "test": {
+      "file": "packages/ui/test/browser/filters.browser.ts",
+      "name": "moves the thumb of a timeseries chart of day back when the filters are cleared"
+    }
+  },
+  {
+    "name": "A refresh repaints the HTML that the page put in a layer row",
+    "file": "packages/ui/src/paint.ts",
+    "search": "if (shown.hasAttribute(OWN_HTML)) return;",
+    "replacement": "",
+    "test": {
+      "file": "packages/ui/test/layer-list-nested.test.ts",
+      "name": "keeps what the user did in the HTML of the callback when the data refreshes"
+    }
+  },
+  {
+    "name": "A selected row without an id is not found again after a refresh",
+    "file": "packages/ui/src/context.ts",
+    "search": "withSelectedId(features, this.#allFeatures, this.#selectedFeatureId)",
+    "replacement": "features",
+    "test": {
+      "file": "packages/ui/test/field-formats.test.ts",
+      "name": "keeps a row without an id selected when the same rows come again"
+    }
+  },
+  {
+    "name": "The average of rows without a group counts rows that have no value",
+    "file": "packages/sdk/src/analytics/provider.ts",
+    "search": "parseNumeric(attrs[findAttrKey(attrs, STAT_VALUE_COUNT) ?? \"\"]) ?? count",
+    "replacement": "count",
+    "test": {
+      "file": "packages/sdk/test/source-aggregation-provider.test.ts",
+      "name": "puts the avg of the rows without a group together from their values only"
+    }
+  },
+  {
+    "name": "A mounted archive is not drawn again after the map style has changed",
+    "file": "packages/sdk/src/mount.ts",
+    "search": "map.on?.(\"style.load\", addMissingSources);",
+    "replacement": "",
+    "test": {
+      "file": "packages/sdk/test/formats/browser.formats.ts",
+      "name": "draws a mounted archive again after the app has changed the map style"
+    }
+  },
+  {
+    "name": "The SQL engine returns a time of the day as a count",
+    "file": "packages/sdk/src/duckdb/index.ts",
+    "search": "if (type.typeId === ARROW_TIME) ",
+    "replacement": "if (type.typeId < 0) ",
+    "test": {
+      "file": "packages/sdk/test/formats/browser.formats.ts",
+      "name": "the SQL engine returns a time of the day as text, which finds its rows again"
+    }
   }
 ]

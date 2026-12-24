@@ -14,14 +14,14 @@ function paintAttributes(shown: Element, wanted: Element): void {
 }
 
 /**
- * Text that the user is typing, or a slider that is being dragged, and that no handler has seen yet. A number or a date
- * that is not complete has no value, only bad input.
+ * Text that the user is typing, or a slider that is being dragged, and that no handler has seen yet. A slider that only
+ * has the focus was seen. A number or a date that is not complete has no value, only bad input.
  */
 const isBeingEdited = (control: HTMLInputElement): boolean =>
   control.localName === "input" &&
   control.type !== "checkbox" &&
   (control.validity.badInput || control.value !== control.getAttribute("value")) &&
-  control.matches(":focus");
+  control.matches(control.type === "range" ? ":active" : ":focus");
 
 /** The attributes only give a control its first state. Its current one is in its properties. */
 function givenState(control: HTMLInputElement): Partial<HTMLInputElement> {
@@ -29,7 +29,11 @@ function givenState(control: HTMLInputElement): Partial<HTMLInputElement> {
   return control.hasAttribute("value") || control.querySelector("[selected]") ? { checked, value } : { checked };
 }
 
+/** Marks an element with the HTML that the page gave for it. What the page and the user do in it is theirs. */
+export const OWN_HTML = "data-own-html";
+
 function paintElement(shown: Element, wanted: Element, kept: Element | null): void {
+  if (shown.hasAttribute(OWN_HTML)) return;
   const takesState = shown.matches("input,select") && !isBeingEdited(shown as HTMLInputElement);
   // Painting moves new choices out of `wanted`, so its state is read first.
   const state = takesState ? givenState(wanted as HTMLInputElement) : {};

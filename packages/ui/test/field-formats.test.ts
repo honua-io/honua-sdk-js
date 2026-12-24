@@ -3,6 +3,7 @@ import type { SourceField } from "@honua/sdk";
 import { formatCellValue, formatMetricValue, formatTick } from "@honua/sdk/cartography";
 import { type HonuaExplorationElement, createExplorationContext, defineHonuaElements, getFeatureId } from "@honua/ui";
 import { beforeEach, expect, it, vi } from "vitest";
+import { settle } from "./support/dashboard.js";
 
 const ROW = {
   value: 0.4326,
@@ -207,4 +208,23 @@ it.each([
   context.setSearch(text);
   expect(context.getSnapshot().features.map(({ properties }) => properties?.name)).toEqual(names);
   context.dispose();
+});
+
+it("keeps a row without an id selected when the same rows come again", async () => {
+  const rows = () =>
+    ["Mill", "Harbor", "Harbor", "Quay"].map((name) => ({
+      type: "Feature" as const,
+      geometry: { type: "Point" as const, coordinates: [1, 2] },
+      properties: { name, size: 2n ** 60n },
+    }));
+  const dashboard = await show('<honua-feature-table fields="name"></honua-feature-table>');
+  dashboard.context.setFeatures(rows());
+  await settle();
+  document.querySelectorAll<HTMLElement>("tbody tr")[2].click();
+  await settle();
+  const selected = () => [...document.querySelectorAll("tbody tr")].map((row) => row.classList.contains("is-selected"));
+  expect(selected()).toEqual([false, false, true, false]);
+  dashboard.context.setFeatures([...rows(), ...rows().slice(0, 1)]);
+  await settle();
+  expect(selected()).toEqual([false, false, true, false, false]);
 });

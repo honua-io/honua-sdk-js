@@ -16,6 +16,7 @@ const DEFAULT_HISTOGRAM_BINS = 10;
 const DEFAULT_TIMESERIES_BINS = 12;
 const STAT_VALUE = "stat_value";
 const STAT_COUNT = "stat_count";
+const STAT_VALUE_COUNT = "stat_value_count";
 
 export type SourceAggregationStat = "count" | "sum" | "avg" | "min" | "max";
 export type SourceAggregationKind = SourceAggregationStat | "groupBy" | "histogram" | "timeseries";
@@ -146,11 +147,13 @@ async function buildStatsUrl(source: HonuaSource<any>, request: AggReq, config: 
   const stat = request.kind === "groupBy" ? (request.stat ?? "count") : request.kind;
   const target = request.kind === "groupBy" ? request.valueField : request.field;
   const valDef = { statisticType: stat, onStatisticField: target ?? "*", outStatisticFieldName: STAT_VALUE };
+  const valueCountDef = { ...countDef, onStatisticField: target, outStatisticFieldName: STAT_VALUE_COUNT };
+  const definitions = [valDef, countDef, ...(request.kind === "groupBy" && stat === "avg" ? [valueCountDef] : [])];
   const url = new URL(rows.url);
   for (const [key, value] of Object.entries({
     f: "json",
     returnGeometry: "false",
-    outStatistics: JSON.stringify(stat === "count" || !target ? [countDef] : [valDef, countDef]),
+    outStatistics: JSON.stringify(stat === "count" || !target ? [countDef] : definitions),
     ...(request.kind === "groupBy" && request.field && { groupByFieldsForStatistics: request.field }),
   }))
     url.searchParams.set(key, value);
@@ -188,7 +191,8 @@ function parseStatsResponse(body: Props, request: AggReq): AggRes | null {
       const stored = isDate && typeof raw === "number" ? instantText(raw) : raw;
       const count = numOf(attrs, findAttrKey(attrs, STAT_COUNT));
       const value = stat === "count" ? count : statisticOf(attrs, stat);
-      return { stored, count, value };
+      const valueCount = parseNumeric(attrs[findAttrKey(attrs, STAT_VALUE_COUNT) ?? ""]) ?? count;
+      return { stored, count, value, valueCount };
     });
   const groups = mergeAnswers(answers, stat);
   const totalCount = groups.reduce((sum, group) => sum + group.count, 0);

@@ -122,3 +122,44 @@ describe("<honua-layer-list> custom layerActions", () => {
     expect(events[0].detail).toMatchObject({ actionId: "meta", layerId: "flood" });
   });
 });
+
+describe("<honua-layer-list> with the HTML of the page in every row", () => {
+  const ACTIONS = '<details><summary>More</summary><input type="checkbox"><input type="text" value=""></details>';
+
+  it.each([
+    ["the callback", "", () => ACTIONS],
+    ["a template", `<template data-layer-actions>${ACTIONS}</template>`, null],
+  ])("keeps what the user did in the HTML of %s when the data refreshes", async (_from, content, callback) => {
+    document.body.innerHTML = `<honua-exploration source="nested-src"><honua-layer-list>${content}</honua-layer-list></honua-exploration>`;
+    await flush();
+    const toc = document.querySelector<HonuaLayerListElement>("honua-layer-list")!;
+    if (callback) toc.layerActions = callback;
+    const inRow = <Part extends Element>(selector: string) =>
+      toc.querySelector<Part>(`[data-toc-layer="flood"] ${selector}`)!;
+    const details = inRow<HTMLDetailsElement>("details");
+    details.open = true;
+    inRow<HTMLInputElement>("details [type=checkbox]").checked = true;
+    inRow<HTMLInputElement>("details [type=text]").value = "note";
+    inRow("summary").textContent = "Fewer";
+
+    const { context } = document.querySelector<HonuaExplorationElement>("honua-exploration")!;
+    context.setSearch("nothing");
+    context.toggleLayer("flood", false);
+    await flush();
+    expect(inRow("details")).toBe(details);
+    expect(details.open).toBe(true);
+    expect(inRow<HTMLInputElement>("details [type=checkbox]").checked).toBe(true);
+    expect(inRow<HTMLInputElement>("details [type=text]").value).toBe("note");
+    expect(inRow("summary").textContent).toBe("Fewer");
+  });
+
+  it("shows the new HTML when the callback gives another one", async () => {
+    document.body.innerHTML = `<honua-exploration source="nested-src"><honua-layer-list></honua-layer-list></honua-exploration>`;
+    await flush();
+    const toc = document.querySelector<HonuaLayerListElement>("honua-layer-list")!;
+    toc.layerActions = ({ visible }) => `<b>${visible ? "on" : "off"}</b>`;
+    document.querySelector<HonuaExplorationElement>("honua-exploration")!.context.toggleLayer("flood", false);
+    await flush();
+    expect(toc.querySelector('[data-toc-layer="flood"] b')?.textContent).toBe("off");
+  });
+});

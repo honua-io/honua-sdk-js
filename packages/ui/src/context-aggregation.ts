@@ -140,6 +140,24 @@ export function withId(row: QueryFeature): QueryFeature {
 
 export const isStoredId = (id: string | null): boolean => Boolean(id && !id.startsWith(MADE_UP_ID));
 
+/** What a row holds, as text. JSON cannot write whole numbers of 64 bits. */
+const contentOf = ({ geometry, properties }: QueryFeature): string =>
+  JSON.stringify([geometry, properties], (_key, value) => (typeof value === "bigint" ? `${value}` : value));
+
+/** The rows that come again, where the one that was selected by an id that the page made up has that id again. */
+export function withSelectedId(
+  rows: readonly QueryFeature[],
+  earlier: readonly QueryFeature[],
+  selectedId: string | null,
+): readonly QueryFeature[] {
+  const selected = isStoredId(selectedId) ? -1 : earlier.findIndex((row) => getFeatureId(row) === selectedId);
+  if (selected < 0) return rows;
+  const content = contentOf(earlier[selected]);
+  const isAlike = (row: QueryFeature) => !storedIdOf(row) && contentOf(row) === content;
+  let place = earlier.slice(0, selected).filter(isAlike).length;
+  return rows.map((row) => (isAlike(row) && place-- === 0 ? { ...row, id: selectedId! } : row));
+}
+
 /** The id that the source gave a row, or an empty text. One that the page made up is never shown, searched or sent. */
 export function storedIdOf(row: QueryFeature): string {
   const id = getFeatureId(row);

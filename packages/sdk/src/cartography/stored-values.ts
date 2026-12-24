@@ -1,7 +1,7 @@
 import { cellValue, comparableCell } from "../cell-value.js";
 import { evaluateFilter, filter } from "../filter.js";
 import type { FilterExpr, QueryFeature } from "../types.js";
-import { aggregateMetric } from "./format.js";
+import { aggregateMetric, statisticOfNothing } from "./format.js";
 
 /** A value as the source keeps it. Null stands for a row that has none. */
 export type StoredValue = string | number | boolean | null;
@@ -53,15 +53,21 @@ export interface StoredValueAnswer {
   readonly stored: unknown;
   readonly value: number | null;
   readonly count: number;
+  /** How many of the rows have a value to compute the statistic from, when that is known. */
+  readonly valueCount?: number;
 }
 
-const sumOf = (parts: readonly StoredValueAnswer[], read: (part: StoredValueAnswer) => number): number =>
-  parts.reduce((sum, part) => sum + read(part), 0);
-
-function mergeStatistic(parts: readonly StoredValueAnswer[], stat: GroupSummaryRequest["stat"]): number {
-  if (stat === "min" || stat === "max") return Math[stat](...parts.map(({ value }) => value ?? 0));
-  if (stat !== "avg") return sumOf(parts, ({ value }) => value ?? 0);
-  return sumOf(parts, ({ value, count }) => (value ?? 0) * count) / (sumOf(parts, ({ count }) => count) || 1);
+function mergeStatistic(answers: readonly StoredValueAnswer[], stat: GroupSummaryRequest["stat"]): number | null {
+  const parts = answers.flatMap(({ value, count, valueCount = count }) =>
+    value === null ? [] : { value, valueCount },
+  );
+  if (!parts.length) return statisticOfNothing(stat);
+  const values = parts.map(({ value }) => value);
+  if (stat === "min" || stat === "max") return Math[stat](...values);
+  const add = (left: number, right: number) => left + right;
+  if (stat !== "avg") return values.reduce(add);
+  const total = parts.map(({ value, valueCount }) => value * valueCount).reduce(add);
+  return total / parts.map(({ valueCount }) => valueCount).reduce(add);
 }
 
 /** The groups that a server answers. It lists the rows without a value and those with an empty text apart. */
@@ -73,7 +79,7 @@ export const mergeAnswers = (
     .map(({ category, storedValues, items }) => ({
       category,
       storedValues,
-      count: sumOf(items, ({ count }) => count),
+      count: items.reduce((sum, { count }) => sum + count, 0),
       value: items.length === 1 ? items[0].value : mergeStatistic(items, stat),
     }))
     .sort(largestFirst);

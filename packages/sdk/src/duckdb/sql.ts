@@ -310,7 +310,8 @@ export function buildAggregateSql(
     const stat = req.stat ?? "count";
     const valueExpr = compileStatExpr(stat, stat === "count" ? undefined : (req.valueField ?? req.field));
     const field = quoteIdent(req.field);
-    return `SELECT CAST(${field} AS VARCHAR) AS stored, typeof(${field}) AS type, ${valueExpr} AS value, COUNT(*) AS count FROM ${tableIdent}${whereSuffix} GROUP BY 1, 2 ORDER BY value DESC, stored ASC`;
+    const valueCount = stat === "avg" ? `, COUNT(${quoteIdent(req.valueField ?? req.field)}) AS value_count` : "";
+    return `SELECT CAST(${field} AS VARCHAR) AS stored, typeof(${field}) AS type, ${valueExpr} AS value, COUNT(*) AS count${valueCount} FROM ${tableIdent}${whereSuffix} GROUP BY 1, 2 ORDER BY value DESC, stored ASC`;
   }
   const valueExpr = compileStatExpr(req.kind, req.field ?? req.valueField);
   return `SELECT ${valueExpr} AS value, COUNT(*) AS count FROM ${tableIdent}${whereSuffix}`;
