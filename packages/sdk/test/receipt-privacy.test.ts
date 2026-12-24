@@ -1,13 +1,16 @@
-import { type HonuaHttpError, createHonua, redactHeaders, redactUrl } from "@honua/sdk";
+import { type HonuaHttpError, type HonuaOptions, createHonua, redactHeaders, redactUrl } from "@honua/sdk";
 import { expect, it } from "vitest";
 import { redactText } from "../src/redaction.js";
+import { createMessageReader } from "../src/stream-messages.js";
 
 const SECRET = "s3cr3t-value";
 const baseUrl = "https://example.org";
 
-async function failWith(body: unknown): Promise<HonuaHttpError> {
+const TENANT_SIGN_IN = { headers: { "Tenant-Pass": SECRET } };
+
+async function failWith(body: unknown, signIn: HonuaOptions = TENANT_SIGN_IN): Promise<HonuaHttpError> {
   const fetch = async () => Response.json(body, { status: 400 });
-  await using client = createHonua({ baseUrl, fetch, headers: { "Tenant-Pass": SECRET } });
+  await using client = createHonua({ baseUrl, fetch, ...signIn });
   return client
     .layer("parks", 0)
     .query()
@@ -62,6 +65,37 @@ it("gives the details of a failure without the values of secret names", async ()
   expect(JSON.stringify(receipt)).not.toContain(SECRET);
   expect(receipt.details).toMatchObject({ serverFeature: { id: 7, properties: { name: "Pump" } } });
   expect(receipt.fieldErrors).toMatchObject([{ field: "limit" }]);
+});
+
+it.each<[string, HonuaOptions]>([
+  [`API key ${SECRET} is not known`, { apiKey: SECRET }],
+  [`Tenant-Pass: ${SECRET} is wrong`, TENANT_SIGN_IN],
+  [`The token ${SECRET} is not valid`, { token: SECRET }],
+  [`Authorization: ApiKey ${SECRET}`, {}],
+  [`Ocp-Apim-Subscription-Key: ${SECRET}`, {}],
+  [`apiKey: ${SECRET}`, {}],
+  [`sig=${SECRET} is wrong`, {}],
+])("removes a credential from the message %j", async (message, signIn) => {
+  const details = signIn.headers ? { requestHeaders: signIn.headers } : { sig: SECRET };
+  const error = await failWith({ code: "auth.refused", message, details }, signIn);
+  expect(JSON.stringify([error.message, error.receipt])).not.toContain(SECRET);
+  expect(error.message).toContain("[REDACTED]");
+});
+
+it("removes credentials from the reason of a refused row and of an ended stream", async () => {
+  const description = `token=${SECRET} refused, /x?sig=${SECRET}`;
+  const rows = { deleteResults: [{ objectId: 1, success: false, error: { code: 1, description } }] };
+  await using client = createHonua({ baseUrl, fetch: async () => Response.json(rows) });
+  const { deletes } = await client.layer("parks", 0).applyEdits({ deletes: [1] });
+  expect(deletes[0].error).toBe("token=[REDACTED] refused, /x?sig=%5BREDACTED%5D");
+  const ended = { type: "status", data: JSON.stringify({ status: "error", message: description }) };
+  expect(() => createMessageReader()(ended)).toThrow("token=[REDACTED] refused");
+});
+
+it("removes the settings in the fragment of an address that a text or a header quotes", () => {
+  const address = `${baseUrl}/c#access_token=${SECRET}`;
+  expect(redactText(`Cannot read ${address}`)).not.toContain(SECRET);
+  expect(JSON.stringify(redactHeaders({ location: address, link: `<${address}>` }))).not.toContain(SECRET);
 });
 
 it.each(["Invalid token: expired", "Unexpected token at 4", "The password is too short", "where=1=1 is not valid"])(

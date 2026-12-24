@@ -4,6 +4,7 @@ import { HonuaValidationError, assertNotAborted } from "./errors.js";
 import { parseFeatureJson } from "./feature-json.js";
 import { type HttpTransport, operationPath } from "./http.js";
 import { toGsGeom } from "./protocols.js";
+import { redactServerText } from "./server-redaction.js";
 import { type RequestContext, failureIn, parseBody, readReplyText } from "./server-reply.js";
 import type {
   EditItemResult,
@@ -44,7 +45,11 @@ function parseEditItems(items: unknown, results: unknown): EditItemResult[] {
       : err
         ? String(err.description ?? err.message ?? err.code ?? "Edit failed")
         : undefined;
-    return { ...(isId(itemId) ? { id: itemId } : {}), success: r.success, ...(msg ? { error: msg } : {}) };
+    return {
+      ...(isId(itemId) ? { id: itemId } : {}),
+      success: r.success,
+      ...(msg ? { error: redactServerText(msg) } : {}),
+    };
   });
 }
 

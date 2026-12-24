@@ -9,8 +9,9 @@ const RELATIVE_ADDRESS_BASE = "http://relative.invalid/";
  */
 const DESCRIPTIVE_HEADERS = new Set(["accept", "content-type", "last-event-id", "range", "x-grpc-web"]);
 
-function resolveAddress(address: string): URL | undefined {
-  const base = globalThis.document?.baseURI ?? globalThis.location?.href ?? RELATIVE_ADDRESS_BASE;
+const pageAddress = () => globalThis.document?.baseURI ?? globalThis.location?.href ?? RELATIVE_ADDRESS_BASE;
+
+function resolveAddress(address: string, base = pageAddress()): URL | undefined {
   try {
     return new URL(address, base);
   } catch {
@@ -51,8 +52,9 @@ export function headersWithinOrigin(headers: HeaderMap | undefined, setFor: stri
   );
 }
 
-/** Whether an address leaves the machine without encryption. A relative address belongs to the page. */
+/** Whether an address leaves the machine without encryption. One that names no host belongs to the page. */
 export function isUnencryptedRemote(address: string): boolean {
-  if (!/^http:/i.test(address) || !originOf(address)) return false;
-  return !/^(?:(?:.+\.)?localhost|127(?:\.\d+){3}|\[::1\])$/.test(new URL(address).hostname);
+  const { protocol, hostname = "" } = resolveAddress(address) ?? {};
+  const namesHost = resolveAddress(address, RELATIVE_ADDRESS_BASE)?.hostname !== "relative.invalid";
+  return protocol === "http:" && namesHost && !/^(?:(?:.+\.)?localhost|127(?:\.\d+){3}|\[::1\])$/.test(hostname);
 }

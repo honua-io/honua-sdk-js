@@ -75,6 +75,32 @@ it("reads a reply up to the limit, and any reply without one", async () => {
   await expect(openTransport({ fetch, maxReplyBytes: 999 }).json("/a")).rejects.toMatchObject(TOO_LARGE);
 });
 
+describe("a fetch function whose replies have no web stream", () => {
+  const bytes = new TextEncoder().encode(
+    JSON.stringify({ success: true, deleteResults: [{ objectId: 1, success: true }] }),
+  );
+  const nodeReply = (init: { readonly body?: object | null; readonly headers?: Record<string, string> }) => {
+    const headers = new Headers({ "content-type": "application/json", ...init.headers });
+    const arrayBuffer = vi.fn(async () => bytes.buffer);
+    return { ok: true, status: 200, redirected: false, url: "", body: init.body, headers, arrayBuffer };
+  };
+  const fetchFrom = (reply: object) => vi.fn(async () => reply as Response);
+
+  it.each([{ body: { pipe() {} } }, { body: null }, {}])("reads the reply %j up to the limit", async (init) => {
+    const fetch = fetchFrom(nodeReply(init));
+    await using client = createHonua({ baseUrl, fetch });
+    expect(await client.layer("parks", 0).applyEdits({ deletes: [1] })).toMatchObject({ committed: true });
+    const small = openTransport({ fetch, maxReplyBytes: bytes.length - 1 });
+    await expect(small.json("/a")).rejects.toMatchObject(TOO_LARGE);
+  });
+
+  it("refuses the announced size before the reply is read", async () => {
+    const reply = nodeReply({ body: { pipe() {} }, headers: { "content-length": "1001" } });
+    await expect(openTransport({ fetch: fetchFrom(reply) }).json("/a")).rejects.toMatchObject(TOO_LARGE);
+    expect(reply.arrayBuffer).not.toHaveBeenCalled();
+  });
+});
+
 it("has a limit when the application sets none", async () => {
   const headers = { "content-length": String(64 * 1024 * 1024 + 1) };
   const { fetch } = endlessReply({ headers });
@@ -83,6 +109,15 @@ it("has a limit when the application sets none", async () => {
 
 it.each([0, -1, Number.NaN])("does not accept the limit %s", (maxReplyBytes) => {
   expect(() => createHonua({ baseUrl, maxReplyBytes })).toThrow("maxReplyBytes");
+});
+
+it("fails with a typed error for JSON that is nested too deeply to be read", async () => {
+  const levels = 20_000;
+  const geometry = `${'{"type":"GeometryCollection","geometries":['.repeat(levels)}${"]}".repeat(levels)}`;
+  const text = `{"type":"FeatureCollection","features":[{"type":"Feature","id":1,"properties":{},"geometry":${geometry}}]}`;
+  await using client = createHonua({ baseUrl, fetch: async () => new Response(text) });
+  const file = await client.open(`${baseUrl}/places.geojson`);
+  await expect(file.query()).rejects.toMatchObject({ code: "honua.reply.unreadable", retryable: false });
 });
 
 describe("a geometry of nested collections", () => {

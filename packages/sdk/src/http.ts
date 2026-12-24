@@ -115,6 +115,7 @@ const bearer = (token: string): string => (token.startsWith("Bearer ") ? token :
 
 const received = (response: Response, sent: SentRequest, maxReplyBytes: number): RequestContext => ({
   maxReplyBytes,
+  sentHeaders: sent.headers,
   method: sent.method,
   url: response.url || sent.url,
   headers: { ...sent.headers, ...Object.fromEntries(response.headers) },

@@ -15,7 +15,7 @@ const CREDENTIAL_PATTERNS: readonly [RegExp, string][] = [
   [/\b[a-z][a-z0-9+.-]{1,31}:\/\/[^\s/@:]{1,128}:[^\s/@]{1,128}@/gi, "[REDACTED_URL_CREDENTIALS]@"],
   [/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,}/g, "[REDACTED_JWT]"],
 ];
-const QUERY_PARAMETER = /([?&;])([^=?&;#\s"'<>]{1,200})=([^&;#\s"'<>]*)/g;
+const QUERY_PARAMETER = /([?&;#])([^=?&;#\s"'<>]{1,200})=([^&;#\s"'<>]*)/g;
 
 /** Whether a header with this name may hold a credential. Only headers known to describe a message do not. */
 export const mayHoldCredential = (header: string): boolean => !DESCRIPTIVE_HEADER.test(header.trim());

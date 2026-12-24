@@ -1,6 +1,7 @@
 import type { Feature, Geometry } from "geojson";
 import { HonuaError, HonuaNetworkError, HonuaValidationError } from "./errors.js";
 import { parseFeatureJson } from "./feature-json.js";
+import { redactServerText } from "./server-redaction.js";
 import type { FeatureDelta } from "./types.js";
 
 export interface StreamMessage {
@@ -56,7 +57,7 @@ function readSnapshot({ complete, features }: Payload): { readonly delta: Featur
 function rejectStatus({ status, message, code }: Payload): void {
   if (status !== "error") return;
   const reason = String(message ?? code ?? "The server ended the stream");
-  throw new HonuaError(reason, { code: "honua.stream.ended", retryable: true });
+  throw new HonuaError(redactServerText(reason), { code: "honua.stream.ended", retryable: true });
 }
 
 /** Turns the messages of one connection into changes. */

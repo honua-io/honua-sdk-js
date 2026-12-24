@@ -3,6 +3,8 @@ import { HonuaError, type HonuaHttpErrorOptions } from "./errors.js";
 export interface RequestContext extends Pick<HonuaHttpErrorOptions, "url" | "method" | "headers" | "retryAfterMs"> {
   /** Largest reply that is read. */
   readonly maxReplyBytes?: number;
+  /** The headers of the request, without those of the reply. */
+  readonly sentHeaders?: Readonly<Record<string, string>>;
 }
 
 /** Refuse a reply, or a part of one, that is larger than the client accepts. */
@@ -25,21 +27,25 @@ export function joinBytes(parts: readonly Uint8Array[]): Uint8Array<ArrayBuffer>
   return joined;
 }
 
-/** Read a whole reply, and stop as soon as it is larger than the client accepts. */
+/** Read a whole reply, and stop as soon as it is larger than the client accepts. Not every `fetch` gives a web stream. */
 export async function readReplyBytes(response: Response, request: RequestContext): Promise<ArrayBuffer> {
-  if (!response.body) return response.arrayBuffer();
-  const reader = response.body.getReader();
+  const reader = response.body?.getReader?.();
   const chunks: Uint8Array[] = [];
   let size = 0;
   try {
     requireReplySize(Number(response.headers.get("content-length")), request);
+    if (!reader) {
+      const whole = await response.arrayBuffer();
+      requireReplySize(whole.byteLength, request);
+      return whole;
+    }
     for (let part = await reader.read(); !part.done; part = await reader.read()) {
       size += part.value.length;
       requireReplySize(size, request);
       chunks.push(part.value);
     }
   } catch (error) {
-    void reader.cancel().catch(() => {});
+    void reader?.cancel().catch(() => {});
     throw error;
   }
   return joinBytes(chunks).buffer;

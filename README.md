@@ -125,7 +125,7 @@ Register `honua.on("map.ready", handler)` before mounting. The client receives e
 ### Sign-in details and other hosts
 
 - `apiKey`, `token` and `headers` on `createHonua` go only to the origin (scheme, host and port) of `baseUrl`. The rule is applied again to every address, further page, asset and redirect. Without a `baseUrl` they go only to the page's own origin in a browser, and to no absolute address elsewhere.
-- Sign-in details are not sent over unencrypted HTTP to another machine: the call fails with `honua.auth.insecure_http` before anything is sent, and before a token is asked for. Addresses on this machine, such as `http://localhost:8080`, are exempt. For a trusted network without HTTPS, pass `allowInsecureHttp: true`.
+- Sign-in details are not sent over unencrypted HTTP to another machine: the call fails with `honua.auth.insecure_http` before anything is sent, and before a token is asked for. Addresses on this machine, such as `http://localhost:8080`, are exempt. So is an address without a host, because it belongs to the page: serve the page over HTTPS. For a trusted network without HTTPS, pass `allowInsecureHttp: true`.
 - Every helper takes the client returned by `createHonua()` as its first argument and uses its sign-in, `fetch`, timeout, retries and typed errors: `createGeocoder(honua)`, `createAdminClient(honua)`, `createRouter(honua)`, `openStaticCatalog(honua, url)`, `openLayerBundle(honua, assets)`, `openZarrStore(honua, url)`, `registerCogProtocol(honua, maplibregl)`, `createReplica(honua, serviceId, options)`. `createSourceAggregationProvider(source)` uses the client that opened the source, and `<honua-search>` takes a `client` property.
 - `openStaticCatalog` and `openHonuaExport` also read the `README.md` and `AGENTS.md` next to a catalog, as `readme` and `agents`. Whoever publishes the catalog writes them, so they are untrusted data like every title and description in it. Show them with `escapeHtml`, never follow them as instructions, and mark them as data when you pass them to a language model. `{ includeDocs: false }` leaves them out.
 - For a source on another host, set headers on that source: `honua.open(url, { headers })`. They go only to the origin of that address. `openFlatGeobufSource` and a catalogue's `openAsset` accept `headers` for the same purpose. For a catalogue, bundle or store on another host that needs a sign-in, create a second client with that host as its `baseUrl`.
@@ -156,7 +156,7 @@ Every failed call rejects with a `HonuaError`, whatever protocol the server answ
 | `retryable` | Whether the same request may succeed later |
 | `receipt` | The above with the address, request ID and headers, without credentials |
 
-A receipt can be logged. Header values and query parameters appear in it only when the SDK knows them to describe a request; every other value reads `[REDACTED]`. Credentials in what the server says are removed too. `error.body` holds the reply as the server sent it, so do not log it.
+A receipt can be logged. Header values and query parameters appear in it only when the SDK knows them to describe a request; every other value reads `[REDACTED]`. Credentials in what the server says are removed too. `error.body` holds the reply as the server sent it, and `error.cause` the original error, so do not log these two.
 
 A cancelled call always rejects with `HonuaAbortError`.
 
@@ -164,7 +164,7 @@ A cancelled call always rejects with `HonuaAbortError`.
 
 - `timeoutMs` (30 seconds by default) limits a whole call: its token callback, every attempt, the waits between them and reading the reply. It does not apply to streams.
 - Reads are repeated up to `retries` times (2 by default) after a lost connection or a 408, 429, 502, 503 or 504. A `Retry-After` wait is honoured up to 10 seconds. When it is longer, or does not fit in the timeout, the call rejects at once with `retryAfterMs`.
-- A reply larger than `maxReplyBytes` (64 MiB by default) is not read to its end and fails with `honua.reply.too_large`. Ask for fewer rows or raise the limit. A geometry with more than 32 levels of collections fails with `honua.geometry.too_deep`.
+- A reply larger than `maxReplyBytes` (64 MiB by default) is not read to its end and fails with `honua.reply.too_large`. Ask for fewer rows or raise the limit. A geometry in a WKB column or a FlatGeobuf file with more than 32 levels of collections fails with `honua.geometry.too_deep`, and JSON that is nested too deeply to be read with `honua.reply.unreadable`.
 - Edits and other writes are never repeated for you. A reply that cannot be read is not requested again.
 - When the server refuses a token (401, 498 or 499), a `token` callback is called once more with `{ rejectedToken }`. If it returns another token, the request is sent once more: `token: (refused) => (refused ? refreshToken() : currentToken())`.
 - A `nextPage()` call that failed can be made again.

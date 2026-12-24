@@ -1,5 +1,5 @@
 import { type HonuaOptions, createHonua } from "@honua/sdk";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 const REMOTE = "http://gis.example.org";
 const REFUSED = { kind: "auth", code: "honua.auth.insecure_http", retryable: false };
@@ -11,6 +11,8 @@ function openClient(options: HonuaOptions) {
   const client = createHonua({ baseUrl: REMOTE, fetch, ...options });
   return { client, fetch, read: () => client.layer("parks", 0).query() };
 }
+
+afterEach(() => vi.unstubAllGlobals());
 
 describe("unencrypted HTTP to another host", () => {
   it.each<HonuaOptions>([{ apiKey: "key" }, { token: "token" }, { headers: { "X-Tenant-Key": "key" } }])(
@@ -33,6 +35,19 @@ describe("unencrypted HTTP to another host", () => {
     const source = await client.open(`${REMOTE}/places.geojson`, { headers: { "X-Key": "key" } });
     await expect(source.query()).rejects.toMatchObject(REFUSED);
     expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("is found in an address that takes its scheme from the page", async () => {
+    vi.stubGlobal("location", { href: "http://localhost/app/" });
+    const { client, fetch } = openClient({ baseUrl: undefined });
+    const headers = { "X-Key": "key" };
+    const remote = await client.open("//gis.example.org/places.geojson", { headers });
+    await expect(remote.query()).rejects.toMatchObject(REFUSED);
+    expect(fetch).not.toHaveBeenCalled();
+    vi.stubGlobal("location", { href: `${REMOTE}/app/` });
+    const own = await client.open("/places.geojson", { headers });
+    await own.query();
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 
   it("gets no sign-in details through a redirect", async () => {
