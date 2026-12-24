@@ -59,7 +59,7 @@ class LocalRows {
 
 async function startReplica(run: ScenarioRun, layer: LayerName) {
   const client = run.connect();
-  const store = createReplicaStore({ storage: null });
+  const store = createReplicaStore(client, { user: "ana", storage: null });
   const local = new LocalRows();
   const { replicaId } = await createReplica(client, SERVICE, {
     replicaName: `${run.scenarioCase.scenario} ${crypto.randomUUID()}`,

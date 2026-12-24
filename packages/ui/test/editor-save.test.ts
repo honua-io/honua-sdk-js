@@ -14,7 +14,8 @@ const feature: Feature = { type: "Feature", id: 7, geometry: point, properties: 
 
 async function openEditor(rows: Parameters<typeof createEditServer>[0] = [row]) {
   const server = createEditServer(rows);
-  const source = await createHonua({ fetch: server.fetch }).open(layerUrl);
+  const client = createHonua({ fetch: server.fetch });
+  const source = await client.open(layerUrl);
   const context = createExplorationContext({ features: [feature], sourceId: source.id });
   context.selectFeature(feature);
   const editor = document.createElement("honua-editor") as HonuaEditorElement;
@@ -24,7 +25,7 @@ async function openEditor(rows: Parameters<typeof createEditServer>[0] = [row]) 
   editor.addEventListener("honua-edit-error", (event) => errors.push((event as CustomEvent).detail));
   const sent = (name: string, index = 0) => JSON.parse(server.requests[index].form.get(name) ?? "[]");
   const keys = () => server.requests.map(({ key }) => key);
-  return { server, source, context, editor, errors, sent, keys };
+  return { client, server, source, context, editor, errors, sent, keys };
 }
 
 beforeEach(() => {
@@ -93,8 +94,8 @@ it("creates one record when the first reply is lost and the user saves again", a
 });
 
 it("replays a queued edit under the key of the lost first attempt", async () => {
-  const { server, source, editor, keys } = await openEditor([]);
-  const queue = createOfflineQueue({ storage: null });
+  const { client, server, source, editor, keys } = await openEditor([]);
+  const queue = createOfflineQueue(client, { user: "ana", storage: null });
   editor.offlineQueue = queue;
   editor.startCreate(point, { name: "Well" });
   server.loseReplies(1);
@@ -144,8 +145,9 @@ it("does not send a new record again when the source cannot recognise a repeat",
   const fetch = vi.fn(async () => {
     throw new TypeError("connection reset");
   });
-  const queue = createOfflineQueue({ storage: null });
-  const source = await createHonua({ fetch }).open("https://example.org/wfs/parcels");
+  const client = createHonua({ fetch });
+  const queue = createOfflineQueue(client, { user: "ana", storage: null });
+  const source = await client.open("https://example.org/wfs/parcels");
   Object.assign(editor, { source, offlineQueue: queue });
   editor.startCreate(point, { name: "Well" });
   const unknown = { ok: false, outcome: "unknown", queued: false, needsReconciliation: true };
@@ -218,8 +220,8 @@ it("does not disturb the draft of another feature selected while the save was ru
 });
 
 it("reports an error and saves nothing when no source is connected", async () => {
-  const { context, editor, errors } = await openEditor();
-  const queue = createOfflineQueue({ storage: null });
+  const { client, context, editor, errors } = await openEditor();
+  const queue = createOfflineQueue(client, { user: "ana", storage: null });
   Object.assign(editor, { source: null, offlineQueue: queue });
   editor.setFieldValue("name", "Pump B");
   expect(await editor.save()).toMatchObject({ ok: false, outcome: "failed", error: "No connected source" });
@@ -245,14 +247,14 @@ it("reports a queue that could not store the edit", async () => {
 
 async function openQueue() {
   const setup = await openEditor([]);
-  const queue = createOfflineQueue({ storage: null });
+  const queue = createOfflineQueue(setup.client, { user: "ana", storage: null });
   setup.editor.offlineQueue = queue;
   return { ...setup, queue };
 }
 
 async function createOffline(defaults = {}, rows: Parameters<typeof openEditor>[0] = []) {
   const setup = await openEditor(rows);
-  const queue = createOfflineQueue({ storage: null });
+  const queue = createOfflineQueue(setup.client, { user: "ana", storage: null });
   setup.editor.offlineQueue = queue;
   const connection = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
   setup.editor.startCreate(point, { name: "Well", ...defaults });

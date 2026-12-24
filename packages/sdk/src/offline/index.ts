@@ -3,8 +3,9 @@
  * @packageDocumentation
  */
 
-import type { FeatureEdits } from "../types.js";
+import type { FeatureEdits, HonuaClient } from "../types.js";
 import { clearQueue, followEarlierCreates, prepareUnqueued, releaseReusedIds, removeBatch } from "./assigned-ids.js";
+import { type OfflineDataOptions, ownedStorageKey } from "./owner.js";
 import {
   type QueuedEditBatch,
   type UnreadableQueueEntry,
@@ -12,13 +13,8 @@ import {
   createIdempotencyKey,
 } from "./queue-records.js";
 import { type Replay, createReplay } from "./replay.js";
-import type { OfflineStorageLike } from "./storage.js";
 
-export interface OfflineQueueOptions {
-  readonly storageKey?: string;
-  /** Defaults to `localStorage`. Pass `null` to keep edits in memory only: a reload then discards them. */
-  readonly storage?: OfflineStorageLike | null;
-}
+export type OfflineQueueOptions = OfflineDataOptions;
 
 export interface EnqueueOptions {
   /** Key of an attempt that was already sent, so its replay is recognised as the same edit. */
@@ -61,12 +57,15 @@ export interface OfflineEditQueue {
   clear(sourceId?: string): void;
 }
 
-/** Offline edit queue that keeps every batch in `localStorage` until the server confirms it. */
-export function createOfflineQueue(options: OfflineQueueOptions = {}): OfflineEditQueue {
-  const storageKey = options.storageKey ?? "honua:offline-queue";
+/**
+ * Offline edit queue that keeps every batch in `localStorage` until the server confirms it. It sends edits only to
+ * sources that `client` opened. Create a client and a queue again when another user signs in.
+ */
+export function createOfflineQueue(client: HonuaClient, options: OfflineQueueOptions): OfflineEditQueue {
+  const storageKey = ownedStorageKey(client, options?.user, options?.storageKey ?? "honua:offline-queue");
   const records = createBatchRecords(storageKey, options.storage);
   const list = (sourceId?: string) => records.list(sourceId).map(({ batch }) => batch);
-  const replay = createReplay(records, storageKey);
+  const replay = createReplay({ client, records, storageKey });
   return {
     enqueue<P extends Record<string, unknown>>(
       sourceId: string,

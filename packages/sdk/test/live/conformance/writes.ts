@@ -68,9 +68,10 @@ async function drain(run: ScenarioRun, queue: OfflineEditQueue, source: Paramete
 }
 
 async function addOnce(run: ScenarioRun, row: Feature<Point, Record<string, unknown>>): Promise<string> {
-  const source = await run.open("editable");
+  const client = run.connect();
+  const source = await run.open("editable", client);
   if (run.parameters.key === "supplied") {
-    const queue = createOfflineQueue({ storage: null });
+    const queue = createOfflineQueue(client, { user: "ana", storage: null });
     queue.enqueue(source.id, { adds: [row] });
     await drain(run, queue, source);
     return queue.size() === 0 ? "applied" : "failed";
@@ -99,8 +100,9 @@ export const loseReply: Scenario = async (run) => {
 };
 
 async function queueInOrder(run: ScenarioRun): Promise<number> {
-  const source = await run.open("editable");
-  const queue = createOfflineQueue({ storage: null });
+  const client = run.connect();
+  const source = await run.open("editable", client);
+  const queue = createOfflineQueue(client, { user: "ana", storage: null });
   for (const status of ["first", "second"]) {
     queue.enqueue(source.id, { updates: [{ type: "Feature", id: FIRST_ROW, properties: { status } }] });
   }
@@ -117,8 +119,9 @@ export const retryInOrder: Scenario = async (run) => {
 };
 
 async function queueWithOneBadEdit(run: ScenarioRun): Promise<number[]> {
-  const source = await run.open("editable");
-  const queue = createOfflineQueue({ storage: null });
+  const client = run.connect();
+  const source = await run.open("editable", client);
+  const queue = createOfflineQueue(client, { user: "ana", storage: null });
   for (const id of [...QUEUED_ROWS, MISSING_ROW]) {
     queue.enqueue(source.id, { updates: [{ type: "Feature", id, properties: { status: "queued" } }] });
   }

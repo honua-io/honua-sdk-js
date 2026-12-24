@@ -1,8 +1,9 @@
-import { INDETERMINATE_EDIT, indeterminateEdit, verifyReceipt } from "../edit-receipts.js";
+import { INDETERMINATE_EDIT, indeterminateEdit, isLostReply, verifyReceipt } from "../edit-receipts.js";
 import { HonuaValidationError, isHonuaError } from "../errors.js";
 import { sourceAccess } from "../http.js";
-import type { EditResult, FeatureEdits, HonuaSource } from "../types.js";
+import type { EditResult, FeatureEdits, HonuaClient, HonuaSource } from "../types.js";
 import { followAssignedIds, linkCreatedFeatures } from "./assigned-ids.js";
+import { requireOwnSource } from "./owner.js";
 import type { BatchRecord, BatchRecords, QueuedEditBatch } from "./queue-records.js";
 import { createIdempotencyKey } from "./queue-records.js";
 
@@ -73,24 +74,30 @@ function stopsReplay(error: unknown, signal?: AbortSignal): boolean {
   return isHonuaError(error) && (error.retryable || ["auth", "aborted", "storage"].includes(error.kind));
 }
 
-interface ReplayRequest {
+interface ReplayedQueue {
+  readonly client: HonuaClient;
   readonly records: BatchRecords;
+  readonly storageKey: string;
+}
+
+interface ReplayRequest extends ReplayedQueue {
   readonly resolveSource: OfflineSourceResolver;
   readonly options: ReplayOptions;
 }
 
-async function openSource(resolveSource: OfflineSourceResolver, sourceId: string): Promise<HonuaSource<any>> {
+async function openSource({ client, resolveSource }: ReplayRequest, sourceId: string): Promise<HonuaSource<any>> {
   const source = typeof resolveSource === "function" ? await resolveSource(sourceId) : resolveSource;
   if (source.id !== sourceId) {
     throw new HonuaValidationError("Offline source ID mismatch. Reconcile legacy queue entries before replay.");
   }
+  requireOwnSource(client, source);
   return source;
 }
 
 /** The server answered that it did not apply the edits. One that gets too many requests does so before it reads them. */
 const wasRefused = (error: unknown) =>
   isHonuaError(error) &&
-  (error.kind === "rate_limit" || (!error.retryable && (error.status ?? 0) < 500 && error.kind !== "aborted"));
+  (error.kind === "rate_limit" || (!isLostReply(error) && (error.status ?? 0) < 500 && error.kind !== "aborted"));
 
 const isQueued = (records: BatchRecords, { key, batch }: BatchRecord) => records.read(key)?.id === batch.id;
 
@@ -124,9 +131,9 @@ interface BatchOutcome {
 
 async function replayBatch(record: BatchRecord, request: ReplayRequest): Promise<BatchOutcome> {
   const { key, batch } = record;
-  const { records, resolveSource } = request;
+  const { records } = request;
   if (batch.needsReconciliation) indeterminateEdit();
-  const source = await openSource(resolveSource, batch.sourceId);
+  const source = await openSource(request, batch.sourceId);
   if (!isQueued(records, record)) return { removedMeanwhile: true };
   const result = await sendBatch(source, record, request);
   const idField = sourceAccess(source)?.objectIdField?.() ?? DEFAULT_ID_FIELD;
@@ -178,13 +185,13 @@ function withReplayLock<T>(storageKey: string, options: ReplayOptions, run: () =
   return locks.request(`${storageKey}:replay`, { signal: options.signal }, run) as Promise<T>;
 }
 
-export function createReplay(records: BatchRecords, storageKey: string): Replay {
+export function createReplay(queue: ReplayedQueue): Replay {
   let active: ReturnType<Replay> | undefined;
   // Share the in-flight drain, even if the resolver synchronously calls flush().
   return (resolveSource, options = {}) => {
-    const run = () => drain({ records, resolveSource, options });
+    const run = () => drain({ ...queue, resolveSource, options });
     active ??= Promise.resolve()
-      .then(() => (records.shared ? withReplayLock(storageKey, options, run) : run()))
+      .then(() => (queue.records.shared ? withReplayLock(queue.storageKey, options, run) : run()))
       .finally(() => {
         active = undefined;
       });
