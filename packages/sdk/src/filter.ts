@@ -174,8 +174,9 @@ type Answer = boolean | null;
 
 const opposite = (answer: Answer): Answer => (answer === null ? null : !answer);
 
-/** Join answers of which one, when it is `decisive`, decides for all. */
-function joinAnswers(row: FilterRow, exprs: readonly FilterExpr[], decisive: boolean): Answer {
+/** One true answer decides an `or`, and one false answer an `and`. */
+function joinAnswers(row: FilterRow, { op, exprs }: Extract<FilterExpr, { op: "and" | "or" }>): Answer {
+  const decisive = op === "or";
   let joined: Answer = !decisive;
   for (const expr of exprs) {
     const answer = answerFilter(row, expr);
@@ -220,7 +221,7 @@ function answerCondition(value: unknown, condition: FieldCondition): Answer {
 }
 
 function answerFilter(row: FilterRow, expr: FilterExpr): Answer {
-  if ("exprs" in expr) return joinAnswers(row, expr.exprs, expr.op === "or");
+  if ("exprs" in expr) return joinAnswers(row, expr);
   if (expr.op === "not") return opposite(answerFilter(row, expr.expr));
   return answerCondition(getProperty(row, expr.field), expr);
 }

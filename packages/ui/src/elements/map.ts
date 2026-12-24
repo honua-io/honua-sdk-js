@@ -776,21 +776,22 @@ export class HonuaMapElement extends HonuaBaseElement {
     this.render(this.cx.getSnapshot());
   }
 
+  #enterSvg(): void {
+    this.svgMode = true;
+    this.#giveNoArea?.();
+    const s = this.#sn();
+    if (s && this.isConnected) {
+      if (this.followsSlice("camera")) this.#apCam(s);
+      this.#rSvg(s);
+    }
+  }
+
   async #initR(): Promise<void> {
     if (this.#start || !this.glDom.cv) return;
     const start = {};
     this.#start = start;
     const isStale = () => this.#start !== start;
-    const enterSvg = () => {
-      this.svgMode = true;
-      this.#giveNoArea?.();
-      const s = this.#sn();
-      if (s && this.isConnected) {
-        if (this.followsSlice("camera")) this.#apCam(s);
-        this.#rSvg(s);
-      }
-    };
-    if (!detectWebGLSupport()) return enterSvg();
+    if (!detectWebGLSupport()) return this.#enterSvg();
     try {
       const numA = (k: string) => this.gn(k) ?? undefined;
       const initSnap = this.#sn();
@@ -812,7 +813,7 @@ export class HonuaMapElement extends HonuaBaseElement {
         scaleUnit: this.#scUnit(),
         isStale,
       });
-      if (!ok && !isStale()) enterSvg();
+      if (!ok && !isStale()) this.#enterSvg();
     } catch {
       if (!isStale()) this.#toSvg();
     }

@@ -402,7 +402,15 @@ export async function mountMap(
       if (source.protocol === "pmtiles" && source.url) {
         const tiles = await openArchive(source, layerOpts.signal);
         entry.tileLayers = tiles.layers ?? "images";
-        drawArchive(entry, tiles);
+        try {
+          requireDrawable(entry, entry.preset);
+          if (mustFit(source)) fitTo(tiles.bounds ?? null);
+          entry.addToStyle = archiveDrawer(entry, tiles);
+          addMissingSources();
+        } catch (error) {
+          tiles.close();
+          throw error;
+        }
       } else if (isImage) {
         requireDrawable(entry, entry.preset);
         const { url, bounds } = await openImage(source, layerOpts.signal);
@@ -427,22 +435,11 @@ export async function mountMap(
     return tiles;
   }
 
-  function drawArchive(entry: MountedSource, tiles: ArchiveTiles): void {
-    const { source } = entry;
-    try {
-      requireDrawable(entry, entry.preset);
-      if (mustFit(source)) fitTo(tiles.bounds ?? null);
-      entry.addToStyle = () => {
-        if (!tiles.layers) return addImageLayer(map, source.id, tiles.source);
-        map.addSource?.(source.id, tiles.source);
-        entry.draw(map, attachLayerInteractions);
-      };
-      addMissingSources();
-    } catch (error) {
-      tiles.close();
-      throw error;
-    }
-  }
+  const archiveDrawer = (entry: MountedSource, tiles: ArchiveTiles) => () => {
+    if (!tiles.layers) return addImageLayer(map, entry.source.id, tiles.source);
+    map.addSource?.(entry.source.id, tiles.source);
+    entry.draw(map, attachLayerInteractions);
+  };
 
   async function openImage(
     source: HonuaSource<any>,

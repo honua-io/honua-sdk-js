@@ -11,7 +11,7 @@ import type { HonuaSource, SourceField, SourceMetadata, SourceProtocol } from ".
 
 type Payload = Record<string, unknown>;
 
-interface InspectedSource {
+export interface InspectedSource {
   readonly base: string;
   readonly id: string;
   readonly protocol: SourceProtocol;

@@ -37,20 +37,17 @@ function renderTooltipHtml(tooltip: string | ((feature: Feature) => string), fea
   return `<div class="honua-tooltip">${interpolateTemplate(tooltip, feature)}</div>`;
 }
 
+/** A popup that closes itself on a click also closes right after a click on a feature has opened it again. */
+const createPopup = (maplibre: any, options: { readonly closeButton: boolean }) =>
+  typeof maplibre.Popup === "function" ? new maplibre.Popup({ ...options, closeOnClick: false }) : null;
+
 function layerHandlers(
   { map, bus, sourceId }: { map: HonuaMapLike; bus: HonuaEventBus; sourceId: string },
   maplibre: any,
   { popup, tooltip }: Pick<MountOptions, "popup" | "tooltip">,
 ) {
-  // A popup that closes itself on a click also closes when the click is on a feature, right after it was opened again.
-  const activePopup =
-    popup && typeof maplibre.Popup === "function"
-      ? new maplibre.Popup({ closeButton: true, closeOnClick: false })
-      : null;
-  const activeTooltip =
-    tooltip && typeof maplibre.Popup === "function"
-      ? new maplibre.Popup({ closeButton: false, closeOnClick: false })
-      : null;
+  const activePopup = popup ? createPopup(maplibre, { closeButton: true }) : null;
+  const activeTooltip = tooltip ? createPopup(maplibre, { closeButton: false }) : null;
   return {
     onClick(ev: any) {
       const feature = ev?.features?.[0] as Feature | undefined;

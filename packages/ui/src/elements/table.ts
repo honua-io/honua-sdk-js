@@ -149,15 +149,13 @@ export class HonuaFeatureTableElement extends HonuaBaseElement {
     if (this.#dom?.[4]) this.#dom[4].hidden = !this.#dom[3]?.value;
     const ps = Math.floor(this.gn("page-size") ?? 0);
     const isPaged = ps > 0 && !isTruthyAttr(this, "virtual");
-    const fl =
-      +this.followsSlice("extent") | (+this.followsSlice("selection") << 1) | (+this.followsSlice("filters") << 2);
     const args: RenderArgs = [
       snapshot,
       active,
       cols,
       numeric,
       ps > 0 ? ps : 25,
-      fl,
+      this.#followedSlices(),
       `${this.scope(snapshot, active.length)}${this.cx?.aggregationProvider?.queryPage ? "" : renderPartialPill(snapshot.loadedRows)}`,
       isPaged,
     ];
@@ -168,6 +166,10 @@ export class HonuaFeatureTableElement extends HonuaBaseElement {
       this.#stopVirtual();
       this.#renderLocal(args);
     }
+  }
+
+  #followedSlices(): number {
+    return +this.followsSlice("extent") | (+this.followsSlice("selection") << 1) | (+this.followsSlice("filters") << 2);
   }
 
   #renderVirtual(args: RenderArgs): void {

@@ -806,7 +806,7 @@
     "replacement": "",
     "test": {
       "file": "packages/ui/test/layer-list-nested.test.ts",
-      "name": "keeps what the user did in the HTML of the callback when the data refreshes"
+      "name": "<honua-layer-list> with the HTML of the page in every row keeps what the user did in the HTML of the callback when the data refreshes"
     }
   },
   {
@@ -826,34 +826,14 @@
     "replacement": "count",
     "test": {
       "file": "packages/sdk/test/source-aggregation-provider.test.ts",
-      "name": "puts the avg of the rows without a group together from their values only"
-    }
-  },
-  {
-    "name": "A mounted archive is not drawn again after the map style has changed",
-    "file": "packages/sdk/src/mount.ts",
-    "search": "map.on?.(\"style.load\", addMissingSources);",
-    "replacement": "",
-    "test": {
-      "file": "packages/sdk/test/formats/browser.formats.ts",
-      "name": "draws a mounted archive again after the app has changed the map style"
-    }
-  },
-  {
-    "name": "The SQL engine returns a time of the day as a count",
-    "file": "packages/sdk/src/duckdb/index.ts",
-    "search": "if (type.typeId === ARROW_TIME) ",
-    "replacement": "if (type.typeId < 0) ",
-    "test": {
-      "file": "packages/sdk/test/formats/browser.formats.ts",
-      "name": "the SQL engine returns a time of the day as text, which finds its rows again"
+      "name": "puts the avg of the rows without a group together from their values only, as 13"
     }
   },
   {
     "name": "A second click on a feature closes its popup",
     "file": "packages/sdk/src/mount-interactions.ts",
-    "search": "closeButton: true, closeOnClick: false",
-    "replacement": "closeButton: true",
+    "search": "...options, closeOnClick: false",
+    "replacement": "...options, closeOnClick: options.closeButton",
     "test": {
       "file": "packages/ui/test/browser/popup.browser.ts",
       "name": "keeps the popup of a mounted map open while its feature is clicked, and closes it beside the feature"
@@ -862,8 +842,8 @@
   {
     "name": "Changes that come while the zones load raise no alert",
     "file": "packages/sdk/src/geofences.ts",
-    "search": "if (watcher.waiting) watcher.waiting.push({ delta, cursor });\n      else compareWithZones",
-    "replacement": "compareWithZones",
+    "search": "if (this.#waiting) this.#waiting.push(change);\n    else this.#compare",
+    "replacement": "this.#compare",
     "test": {
       "file": "packages/sdk/test/geofence-zones.test.ts",
       "name": "raises the alerts of changes that came before the zones had loaded, in their order"

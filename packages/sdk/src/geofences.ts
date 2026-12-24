@@ -57,14 +57,14 @@ interface StreamChange<P extends Record<string, unknown>> {
   readonly cursor?: string;
 }
 
-interface ZoneWatcher<P extends Record<string, unknown>> {
-  readonly sourceId: string;
+interface Registration<P extends Record<string, unknown>> {
   readonly transition: "enter" | "exit";
   readonly handler: (event: HonuaEvent<GeofenceEvent<P>>) => void;
-  zones: Feature<Geometry, Record<string, unknown>>[];
-  /** The changes that came while the zones load, or null once each change is compared with them right away. */
-  waiting: StreamChange<P>[] | null;
-  readonly insideByFeature: Map<string, Set<string>>;
+}
+
+interface WatchedStream {
+  readonly sourceId: string;
+  readonly reportError: (cause: unknown) => void;
 }
 
 function featuresOf<P extends Record<string, unknown>>(delta: FeatureDelta<P>): readonly Feature<Geometry, P>[] {
@@ -72,37 +72,86 @@ function featuresOf<P extends Record<string, unknown>>(delta: FeatureDelta<P>): 
   return delta.kind === "snapshot" && delta.features ? delta.features : [];
 }
 
-function compareWithZones<P extends Record<string, unknown>>(
-  watcher: ZoneWatcher<P>,
-  { delta, cursor }: StreamChange<P>,
-): void {
-  if (delta.kind === "delete" && delta.id !== undefined) watcher.insideByFeature.delete(String(delta.id));
-  else for (const feature of featuresOf(delta)) updateWatcher(watcher, feature, cursor);
-}
+/** Compares the changes of a stream with zones, and tells its handler which features entered or left one. */
+class ZoneWatcher<P extends Record<string, unknown>> {
+  readonly #stream: WatchedStream;
+  readonly #registration: Registration<P>;
+  readonly #insideByFeature = new Map<string, Set<string>>();
+  readonly #end = new AbortController();
+  #zones: readonly Feature<Geometry, Record<string, unknown>>[] = [];
+  /** The changes that came while the zones load, or null once each change is compared with them right away. */
+  #waiting: StreamChange<P>[] | null = null;
 
-function updateWatcher<P extends Record<string, unknown>>(
-  watcher: ZoneWatcher<P>,
-  feature: Feature<Geometry, P>,
-  cursor?: string,
-) {
-  const fid = featureIdentifier(feature);
-  const inside = watcher.insideByFeature.get(fid) ?? new Set<string>();
-  watcher.insideByFeature.set(fid, inside);
-  for (const [index, zone] of watcher.zones.entries()) {
-    const zid = zoneIdentifier(zone, index);
-    const isInside = geometryIntersects(feature.geometry, zone.geometry);
-    if (inside.has(zid) === isInside) continue;
-    if (isInside) inside.add(zid);
-    else inside.delete(zid);
-    const transition = isInside ? "enter" : "exit";
-    if (watcher.transition !== transition) continue;
-    watcher.handler({
-      topic: isInside ? "geofence.entered" : "geofence.exited",
-      time: new Date().toISOString(),
-      sourceId: watcher.sourceId,
-      ...(cursor ? { cursor } : {}),
-      data: { feature, featureId: fid, zone, zoneId: zid, transition },
-    });
+  constructor(stream: WatchedStream, registration: Registration<P>) {
+    this.#stream = stream;
+    this.#registration = registration;
+  }
+
+  watch(zones: GeofenceZoneInput): void {
+    if (isHonuaSource(zones)) void this.#load(zones);
+    else this.#zones = normalizeStaticZones(zones);
+  }
+
+  accept(change: StreamChange<P>): void {
+    if (this.#waiting) this.#waiting.push(change);
+    else this.#compare(change);
+  }
+
+  end(): void {
+    this.#end.abort();
+  }
+
+  /** Load the zones, then raise the alerts of the changes that waited for them. */
+  async #load(source: HonuaSource<any>): Promise<void> {
+    const { signal } = this.#end;
+    const waiting: StreamChange<P>[] = [];
+    this.#waiting = waiting;
+    try {
+      const { features } = await queryAll(source, {}, { signal });
+      this.#zones = features.filter(hasGeometry);
+      // A handler can end its watch, or push a change that then waits its turn.
+      for (const change of waiting) if (!signal.aborted) this.#raiseLate(change);
+    } catch (err) {
+      if (!signal.aborted) this.#stream.reportError(err);
+    } finally {
+      this.#waiting = null;
+    }
+  }
+
+  /** A handler that throws must not keep the later changes from their alerts. */
+  #raiseLate(change: StreamChange<P>): void {
+    try {
+      this.#compare(change);
+    } catch (err) {
+      this.#stream.reportError(err);
+    }
+  }
+
+  #compare({ delta, cursor }: StreamChange<P>): void {
+    if (delta.kind === "delete" && delta.id !== undefined) this.#insideByFeature.delete(String(delta.id));
+    else for (const feature of featuresOf(delta)) this.#place(feature, cursor);
+  }
+
+  #place(feature: Feature<Geometry, P>, cursor?: string): void {
+    const fid = featureIdentifier(feature);
+    const inside = this.#insideByFeature.get(fid) ?? new Set<string>();
+    this.#insideByFeature.set(fid, inside);
+    for (const [index, zone] of this.#zones.entries()) {
+      const zid = zoneIdentifier(zone, index);
+      const isInside = geometryIntersects(feature.geometry, zone.geometry);
+      if (inside.has(zid) === isInside) continue;
+      if (isInside) inside.add(zid);
+      else inside.delete(zid);
+      const transition = isInside ? "enter" : "exit";
+      if (this.#registration.transition !== transition) continue;
+      this.#registration.handler({
+        topic: isInside ? "geofence.entered" : "geofence.exited",
+        time: new Date().toISOString(),
+        sourceId: this.#stream.sourceId,
+        ...(cursor ? { cursor } : {}),
+        data: { feature, featureId: fid, zone, zoneId: zid, transition },
+      });
+    }
   }
 }
 
@@ -113,67 +162,35 @@ export function createGeofences<P extends Record<string, unknown>>(
 ) {
   const watchers = new Set<ZoneWatcher<P>>();
 
-  function evaluateWatchers(delta: FeatureDelta<P>, cursor?: string): void {
-    for (const watcher of watchers) {
-      if (watcher.waiting) watcher.waiting.push({ delta, cursor });
-      else compareWithZones(watcher, { delta, cursor });
-    }
-  }
-
-  function report(cause: unknown): void {
+  function reportError(cause: unknown): void {
     const error = cause instanceof Error ? cause : new Error(String(cause));
     bus.emit("realtime.error", { error }, { sourceId });
   }
 
-  /** A handler that throws must not keep the later changes from their alerts. */
-  function raiseLate(watcher: ZoneWatcher<P>, change: StreamChange<P>): void {
-    try {
-      compareWithZones(watcher, change);
-    } catch (err) {
-      report(err);
-    }
-  }
-
-  /** Load the zones, then raise the alerts of the changes that waited for them. */
-  async function loadZones(watcher: ZoneWatcher<P>, source: HonuaSource<any>, abort: AbortSignal): Promise<void> {
-    try {
-      const { features } = await queryAll(source, {}, { signal: abort });
-      watcher.zones = features.filter(hasGeometry);
-      // A handler can end its watch, or push a change that then waits its turn.
-      for (const change of watcher.waiting ?? []) if (watchers.has(watcher)) raiseLate(watcher, change);
-    } catch (err) {
-      if (!abort.aborted) report(err);
-    } finally {
-      watcher.waiting = null;
-    }
-  }
-
   function registerZoneWatcher(
-    zonesInput: GeofenceZoneInput,
-    registration: Pick<ZoneWatcher<P>, "transition" | "handler">,
+    zones: GeofenceZoneInput,
+    registration: Registration<P>,
     subOpts?: SubscribeOptions,
   ): HonuaSubscription {
     if (signal.aborted || subOpts?.signal?.aborted) return createSubscription(() => {});
-    const request = new AbortController();
-    const watcher: ZoneWatcher<P> = {
-      ...registration,
-      sourceId,
-      zones: isHonuaSource(zonesInput) ? [] : normalizeStaticZones(zonesInput),
-      waiting: isHonuaSource(zonesInput) ? [] : null,
-      insideByFeature: new Map(),
-    };
+    const watcher = new ZoneWatcher<P>({ sourceId, reportError }, registration);
     watchers.add(watcher);
-    if (isHonuaSource(zonesInput)) void loadZones(watcher, zonesInput, AbortSignal.any([request.signal, signal]));
+    watcher.watch(zones);
 
     return createSubscription(() => {
       watchers.delete(watcher);
-      request.abort();
+      watcher.end();
     }, subOpts?.signal);
   }
 
   return {
-    evaluateWatchers,
+    evaluateWatchers(delta: FeatureDelta<P>, cursor?: string): void {
+      for (const watcher of watchers) watcher.accept({ delta, cursor });
+    },
     registerZoneWatcher,
-    clear: () => watchers.clear(),
+    clear(): void {
+      for (const watcher of watchers) watcher.end();
+      watchers.clear();
+    },
   };
 }

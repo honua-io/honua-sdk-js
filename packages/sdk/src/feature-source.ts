@@ -25,6 +25,7 @@ import { layerAddress } from "./layer.js";
 import { loadOnce } from "./page-tracker.js";
 import { everyMatch } from "./query/page-bounds.js";
 import { type ReadRequest, readRequest } from "./read-request.js";
+import type { InspectedSource } from "./remote-inspection.js";
 import { type RequestContext, isExceptionReport, readReply, rejectFailure } from "./server-reply.js";
 import { DEFAULT_CAPS, remoteCapabilities, requireCap } from "./source-capabilities.js";
 
@@ -302,6 +303,11 @@ function remoteReads<P extends Props>(ctx: RemoteContext): Pick<HonuaSource<P>, 
   };
 }
 
+function remoteInspector(source: InspectedSource): HonuaSource<any>["inspect"] {
+  const load = loadOnce(async () => (await import("./remote-inspection.js")).remoteInspection(source));
+  return async (options) => (await load())(options);
+}
+
 export function createRemoteFeatureSource<P extends Props = Props>(
   url: string,
   transport: HttpTransport,
@@ -311,16 +317,12 @@ export function createRemoteFeatureSource<P extends Props = Props>(
   const ctx = remoteContext(url, transport, options);
   const { id, protocol, base } = ctx;
   const reads = remoteReads<P>(ctx);
-  const inspection = loadOnce(async () => {
-    const { remoteInspection } = await import("./remote-inspection.js");
-    return remoteInspection({ ...ctx, query: reads.query, transport, headers: options.headers });
-  });
   const source: HonuaSource<P> = {
     id,
     protocol,
     url: base,
     ...reads,
-    inspect: async (opts) => (await inspection())(opts),
+    inspect: remoteInspector({ ...ctx, query: reads.query, transport, headers: options.headers }),
     stream(streamOpts) {
       requireCap("stream", ctx);
       return createLayerStream<P>({ id, url: base, headers: options.headers }, transport, streamOpts);
@@ -341,9 +343,5 @@ export function createRemoteFeatureSource<P extends Props = Props>(
       });
     },
   };
-  return withSourceAccess(source, {
-    transport,
-    headers: options.headers,
-    objectIdField: ctx.field,
-  });
+  return withSourceAccess(source, { transport, headers: options.headers, objectIdField: ctx.field });
 }

@@ -96,6 +96,14 @@ function formatRange(start: number, end: number, total: number): string {
 const lastPageOffset = (total: number, pageSize: number): number =>
   Math.max(0, Math.ceil(total / pageSize) - 1) * pageSize;
 
+/** What a table shows in place of rows. */
+const FAILED = {
+  cls: "honua-error",
+  text: "These rows could not be read.",
+  meta: '<button type="button" class="honua-btn honua-btn-sm" data-retry>Try again</button>',
+};
+const LOADING = { cls: "honua-empty", text: "Loading…", meta: '<span class="honua-panel-meta">Loading…</span>' };
+
 function scopeKeyOf(rt: VirtualTableRuntime): string {
   const [s, , , , , f] = rt[1];
   const fl = f & 4;
@@ -279,7 +287,7 @@ class VirtualTableController {
   }
 
   #renderProvider(env: HostEnv): void {
-    const [hostEl, metaEl, rh, , rt] = env;
+    const [hostEl, , rh, , rt] = env;
     const cx = rt[0].context;
     const [provider, key] = [cx?.aggregationProvider ?? null, scopeKeyOf(rt)];
     if (provider !== this.#provider || key !== this.#scopeKey) {
@@ -288,7 +296,7 @@ class VirtualTableController {
       this.#page = this.#explicitOffset = null;
       hostEl.scrollTop = 0;
     }
-    const [, , cols, , ps, flags, badge, isPaged] = rt[1];
+    const [, , cols, , ps, flags, , isPaged] = rt[1];
     const vh = hostEl.clientHeight || DEFAULT_VP;
     const est = this.#page?.totalCount ?? Number.MAX_SAFE_INTEGER;
     const win = computeWindow(est, Math.max(0, hostEl.scrollTop), [vh, rh]);
@@ -314,12 +322,16 @@ class VirtualTableController {
       this.#paintProviderPage(env, page, vh);
       return;
     }
+    this.#paintWithoutRows(env, hasFailed ? FAILED : LOADING);
+  }
+
+  #paintWithoutRows(env: HostEnv, { cls, text, meta }: typeof FAILED): void {
+    const [, metaEl, , , rt] = env;
+    const [, , cols, , , , badge] = rt[1];
     const tbody = this.#ensureTableDom(cols, env);
-    const [cls, text] = hasFailed ? ["honua-error", "These rows could not be read."] : ["honua-empty", "Loading…"];
     if (tbody) paintHtml(tbody, `<tr><td colspan="${cols.length || 1}" class="${cls}">${text}</td></tr>`);
     this.#rows = [];
-    const retry = '<button type="button" class="honua-btn honua-btn-sm" data-retry>Try again</button>';
-    if (metaEl) paintMetaHtml(metaEl, `${badge}${hasFailed ? retry : `<span class="honua-panel-meta">${text}</span>`}`);
+    if (metaEl) paintMetaHtml(metaEl, `${badge}${meta}`);
   }
 
   #paintProviderPage(env: HostEnv, page: TablePageResult, vh: number): void {

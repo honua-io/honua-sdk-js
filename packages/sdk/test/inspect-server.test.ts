@@ -7,10 +7,10 @@ const MANIFEST = `${ROOT}/api/v1/capabilities/manifest`;
 const COLLECTION = `${ROOT}/ogc/features/collections/parks`;
 const REL = "http://www.opengis.net/def/rel/ogc/1.0";
 
-const manifestWith = (available: boolean) => ({
+const manifestWith = (stream: { readonly available: boolean }) => ({
   capabilities: [
     { id: "api.features", available: true },
-    { id: "realtime.feature-streams", supported: true, available },
+    { id: "realtime.feature-streams", supported: true, ...stream },
   ],
 });
 const refuse = (status: number) => () => Response.json({ title: "Refused" }, { status });
@@ -30,8 +30,8 @@ function serverWith(replies: Readonly<Record<string, unknown>>) {
 const DESCRIBED = { [LAYER]: { name: "Parks", capabilities: "Query,Update" } };
 
 it.each([
-  ["sends changes", { [MANIFEST]: manifestWith(true) }, true],
-  ["does not send changes now", { [MANIFEST]: manifestWith(false) }, false],
+  ["sends changes", { [MANIFEST]: manifestWith({ available: true }) }, true],
+  ["does not send changes now", { [MANIFEST]: manifestWith({ available: false }) }, false],
   ["does not tell what it can do", {}, false],
   ["fails to tell what it can do", { [MANIFEST]: refuse(503) }, false],
   ["tells it in another form", { [MANIFEST]: { capabilities: "Query" } }, false],
@@ -45,7 +45,7 @@ it.each([
 
 it("asks a server once whether it sends changes, and again when the caller refreshes", async () => {
   const second = `${ROOT}/rest/services/parks/FeatureServer/1`;
-  const { fetch, requests } = serverWith({ ...DESCRIBED, [second]: {}, [MANIFEST]: manifestWith(true) });
+  const { fetch, requests } = serverWith({ ...DESCRIBED, [second]: {}, [MANIFEST]: manifestWith({ available: true }) });
   await using client = createHonua({ baseUrl: ROOT, fetch, transport: "http" });
   const asked = () => requests.filter((address) => address === MANIFEST).length;
   await Promise.all([client.layer("parks", 0).inspect(), client.layer("parks", 1).inspect()]);
@@ -56,7 +56,7 @@ it("asks a server once whether it sends changes, and again when the caller refre
 });
 
 it("asks again after a failure that can pass", async () => {
-  const replies = [refuse(503), () => Response.json(manifestWith(true))];
+  const replies = [refuse(503), () => Response.json(manifestWith({ available: true }))];
   const { fetch, requests } = serverWith({ ...DESCRIBED, [MANIFEST]: () => replies.shift()!() });
   await using client = createHonua({ baseUrl: ROOT, fetch, transport: "http" });
   const layer = client.layer("parks", 0);
@@ -72,12 +72,18 @@ it.each(["http", "grpc-web"] as const)(
     const { fetch, requests } = serverWith({ ...DESCRIBED, [MANIFEST]: () => manifest.promise });
     await using client = createHonua({ baseUrl: ROOT, fetch, transport });
     const caller = new AbortController();
-    const cancelled = client.layer("parks", 0).inspect({ signal: caller.signal });
+    let ending: unknown;
+    client
+      .layer("parks", 0)
+      .inspect({ signal: caller.signal })
+      .catch((error) => {
+        ending = error;
+      });
     const other = client.layer("parks", 0).inspect();
     await vi.waitFor(() => expect(requests).toContain(MANIFEST));
     caller.abort();
-    await expect(cancelled).rejects.toBeInstanceOf(HonuaAbortError);
-    manifest.resolve(Response.json(manifestWith(true)));
+    await vi.waitFor(() => expect(ending).toBeInstanceOf(HonuaAbortError));
+    manifest.resolve(Response.json(manifestWith({ available: true })));
     expect((await other).capabilities.stream).toBe(true);
   },
 );

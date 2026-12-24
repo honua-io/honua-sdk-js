@@ -558,19 +558,21 @@ const partOfUnknown = (zone: string | null, stat_value: number | null, valueCoun
 });
 
 it.each([
-  ["avg", partOfUnknown(null, 40, 1), partOfUnknown("", 10, 9), 13],
-  ["avg", partOfUnknown(null, null, 0), partOfUnknown("", 10, 10), 10],
-  ["avg", partOfUnknown(null, null, 0), partOfUnknown("", null, 0), null],
-  ["min", partOfUnknown(null, null, 0), partOfUnknown("", 5, 1), 5],
-  ["max", partOfUnknown(null, -5, 1), partOfUnknown("", null, 0), -5],
-  ["sum", partOfUnknown(null, null, 0), partOfUnknown("", 5, 1), 5],
-] as const)("puts the %s of the rows without a group together from their values only", async (stat, ...rest) => {
-  const [withNull, withEmpty, value] = rest;
-  const { source } = createSpySource({ fetch: async () => makeJsonResponse({ features: [withNull, withEmpty] }) });
-  const provider = createSourceAggregationProvider(source);
-  const result = await provider.aggregate({ kind: "groupBy", field: "zone", stat, valueField: "value" });
-  expect(result?.groups).toEqual([{ category: "Unknown", storedValues: [null, ""], value, count: 20 }]);
-});
+  ["avg", 13, partOfUnknown(null, 40, 1), partOfUnknown("", 10, 9)],
+  ["avg", 10, partOfUnknown(null, null, 0), partOfUnknown("", 10, 10)],
+  ["avg", null, partOfUnknown(null, null, 0), partOfUnknown("", null, 0)],
+  ["min", 5, partOfUnknown(null, null, 0), partOfUnknown("", 5, 1)],
+  ["max", -5, partOfUnknown(null, -5, 1), partOfUnknown("", null, 0)],
+  ["sum", 5, partOfUnknown(null, null, 0), partOfUnknown("", 5, 1)],
+] as const)(
+  "puts the %s of the rows without a group together from their values only, as %s",
+  async (stat, value, ...parts) => {
+    const { source } = createSpySource({ fetch: async () => makeJsonResponse({ features: parts }) });
+    const provider = createSourceAggregationProvider(source);
+    const result = await provider.aggregate({ kind: "groupBy", field: "zone", stat, valueField: "value" });
+    expect(result?.groups).toEqual([{ category: "Unknown", storedValues: [null, ""], value, count: 20 }]);
+  },
+);
 
 it("asks the server how many values an average has", async () => {
   const urls: URL[] = [];
