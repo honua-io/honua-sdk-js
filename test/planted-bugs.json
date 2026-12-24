@@ -2032,8 +2032,8 @@
   {
     "name": "The first value of a field decides what a search finds in it",
     "file": "packages/sdk/src/infer-fields.ts",
-    "search": "known ? \"string\" : type",
-    "replacement": "known ?? type",
+    "search": "return [known, type].every(",
+    "replacement": "return known === \"number\" ? known : [known, type].every(",
     "test": {
       "file": "packages/sdk/test/text-search.test.ts",
       "name": "finds 12a in rows of which only some show the kind of the field"
@@ -2257,6 +2257,36 @@
     "test": {
       "file": "packages/sdk/test/text-search.test.ts",
       "name": "keeps every digit of a long whole number"
+    }
+  },
+  {
+    "name": "A search asks a field of days for a moment",
+    "file": "packages/sdk/src/text-search.ts",
+    "search": "filter.gte(field, dayText(start)!)",
+    "replacement": "filter.gte(field, new Date(start).toISOString())",
+    "test": {
+      "file": "packages/sdk/test/text-search.test.ts",
+      "name": "searches every field for 2024-02 with a condition that fits its type"
+    }
+  },
+  {
+    "name": "A declarative filter rounds a long whole number",
+    "file": "packages/sdk/src/cartography/filter-preset.ts",
+    "search": "type === \"number\" ? typedNumber(value.trim()) : null",
+    "replacement": "type === \"number\" ? Number(value.trim()) : null",
+    "test": {
+      "file": "packages/sdk/test/declarative-filter.test.ts",
+      "name": "a declarative filter keeps every digit of a long whole number in a number field"
+    }
+  },
+  {
+    "name": "One long whole number makes a number field a text field",
+    "file": "packages/sdk/src/infer-fields.ts",
+    "search": "one === \"number\" || one === \"digits\"",
+    "replacement": "one === \"number\"",
+    "test": {
+      "file": "packages/sdk/test/text-search.test.ts",
+      "name": "takes a field with some whole numbers that are too long for a number for a number field"
     }
   }
 ]

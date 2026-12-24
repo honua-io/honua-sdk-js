@@ -55,3 +55,9 @@ it.each(["zone", "zone=", "=12", "area>=500; status open", "area => 5", "zone~",
 it.each(["", "  ", "none", "clear", null, undefined])("a declarative filter reads %s as no filter", (text) => {
   expect(parseDeclarativeFilter(text)).toBeNull();
 });
+
+it("a declarative filter keeps every digit of a long whole number in a number field", () => {
+  const fields = [{ name: "code", type: "number" }] as const;
+  expect(parseDeclarativeFilter("code=9007199254740993", fields)).toEqual(filter.eq("code", "9007199254740993"));
+  expect(parseDeclarativeFilter("code>=9007199254740991", fields)).toEqual(filter.gte("code", 9007199254740991));
+});

@@ -41,6 +41,13 @@ function comparableInstant(text: string): string | undefined {
   return seconds && /^\d/.test(seconds) ? `${seconds}.${fraction.padEnd(9, "0")}Z` : undefined;
 }
 
+/** A quick look at whether a text has the form of a day or an instant. It can still name a day that does not exist. */
+export const looksLikeInstant = (value: unknown): boolean => typeof value === "string" && DAY_OR_INSTANT.test(value);
+
+/** Whether a text is a whole number with more digits than a number can hold. */
+export const isLongWholeNumber = (text: string): boolean =>
+  LONG_WHOLE_NUMBER.test(text) && !Number.isSafeInteger(Number(text));
+
 export const isInstantText = (value: unknown): value is string =>
   typeof value === "string" && comparableInstant(value) !== undefined;
 
@@ -55,7 +62,7 @@ export function comparableCell(raw: unknown): unknown {
   const value = cellValue(raw);
   if (typeof value === "number") return Number.isInteger(value) && !Number.isSafeInteger(value) ? BigInt(value) : value;
   if (typeof value !== "string") return value;
-  if (LONG_WHOLE_NUMBER.test(value) && !Number.isSafeInteger(Number(value))) return BigInt(value);
+  if (isLongWholeNumber(value)) return BigInt(value);
   return comparableInstant(value) ?? value;
 }
 

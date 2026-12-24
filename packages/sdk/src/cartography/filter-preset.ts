@@ -1,6 +1,7 @@
 import { HonuaValidationError } from "../errors.js";
 import { filter } from "../filter.js";
 import { HONUA_PALETTES, type HonuaPaletteName } from "../style.js";
+import { typedNumber } from "../text-search.js";
 import type { FilterExpr, SourceField, VisualizationPreset } from "../types.js";
 import { parseCsvNumbers } from "./color.js";
 
@@ -23,7 +24,8 @@ function isPlainNumber(text: string): boolean {
 /** The value that a condition names, in the type of its field when that is known. Quotes make it a text. */
 function readFilterValue(text: string, type: SourceField["type"] | undefined): string | number | boolean {
   const value = withoutQuotes(text);
-  if (type === "number" && value.trim() && Number.isFinite(Number(value))) return Number(value);
+  const number = type === "number" ? typedNumber(value.trim()) : null;
+  if (number !== null) return number;
   if (type === "string" || value !== text) return value;
   if (value === "true" || value === "false") return value === "true";
   return isPlainNumber(value) ? Number(value) : value;

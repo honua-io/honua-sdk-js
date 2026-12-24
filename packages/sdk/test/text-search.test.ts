@@ -15,7 +15,7 @@ const FIELDS: readonly SourceField[] = [
 ];
 const nameHas = (text: string) => filter.containsText("name", text);
 const observedFrom = (start: string, end: string) =>
-  filter.and(filter.gte("observed", `${start}T00:00:00.000Z`), filter.lt("observed", `${end}T00:00:00.000Z`));
+  filter.and(filter.gte("observed", start), filter.lt("observed", end));
 
 it.each([
   ["mill", nameHas("mill")],
@@ -50,7 +50,20 @@ it("keeps every digit of a long whole number", () => {
   ]);
 });
 
+it("takes a field with some whole numbers that are too long for a number for a number field", () => {
+  const row = (code: unknown) => ({ type: "Feature" as const, geometry: null, properties: { code } });
+  const typesOf = (...codes: unknown[]) => inferFields(codes.map(row))[0].type;
+  expect(typesOf(7, "9007199254740993")).toBe("number");
+  expect(typesOf("9007199254740993", 7)).toBe("number");
+  expect(typesOf("9007199254740993", "a7")).toBe("string");
+  expect(typesOf("9007199254740993")).toBe("string");
+});
+
 it("takes a field of an unknown type for text when there is no other", () => {
+  const shape = { name: "shape", type: "geometry" } as const;
+  expect(searchFilter("mill", [shape, { name: "photo", type: "unknown" }])).toEqual(
+    filter.containsText("photo", "mill"),
+  );
   expect(searchFilter("mill", [{ name: "photo", type: "unknown" }])).toEqual(filter.containsText("photo", "mill"));
 });
 
