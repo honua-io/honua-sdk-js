@@ -129,6 +129,64 @@ it.each([
   await expect.poll(() => thumb.inputValue()).toBe(atEnd);
 });
 
+const rangeOf = async () => (await filters()).map(({ expr }) => expr);
+
+it.each([
+  ["range", "score", "data-range-thumb"],
+  ["range", "depth", "data-range-thumb"],
+  ["timeseries", "score", "data-ts-thumb"],
+  ["timeseries", "depth", "data-ts-thumb"],
+  ["timeseries", "day", "data-ts-thumb"],
+])("keeps the last rows when only the start of a %s chart of %s is moved", async (type, field, part) => {
+  await showWidgets(
+    `<honua-chart type="${type}" field="${field}" bins="5" style="display: block; width: 616px"></honua-chart>`,
+  );
+  const [start, end] = ["min", "max"].map((thumb) => page.locator(`[${part}="${thumb}"]`));
+  const last = Number(await end.getAttribute("max"));
+  expect(Number(await end.inputValue())).toBeCloseTo(last, 10);
+  await dragSlider(start, 0, 0.5);
+  expect(await rangeOf()).toEqual([{ op: "and", exprs: [expect.objectContaining({ op: "gte", field })] }]);
+  const ids = () => inContext((context) => context.getSnapshot().features.map(({ id }) => id));
+  expect(await ids()).toContain(12);
+  expect(await ids()).not.toContain(1);
+  await inContext((context) => context.clearFilters());
+
+  await dragSlider(end, 1, 0.5);
+  expect(await rangeOf()).toEqual([{ op: "and", exprs: [expect.objectContaining({ op: "lte", field })] }]);
+  expect(await ids()).toContain(1);
+  expect(await ids()).not.toContain(12);
+  await end.press("End");
+  expect(Number(await end.inputValue())).toBeCloseTo(last, 10);
+  expect(await rangeOf()).toEqual([]);
+});
+
+it("moves the start of a time series by one whole step with an arrow key", async () => {
+  await showWidgets('<honua-chart type="timeseries" field="month" style="display: block; width: 616px"></honua-chart>');
+  await page.locator('[data-ts-thumb="min"]').press("ArrowRight");
+  expect(await rangeOf()).toEqual([{ op: "and", exprs: [{ op: "gte", field: "month", value: 2 }] }]);
+  expect(await matchingCount()).toBe(11);
+});
+
+it("moves the end of a range chart by a hundredth of its range with an arrow key", async () => {
+  await showWidgets('<honua-chart type="range" field="depth" style="display: block; width: 616px"></honua-chart>');
+  const end = page.locator('[data-range-thumb="max"]');
+  await end.press("ArrowLeft");
+  await end.press("ArrowLeft");
+  expect(await rangeOf()).toEqual([
+    { op: "and", exprs: [{ op: "lte", field: "depth", value: expect.closeTo((11 / 7) * 0.98, 10) }] },
+  ]);
+  await end.press("ArrowRight");
+  await end.press("ArrowRight");
+  expect(await rangeOf()).toEqual([]);
+  await page.evaluate(() => {
+    document.documentElement.dir = "rtl";
+  });
+  await end.press("ArrowRight");
+  expect(await rangeOf()).toEqual([{ op: "and", exprs: [expect.objectContaining({ op: "lte" })] }]);
+  await end.press("ArrowLeft");
+  expect(await rangeOf()).toEqual([]);
+});
+
 it("leaves a thumb where the user drags it while the data refreshes", async () => {
   await showWidgets('<honua-chart type="timeseries" field="score" style="display: block; width: 616px"></honua-chart>');
   const thumb = page.locator('[data-ts-thumb="max"]');

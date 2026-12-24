@@ -20,7 +20,6 @@ export interface NumericBinsModel {
   readonly min: number;
   readonly max: number;
   readonly span: number;
-  readonly sliderStep: number;
   readonly curLo: number;
   readonly curHi: number;
   readonly loPct: number;
@@ -28,6 +27,7 @@ export interface NumericBinsModel {
   readonly items: readonly NumericBinModelItem[];
 }
 
+/** The range that a filter leaves of a field. An end without a condition is infinite. */
 export function parseRangeFilterExpr(expr: FilterExpr | undefined, field: string): readonly [number, number] | null {
   if (!expr || expr.op !== "and") return null;
   let lo: number | null = null;
@@ -36,7 +36,7 @@ export function parseRangeFilterExpr(expr: FilterExpr | undefined, field: string
     if ((e.op === "gte" || e.op === "gt") && e.field === field && typeof e.value === "number") lo = e.value;
     if ((e.op === "lte" || e.op === "lt") && e.field === field && typeof e.value === "number") hi = e.value;
   }
-  return lo !== null && hi !== null ? [lo, hi] : null;
+  return lo === null && hi === null ? null : [lo ?? Number.NEGATIVE_INFINITY, hi ?? Number.POSITIVE_INFINITY];
 }
 
 export interface NumericBinsOptions {
@@ -97,7 +97,6 @@ export function buildNumericBinsModel(
     min,
     max,
     span,
-    sliderStep: span > 0 ? Number((span / 100).toPrecision(3)) : 1,
     curLo,
     curHi,
     loPct: ((curLo - min) / span) * 100,

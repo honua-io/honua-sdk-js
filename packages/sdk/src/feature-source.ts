@@ -287,6 +287,7 @@ function remoteContext(url: string, transport: HttpTransport, options: RemoteOpt
     id,
     wfsTypeName,
     isStatic: isStaticFile(protocol, base),
+    wfsServer: {},
     ...reader,
     readObjectIdField: async () => options.objectIdField ?? (await describe()).objectIdField,
     extensions: loadOnce(async () => {

@@ -4,7 +4,12 @@ import { everyMatch } from "./query/page-bounds.js";
 import type { FilterExpr, HonuaQuery, QueryResult, SourceProtocol } from "./types.js";
 
 /** The longest list that one request can carry: a limit of the service, or of the address for OGC API Features. */
-const LONGEST_LIST: Partial<Record<SourceProtocol, number>> = { odata: 2_000, grpc: 2_000, ogc: 150 };
+const LONGEST_LIST: Partial<Record<SourceProtocol, number>> = {
+  odata: 2_000,
+  grpc: 2_000,
+  wfs: 1_000,
+  ogc: 150,
+};
 
 /** Divide a query with a longer list into queries whose rows do not overlap. An order or offset spans them all. */
 export function splitLongList(query: HonuaQuery, protocol: SourceProtocol): readonly HonuaQuery[] {

@@ -52,6 +52,7 @@ function requireSupportedQuery(query: HonuaQuery, { protocol, id }: AddressConte
   if (query.within) reject("within");
   if (query.contains) reject("contains");
   if (query.intersects && protocol === "wfs") reject("intersects");
+  if (protocol === "wfs" && (query.where || query.filter || query.bbox)) reject("a condition outside the WFS filter");
   if (query.time) reject("time");
 }
 
@@ -66,16 +67,13 @@ type SetParam = (key: string, value: string, tag?: string) => void;
 
 function setFilters(query: HonuaQuery, { protocol, geometryProperty }: AddressContext, set: SetParam): void {
   const gs = protocol === "geoservices";
-  const where =
-    protocol === "odata"
-      ? odataConditions(query, geometryProperty)
-      : buildWhereClause(query, protocol === "wfs" ? "cql2" : "sql");
+  const where = protocol === "odata" ? odataConditions(query, geometryProperty) : buildWhereClause(query, "sql");
   const fields = query.fields?.join(",");
   const [wKey, fKey, lKey, oKey] =
     protocol === "odata"
       ? ["$filter", "$select", "$top", "$skip"]
       : protocol === "wfs"
-        ? ["cql_filter", "propertyName", "count", "startIndex"]
+        ? ["", "propertyName", "count", "startIndex"]
         : ["where", "outFields", "resultRecordCount", "resultOffset"];
   if (where) set(wKey, where, "filter");
   else if (gs) set(wKey, "1=1");
@@ -83,8 +81,6 @@ function setFilters(query: HonuaQuery, { protocol, geometryProperty }: AddressCo
   else if (gs) set(fKey, "*");
   if (query.limit !== undefined) set(lKey, String(query.limit), "limit");
   if (query.offset !== undefined) set(oKey, String(query.offset), "offset");
-  // Without a coordinate system a WFS reads the box in the axis order of the layer.
-  if (protocol === "wfs" && query.bbox) set("bbox", [...query.bbox, "urn:ogc:def:crs:OGC:1.3:CRS84"].join(","), "bbox");
 }
 
 function setOrder(query: HonuaQuery, protocol: SourceProtocol, set: SetParam): void {

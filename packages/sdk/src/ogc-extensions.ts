@@ -23,8 +23,11 @@ export type OgcExtension = keyof typeof REQUIRED_CLASSES;
 export const SPATIAL_FUNCTIONS = { intersects: "S_INTERSECTS", within: "S_WITHIN", contains: "S_CONTAINS" } as const;
 const isSpatial = (option: OgcExtension): option is keyof typeof SPATIAL_FUNCTIONS => option in SPATIAL_FUNCTIONS;
 
-/** How servers answer a filter that they cannot read. */
 const UNREADABLE_FILTER = new Set([400, 422, 501]);
+
+/** Whether a server answered that it cannot read a filter. */
+export const isUnreadableFilter = (error: unknown): boolean =>
+  error instanceof HonuaHttpError && UNREADABLE_FILTER.has(error.status ?? 0);
 
 export interface OgcExtensions {
   /** Whether the server takes an option beyond the core standard. */
@@ -72,7 +75,7 @@ export function ogcExtensions({ base, getJson, geometryProperty = "geometry" }: 
         await getJson(url.href);
         return true;
       } catch (error) {
-        if (error instanceof HonuaHttpError && UNREADABLE_FILTER.has(error.status ?? 0)) return false;
+        if (isUnreadableFilter(error)) return false;
         throw error;
       }
     });
