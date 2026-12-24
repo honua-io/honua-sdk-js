@@ -218,6 +218,10 @@ After a confirmed partial commit only rejected rows remain in the batch. An unre
 
 For replicas, see [Replica downloads and uploads](docs/replica-sync.md) for how to persist features before advancing the sync checkpoint and how to retry an upload.
 
+### Cloud GeoTIFF images
+
+`honua.mount()` and `registerCogProtocol()` draw an image in the colours that the file declares: grey with either end as black, a palette, RGB, and the YCbCr colours of JPEG compression, with a transparency mask, a transparency band or a nodata value. A grey band, and RGB with more than 8 bits, are stretched over one range for the whole image. Pass `domain` to `registerCogProtocol()` to choose that range. Three or more bands without declared colours are drawn as red, green and blue. An image that stores its colours in another way, such as CMYK, CIELab or 12-bit RGB, is refused with `HonuaCapabilityNotSupportedError`, which names what cannot be drawn.
+
 ### Keyless Open Basemaps
 
 Built-in basemap presets work out of the box with zero API keys:

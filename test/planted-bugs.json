@@ -1098,5 +1098,75 @@
       "file": "packages/ui/test/browser/dashboard-load-state.browser.ts",
       "name": "keeps the notice of a partial layer clear of the search field in the top panel of a canvas"
     }
+  },
+  {
+    "name": "An image's transparency mask is drawn as a smaller copy of the picture",
+    "file": "packages/sdk/src/cog-picture.ts",
+    "search": "if (role & TRANSPARENCY_MASK) masks.push(image);",
+    "replacement": "if (role & TRANSPARENCY_MASK) copies.push(image);",
+    "test": {
+      "file": "packages/sdk/test/raster-corpus.test.ts",
+      "name": "draws every pixel of the overview of 'rgb-mask' as the file stores it"
+    }
+  },
+  {
+    "name": "The transparency mask of an image is not applied",
+    "file": "packages/sdk/src/cog-picture.ts",
+    "search": "if (!shown) return pixels;",
+    "replacement": "if (shown) return pixels;",
+    "test": {
+      "file": "packages/sdk/test/raster-corpus.test.ts",
+      "name": "draws every pixel of the image of 'rgb-mask-one-level' as the file stores it"
+    }
+  },
+  {
+    "name": "The luminance and colour differences of a JPEG are drawn as red, green and blue",
+    "file": "packages/sdk/src/cog-layout.ts",
+    "search": "[6, \"ycbcr\"],",
+    "replacement": "[6, \"rgb\"],",
+    "test": {
+      "file": "packages/sdk/test/raster-corpus.test.ts",
+      "name": "draws every pixel of the image of 'ycbcr-jpeg' as the file stores it"
+    }
+  },
+  {
+    "name": "The class numbers of a palette image are drawn as grey",
+    "file": "packages/sdk/src/cog-layout.ts",
+    "search": "[3, \"palette\"],",
+    "replacement": "[3, \"grey\"],",
+    "test": {
+      "file": "packages/sdk/test/raster-corpus.test.ts",
+      "name": "draws every pixel of the image of 'palette' as the file stores it"
+    }
+  },
+  {
+    "name": "An image whose highest value is black is drawn inverted",
+    "file": "packages/sdk/src/cog-colors.ts",
+    "search": "isInverted && colormap === \"grayscale\"",
+    "replacement": "false",
+    "test": {
+      "file": "packages/sdk/test/raster-corpus.test.ts",
+      "name": "draws every pixel of the image of 'grey-white-is-zero' as the file stores it"
+    }
+  },
+  {
+    "name": "A band that the file does not declare as transparency hides the picture",
+    "file": "packages/sdk/src/cog-layout.ts",
+    "search": "extra === PREMULTIPLIED_ALPHA || extra === PLAIN_ALPHA",
+    "replacement": "extra >= 0",
+    "test": {
+      "file": "packages/sdk/test/raster-corpus.test.ts",
+      "name": "draws every pixel of the image of 'rgb-infrared' as the file stores it"
+    }
+  },
+  {
+    "name": "Each tile of an image chooses its own colours for the stored values",
+    "file": "packages/sdk/src/cog.ts",
+    "search": "domain: sampled ?? file.firstDomain",
+    "replacement": "domain: domainOf(pixels, level.layout, nodata)",
+    "test": {
+      "file": "packages/sdk/test/raster-corpus.test.ts",
+      "name": "draws every pixel of the image of 'rgb-16-bit' as the file stores it"
+    }
   }
 ]

@@ -1,0 +1,191 @@
+import { type PicturePixels, type ValueDomain, alphaBytes, domainOf, opaqueValue } from "./cog-colors.js";
+import {
+  type GeoTiffImageLike,
+  type GeoTiffReadOptions,
+  type PixelWindow,
+  type RasterLayout,
+  type StoredBands,
+  readLayout,
+  readTag,
+} from "./cog-layout.js";
+import { HonuaCapabilityNotSupportedError } from "./errors.js";
+
+export interface GeoTiffHandleLike {
+  getImage(index?: number): Promise<GeoTiffImageLike>;
+  getImageCount?(): Promise<number>;
+  readRasters?(options?: GeoTiffReadOptions): Promise<StoredBands>;
+}
+
+/** The whole image, or a smaller copy of it, with what says how to draw it. */
+export interface PictureLevel {
+  readonly image: GeoTiffImageLike;
+  readonly layout: RasterLayout;
+  /** Non-zero where the picture shows something. */
+  readonly mask?: GeoTiffImageLike;
+}
+
+export interface CogPicture {
+  readonly tiff: GeoTiffHandleLike;
+  readonly base: PictureLevel;
+  /** From the whole image to its smallest copy. */
+  readonly levels: readonly PictureLevel[];
+}
+
+const REDUCED_COPY = 1;
+const TRANSPARENCY_MASK = 4;
+
+const widthOf = (image: GeoTiffImageLike) => image.getWidth?.() ?? 0;
+const heightOf = (image: GeoTiffImageLike) => image.getHeight?.() ?? 0;
+
+/** The other images of a file are masks, smaller copies of the first one, or further pages, which are not drawn. */
+async function sortImages(tiff: GeoTiffHandleLike) {
+  const base = await tiff.getImage(0);
+  const copies: GeoTiffImageLike[] = [];
+  const masks: GeoTiffImageLike[] = [];
+  const count = (await tiff.getImageCount?.()) ?? 1;
+  for (let index = 1; index < count; index += 1) {
+    const image = await tiff.getImage(index);
+    const role = image.fileDirectory ? Number((await readTag(image, "NewSubfileType")) ?? 0) : REDUCED_COPY;
+    if (role & TRANSPARENCY_MASK) masks.push(image);
+    else if (role & REDUCED_COPY && widthOf(image) > 0) copies.push(image);
+  }
+  return { base, masks, copies: copies.sort((a, b) => widthOf(b) - widthOf(a)) };
+}
+
+export async function openPicture(tiff: GeoTiffHandleLike, url: string): Promise<CogPicture> {
+  const { base: baseImage, copies, masks } = await sortImages(tiff);
+  const hasSizeOf = (image: GeoTiffImageLike) => (mask: GeoTiffImageLike) =>
+    widthOf(mask) === widthOf(image) && heightOf(mask) === heightOf(image);
+  const baseMask = masks.find(hasSizeOf(baseImage));
+  const describe = async (image: GeoTiffImageLike): Promise<PictureLevel> => ({
+    image,
+    layout: await readLayout(image, url),
+    mask: masks.find(hasSizeOf(image)) ?? baseMask,
+  });
+  const base = await describe(baseImage);
+  const levels = [base];
+  for (const copy of copies) {
+    try {
+      levels.push(await describe(copy));
+    } catch (error) {
+      if (!(error instanceof HonuaCapabilityNotSupportedError)) throw error;
+    }
+  }
+  return { tiff, base, levels };
+}
+
+/** The smallest copy that still has about as many pixels as the map shows. */
+export function levelFor({ base, levels }: CogPicture, imageWidth: number, resolution: number): PictureLevel {
+  return levels.filter(({ image }) => imageWidth / widthOf(image) <= resolution * 1.25).pop() ?? base;
+}
+
+export interface PixelRequest extends Pick<GeoTiffReadOptions, "pool" | "signal"> {
+  readonly window: PixelWindow;
+  /** The size to draw the window at, when that is not its own. */
+  readonly width?: number;
+  readonly height?: number;
+}
+
+const asBands = (stored: StoredBands) => (Array.isArray(stored) ? stored : [stored]);
+
+const UNKNOWN_COMPRESSION = /unknown compression method[^:]*:\s*(\S+)/i;
+
+/** The peer reports a compression that it cannot read as a plain error. */
+async function readBands(read: Promise<StoredBands>, url: string) {
+  try {
+    return asBands(await read);
+  } catch (error) {
+    const [, compression] = UNKNOWN_COMPRESSION.exec(String(error)) ?? [];
+    if (!compression) throw error;
+    throw new HonuaCapabilityNotSupportedError(`drawing an image of compression ${compression}`, "cog", url);
+  }
+}
+
+/** Separate the colours from the transparency, and undo what the transparency did to the colours. */
+function splitAlpha(stored: readonly ArrayLike<number>[], { alpha }: RasterLayout): PicturePixels {
+  if (!alpha) return { bands: stored };
+  const transparency = stored[stored.length - 1];
+  const opacity = alphaBytes(transparency, alpha.bits);
+  const bands = stored.slice(0, -1);
+  if (!alpha.isPremultiplied) return { bands, alpha: opacity };
+  const opaque = opaqueValue(transparency, alpha.bits);
+  const restore = (value: number, pixel: number) => (value * opaque) / (transparency[pixel] || opaque);
+  return { bands: bands.map((band) => Float64Array.from(band, restore)), alpha: opacity };
+}
+
+function readMask(mask: GeoTiffImageLike, picture: GeoTiffImageLike, request: PixelRequest) {
+  const { window } = request;
+  const [west, north, east, south] = window;
+  const across = widthOf(mask) / widthOf(picture);
+  const down = heightOf(mask) / heightOf(picture);
+  return mask.readRasters({
+    width: east - west,
+    height: south - north,
+    ...request,
+    window: [Math.floor(west * across), Math.floor(north * down), Math.ceil(east * across), Math.ceil(south * down)],
+  });
+}
+
+export async function readPixels(level: PictureLevel, request: PixelRequest, url: string): Promise<PicturePixels> {
+  const { image, layout, mask } = level;
+  const samples = layout.samples ? { samples: layout.samples } : {};
+  const [stored, shown] = await Promise.all([
+    readBands(image.readRasters({ ...request, ...samples }), url),
+    mask && readBands(readMask(mask, image, request), url),
+  ]);
+  const pixels = splitAlpha(stored, layout);
+  if (!shown) return pixels;
+  const alpha = Uint8Array.from(shown[0], (isShown, i) => (isShown ? (pixels.alpha?.[i] ?? 255) : 0));
+  return { ...pixels, alpha };
+}
+
+/** Read an area of an image that does not say where its pixels are. */
+export async function readArea({ tiff, base }: CogPicture, options: GeoTiffReadOptions, url: string) {
+  const samples = base.layout.samples ? { samples: base.layout.samples } : {};
+  const reader = typeof tiff.readRasters === "function" ? (tiff as GeoTiffImageLike) : base.image;
+  return splitAlpha(await readBands(reader.readRasters({ ...options, ...samples }), url), base.layout);
+}
+
+const MAX_SAMPLED_PIXELS = 1024 * 1024;
+const MAX_SAMPLED_BLOCKS = 16;
+
+/** Up to `count` of the numbers below `length`, evenly apart. */
+function spread(length: number, count: number): number[] {
+  const taken = Math.min(length, count);
+  return Array.from({ length: taken }, (_, i) => Math.floor(((i + 0.5) * length) / taken));
+}
+
+/** The windows that stand for an image: all of a small one, and blocks from every part of a large one. */
+function sampleWindows(image: GeoTiffImageLike): PixelWindow[] {
+  const width = widthOf(image);
+  const height = heightOf(image);
+  if (width * height <= MAX_SAMPLED_PIXELS) return width && height ? [[0, 0, width, height]] : [];
+  const blockWidth = image.getTileWidth?.() || 256;
+  const blockHeight = image.getTileHeight?.() || 256;
+  const columns = spread(Math.ceil(width / blockWidth), Math.sqrt(MAX_SAMPLED_BLOCKS));
+  const rows = spread(Math.ceil(height / blockHeight), Math.floor(MAX_SAMPLED_BLOCKS / columns.length));
+  return rows.flatMap((row) =>
+    columns.map((column): PixelWindow => {
+      const west = column * blockWidth;
+      const north = row * blockHeight;
+      return [west, north, Math.min(width, west + blockWidth), Math.min(height, north + blockHeight)];
+    }),
+  );
+}
+
+/** The range of the stored values, from the same pixels whichever tile asks for it. */
+export async function sampleDomain(
+  { levels }: CogPicture,
+  { pool, nodata, url }: { readonly pool?: unknown; readonly nodata: number | null; readonly url: string },
+): Promise<ValueDomain | undefined> {
+  const level = levels[levels.length - 1];
+  const shared = pool === undefined ? {} : { pool };
+  const sampled = await Promise.all(
+    sampleWindows(level.image).map(async (window) =>
+      domainOf(await readPixels(level, { window, ...shared }, url), level.layout, nodata),
+    ),
+  );
+  const domains = sampled.filter((domain) => domain !== undefined);
+  if (domains.length === 0) return undefined;
+  return [Math.min(...domains.map(([min]) => min)), Math.max(...domains.map(([, max]) => max))];
+}

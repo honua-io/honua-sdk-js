@@ -100,7 +100,12 @@ it("registers cog:// protocol, caches GeoTIFF handles, reads exact pixel windows
   });
   const fakePool = { id: "pool-1" };
 
-  const unregister = await registerCogProtocol(client, host, { driver, colormap: "viridis", pool: fakePool });
+  const unregister = await registerCogProtocol(client, host, {
+    driver,
+    colormap: "viridis",
+    domain: [0, 255],
+    pool: fakePool,
+  });
   expect(addProtocol).toHaveBeenCalledTimes(1);
 
   const tifUrl = "https://cdn.example.com/dem/maui.tif";
