@@ -1340,6 +1340,26 @@
     }
   },
   {
+    "name": "The hole of an area counts as a part of it",
+    "file": "packages/sdk/src/geometry/points.ts",
+    "search": "addRingArea(sums[2], ring, index > 0)",
+    "replacement": "addRingArea(sums[2], ring, index < 0)",
+    "test": {
+      "file": "packages/sdk/test/centroid.test.ts",
+      "name": "the centroid of a square with a hole is its middle"
+    }
+  },
+  {
+    "name": "The center of an area follows its corners",
+    "file": "packages/sdk/src/geometry/points.ts",
+    "search": "[...sums].reverse().find(",
+    "replacement": "[...sums].find(",
+    "test": {
+      "file": "packages/sdk/test/centroid.test.ts",
+      "name": "the centroid decides which feature is nearest"
+    }
+  },
+  {
     "name": "A picture whose code cannot be loaded fails without a word",
     "file": "packages/ui/src/elements/controls.ts",
     "search": "          this.cx.notify({ severity: \"warning\",",
