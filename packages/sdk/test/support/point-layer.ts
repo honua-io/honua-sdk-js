@@ -32,6 +32,7 @@ const rowAt = (index: number): Row => ({
     condition: CONDITIONS[index % CONDITIONS.length],
     observed: Date.UTC(2026, 0, 1 + (index % 30)),
     remark: index === REMARKED_ROW ? "Repaired" : null,
+    opened: `2026-02-${String((index % 28) + 1).padStart(2, "0")}`,
   },
   geometry: { x: -150 + (index % COLUMNS), y: -40 + Math.floor(index / COLUMNS) * 0.4 },
 });
@@ -44,7 +45,8 @@ const COMPARISON = new RegExp(
 const RANGE = new RegExp(`("?\\w+"?) BETWEEN (${LITERAL}) AND (${LITERAL})`, "g");
 const FOLDED_LIKE = /LOWER\("(\w+)"\) LIKE LOWER\('%((?:[^']|'')*)%'\)/g;
 const FOLDED_POSITION = /POSITION\(LOWER\('((?:[^']|'')*)'\) IN LOWER\("(\w+)"\)\) > 0/g;
-/** What a database answers when a text function gets a column of another type. */
+const DAY = /^\d{4}-\d\d-\d\d$/;
+/** What a database answers when a text function or a comparison gets a column of another type. */
 const REFUSED = { error: { code: 500, message: "Internal Server Error", details: ["Query execution failed"] } };
 class RefusedByDatabase extends Error {}
 const WORDS: Readonly<Record<string, boolean | null>> = { TRUE: true, FALSE: false, NULL: null };
@@ -54,11 +56,12 @@ function readLiteral(text: string) {
 }
 
 function requireText(field: string, value: unknown): string {
-  if (value !== null && typeof value !== "string") throw new RefusedByDatabase(field);
+  if (value !== null && (typeof value !== "string" || DAY.test(value))) throw new RefusedByDatabase(field);
   return value ?? "";
 }
 
 function compare(value: string | number, operator: string, wanted: string | number): boolean {
+  if (DAY.test(String(value)) && !DAY.test(String(wanted))) throw new RefusedByDatabase(String(wanted));
   const bound = typeof value === "number" && typeof wanted === "string" ? Date.parse(wanted) : wanted;
   switch (operator) {
     case "<":
@@ -105,13 +108,17 @@ function matches(where: string, attributes: Attributes): boolean {
   return reduced === "true";
 }
 
-function summarize(rows: readonly Row[], { statisticType, onStatisticField }: Statistic): number | null {
+function summarize(rows: readonly Row[], { statisticType, onStatisticField }: Statistic): string | number | null {
   if (statisticType === "count" && onStatisticField === "*") return rows.length;
-  const values = rows
-    .map(({ attributes }) => attributes[onStatisticField])
-    .flatMap((v) => (v === null ? [] : Number(v)));
-  if (statisticType === "count") return values.length;
-  if (!values.length) return null;
+  const filled = rows.map(({ attributes }) => attributes[onStatisticField]).filter((value) => value !== null);
+  if (statisticType === "count") return filled.length;
+  if (!filled.length) return null;
+  if (DAY.test(String(filled[0])))
+    return filled
+      .map(String)
+      .sort()
+      .at(statisticType === "min" ? 0 : -1)!;
+  const values = filled.map(Number);
   const sum = values.reduce((total, value) => total + value, 0);
   if (statisticType === "sum") return sum;
   if (statisticType === "avg") return sum / values.length;
@@ -145,6 +152,7 @@ function describeLayer(rows: readonly Row[]) {
     { name: "condition", type: "esriFieldTypeString" },
     { name: "observed", type: "esriFieldTypeDate" },
     { name: "remark", type: "esriFieldTypeString" },
+    { name: "opened", type: "esriFieldTypeDateOnly" },
   ];
   return { name: "Places", objectIdField: "OBJECTID", capabilities: "Query", extent, fields };
 }

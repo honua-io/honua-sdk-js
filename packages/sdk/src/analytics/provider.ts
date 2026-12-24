@@ -104,6 +104,8 @@ const parseNumeric = (raw: unknown): number | null => {
   const num = raw == null || raw === "" ? Number.NaN : typeof raw === "number" ? raw : Number(raw);
   return Number.isFinite(num) ? num : null;
 };
+/** A moment in milliseconds. A server gives the first and the last day of a field with days only as text. */
+const readMoment = (raw: unknown): unknown => (isInstantText(raw) ? Date.parse(raw) : raw);
 const readRowAttrs = (rawRow: unknown): Props | null => {
   const rec = rawRow && typeof rawRow === "object" ? (rawRow as Props) : null;
   const attrs = rec?.attributes ?? rec?.properties;
@@ -183,7 +185,7 @@ function parseStatsResponse(body: Props, request: AggReq): AggRes | null {
   if (!first) return null;
   const numOf = (attrs: Props, key?: string) => (key ? (parseNumeric(attrs[key]) ?? 0) : 0);
   const statisticOf = (attrs: Props, stat: string) =>
-    parseNumeric(attrs[findAttrKey(attrs, STAT_VALUE) ?? ""]) ?? statisticOfNothing(stat);
+    parseNumeric(readMoment(attrs[findAttrKey(attrs, STAT_VALUE) ?? ""])) ?? statisticOfNothing(stat);
   if (request.kind !== "groupBy") {
     const [valKey, cntKey] = [findAttrKey(first, STAT_VALUE), findAttrKey(first, STAT_COUNT)];
     if (!valKey && !cntKey) return null;
@@ -341,14 +343,12 @@ async function executeAggregate<P extends Props>(
   return { value, count: features.length, totalCount: features.length };
 }
 
-/** The first and the last moment are in milliseconds, as a server gives them. */
 const withMoment =
   ({ kind, field = "" }: AggReq) =>
-  (feature: QueryFeature<Props>): QueryFeature<Props> => {
-    const value = feature.properties?.[field];
-    const isMoment = (kind === "min" || kind === "max") && isInstantText(value);
-    return isMoment ? { ...feature, properties: { [field]: Date.parse(value) } } : feature;
-  };
+  (feature: QueryFeature<Props>): QueryFeature<Props> =>
+    kind === "min" || kind === "max"
+      ? { ...feature, properties: { [field]: readMoment(feature.properties?.[field]) } }
+      : feature;
 
 function projectRecord<P extends Props>(item: QueryFeature<P>, fields?: readonly string[]): QueryFeature<P> {
   if (!fields?.length) return item;

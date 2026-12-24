@@ -149,8 +149,23 @@ it("keeps the error of a filter that cannot be asked for, whatever arrives later
 it("offers the dates of the whole layer as dates in the time slider", async () => {
   const dashboard = show('<honua-time-slider field="observed"></honua-time-slider>');
   await dashboard.context.attachSource(openPointLayer(LARGE).source);
-  await vi.waitFor(() => expect(textOf("honua-time-slider")).toContain("2026-01-01T00:00:00.000Z"));
-  expect(textOf("honua-time-slider")).toContain("2026-01-30T00:00:00.000Z");
+  await vi.waitFor(() => expect(textOf("honua-time-slider")).toContain("2026-01-01 → 2026-01-30"));
+});
+
+it("offers whole days for a field with days only, and filters by them", async () => {
+  const { layer, source } = openPointLayer(LARGE);
+  const dashboard = show('<honua-time-slider field="opened"></honua-time-slider>');
+  await dashboard.context.attachSource(source);
+  await vi.waitFor(() => expect(textOf("honua-time-slider")).toContain("2026-02-01 → 2026-02-28"));
+  const slider = document.querySelector<HTMLInputElement>("honua-time-slider [data-time-range]")!;
+  slider.value = "2";
+  slider.dispatchEvent(new Event("input", { bubbles: true }));
+  await settle();
+  const last = "2026-02-07";
+  expect(textOf("honua-time-slider")).toContain(`2026-02-01 → ${last}`);
+  const { error, loadedRows } = dashboard.context.getSnapshot();
+  expect(error).toBeNull();
+  expect(loadedRows?.rowsTotal).toBe(layer.select(({ opened }) => String(opened) <= last).length);
 });
 
 it.each([

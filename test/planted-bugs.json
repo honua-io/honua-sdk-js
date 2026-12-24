@@ -2212,8 +2212,8 @@
   {
     "name": "A search passes over a field without a value in the first rows",
     "file": "packages/sdk/src/query/sample-fields.ts",
-    "search": "inferFields([...rows, ...filled.flat()])",
-    "replacement": "inferFields(rows)",
+    "search": "...(await readFilled(emptyIn(rows, names)))]);",
+    "replacement": "]);",
     "test": {
       "file": "packages/ui/test/load-state.test.ts",
       "name": "searches a field that has no value in the first rows of a layer that never lists its fields"
@@ -2252,11 +2252,11 @@
   {
     "name": "One field that a server does not filter by stops every search",
     "file": "packages/sdk/src/query/sample-fields.ts",
-    "search": "      return [];\n",
-    "replacement": "      throw error;\n",
+    "search": "names.length > 1 ? [names.slice(0, half), names.slice(half)] : []",
+    "replacement": "[]",
     "test": {
-      "file": "packages/ui/test/load-state.test.ts",
-      "name": "searches the other fields when the server refuses to filter by one that looks empty"
+      "file": "packages/sdk/test/sample-fields.test.ts",
+      "name": "finds the other fields when the server refuses to filter by one"
     }
   },
   {
@@ -2487,6 +2487,36 @@
     "test": {
       "file": "packages/sdk/test/source-aggregation-provider.test.ts",
       "name": "reads the first and the last moment from rows with dates as text"
+    }
+  },
+  {
+    "name": "The time slider sends moments to a field with days only",
+    "file": "packages/ui/src/elements/time-slider.ts",
+    "search": "moment % DAY === 0) ? 10 : undefined",
+    "replacement": "moment % DAY === 0) ? undefined : undefined",
+    "test": {
+      "file": "packages/ui/test/load-state.test.ts",
+      "name": "offers whole days for a field with days only, and filters by them"
+    }
+  },
+  {
+    "name": "The first and the last day of a field with days only are lost",
+    "file": "packages/sdk/src/analytics/provider.ts",
+    "search": "parseNumeric(readMoment(attrs",
+    "replacement": "parseNumeric((attrs",
+    "test": {
+      "file": "packages/ui/test/load-state.test.ts",
+      "name": "offers whole days for a field with days only, and filters by them"
+    }
+  },
+  {
+    "name": "A layer with many empty fields is asked once for each of them",
+    "file": "packages/sdk/src/query/sample-fields.ts",
+    "search": "await read(filter.or(...names.map(filter.isNotNull)))",
+    "replacement": "(await Promise.all(names.map((name) => read(filter.isNotNull(name))))).flat()",
+    "test": {
+      "file": "packages/sdk/test/sample-fields.test.ts",
+      "name": "looks for all empty fields of a layer at once"
     }
   }
 ]

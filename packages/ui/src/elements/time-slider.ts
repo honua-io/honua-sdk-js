@@ -26,6 +26,17 @@ function spreadTicks(min: number, max: number, step: number | null): number[] {
   return [min, ...between.slice(1), ...(max > min ? [max] : [])];
 }
 
+const DAY = 86_400_000;
+
+/** Moments between two others. Between two days these are days, which also a field without a time can be compared with. */
+function spreadDates(first: number, last: number, step: number | null): string[] {
+  const isBetweenDays = first % DAY === 0 && last % DAY === 0;
+  const wholeDays = Math.max(1, Math.ceil((last - first) / DAY / 10)) * DAY;
+  const moments = spreadTicks(first, last, step ?? (isBetweenDays ? wholeDays : null));
+  const length = moments.every((moment) => moment % DAY === 0) ? 10 : undefined;
+  return moments.map((moment) => new Date(moment).toISOString().slice(0, length));
+}
+
 /** The values of the whole Layer: each one when they are few, or an even spread between the first and the last. */
 function readDomain(cx: ExplorationContext, field: string, step: number | null): Domain {
   const everyRow = { followExtent: false, ignoreFilters: true };
@@ -43,8 +54,8 @@ function readDomain(cx: ExplorationContext, field: string, step: number | null):
   const statuses = [first.status, last.status];
   const status = statuses.find((one) => one === "failed") ?? statuses.find((one) => one === "loading") ?? "ready";
   const hasValues = status === "ready" && first.count !== 0;
-  const ticks = hasValues ? spreadTicks(first.value, last.value, step) : [];
-  const values = type === "date" ? ticks.map((tick) => new Date(tick).toISOString()) : ticks;
+  const spread = type === "date" ? spreadDates : spreadTicks;
+  const values = hasValues ? spread(first.value, last.value, step) : [];
   return { status, values, isSpread: true };
 }
 
