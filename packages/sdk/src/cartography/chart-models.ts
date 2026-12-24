@@ -20,7 +20,6 @@ export interface NumericBinsModel {
   readonly min: number;
   readonly max: number;
   readonly span: number;
-  readonly sliderStep: number;
   readonly curLo: number;
   readonly curHi: number;
   readonly loPct: number;
@@ -98,7 +97,6 @@ export function buildNumericBinsModel(
     min,
     max,
     span,
-    sliderStep: span > 0 ? Number((span / 100).toPrecision(3)) : 1,
     curLo,
     curHi,
     loPct: ((curLo - min) / span) * 100,

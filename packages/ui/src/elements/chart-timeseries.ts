@@ -197,7 +197,8 @@ function buildRangeSliders(host: TimeseriesRenderHost, model: TsPlotModel): stri
   const lp = ((model.curLo - model.minT) / model.spanT) * 100;
   const hp = ((model.curHi - model.minT) / model.spanT) * 100;
   const dis = host.crossFilter ? "" : " disabled";
-  const step = Math.max(1, Math.round(model.spanT / 100));
+  // Only steps of one surely end at the maximum. Without steps the arrow keys move by a part of the range.
+  const step = isWhole(model) && model.spanT <= 100 ? 1 : "any";
   const fieldLabel = escapeHtml(formatLabel(host.field));
   return `<div class="honua-range-sliders"><span class="honua-range-track"><span class="honua-range-fill" style="left:${lp.toFixed(1)}%;width:${Math.max(0, hp - lp).toFixed(1)}%"></span></span><input type="range" class="honua-range-in" data-ts-thumb="min" min="${model.minT}" max="${model.maxT}" step="${step}" value="${model.curLo}" aria-label="Minimum ${fieldLabel}"${dis}/><input type="range" class="honua-range-in" data-ts-thumb="max" min="${model.minT}" max="${model.maxT}" step="${step}" value="${model.curHi}" aria-label="Maximum ${fieldLabel}"${dis}/></div>`;
 }

@@ -262,7 +262,7 @@ export class HonuaChartElement extends HonuaBaseElement {
     const isShown = isAt(Math.min(...thumbs), bm.curLo) && isAt(Math.max(...thumbs), bm.curHi);
     const [first, second] = isShown ? thumbs : [bm.curLo, bm.curHi];
     const thumb = (end: string, name: string, value: number) =>
-      `<input type="range" class="honua-range-in" data-range-thumb="${end}" min="${bm.min}" max="${bm.max}" step="${bm.sliderStep}" value="${value}" aria-label="${name} ${fl}"${c.xo ? "" : " disabled"}/>`;
+      `<input type="range" class="honua-range-in" data-range-thumb="${end}" min="${bm.min}" max="${bm.max}" step="any" value="${value}" aria-label="${name} ${fl}"${c.xo ? "" : " disabled"}/>`;
     const bars = bm.items.map(
       ({ mid, pct }) =>
         `<span class="honua-range-bar${mid >= bm.curLo && mid <= bm.curHi ? " is-in" : ""}" style="height:${pct}%"></span>`,

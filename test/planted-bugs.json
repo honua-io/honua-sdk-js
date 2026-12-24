@@ -2058,5 +2058,35 @@
       "file": "packages/ui/test/chart-timeseries-raster.test.ts",
       "name": "<honua-chart> leaves the end of a binned timeseries open when only the start is moved"
     }
+  },
+  {
+    "name": "A time series slider cannot reach its last moment",
+    "file": "packages/ui/src/elements/chart-timeseries.ts",
+    "search": "model.spanT <= 100 ? 1 : \"any\"",
+    "replacement": "model.spanT <= 100 ? 1 : Math.max(1, Math.round(model.spanT / 100))",
+    "test": {
+      "file": "packages/ui/test/browser/filters.browser.ts",
+      "name": "keeps the last rows when only the start of a timeseries chart of depth is moved"
+    }
+  },
+  {
+    "name": "A range slider cannot reach the largest value",
+    "file": "packages/ui/src/elements/chart.ts",
+    "search": "step=\"any\"",
+    "replacement": "step=\"${Number(((bm.max - bm.min) / 100).toPrecision(3))}\"",
+    "test": {
+      "file": "packages/ui/test/browser/filters.browser.ts",
+      "name": "keeps the last rows when only the start of a range chart of depth is moved"
+    }
+  },
+  {
+    "name": "A slider value that the browser rounded counts as a moved end",
+    "file": "packages/ui/src/elements/range-filter.ts",
+    "search": "(last - first) * 1e-6",
+    "replacement": "0",
+    "test": {
+      "file": "packages/ui/test/browser/filters.browser.ts",
+      "name": "keeps the last rows when only the start of a range chart of depth is moved"
+    }
   }
 ]
