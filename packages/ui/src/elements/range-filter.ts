@@ -30,3 +30,16 @@ export function rangeFilter({ field, chosen, limits, encode = (end) => end, text
   const text = hasLow ? (hasHigh ? `${textOf(low)}–${textOf(high)}` : `from ${textOf(low)}`) : `up to ${textOf(high)}`;
   return { expr: ends.length ? filter.and(...ends) : null, label: `${formatLabel(field)}: ${text}` };
 }
+
+const KEY_DIRECTIONS: Readonly<Record<string, number>> = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 };
+
+/** Move a slider without steps by a part of its range with an arrow key. Browsers do not agree on how far it moves. */
+export function moveWithArrow(slider: HTMLInputElement, event: Event, leastMove = 0): void {
+  const { key, altKey, ctrlKey, metaKey } = event as KeyboardEvent;
+  const direction = KEY_DIRECTIONS[key];
+  if (!direction || altKey || ctrlKey || metaKey || slider.step !== "any") return;
+  event.preventDefault();
+  const move = Math.max(leastMove, (Number(slider.max) - Number(slider.min)) / 100);
+  slider.value = String(Number(slider.value) + direction * move);
+  for (const type of ["input", "change"]) slider.dispatchEvent(new Event(type, { bubbles: true }));
+}

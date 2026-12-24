@@ -1,7 +1,8 @@
 import { flatBBox } from "./bbox-geometry.js";
-import { HonuaCapabilityNotSupportedError } from "./errors.js";
+import { HonuaCapabilityNotSupportedError, HonuaHttpError } from "./errors.js";
 import { parseFeatureJson } from "./feature-json.js";
 import { LON_LAT, fesFilter } from "./fes-filter.js";
+import { isUnreadableFilter } from "./ogc-extensions.js";
 import { matchedRows } from "./page-signals.js";
 import { type QueryContext, buildQueryUrl, buildWhereClause } from "./protocols.js";
 import type { FilterExpr, HonuaQuery } from "./types.js";
@@ -38,9 +39,14 @@ function withParameters(url: string, parameters: Parameters): string {
   return target.href;
 }
 
+/** The codes with which a WFS says that it does not take a parameter, also in a reply with the status 200. */
+const REFUSED_PARAMETER = /^(?:InvalidParameterValue|OptionNotSupported|OperationNotSupported|OperationParsingFailed)$/;
+const refusesParameter = (error: unknown): boolean =>
+  isUnreadableFilter(error) || (error instanceof HonuaHttpError && REFUSED_PARAMETER.test(error.serverCode ?? ""));
+
 /**
  * Whether the server applies `cql_filter`, which is no part of the standard. One that does not know it sends every row
- * without a word, so it is asked how many rows match a condition that no row meets.
+ * without a word, or refuses it. So it is asked how many rows match a condition that no row meets.
  */
 async function readsCql(ctx: WfsContext): Promise<boolean> {
   const { wfsServer, getJson, signal } = ctx;
@@ -50,7 +56,11 @@ async function readsCql(ctx: WfsContext): Promise<boolean> {
     const url = withParameters(everyRow, { ...HITS_ONLY, ...condition });
     return matchedRows((await getJson(url, signal, parseCount)).payload);
   };
-  const isApplied = (await countOf({ cql_filter: "1 = 0" })) === 0;
+  const matched = await countOf({ cql_filter: "1 = 0" }).catch((error) => {
+    if (refusesParameter(error)) return undefined;
+    throw error;
+  });
+  const isApplied = matched === 0;
   // A layer without rows gives the right answer now, and tells nothing about later.
   if (isApplied && (await countOf({})) === 0) return true;
   wfsServer.readsCql = isApplied;
@@ -64,6 +74,7 @@ function comparesWithBlank(expr: FilterExpr): boolean {
   if ("exprs" in expr) return expr.exprs.some(comparesWithBlank);
   if ("expr" in expr) return comparesWithBlank(expr.expr);
   if ("values" in expr) return expr.values.some(isBlank);
+  if ("min" in expr) return isBlank(expr.min) || isBlank(expr.max);
   return "value" in expr && isBlank(expr.value);
 }
 

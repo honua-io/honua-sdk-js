@@ -167,6 +167,19 @@ it("moves the start of a time series by one whole step with an arrow key", async
   expect(await matchingCount()).toBe(11);
 });
 
+it("moves the end of a range chart by a hundredth of its range with an arrow key", async () => {
+  await showWidgets('<honua-chart type="range" field="depth" style="display: block; width: 616px"></honua-chart>');
+  const end = page.locator('[data-range-thumb="max"]');
+  await end.press("ArrowLeft");
+  await end.press("ArrowLeft");
+  expect(await rangeOf()).toEqual([
+    { op: "and", exprs: [{ op: "lte", field: "depth", value: expect.closeTo((11 / 7) * 0.98, 10) }] },
+  ]);
+  await end.press("ArrowRight");
+  await end.press("ArrowRight");
+  expect(await rangeOf()).toEqual([]);
+});
+
 it("leaves a thumb where the user drags it while the data refreshes", async () => {
   await showWidgets('<honua-chart type="timeseries" field="score" style="display: block; width: 616px"></honua-chart>');
   const thumb = page.locator('[data-ts-thumb="max"]');

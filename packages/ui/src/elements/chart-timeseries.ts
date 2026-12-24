@@ -5,7 +5,7 @@ import type { WidgetAggregationResult } from "../context-aggregation.js";
 import type { ExplorationContext } from "../context.js";
 import type { PartHandler } from "../paint.js";
 import type { ExplorationSnapshot, MetricStat } from "../types.js";
-import { rangeFilter } from "./range-filter.js";
+import { moveWithArrow, rangeFilter } from "./range-filter.js";
 
 export interface TimeseriesChartCfg {
   readonly vf?: string;
@@ -71,6 +71,8 @@ interface TsPlotModel {
   readonly bx0: number;
   readonly bx1: number;
   readonly hasActive: boolean;
+  /** Whether the field holds whole numbers only. A chosen end is then a whole number too. */
+  readonly isWhole: boolean;
   readonly timeFormat: TimeFormatInfo;
   readonly formatTime: (t: number) => string;
   readonly coords: readonly (readonly [number, number, TsPoint])[];
@@ -147,6 +149,13 @@ function readActiveBounds(host: TimeseriesRenderHost, minT: number, maxT: number
   return [curLo, curHi, Boolean(clause)];
 }
 
+function holdsWholeNumbers(host: TimeseriesRenderHost, points: readonly TsPoint[]): boolean {
+  const stored = host.vis
+    .map((f) => parseTimeValue((f.properties as Record<string, unknown> | null)?.[host.field]))
+    .filter(Number.isFinite);
+  return (stored.length ? stored : points.map(([time]) => time)).every(Number.isInteger);
+}
+
 function buildPlotModel(host: TimeseriesRenderHost, points: readonly TsPoint[]): TsPlotModel {
   const minT = points[0][0];
   const maxT = points.at(-1)![0];
@@ -172,6 +181,7 @@ function buildPlotModel(host: TimeseriesRenderHost, points: readonly TsPoint[]):
     bx0: toX(Math.max(minT, curLo)),
     bx1: toX(Math.min(maxT, curHi)),
     hasActive,
+    isWhole: holdsWholeNumbers(host, points),
     timeFormat,
     formatTime,
     coords: points.map((p) => [toX(p[0]), toY(p[1]), p] as const),
@@ -197,13 +207,11 @@ function buildRangeSliders(host: TimeseriesRenderHost, model: TsPlotModel): stri
   const lp = ((model.curLo - model.minT) / model.spanT) * 100;
   const hp = ((model.curHi - model.minT) / model.spanT) * 100;
   const dis = host.crossFilter ? "" : " disabled";
-  // Only steps of one surely end at the maximum. Without steps the arrow keys move by a part of the range.
-  const step = isWhole(model) && model.spanT <= 100 ? 1 : "any";
+  // Only steps of one between whole numbers surely end at the maximum.
+  const step = model.isWhole && [model.minT, model.maxT].every(Number.isInteger) && model.spanT <= 100 ? 1 : "any";
   const fieldLabel = escapeHtml(formatLabel(host.field));
   return `<div class="honua-range-sliders"><span class="honua-range-track"><span class="honua-range-fill" style="left:${lp.toFixed(1)}%;width:${Math.max(0, hp - lp).toFixed(1)}%"></span></span><input type="range" class="honua-range-in" data-ts-thumb="min" min="${model.minT}" max="${model.maxT}" step="${step}" value="${model.curLo}" aria-label="Minimum ${fieldLabel}"${dis}/><input type="range" class="honua-range-in" data-ts-thumb="max" min="${model.minT}" max="${model.maxT}" step="${step}" value="${model.curHi}" aria-label="Maximum ${fieldLabel}"${dis}/></div>`;
 }
-
-const isWhole = ({ minT, maxT }: TsPlotModel): boolean => Number.isInteger(minT) && Number.isInteger(maxT);
 
 /** The moment at a place in the plot. The right edge is the last moment itself, without a rounding error. */
 const timeAt = (x: number, { minT, maxT, spanT }: TsPlotModel): number =>
@@ -211,10 +219,12 @@ const timeAt = (x: number, { minT, maxT, spanT }: TsPlotModel): number =>
 
 const canBrush = (host: TimeseriesRenderHost, { minT, maxT }: TsPlotModel): boolean => host.crossFilter && maxT > minT;
 
-function bindSliderEvents(host: TimeseriesRenderHost, apply: ApplyRangeFn): void {
+function bindSliderEvents(host: TimeseriesRenderHost, model: TsPlotModel, apply: ApplyRangeFn): void {
   const read = (end: "min" | "max") =>
     Number(host.el.querySelector<HTMLInputElement>(`input[data-ts-thumb="${end}"]`)?.value);
   host.on("input[data-ts-thumb]", () => apply(read("min"), read("max")), "change");
+  const leastMove = model.isWhole ? 1 : 0;
+  host.on<HTMLInputElement>("input[data-ts-thumb]", (el, event) => moveWithArrow(el, event, leastMove), "keydown");
 }
 
 function releaseCapture(svgEl: SVGSVGElement, pointerId: number | null): void {
@@ -323,22 +333,23 @@ export function renderTimeseriesChart(cfg: TimeseriesChartCfg, rt: TimeseriesRen
     model.hasActive ? resetBtn : `<span class="honua-panel-meta">${points.length} pts</span>`,
   );
   if (!canBrush(host, model)) return;
-  const encodeTime = (t: number) =>
-    model.timeFormat.numeric
-      ? isWhole(model)
-        ? Math.round(t)
-        : t
-      : new Date(t).toISOString().slice(0, model.timeFormat.dateOnly ? 10 : 24);
+  const { isWhole, formatTime } = model;
+  const { numeric, dateOnly } = model.timeFormat;
+  const encodeTime = (t: number) => {
+    if (numeric) return isWhole ? Math.round(t) : t;
+    return new Date(t).toISOString().slice(0, dateOnly ? 10 : 24);
+  };
+  const isFraction = numeric && !isWhole && Math.abs(model.maxT) < 1e9;
   const apply: ApplyRangeFn = (a, b) => {
     const { expr, label } = rangeFilter({
       field: host.field,
       chosen: a <= b ? [a, b] : [b, a],
       limits: [model.minT, model.maxT],
       encode: encodeTime,
-      textOf: model.formatTime,
+      textOf: (t) => (isFraction ? `${Number(t.toPrecision(6))}` : formatTime(t)),
     });
     host.cx?.setFilter(host.owner, expr, { actorId: host.actorId, label });
   };
-  bindSliderEvents(host, apply);
+  bindSliderEvents(host, model, apply);
   bindSvgBrushEvents(host, model, apply);
 }

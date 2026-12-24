@@ -10,7 +10,7 @@ const ROWS = Array.from({ length: 10 }, (_, index) => ({
 }));
 
 /** A WFS with ten rows that finds two with a filter it knows, and ignores each parameter that it does not know. */
-async function openWfs({ readsCql = false, rows = ROWS } = {}) {
+async function openWfs({ readsCql = false, rows = ROWS, refuse = (): Response | undefined => undefined } = {}) {
   const requests: URLSearchParams[] = [];
   const client = createHonua({
     retries: 0,
@@ -20,6 +20,8 @@ async function openWfs({ readsCql = false, rows = ROWS } = {}) {
       const [document] = /<fes:Filter.*<\/fes:Filter>/s.exec(text) ?? [];
       const params = document ? new URLSearchParams({ filter: document }) : address.searchParams;
       requests.push(params);
+      const refusal = params.has("cql_filter") && refuse();
+      if (refusal) return refusal;
       const cql = readsCql ? params.get("cql_filter") : null;
       const found = cql === "1 = 0" ? [] : cql || params.has("filter") ? rows.slice(0, 2) : rows;
       const features = params.get("resultType") === "hits" ? [] : found;
@@ -166,6 +168,31 @@ it("compares with an empty text in CQL where a WFS applies it, because some read
   const standard = await openWfs();
   await standard.source.query({ filter: isUnnamed });
   expect(standard.requests.at(-1)?.get("filter")).toContain("<fes:Literal></fes:Literal>");
+});
+
+const refusing = (code: string, status: number) => () =>
+  new Response(
+    `<ows:ExceptionReport xmlns:ows="http://www.opengis.net/ows/1.1"><ows:Exception exceptionCode="${code}"/></ows:ExceptionReport>`,
+    { status, headers: { "content-type": "application/xml" } },
+  );
+
+it.each([
+  ["InvalidParameterValue", 400],
+  ["InvalidParameterValue", 200],
+  ["OptionNotSupported", 200],
+])("uses the standard filter where a WFS refuses CQL with %s and status %i", async (code, status) => {
+  const { source, requests } = await openWfs({ refuse: refusing(code, status) });
+  expect(await source.count({ filter: filter.between("name", "", "m") })).toBe(2);
+  expect(requests.at(-1)?.get("filter")).toContain("<fes:Literal></fes:Literal>");
+  await expect(source.count({ where: TEXT })).rejects.toMatchObject({ kind: "capability" });
+  expect(requests).toHaveLength(2);
+});
+
+it("does not take a failed request as proof that a WFS ignores CQL", async () => {
+  const replies: (Response | undefined)[] = [new Response(null, { status: 503 })];
+  const { source } = await openWfs({ readsCql: true, refuse: () => replies.shift() });
+  await expect(source.count({ where: TEXT })).rejects.toMatchObject({ status: 503 });
+  expect(await source.count({ where: TEXT })).toBe(2);
 });
 
 it("does not take an empty layer as proof that a WFS applies CQL", async () => {

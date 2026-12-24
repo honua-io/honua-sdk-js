@@ -23,7 +23,7 @@ import {
 } from "../format.js";
 import type { ChartGroupDatum, ExplorationSnapshot, MetricStat, ReadingStatus } from "../types.js";
 import { HONUA_COUPLING_ATTRIBUTES, HonuaBaseElement } from "./base.js";
-import { isSamePlace, rangeFilter } from "./range-filter.js";
+import { isSamePlace, moveWithArrow, rangeFilter } from "./range-filter.js";
 
 type TsModule = typeof import("./chart-timeseries.js");
 let tsMod: TsModule | null = null;
@@ -273,6 +273,7 @@ export class HonuaChartElement extends HonuaBaseElement {
       act,
     );
     this.on("[data-range-thumb]", () => this.#applyRange(bm, c), "input");
+    this.on<HTMLInputElement>("[data-range-thumb]", (slider, event) => moveWithArrow(slider, event), "keydown");
   }
 
   #showBins(
