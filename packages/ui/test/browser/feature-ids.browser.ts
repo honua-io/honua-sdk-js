@@ -77,25 +77,24 @@ interface ServedSource {
   readonly ids: readonly Id[];
   readonly answer: (address: URL) => unknown;
 }
-const served = (path: string, protocol: string, ids: readonly Id[], answer: ServedSource["answer"]): ServedSource => ({
-  locator: { url: `${ORIGIN}/${path}`, protocol } as SourceLocator,
-  ids,
-  answer,
-});
+const at = (path: string, protocol: string) => ({ url: `${ORIGIN}/${path}`, protocol }) as SourceLocator;
 const WFS_IDS = WHOLE_NUMBERS.map((id) => `parcels.${id}`);
 const NUMERIC_TEXT = WHOLE_NUMBERS.map(String);
 const SERVED: Readonly<Record<string, ServedSource>> = {
-  "a GeoJSON file": served("places.geojson", "geojson", IDS, () => collection(IDS)),
-  "OGC API Features": served("collections/places/items", "ogc", IDS, () => collection(IDS)),
-  STAC: served("stac/collections/places/items", "stac", NUMERIC_TEXT, () => collection(NUMERIC_TEXT)),
-  WFS: served("wfs?typeName=parcels", "wfs", WFS_IDS, () => collection(WFS_IDS)),
-  OData: served(
-    "odata/Places",
-    "odata",
-    WHOLE_NUMBERS.map((id) => `1:${id}`),
-    answerOData,
-  ),
-  "GeoServices REST": served("rest/services/places/FeatureServer/0", "geoservices", WHOLE_NUMBERS, answerGeoServices),
+  "a GeoJSON file": { locator: at("places.geojson", "geojson"), ids: IDS, answer: () => collection(IDS) },
+  "OGC API Features": { locator: at("collections/places/items", "ogc"), ids: IDS, answer: () => collection(IDS) },
+  STAC: {
+    locator: at("stac/collections/places/items", "stac"),
+    ids: NUMERIC_TEXT,
+    answer: () => collection(NUMERIC_TEXT),
+  },
+  WFS: { locator: at("wfs?typeName=parcels", "wfs"), ids: WFS_IDS, answer: () => collection(WFS_IDS) },
+  OData: { locator: at("odata/Places", "odata"), ids: WHOLE_NUMBERS.map((id) => `1:${id}`), answer: answerOData },
+  "GeoServices REST": {
+    locator: at("rest/services/places/FeatureServer/0", "geoservices"),
+    ids: WHOLE_NUMBERS,
+    answer: answerGeoServices,
+  },
 };
 
 const opened = openPageForEachTest();

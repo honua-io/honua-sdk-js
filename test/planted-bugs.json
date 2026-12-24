@@ -1222,8 +1222,8 @@
   {
     "name": "A legend class of a divided field filters the undivided one",
     "file": "packages/sdk/src/cartography/legend-model.ts",
-    "search": "filter.gte(field, lo, normalizeBy)",
-    "replacement": "filter.gte(field, lo)",
+    "search": "filter.gte(field, lower, normalizeBy)",
+    "replacement": "filter.gte(field, lower)",
     "test": {
       "file": "packages/ui/test/browser/map-classes.browser.ts",
       "name": "filters the places of the legend class that is clicked when the map divides one field by another"

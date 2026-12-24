@@ -120,6 +120,25 @@ function classTicks(breaks: readonly number[]): (value: number) => string {
   return isShortEnough ? formatTick : (value) => value.toLocaleString("en-US", { maximumFractionDigits: 15 });
 }
 
+/** The limits of a class. The first class has no lower one, and the last class no upper one. */
+type ClassLimits = readonly [lower: number | undefined, upper: number | undefined];
+
+function classLabel([lower, upper]: ClassLimits, tick: (value: number) => string): string {
+  if (lower === undefined) return `< ${tick(upper!)}`;
+  return upper === undefined ? `≥ ${tick(lower)}` : `${tick(lower)} – ${tick(upper)}`;
+}
+
+function classFilter(
+  { field, normalizeBy }: Extract<VisualizationPreset, { kind: "choropleth" }>,
+  [lower, upper]: ClassLimits,
+): FilterExpr {
+  const bounds = [
+    ...(lower === undefined ? [] : [filter.gte(field, lower, normalizeBy)]),
+    ...(upper === undefined ? [] : [filter.lt(field, upper, normalizeBy)]),
+  ];
+  return bounds.length === 1 ? bounds[0] : filter.and(...bounds);
+}
+
 function buildChoroplethItems(
   ctx: LegendBuildCtx,
   viz: Extract<VisualizationPreset, { kind: "choropleth" }>,
@@ -132,18 +151,8 @@ function buildChoroplethItems(
   const fl = formatLabel(field);
   const tick = classTicks(br);
   const items: LegendInteractiveItem[] = (br.length ? counts : []).map((count, i) => {
-    const [lo, hi] = [br[i - 1], br[i]] as (number | undefined)[];
-    const label =
-      lo === undefined
-        ? `< ${tick(hi!)}${ctx.unit}`
-        : hi === undefined
-          ? `≥ ${tick(lo)}${ctx.unit}`
-          : `${tick(lo)} – ${tick(hi)}${ctx.unit}`;
-    const bounds = [
-      ...(lo === undefined ? [] : [filter.gte(field, lo, normalizeBy)]),
-      ...(hi === undefined ? [] : [filter.lt(field, hi, normalizeBy)]),
-    ];
-    const expr = bounds.length === 1 ? bounds[0] : filter.and(...bounds);
+    const limits: ClassLimits = [br[i - 1], br[i]];
+    const label = `${classLabel(limits, tick)}${ctx.unit}`;
     const filterLabel = `${fl}: ${label}`;
     return {
       key: `bin:${i}`,
@@ -151,7 +160,7 @@ function buildChoroplethItems(
       color: sp[i] ?? sp[sp.length - 1],
       count,
       active: ctx.opts.activeClause?.label === filterLabel,
-      expr,
+      expr: classFilter(viz, limits),
       filterLabel,
     };
   });
