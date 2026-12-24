@@ -2396,7 +2396,7 @@
     "replacement": "isNumber ? Number(text) : text",
     "test": {
       "file": "packages/ui/test/load-state.test.ts",
-      "name": "compares a table column with a whole number that is too long for a number, digit by digit"
+      "name": "compares a table column with a whole number that is too long for a number, digit by digit: =9007199254740993"
     }
   },
   {
@@ -2446,7 +2446,7 @@
     "replacement": "%`, \"true\");",
     "test": {
       "file": "packages/sdk/test/wfs-filters.test.ts",
-      "name": "in the filter language of the standard"
+      "name": "writes {\"op\":\"containsText\",\"field\":\"lanes\",\"value\":\"a\\\\b%_\"} in the filter language of the standard"
     }
   },
   {
