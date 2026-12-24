@@ -103,15 +103,16 @@ describe("a server that says it filters", () => {
   });
 });
 
+const UNLISTED = {
+  classes: FILTER_CLASSES.filter((name) => !name.endsWith("spatial-functions")),
+  extensions: ["filter", "filter-lang"],
+};
+
 describe("a server that filters by CQL2 and does not list its spatial functions", () => {
-  const server = {
-    classes: FILTER_CLASSES.filter((name) => !name.endsWith("spatial-functions")),
-    extensions: ["filter", "filter-lang"],
-  };
   const filtersOf = (requests: readonly URL[]) => requests.map(({ searchParams }) => searchParams.get("filter"));
 
   it("is asked once whether it has them, and then selects by a shape", async () => {
-    const { source, itemRequests } = await openStrict(server);
+    const { source, itemRequests } = await openStrict(UNLISTED);
     expect((await source.inspect()).capabilities.spatialFilter).toBe(true);
     await source.query({ intersects: NEAR });
     await source.count({ intersects: NEAR });
@@ -125,7 +126,7 @@ describe("a server that filters by CQL2 and does not list its spatial functions"
   it.each([400, 501])(
     "says that it has no intersects when the server answers %i, and inspect() agrees",
     async (refusal) => {
-      const { source, itemRequests } = await openStrict({ ...server, functions: [], refusal });
+      const { source, itemRequests } = await openStrict({ ...UNLISTED, functions: [], refusal });
       for (let turn = 0; turn < 2; turn += 1) {
         await expect(source.query({ intersects: NEAR })).rejects.toBeInstanceOf(HonuaCapabilityNotSupportedError);
       }
@@ -135,18 +136,18 @@ describe("a server that filters by CQL2 and does not list its spatial functions"
   );
 
   it("asks again after a failure that says nothing about the functions", async () => {
-    const failing = { ...server, functions: [] as string[], refusal: 503 };
+    const failing = { ...UNLISTED, functions: [] as string[], refusal: 503 };
     const { source } = await openStrict(failing);
     await expect(source.query({ intersects: NEAR })).rejects.toMatchObject({ status: 503 });
     failing.functions.push("S_INTERSECTS");
     expect((await source.query({ intersects: NEAR })).features).not.toEqual([]);
   });
+});
 
-  it("keeps the error of another part of the filter", async () => {
-    const { source } = await openStrict(server);
-    const query = { intersects: NEAR, where: "S_NOPE(geometry)" };
-    await expect(source.query(query)).rejects.toMatchObject({ status: 400 });
-  });
+it("keeps the error of another part of a filter with a shape", async () => {
+  const { source } = await openStrict(UNLISTED);
+  const query = { intersects: NEAR, where: "S_NOPE(geometry)" };
+  await expect(source.query(query)).rejects.toMatchObject({ status: 400 });
 });
 
 it.each([
