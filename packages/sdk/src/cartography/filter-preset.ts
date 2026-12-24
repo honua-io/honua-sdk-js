@@ -1,7 +1,7 @@
 import { HonuaValidationError } from "../errors.js";
 import { filter } from "../filter.js";
 import { HONUA_PALETTES, type HonuaPaletteName } from "../style.js";
-import { typedNumber } from "../text-search.js";
+import { searchFilter, typedNumber } from "../text-search.js";
 import type { FilterExpr, SourceField, VisualizationPreset } from "../types.js";
 import { parseCsvNumbers } from "./color.js";
 
@@ -49,8 +49,13 @@ function parseFilterClause(clause: string, fields: readonly SourceField[]): Filt
     const example = "Write a field, a comparison and a value, such as zone=R-1";
     throw new HonuaValidationError(`The filter condition "${clause}" cannot be read. ${example}`);
   }
-  if (op === "~") return filter.like(field, `%${withoutQuotes(text)}%`);
-  const type = fields.find(({ name }) => name === field)?.type;
+  const known = fields.find(({ name }) => name === field);
+  const type = known?.type;
+  if (op === "~") {
+    const part = withoutQuotes(text);
+    const isText = !type || type === "string" || type === "unknown";
+    return (isText ? null : searchFilter(part, [known])) ?? filter.like(field, `%${part}%`);
+  }
   const isEquality = op === "=" || op === "!=" || op === "<>";
   if (values.length > 1 && isEquality) {
     const listed = filter.in(

@@ -13,6 +13,7 @@ const FIELDS: readonly SourceField[] = [
   { name: "photo", type: "unknown" },
   { name: "tags", type: "json" },
 ];
+const KEYS = [ID, `{${ID}}`, ID.toUpperCase(), `{${ID.toUpperCase()}}`];
 const nameHas = (text: string) => filter.containsText("name", text);
 const observedFrom = (start: string, end: string) =>
   filter.and(filter.gte("observed", start), filter.lt("observed", end));
@@ -30,8 +31,8 @@ it.each([
   ["2024", filter.or(nameHas("2024"), filter.eq("rank", 2024), observedFrom("2024-01-01", "2025-01-01"))],
   ["2024-13", nameHas("2024-13")],
   ["2024-02-31", nameHas("2024-02-31")],
-  [`{${ID}}`, filter.or(nameHas(`{${ID}}`), filter.in("key", [ID, ID.toUpperCase()]))],
-  [ID.toUpperCase(), filter.or(nameHas(ID.toUpperCase()), filter.in("key", [ID, ID.toUpperCase()]))],
+  [`{${ID}}`, filter.or(nameHas(`{${ID}}`), filter.in("key", KEYS))],
+  [ID.toUpperCase(), filter.or(nameHas(ID.toUpperCase()), filter.in("key", KEYS))],
 ])("searches every field for %s with a condition that fits its type", (text, expected) => {
   expect(searchFilter(text, FIELDS)).toEqual(expected);
 });
@@ -113,4 +114,12 @@ it("infers dates and unique ids only where every value is one", () => {
     note: "string",
     size: "number",
   });
+});
+
+it("finds an id with and without the braces in which some servers write it", () => {
+  const stored = [ID, `{${ID.toUpperCase()}}`];
+  const rows = stored.map((key) => ({ type: "Feature" as const, geometry: null, properties: { key } }));
+  const fields = [{ name: "key", type: "guid" }] as const;
+  for (const typed of [ID, `{${ID}}`, ID.toUpperCase()])
+    expect(filterFeaturesBySearch(rows, typed, fields)).toEqual(rows);
 });

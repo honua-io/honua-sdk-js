@@ -1522,8 +1522,8 @@
   {
     "name": "A value in a filter does not get the type of its field",
     "file": "packages/sdk/src/cartography/filter-preset.ts",
-    "search": "const type = fields.find(({ name }) => name === field)?.type;",
-    "replacement": "const type = fields.find(({ name }) => name === `${field}?`)?.type;",
+    "search": "const known = fields.find(({ name }) => name === field);",
+    "replacement": "const known = fields.find(({ name }) => name === `${field}?`);",
     "test": {
       "file": "packages/sdk/test/declarative-filter.test.ts",
       "name": "a declarative filter gives a value the type of its field"
@@ -2527,6 +2527,26 @@
     "test": {
       "file": "packages/sdk/test/sample-fields.test.ts",
       "name": "stops when a server finds rows for a field and sends no value of it"
+    }
+  },
+  {
+    "name": "A search misses an id that is stored in braces",
+    "file": "packages/sdk/src/text-search.ts",
+    "search": "[one, `{${one}}`]",
+    "replacement": "[one]",
+    "test": {
+      "file": "packages/sdk/test/text-search.test.ts",
+      "name": "finds an id with and without the braces in which some servers write it"
+    }
+  },
+  {
+    "name": "A declarative filter asks a server for a part of a number",
+    "file": "packages/sdk/src/cartography/filter-preset.ts",
+    "search": "(isText ? null : searchFilter(part, [known]))",
+    "replacement": "(null as FilterExpr | null)",
+    "test": {
+      "file": "packages/sdk/test/declarative-filter.test.ts",
+      "name": "a declarative filter for a part of a value equals a number, which has no text to look in"
     }
   }
 ]

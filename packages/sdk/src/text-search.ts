@@ -35,7 +35,8 @@ function matchField({ name, type }: SourceField, text: string): FilterExpr | nul
   if (type === "boolean") return /^(?:true|false)$/i.test(text) ? filter.eq(name, /^t/i.test(text)) : null;
   if (type === "guid") {
     const id = text.replace(/^\{(.*)\}$/, "$1");
-    return isUuid(id) ? filter.in(name, [id.toLowerCase(), id.toUpperCase()]) : null;
+    const spellings = [id.toLowerCase(), id.toUpperCase()].flatMap((one) => [one, `{${one}}`]);
+    return isUuid(id) ? filter.in(name, spellings) : null;
   }
   return type === "date" ? inPeriod(name, text) : null;
 }
