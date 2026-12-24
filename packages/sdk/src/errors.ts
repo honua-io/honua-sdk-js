@@ -106,7 +106,7 @@ export interface HonuaHttpErrorOptions extends Omit<HonuaErrorOptions, "status">
 }
 
 export class HonuaHttpError extends HonuaError {
-  readonly body?: unknown;
+  readonly #body: unknown;
   /** Error code as the server sent it, such as `498` or `InvalidParameterValue`. */
   readonly serverCode?: string;
   /** Explanations the server added to its message; they are part of `message` too. */
@@ -121,9 +121,14 @@ export class HonuaHttpError extends HonuaError {
       retryable: options.retryable ?? RETRYABLE_HTTP_STATUSES.has(status),
     });
     this.name = "HonuaHttpError";
-    this.body = options.body;
+    this.#body = options.body;
     this.serverCode = options.serverCode;
     this.serverDetails = options.serverDetails ?? [];
+  }
+
+  /** The reply as the server sent it. It may hold credentials, so it is left out when the error is logged. */
+  get body(): unknown {
+    return this.#body;
   }
 }
 

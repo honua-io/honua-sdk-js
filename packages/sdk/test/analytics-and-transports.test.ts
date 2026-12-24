@@ -119,8 +119,8 @@ it("creates, synchronizes, persists checkpoints, and unregisters offline replica
       return jsonRes({ success: true, serverGen: 9, edits: [{ id: 0 }], conflicts: [] });
     return jsonRes({ success: true });
   };
-  const store = createReplicaStore({ storageKey: "test:replicas", storage: webStorage() });
   const honua = createHonua({ baseUrl: "https://api.honua.io", fetch: mockFetch });
+  const store = createReplicaStore(honua, { user: "ana", storageKey: "test:replicas", storage: webStorage() });
   const cp = await createReplica(honua, "field-ops", { replicaName: "crew-1", layers: [0, 1], store });
   expect(cp.replicaId).toBe("rep-42");
   const synced = await syncReplica(honua, "field-ops", { replicaId: "rep-42", direction: "bidirectional", store });

@@ -9,14 +9,22 @@ const RELATIVE_ADDRESS_BASE = "http://relative.invalid/";
  */
 const DESCRIPTIVE_HEADERS = new Set(["accept", "content-type", "last-event-id", "range", "x-grpc-web"]);
 
-function originOf(address: string): string | undefined {
-  const base = globalThis.document?.baseURI ?? globalThis.location?.href ?? RELATIVE_ADDRESS_BASE;
+const pageAddress = () => globalThis.document?.baseURI ?? globalThis.location?.href ?? RELATIVE_ADDRESS_BASE;
+
+function resolveAddress(address: string, base = pageAddress()): URL | undefined {
   try {
-    const { origin } = new URL(address, base);
-    return origin === "null" ? undefined : origin;
+    return new URL(address, base);
   } catch {
     return undefined;
   }
+}
+
+/** The address as a request reaches it, written in one way only. */
+export const absoluteAddress = (address: string): string | undefined => resolveAddress(address)?.href;
+
+function originOf(address: string): string | undefined {
+  const origin = resolveAddress(address)?.origin;
+  return origin === "null" ? undefined : origin;
 }
 
 export function sameOrigin(left: string, right: string): boolean {
@@ -42,4 +50,11 @@ export function headersWithinOrigin(headers: HeaderMap | undefined, setFor: stri
   return Object.fromEntries(
     Object.entries(headers ?? {}).filter(([name]) => DESCRIPTIVE_HEADERS.has(name.toLowerCase())),
   );
+}
+
+/** Whether an address leaves the machine without encryption. One that names no host belongs to the page. */
+export function isUnencryptedRemote(address: string): boolean {
+  const { protocol, hostname = "" } = resolveAddress(address) ?? {};
+  const namesHost = resolveAddress(address, RELATIVE_ADDRESS_BASE)?.hostname !== "relative.invalid";
+  return protocol === "http:" && namesHost && !/^(?:(?:.+\.)?localhost|127(?:\.\d+){3}|\[::1\])$/.test(hostname);
 }

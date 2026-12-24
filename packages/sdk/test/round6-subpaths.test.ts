@@ -19,7 +19,8 @@ describe("Round 6A SDK subpaths, STAC discovery & diverging breaks", () => {
       properties: { siteId: "site-1", status: "queued" },
     };
 
-    const q1 = createOfflineQueue({ storageKey: "test:field-edits", storage });
+    const client = createHonua();
+    const q1 = createOfflineQueue(client, { user: "ana", storageKey: "test:field-edits", storage });
     const b1 = q1.enqueue("inspections", { adds: [draft] });
     const b2 = q1.enqueue("other", { updates: [draft] });
     expect(q1.size()).toBe(2);
@@ -28,29 +29,27 @@ describe("Round 6A SDK subpaths, STAC discovery & diverging breaks", () => {
     expect(q1.size()).toBe(1);
 
     // Re-hydrates from storage cleanly
-    const q2 = createOfflineQueue({ storageKey: "test:field-edits", storage });
+    const q2 = createOfflineQueue(client, { user: "ana", storageKey: "test:field-edits", storage });
     expect(q2.pending()).toHaveLength(1);
     expect(q2.pending()[0].id).toBe(b1.id);
 
     // Flushes into a real Honua in-memory source and clears persisted key
-    const honua = createHonua();
-    const target = await honua.open({ id: "inspections", features: [] });
+    const target = await client.open({ id: "inspections", features: [] });
     const results = await q2.flush(target);
     expect(results).toHaveLength(1);
     expect(results[0].batchId).toBe(b1.id);
     expect(q2.pending()).toHaveLength(0);
     expect(backing.size).toBe(0);
     expect((await target.query()).features).toHaveLength(1);
-    await honua.dispose();
 
     const fail = () => {
       throw new Error("SecurityError");
     };
     const blocked = { length: 0, key: fail, getItem: fail, setItem: fail, removeItem: fail };
-    const blockedQueue = createOfflineQueue({ storageKey: "broken", storage: blocked });
+    const blockedQueue = createOfflineQueue(client, { user: "ana", storageKey: "broken", storage: blocked });
     expect(() => blockedQueue.enqueue("inspections", { adds: [draft] })).toThrow(HonuaOfflineStorageError);
 
-    const memoryQueue = createOfflineQueue({ storage: null });
+    const memoryQueue = createOfflineQueue(client, { user: "ana", storage: null });
     memoryQueue.enqueue("inspections", { adds: [draft] });
     expect(memoryQueue.size()).toBe(1);
     memoryQueue.clear();

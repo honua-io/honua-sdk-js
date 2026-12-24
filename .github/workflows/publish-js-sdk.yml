@@ -27,28 +27,14 @@ on:
     tags:
       - "js-sdk-*"
 
-# Restrictive top-level default (Scorecard Token-Permissions); the publish
-# job below grants the extra id-token:write scope trusted publishing needs, and
-# attest-published-packages adds attestations:write for publisher attestations.
+# Every job starts with read access. A job that needs an identity token asks for it below, and installs nothing.
 permissions:
   contents: read
 
 jobs:
-  publish-js-packages:
+  build-js-packages:
     if: ${{ !cancelled() && (github.event_name != 'push' || github.actor != 'honua-io-bot[bot]') }}
     runs-on: ubuntu-24.04
-    # Real publishes run in the npm-publish environment, whose deployment rules admit the
-    # release tags and trunk (the recovery publish). Dry runs need no environment.
-    environment: ${{ !(github.event_name == 'workflow_dispatch' && github.event.inputs.dry_run == 'true') && 'npm-publish' || '' }}
-    permissions:
-      contents: read
-      # Trusted publishing: npm >= 11.5 exchanges the Actions OIDC token for
-      # short-lived registry credentials at `npm publish` time (each package's
-      # npmjs.com settings name this repo + workflow file as its trusted
-      # publisher), and the same token backs the Sigstore provenance
-      # attestation. Without id-token:write every non-dry-run publish fails.
-      # No NPM_TOKEN secret is used.
-      id-token: write
     defaults:
       run:
         shell: bash
@@ -63,14 +49,13 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Setup Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "22.23.3"
           registry-url: "https://registry.npmjs.org"
-          cache: "npm"
-          cache-dependency-path: package-lock.json
 
       - name: Validate publish ref and version
         if: env.DRY_RUN != 'true'
@@ -103,6 +88,70 @@ jobs:
             echo "Non-dry-run publish must run from a js-sdk-* tag, or from trunk with allow_branch_publish, release_version and source_revision for recovery. Current ref: ${GITHUB_REF_TYPE}/${GITHUB_REF_NAME}."
             exit 1
           fi
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Security audit (npm dependencies)
+        run: npm audit --omit=dev
+
+      - name: Validate the workspace
+        run: |
+          npm run verify
+          npm run security:binary-artifacts
+          node scripts/check-api.mjs --index "${RUNNER_TEMP}/llms.txt"
+          node scripts/check-hygiene.mjs "${RUNNER_TEMP}/llms.txt"
+          node scripts/test-installed.mjs
+
+      - name: Pack every package
+        run: node scripts/pack-release.mjs "${RUNNER_TEMP}/packed-release"
+
+      # The steps below test these same files, and the next job publishes them.
+      - name: Upload the packed packages
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: packed-release
+          path: ${{ runner.temp }}/packed-release/
+          if-no-files-found: error
+
+      - name: Build an application from each template with the packed packages
+        run: node scripts/test-scaffolder.mjs "${RUNNER_TEMP}/packed-release"
+
+      - name: Rehearse the publication
+        run: node scripts/publish-release.mjs "${RUNNER_TEMP}/packed-release" --dry-run
+
+  # The only job that can publish. It installs no dependencies and runs none of their code.
+  publish-js-packages:
+    needs: build-js-packages
+    if: ${{ !(github.event_name == 'workflow_dispatch' && github.event.inputs.dry_run == 'true') }}
+    runs-on: ubuntu-24.04
+    # The deployment rules of the environment admit the release tags and trunk (the recovery publish).
+    environment: npm-publish
+    permissions:
+      contents: read
+      # Trusted publishing: npm >= 11.5 exchanges the Actions OIDC token for
+      # short-lived registry credentials at `npm publish` time (each package's
+      # npmjs.com settings name this repo, workflow file and environment as its
+      # trusted publisher), and the same token backs the Sigstore provenance
+      # attestation. Without id-token:write every publish fails.
+      # No NPM_TOKEN secret is used.
+      id-token: write
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: "22.23.3"
+          registry-url: "https://registry.npmjs.org"
+          package-manager-cache: false
 
       - name: Prepare a hash-pinned npm for trusted publishing
         # Node 22 bundles npm 10; the OIDC credential exchange needs npm >= 11.5.
@@ -138,38 +187,20 @@ jobs:
           node "$pinned_npm" --version
           echo "PINNED_NPM=${pinned_npm}" >> "$GITHUB_ENV"
 
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Security audit (npm dependencies)
-        run: npm audit --omit=dev
-
-      - name: Validate the workspace
-        run: |
-          npm run verify
-          npm run security:binary-artifacts
-          node scripts/check-api.mjs --index "${RUNNER_TEMP}/llms.txt"
-          node scripts/check-hygiene.mjs "${RUNNER_TEMP}/llms.txt"
-          node scripts/test-installed.mjs
-
-      # The steps below test and publish these same files.
-      - name: Pack every package
-        run: node scripts/pack-release.mjs "${RUNNER_TEMP}/packed-release"
-
-      - name: Build an application from each template with the packed packages
-        run: node scripts/test-scaffolder.mjs "${RUNNER_TEMP}/packed-release"
+      - name: Download the packed packages
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: packed-release
+          path: ${{ runner.temp }}/packed-release
 
       - name: Publish the packages
-        run: |
-          flags=()
-          if [[ "${DRY_RUN}" == "true" ]]; then flags+=(--dry-run); fi
-          node scripts/publish-release.mjs "${RUNNER_TEMP}/packed-release" "${flags[@]}"
+        run: node scripts/publish-release.mjs "${RUNNER_TEMP}/packed-release"
 
       # Also on failure: publication is sequential, so packages before a failed
       # one are already on npm, and a rerun skips them as already published.
       # Their tarballs and ledger rows are the only way they get attested.
       - name: Upload the exact published tarballs for attestation
-        if: ${{ !cancelled() && env.DRY_RUN != 'true' }}
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: published-npm-tarballs

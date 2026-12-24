@@ -1,8 +1,6 @@
-import { identifyingHeaders, withinPageOrigin } from "./credential-scope.js";
-import { HonuaError, createFailureReceipt } from "./errors.js";
+import { sameOrigin } from "./credential-scope.js";
 
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
-const MAX_REDIRECTS = 20;
 
 export interface ScopedRequest {
   readonly url: string;
@@ -14,73 +12,28 @@ export interface ScopedRequest {
   headersFor(url: string): Promise<Record<string, string>>;
 }
 
-interface Exchange {
+export interface Exchange {
   readonly method: string;
   readonly url: string;
   readonly headers: Record<string, string>;
   readonly response: Response;
 }
 
-function refuseRedirect(reason: string, { method, url, headers, response }: Exchange, cause?: unknown): never {
-  const status = response.status || undefined;
-  const code = "honua.http.redirect_refused";
-  const receipt = createFailureReceipt({ kind: "http", code, status, url, method, headers });
-  throw new HonuaError(`Redirect refused: ${reason}`, { receipt, cause });
+export async function send({ init, fetchImpl }: ScopedRequest, url: string, headers: Record<string, string>) {
+  const response = await fetchImpl(url, { ...init, headers, redirect: "manual" });
+  return { method: init.method, url, headers, response };
 }
 
-function redirectTarget(exchange: Exchange): string | undefined {
-  const { url, response } = exchange;
-  const location = REDIRECT_STATUSES.has(response.status) ? response.headers.get("location") : null;
-  if (!location) return undefined;
-  try {
-    const target = new URL(location, response.url || url);
-    if (/^https?:$/.test(target.protocol)) return target.href;
-  } catch (cause) {
-    refuseRedirect("the new address is not valid", exchange, cause);
-  }
-  return refuseRedirect("the new address is not HTTP or HTTPS", exchange);
-}
+/** Whether the fetch function followed a redirect. One that does not say so still names the address it reached. */
+export const hasFollowed = ({ url, response }: Exchange): boolean =>
+  response.redirected ?? (Boolean(response.url) && !sameOrigin(response.url, url));
 
-/**
- * Browsers hide the redirect address, so headers cannot be chosen for it. Let the browser follow only where it
- * keeps the caller's headers from another origin: it removes `Authorization` itself, and `same-origin` mode stops
- * at the page's own origin.
- */
-async function followInBrowser(request: ScopedRequest, exchange: Exchange): Promise<Response> {
-  const { fetchImpl, init } = request;
-  const { url, headers } = exchange;
-  const follow: RequestInit = { ...init, headers, redirect: "follow" };
-  if (identifyingHeaders(headers).every((name) => name === "authorization")) return fetchImpl(url, follow);
-  if (!withinPageOrigin(url)) {
-    refuseRedirect(
-      "a browser cannot follow it with an API key or custom headers. Request the final address, sign in with a bearer token, or serve the app from the same origin",
-      exchange,
-    );
-  }
-  try {
-    return await fetchImpl(url, { ...follow, mode: "same-origin" });
-  } catch (cause) {
-    if (init.signal?.aborted) throw cause;
-    return refuseRedirect("it could not be followed within this origin", exchange, cause);
-  }
-}
+export const isRedirect = ({ response }: Exchange): boolean =>
+  response.type === "opaqueredirect" || (REDIRECT_STATUSES.has(response.status) && response.headers.has("location"));
 
 /** Send a request, choosing its headers again for every redirect. Only reads follow a redirect. */
 export async function fetchWithinScope(request: ScopedRequest): Promise<Response> {
-  const { fetchImpl, init } = request;
-  const reads = init.method === "GET" || init.method === "HEAD";
-  let { url, headers } = request;
-  for (let redirects = 0; ; redirects += 1) {
-    const response = await fetchImpl(url, { ...init, headers, redirect: "manual" });
-    const exchange = { method: init.method, url, headers, response };
-    const hidden = response.type === "opaqueredirect";
-    const target = hidden ? undefined : redirectTarget(exchange);
-    if (!hidden && !target) return response;
-    if (!reads) refuseRedirect(`${init.method} is not sent again. Use the final address`, exchange);
-    if (hidden) return followInBrowser(request, exchange);
-    if (redirects === MAX_REDIRECTS) refuseRedirect("too many redirects", exchange);
-    await response.body?.cancel();
-    url = target as string;
-    headers = await request.headersFor(url);
-  }
+  const exchange = await send(request, request.url, request.headers);
+  if (!hasFollowed(exchange) && !isRedirect(exchange)) return exchange.response;
+  return (await import("./redirect-chain.js")).followRedirects(request, exchange);
 }

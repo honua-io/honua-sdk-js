@@ -11,7 +11,7 @@ const DEFAULT_BASEMAPS: readonly { readonly id: string; readonly label: string }
   { id: "satellite", label: "Satellite" },
 ];
 
-function parseBasemapPresets(attr: string | null): readonly { readonly id: string; readonly label: string }[] {
+export function parseBasemapPresets(attr: string | null): readonly { readonly id: string; readonly label: string }[] {
   if (!attr) return DEFAULT_BASEMAPS;
   const items = attr
     .split(",")

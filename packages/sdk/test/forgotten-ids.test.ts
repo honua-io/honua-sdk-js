@@ -4,19 +4,20 @@ import { describe, expect, it } from "vitest";
 import { webStorage } from "./support/web-storage.js";
 
 const LAYER = "roads";
+const client = createHonua();
 const well = { type: "Feature" as const, id: "well-a", geometry: null, properties: {} };
 const deleteWell = { deletes: [well.id] };
 
 function setUp() {
   const storage = webStorage();
-  const reload = () => createOfflineQueue({ storage });
+  const reload = () => createOfflineQueue(client, { user: "ana", storage });
   const queue = reload();
   const isForgotten = (opened = queue) => opened.followCreates(LAYER, deleteWell).hasForgottenId;
   return { storage, queue, reload, isForgotten };
 }
 
 const failingWith = async (error: Error): Promise<HonuaSource> => {
-  const source = await createHonua().open({ id: LAYER, features: [] });
+  const source = await client.open({ id: LAYER, features: [] });
   source.applyEdits = () => Promise.reject(error);
   return source;
 };
@@ -41,7 +42,7 @@ describe("the temporary id of a removed batch whose feature can still be found",
   it("is kept while the batch is on its way to the server", async () => {
     const { queue, isForgotten } = setUp();
     const { id } = queue.enqueue(LAYER, { adds: [well] });
-    const source = await createHonua().open({ id: LAYER, features: [] });
+    const source = await client.open({ id: LAYER, features: [] });
     source.applyEdits = async () => {
       queue.remove(id);
       throw new Error("no answer");

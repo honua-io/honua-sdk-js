@@ -1,12 +1,12 @@
-import { HonuaValidationError, createHonua } from "@honua/sdk";
+import { type HonuaClient, HonuaValidationError, createHonua } from "@honua/sdk";
 import { createOfflineQueue } from "@honua/sdk/offline";
 import { expect, it, vi } from "vitest";
 import { webStorage } from "./support/web-storage.js";
 
 const layerUrl = "https://services.example.org/rest/services/Maui/FeatureServer/0";
 
-function queueFactory(storage = webStorage()) {
-  return () => createOfflineQueue({ storage });
+function queueFactory(client: HonuaClient, storage = webStorage()) {
+  return () => createOfflineQueue(client, { user: "ana", storage });
 }
 
 function feature(id: number, properties: Record<string, unknown> = {}) {
@@ -128,7 +128,7 @@ it.each([
   const fetch = vi.fn(async () => Response.json(raw));
   await using client = createHonua({ fetch });
   const source = await client.open(url);
-  const load = queueFactory();
+  const load = queueFactory(client);
   const queue = load();
   const batch = queue.enqueue(source.id, { deletes: [1, 2] });
   await expect(queue.replay(source, { rollbackOnFailure: atomic })).rejects.toMatchObject({
@@ -157,7 +157,7 @@ it("leaves conflicting update receipts and ambiguous partial WFS counts intact",
   await using client = createHonua({ fetch });
   for (const url of [layerUrl, "https://example.org/wfs/parcels"]) {
     const source = await client.open(url);
-    const queue = queueFactory()();
+    const queue = queueFactory(client)();
     queue.enqueue(source.id, { updates: [feature(1), feature(2)] });
     await expect(queue.flush(source, { rollbackOnFailure: false })).rejects.toThrow("Reconcile");
     expect(queue.pending()[0].edits.updates).toHaveLength(2);
@@ -173,7 +173,7 @@ it("serializes overlapping flush and replay without removing a failed successor"
   });
   await using client = createHonua({ fetch });
   const source = await client.open(layerUrl);
-  const load = queueFactory();
+  const load = queueFactory(client);
   const queue = load();
   queue.enqueue(source.id, { deletes: [1] });
   const second = queue.enqueue(source.id, { deletes: [2] });
@@ -183,13 +183,13 @@ it("serializes overlapping flush and replay without removing a failed successor"
 });
 
 it("does not shift a different batch if the confirmed one was removed in flight", async () => {
-  const load = queueFactory();
-  const queue = load();
   const fetch = vi.fn(async () => {
     queue.remove(first.id);
     return Response.json({ deletes: [{ success: true }] });
   });
   await using client = createHonua({ fetch });
+  const load = queueFactory(client);
+  const queue = load();
   const source = await client.open(layerUrl);
   const first = queue.enqueue(source.id, { deletes: [1] });
   const second = queue.enqueue(source.id, { deletes: [2] });
@@ -205,7 +205,7 @@ it("reuses the idempotency key on retry and generates a new key after a drained 
   });
   await using client = createHonua({ fetch });
   const source = await client.open(layerUrl);
-  const load = queueFactory();
+  const load = queueFactory(client);
   const first = load().enqueue(source.id, { deletes: [10] });
   await load().flush(source);
   await load().flush(source);
@@ -227,7 +227,7 @@ it("keeps only rejected operations under a new key after a partial commit", asyn
   });
   await using client = createHonua({ fetch });
   const source = await client.open(layerUrl);
-  const load = queueFactory();
+  const load = queueFactory(client);
   const first = load().enqueue(source.id, {
     adds: [feature(10), feature(20)],
     updates: [feature(3), feature(4)],
@@ -276,8 +276,6 @@ it("rejects targetless memory updates before applying other rows even in best-ef
 });
 
 it("correlates partial receipts against the private enqueue snapshot even when callers reorder adds", async () => {
-  const load = queueFactory();
-  const queue = load();
   const adds = [feature(1, { name: "A" }), feature(2, { name: "B" })];
   const sent: string[][] = [];
   const fetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
@@ -288,6 +286,8 @@ it("correlates partial receipts against the private enqueue snapshot even when c
     return Response.json({ addResults });
   });
   await using client = createHonua({ fetch });
+  const load = queueFactory(client);
+  const queue = load();
   const source = await client.open(layerUrl);
   const batch = queue.enqueue(source.id, { adds });
   for (const visible of [batch, queue.list()[0], queue.pending(source.id)[0]]) {
@@ -310,7 +310,7 @@ it("skips batches for another source in a direct flush and preserves them for th
   await using client = createHonua({ fetch });
   const source = await client.open(layerUrl);
   const other = await client.open(layerUrl.replace("Maui", "Other"), { id: "other-parcels" });
-  const load = queueFactory();
+  const load = queueFactory(client);
   const queue = load();
   queue.enqueue(source.id, { deletes: [1] });
   const remaining = queue.enqueue(other.id, { deletes: [2] });
@@ -338,7 +338,7 @@ it.each([layerUrl, "https://example.org/wfs/parcels"])(
     );
     await using client = createHonua({ fetch });
     const source = await client.open(url);
-    const load = queueFactory();
+    const load = queueFactory(client);
     const batch = load().enqueue(source.id, { adds: [feature(1)] });
     await expect(load().flush(source)).rejects.toMatchObject({ code: "honua.edit.indeterminate", retryable: false });
     expect(load().pending()).toEqual([{ ...batch, needsReconciliation: true }]);
@@ -379,7 +379,7 @@ it.each([
   const fetch = vi.fn(async () => new Response(body));
   await using client = createHonua({ fetch });
   const source = await client.open("https://example.org/wfs/parcels");
-  const load = queueFactory();
+  const load = queueFactory(client);
   const batch = load().enqueue(source.id, { adds: [feature(1), feature(2)] });
   await expect(load().flush(source, { rollbackOnFailure })).rejects.toThrow("Reconcile");
   expect(load().pending()).toEqual([{ ...batch, needsReconciliation: true }]);

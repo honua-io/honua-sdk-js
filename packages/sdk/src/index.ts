@@ -18,7 +18,7 @@ export {
 } from "./errors.js";
 export { createEventBus, createSubscription } from "./events.js";
 export { compileFilter, evaluateFilter, filter } from "./filter.js";
-export { REDACTED_HEADERS, escapeHtml, redactHeaders, redactUrl } from "./redaction.js";
+export { escapeHtml, redactHeaders, redactUrl } from "./redaction.js";
 
 export type {
   EditResult,

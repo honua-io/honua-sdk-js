@@ -151,7 +151,7 @@ it("keeps offline batches tied to the service and requires reconciliation after 
   ];
   const fetch = vi.fn().mockResolvedValueOnce(Response.json({ deleteResults: replies }));
   await using client = createHonua({ baseUrl, fetch });
-  const queue = createOfflineQueue({ storage: null });
+  const queue = createOfflineQueue(client, { user: "ana", storage: null });
   const source = await client.open(layerUrl);
   queue.enqueue(source.id, { deletes: [1, 2, 3] });
   await expect(queue.flush(() => client.layer(roads, index))).rejects.toThrow(/mismatch/);

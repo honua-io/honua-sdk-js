@@ -1,5 +1,6 @@
 import { createHonua, escapeHtml } from "@honua/sdk";
-import type { FilterExpr, HonuaClient, VisualizationPreset } from "@honua/sdk";
+import type { FilterExpr, HonuaClient } from "@honua/sdk";
+import { isBuiltInBasemap, readSharedPreset } from "@honua/sdk/cartography";
 import type { QueryFeature } from "@honua/sdk/query";
 import { isTruthyAttr, openRing, parseLoadMode } from "../cartography.js";
 import { isStoredId } from "../context-aggregation.js";
@@ -16,6 +17,7 @@ import { paintHtml } from "../paint.js";
 import { ensureHonuaTheme } from "../theme.js";
 import type { CameraState, ExplorationSnapshot, InteractionRule, RegisteredSourceInput } from "../types.js";
 import { BaseHTMLElement } from "./base.js";
+import { parseBasemapPresets } from "./basemap-switcher.js";
 
 function parseSourceLocator(endpoint: string | null, src: string): string | { service: string; layer: string } {
   if (!endpoint || /^(?:https?:\/\/|\.?\/)/i.test(src)) return src;
@@ -235,6 +237,38 @@ export class HonuaExplorationElement extends BaseHTMLElement {
     return `<iframe src="${escapeHtml(url)}" width="100%" height="600" style="border:0" loading="lazy" allowfullscreen></iframe>`;
   }
 
+  /** The application keeps its base filter and its pinned filters, whatever a link says. */
+  #isLinkFilter(ownerId: unknown): boolean {
+    if (!ownerId || typeof ownerId !== "string" || ownerId === "base") return false;
+    return !this.#context.getSnapshot().filterClauses[ownerId]?.pinned;
+  }
+
+  /** Whether the page names this basemap itself, on a map, in a switcher or in a step of a story. */
+  #isOffered(basemap: string): boolean {
+    const elements = (this.getRootNode() as Document).querySelectorAll(
+      "[basemap],[basemap-switcher],honua-basemap-switcher",
+    );
+    const lists = [...elements].flatMap((el) => [
+      el.getAttribute("basemap"),
+      el.getAttribute("value"),
+      ...["presets", "basemap-switcher"].flatMap((name) =>
+        parseBasemapPresets(el.getAttribute(name)).map(({ id }) => id),
+      ),
+    ]);
+    return lists.some((offered) => offered?.trim() === basemap);
+  }
+
+  /** The elements that offer a basemap can still be on their way while the page loads. */
+  #restoreBasemap(basemap?: string): void {
+    if (!basemap) return;
+    if (isBuiltInBasemap(basemap) || this.#isOffered(basemap))
+      this.#context.setBasemap(basemap, { actorId: "url-sync" });
+    else if (document.readyState === "loading")
+      document.addEventListener("DOMContentLoaded", () => this.isConnected && this.#restoreBasemap(basemap), {
+        once: true,
+      });
+  }
+
   #uFlt(params: URLSearchParams, opts: { readonly actorId: string }): void {
     const flt = params.get("filters");
     if (flt) {
@@ -243,12 +277,13 @@ export class HonuaExplorationElement extends BaseHTMLElement {
         if (Array.isArray(arr)) {
           this.#context.clearFilters({ keepBase: true, keepPinned: true, ...opts });
           for (const x of arr)
-            if (x?.ownerId && x.expr) this.#context.setFilter(x.ownerId, x.expr, { ...opts, label: x.label });
+            if (this.#isLinkFilter(x?.ownerId) && x.expr)
+              this.#context.setFilter(x.ownerId, x.expr, { ...opts, label: x.label });
         }
       } catch {}
     }
     const draw = params.get("draw");
-    if (draw) {
+    if (draw && this.#isLinkFilter("draw")) {
       const pts = draw
         .split(";")
         .map((s) => s.split(",").map(Number))
@@ -288,8 +323,7 @@ export class HonuaExplorationElement extends BaseHTMLElement {
     this.#syncingUrl = true;
     const opts = { actorId: "url-sync" };
     try {
-      const bm = params.get("basemap");
-      if (bm) this.#context.setBasemap(bm, opts);
+      this.#restoreBasemap(params.get("basemap")?.trim());
       const q = params.get("search");
       if (q !== null) this.#context.setSearch(q, opts);
       const cam = params.get("cam")?.split(",").map(Number);
@@ -309,8 +343,8 @@ export class HonuaExplorationElement extends BaseHTMLElement {
       const viz = params.get("viz");
       if (viz) {
         try {
-          const parsed = JSON.parse(viz) as VisualizationPreset;
-          if (parsed && typeof parsed.kind === "string") this.#context.setVisualization(parsed, opts);
+          const preset = readSharedPreset(JSON.parse(viz));
+          if (preset) this.#context.setVisualization(preset, opts);
         } catch {}
       }
       this.#uSel(params.get("sel"));
