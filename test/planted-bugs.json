@@ -782,7 +782,7 @@
   {
     "name": "A new row in memory gets the id of a later row in the same batch",
     "file": "packages/sdk/src/feature-source.ts",
-    "search": "    for (const { id } of edits.adds ?? []) ids.reserve(id);\n",
+    "search": "  for (const { id } of adds) ids.reserve(id);\n",
     "replacement": "",
     "test": {
       "file": "packages/sdk/test/memory-source.test.ts",
