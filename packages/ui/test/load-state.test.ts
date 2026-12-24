@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { HonuaNetworkError, type HonuaSource, filter } from "@honua/sdk";
+import { HonuaNetworkError, type HonuaSource, HonuaValidationError, filter } from "@honua/sdk";
 import { RowLoader } from "@honua/sdk/query";
 import { ExplorationContext, defineHonuaElements } from "@honua/ui";
 import type { BBox } from "geojson";
@@ -149,8 +149,23 @@ it("keeps the error of a filter that cannot be asked for, whatever arrives later
 it("offers the dates of the whole layer as dates in the time slider", async () => {
   const dashboard = show('<honua-time-slider field="observed"></honua-time-slider>');
   await dashboard.context.attachSource(openPointLayer(LARGE).source);
-  await vi.waitFor(() => expect(textOf("honua-time-slider")).toContain("2026-01-01T00:00:00.000Z"));
-  expect(textOf("honua-time-slider")).toContain("2026-01-30T00:00:00.000Z");
+  await vi.waitFor(() => expect(textOf("honua-time-slider")).toContain("2026-01-01 → 2026-01-30"));
+});
+
+it("offers whole days for a field with days only, and filters by them", async () => {
+  const { layer, source } = openPointLayer(LARGE);
+  const dashboard = show('<honua-time-slider field="opened"></honua-time-slider>');
+  await dashboard.context.attachSource(source);
+  await vi.waitFor(() => expect(textOf("honua-time-slider")).toContain("2026-02-01 → 2026-02-28"));
+  const slider = document.querySelector<HTMLInputElement>("honua-time-slider [data-time-range]")!;
+  slider.value = "2";
+  slider.dispatchEvent(new Event("input", { bubbles: true }));
+  await settle();
+  const last = "2026-02-07";
+  expect(textOf("honua-time-slider")).toContain(`2026-02-01 → ${last}`);
+  const { error, loadedRows } = dashboard.context.getSnapshot();
+  expect(error).toBeNull();
+  expect(loadedRows?.rowsTotal).toBe(layer.select(({ opened }) => String(opened) <= last).length);
 });
 
 it.each([
@@ -474,4 +489,246 @@ it("shows no date in the time slider when no row has one and the server computes
   const dashboard = show('<honua-time-slider field="observed"></honua-time-slider>');
   await dashboard.context.attachSource(source, { load: "page" });
   await vi.waitFor(() => expect(textOf("honua-time-slider")).toContain("No temporal data"));
+});
+
+it.each([300, LARGE])("finds the same first places in upper or lower case in a layer of %i rows", async (rowCount) => {
+  const { layer, source } = openPointLayer(rowCount);
+  const context = new ExplorationContext();
+  await context.attachSource(source);
+  for (const text of ["mill 77", "MILL 77", "Mill 77"]) {
+    context.setSearch(text);
+    await vi.waitFor(() => expect(context.getSnapshot().refreshing).toBe(false));
+    const expected = layer.select(({ name }) => String(name).toLowerCase().includes("mill 77"));
+    const { error, features } = context.getSnapshot();
+    expect(error).toBeNull();
+    expect(expected.length).toBeGreaterThan(0);
+    expect(features.map(({ id }) => id).sort()).toEqual(expected.map(({ attributes }) => attributes.OBJECTID).sort());
+  }
+});
+
+/** A large layer that never lists its fields, such as one of a WFS. */
+function openUndescribedLayer() {
+  const { layer, source } = openPointLayer(LARGE);
+  const inspect = source.inspect.bind(source);
+  vi.spyOn(source, "inspect").mockImplementation(async () => ({ ...(await inspect()), fields: [] }));
+  const countNamed = (text: string) => layer.select(({ name }) => String(name).includes(text)).length;
+  return { source, countNamed };
+}
+
+it("searches a layer that never lists its fields, also when the search is there before its rows", async () => {
+  const { source, countNamed } = openUndescribedLayer();
+  const context = new ExplorationContext();
+  context.setSearch("mill 77");
+  await context.attachSource(source);
+  expect(context.getSnapshot().error).toBeNull();
+  expect(context.getSnapshot().features).toHaveLength(countNamed("Mill 77"));
+});
+
+it.each(["search", "table"])(
+  "leaves a number that the database computes out of a %s on the server",
+  async (control) => {
+    const { layer, source } = openPointLayer(LARGE);
+    const described = await source.inspect();
+    const fields = [...described.fields, { name: "Shape.STArea()", type: "number" as const }];
+    vi.spyOn(source, "inspect").mockResolvedValue({ ...described, fields });
+    const { context } = show(
+      '<honua-feature-table filterable fields="name,rank,Shape.STArea()"></honua-feature-table>',
+    );
+    await context.attachSource(source);
+    if (control === "search") context.setSearch("7");
+    else {
+      const box = document.querySelector<HTMLInputElement>("honua-feature-table input")!;
+      box.value = "7";
+      box.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    await settle();
+    const total = layer.select(
+      ({ name, rank, amount, OBJECTID }) =>
+        String(name).includes("7") || rank === 7 || (control === "search" && (amount === 7 || OBJECTID === 7)),
+    ).length;
+    await vi.waitFor(() => expect(context.getSnapshot().loadedRows?.rowsTotal).toBe(total));
+    expect(context.getSnapshot().error).toBeNull();
+  },
+);
+
+it("searches a field that has no value in the first rows of a layer that never lists its fields", async () => {
+  const { source } = openUndescribedLayer();
+  const context = new ExplorationContext();
+  await context.attachSource(source);
+  context.setSearch("repaired");
+  await vi.waitFor(() => expect(context.getSnapshot().features).toHaveLength(1));
+});
+
+it.each([300, LARGE])(
+  "finds the rows of a day in %i rows whose server writes moments in milliseconds",
+  async (count) => {
+    const { layer, source } = openPointLayer(count);
+    const context = new ExplorationContext();
+    await context.attachSource(source);
+    context.setSearch("2026-01-05");
+    const isThatDay = ({ observed }: { observed?: unknown }) => observed === Date.UTC(2026, 0, 5);
+    await vi.waitFor(() => expect(context.getSnapshot().features).toHaveLength(count / 30));
+    expect(layer.select(isThatDay)).toHaveLength(count / 30);
+    expect(context.getSnapshot().features.every(({ properties }) => isThatDay(properties))).toBe(true);
+  },
+);
+
+it("searches the other fields when the server refuses to filter by one that looks empty", async () => {
+  const { source, countNamed } = openUndescribedLayer();
+  const query = source.query.bind(source);
+  vi.spyOn(source, "query").mockImplementation(async (asked, options) => {
+    if (asked?.filter?.op === "isNotNull") throw new HonuaValidationError("not a field to filter by");
+    return query(asked, options);
+  });
+  const context = new ExplorationContext();
+  context.setSearch("mill 77");
+  await context.attachSource(source);
+  expect(context.getSnapshot().features).toHaveLength(countNamed("Mill 77"));
+});
+
+it("shows the rows of a search that is typed while the fields of the layer are read", async () => {
+  const { source, countNamed } = openUndescribedLayer();
+  const query = source.query.bind(source);
+  let answerFirst = () => {};
+  const first = new Promise<void>((resolve) => {
+    answerFirst = resolve;
+  });
+  const asked = vi.spyOn(source, "query").mockImplementation(async (wanted, options) => {
+    if (asked.mock.calls.length === 1) await first;
+    else if (wanted?.limit !== 64) await new Promise((done) => setTimeout(done, 200));
+    options?.signal?.throwIfAborted();
+    return query(wanted, options);
+  });
+  const context = new ExplorationContext();
+  void context.attachSource(source);
+  await vi.waitFor(() => expect(asked).toHaveBeenCalledTimes(1));
+  context.setSearch("mill 77");
+  await settle();
+  answerFirst();
+  await vi.waitFor(() => expect(context.getSnapshot().features).toHaveLength(countNamed("Mill 77")));
+});
+
+it("counts the rows of a search that is there before the map says what it shows", async () => {
+  const { source, countNamed } = openUndescribedLayer();
+  const { context } = show(NUMBERS);
+  context.setSearch("mill 77");
+  const giveNoArea = context.expectVisibleArea();
+  await context.attachSource(source);
+  await settle();
+  context.setExtent([-180, -90, 180, 90]);
+  giveNoArea();
+  await vi.waitFor(() => expect(textOf("honua-indicator .honua-kpi-value")).toBe(String(countNamed("Mill 77"))));
+});
+
+it("filters a table by the type that its rows show for a column that the layer does not list", async () => {
+  const { layer, source } = openPointLayer(LARGE);
+  const described = await source.inspect();
+  const fields = described.fields.filter(({ name }) => name !== "rank");
+  vi.spyOn(source, "inspect").mockResolvedValue({ ...described, fields });
+  const { context } = show('<honua-feature-table filterable fields="name,rank"></honua-feature-table>');
+  await context.attachSource(source);
+  const box = document.querySelector<HTMLInputElement>("[data-table-filter-input]")!;
+  box.value = "7777";
+  box.dispatchEvent(new Event("input", { bubbles: true }));
+  const expected = layer.select(({ name }) => String(name).includes("7777")).length;
+  await vi.waitFor(() => expect(context.getSnapshot().features).toHaveLength(expected));
+  expect(context.getSnapshot().error).toBeNull();
+});
+
+it("tells why the rows cannot be read when a search is there before them", async () => {
+  const { source } = openUndescribedLayer();
+  vi.spyOn(source, "query").mockRejectedValue(new HonuaNetworkError("connection lost"));
+  const context = new ExplorationContext();
+  context.setSearch("mill");
+  await context.attachSource(source);
+  expect(context.getSnapshot().error).toBe("connection lost");
+});
+
+it("finds a value that only a later row has, or that is of another kind there", () => {
+  const point = { type: "Point" as const, coordinates: [0, 0] };
+  const row = (id: string, properties: object) => ({ type: "Feature" as const, id, geometry: point, properties });
+  const context = new ExplorationContext();
+  context.setFeatures([row("a", { unit: 12, note: null })]);
+  context.upsertFeature(row("b", { unit: "12A", note: "urgent" }));
+  const idsWith = (text: string) => {
+    context.setSearch(text);
+    return context.getSnapshot().features.map(({ id }) => id);
+  };
+  expect(idsWith("urgent")).toEqual(["b"]);
+  expect(idsWith("12a")).toEqual(["b"]);
+  expect(idsWith("12")).toEqual(["a", "b"]);
+});
+
+/** Show a control beside three rows whose codes a number cannot tell apart. */
+async function showLongCodes(html: string) {
+  const { context } = show(html);
+  const row = (id: string) => ({ type: "Feature" as const, id, geometry: null, properties: { code: id } });
+  const rows = ["9007199254740992", "9007199254740993", "9007199254740994"].map(row);
+  context.setFeatures(rows, { fields: [{ name: "code", type: "number" }] });
+  await settle();
+  return context;
+}
+
+it.each([
+  ["=9007199254740993", ["9007199254740993"]],
+  ["9007199254740993", ["9007199254740993"]],
+  [">9007199254740993", ["9007199254740994"]],
+  ["<=9007199254740993", ["9007199254740992", "9007199254740993"]],
+])(
+  "compares a table column with a whole number that is too long for a number, digit by digit: %s",
+  async (typed, ids) => {
+    const context = await showLongCodes("<honua-feature-table filterable></honua-feature-table>");
+    document.querySelector<HTMLSelectElement>("honua-feature-table select")!.value = "code";
+    const box = document.querySelector<HTMLInputElement>("honua-feature-table input")!;
+    box.value = typed;
+    box.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(context.getSnapshot().features.map(({ id }) => id)).toEqual(ids);
+  },
+);
+
+it("filters by a whole number that is too long for a number, digit by digit", async () => {
+  const context = await showLongCodes('<honua-filter-builder fields="code"></honua-filter-builder>');
+  const part = (name: string) => document.querySelector<HTMLInputElement>(`[data-fb-${name}]`)!;
+  part("field").value = "code";
+  part("op").value = "eq";
+  part("value").value = "9007199254740993";
+  part("apply").click();
+  expect(context.getSnapshot().features.map(({ id }) => id)).toEqual(["9007199254740993"]);
+});
+
+it("keeps the fields of a layer that never lists them when a table filter leaves no rows", async () => {
+  const { source, countNamed } = openUndescribedLayer();
+  const { context } = show("<honua-feature-table filterable></honua-feature-table>");
+  await context.attachSource(source);
+  const box = document.querySelector<HTMLInputElement>("[data-table-filter-input]")!;
+  for (const [text, count] of [
+    ["zzz", 0],
+    ["mill 77", countNamed("Mill 77")],
+  ] as const) {
+    box.value = text;
+    box.dispatchEvent(new Event("input", { bubbles: true }));
+    await vi.waitFor(() => expect(context.getSnapshot().features).toHaveLength(count));
+    expect(context.getSnapshot().error).toBeNull();
+  }
+});
+
+it("offers to clear a refused filter in the place of the control that the error replaces", async () => {
+  const { source } = openPointLayer(LARGE);
+  const { context } = show('<honua-chart type="bar" group-by="zone"></honua-chart>');
+  await context.attachSource(source);
+  expect(document.querySelector("[data-undo]")).toBeNull();
+  context.setFilter("honua-chart", filter.like("rank", "%5%"));
+  await vi.waitFor(() => expect(textOf("honua-chart .honua-error")).not.toBe(""));
+  document.querySelector<HTMLButtonElement>("honua-chart [data-undo]")!.click();
+  await vi.waitFor(() => expect(context.getSnapshot().error).toBeNull());
+  await vi.waitFor(() => expect(document.querySelector("honua-chart .honua-error")).toBeNull());
+  expect(context.getSnapshot().filterClauses).toEqual({});
+});
+
+it("tells the view of a map that was turned within the same area", () => {
+  const context = new ExplorationContext();
+  const view = { center: [0, 0], zoom: 3, pitch: 0 } as const;
+  context.setExtent([-1, -1, 1, 1], "map", { ...view, bearing: 0 });
+  context.setExtent([-1, -1, 1, 1], "map", { ...view, bearing: 180 });
+  expect(context.getSnapshot().viewport?.bearing).toBe(180);
 });

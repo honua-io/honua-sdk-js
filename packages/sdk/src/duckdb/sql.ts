@@ -153,6 +153,8 @@ export function compileFilterToSql(expr: FilterExpr): string {
     }
     case "like":
       return `${quoteIdent(expr.field)} LIKE ${quoteSqlLiteral(expr.value)}`;
+    case "containsText":
+      return `contains(lower(CAST(${quoteIdent(expr.field)} AS VARCHAR)), lower(${quoteSqlLiteral(expr.value)}))`;
     case "in":
       return compileInExpr(quoteIdent(expr.field), expr.values);
     case "between":
@@ -194,8 +196,7 @@ function compileSearch(text: string, geomConfig?: DuckDbGeometryConfig, sourceId
   if (!geomConfig?.searchFields?.length) {
     throw new HonuaCapabilityNotSupportedError("searchText (configure searchFields for DuckDB)", "duckdb", sourceId);
   }
-  const pattern = quoteSqlLiteral(`%${text}%`);
-  const parts = geomConfig.searchFields.map((f) => `CAST(${quoteIdent(f)} AS VARCHAR) ILIKE ${pattern}`);
+  const parts = geomConfig.searchFields.map((field) => compileFilterToSql({ op: "containsText", field, value: text }));
   return parts.length === 1 ? parts[0] : `(${parts.join(" OR ")})`;
 }
 

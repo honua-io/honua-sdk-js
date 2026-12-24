@@ -82,6 +82,10 @@ it.each([
     `<PropertyIsLike wildCard="%" singleChar="_" escapeChar="\\" matchCase="true">${lanes}<Literal>a\\\\b%</Literal></PropertyIsLike>`,
   ],
   [
+    filter.containsText("lanes", "a\\b%_"),
+    `<PropertyIsLike wildCard="%" singleChar="_" escapeChar="\\" matchCase="false">${lanes}<Literal>%a\\\\b\\%\\_%</Literal></PropertyIsLike>`,
+  ],
+  [
     filter.eq("lanes", "<A & 'B'>\r"),
     `<PropertyIsEqualTo>${lanes}<Literal>&lt;A &amp; &#39;B&#39;&gt;&#13;</Literal></PropertyIsEqualTo>`,
   ],

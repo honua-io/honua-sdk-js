@@ -1,5 +1,6 @@
 import { escapeHtml, filter } from "@honua/sdk";
 import type { FilterExpr, SourceField } from "@honua/sdk";
+import { fieldsOnServer, inferFields, searchFilter, typedNumber } from "@honua/sdk/cartography";
 import type { QueryFeature } from "@honua/sdk/query";
 import { isTruthyAttr } from "../cartography.js";
 import { getFeatureId } from "../context.js";
@@ -41,23 +42,12 @@ type RenderArgs = readonly [
 
 const COMPARISONS = { "=": "eq", "<": "lt", "<=": "lte", ">": "gt", ">=": "gte" } as const;
 
-function buildTableFilterExpr(
-  query: string,
-  col: string,
-  meta: readonly [readonly string[], ReadonlyMap<string, SourceField>],
-): FilterExpr | null {
-  const t = query.trim();
-  if (!t) return null;
-  const like = (c: string) => filter.like(c, `%${t}%`);
-  if (col) {
-    const isNumber = meta[1].has(col);
-    const [, sign = isNumber ? "=" : "", text = t] = /^([<>]=?|=)\s*(-?\d.*)$/.exec(t) ?? [];
-    const compare = COMPARISONS[sign as keyof typeof COMPARISONS];
-    if (!compare || (isNumber && Number.isNaN(+text))) return like(col);
-    return filter[compare](col, isNumber ? +text : text);
-  }
-  const c = meta[0].map(like);
-  return c.length > 1 ? filter.or(...c) : (c[0] ?? null);
+function buildTableFilterExpr(query: string, column: string, fields: readonly SourceField[]): FilterExpr | null {
+  const [, sign = "", text = ""] = /^([<>]=?|=)\s*(-?\d.*)$/.exec(query.trim()) ?? [];
+  const isNumber = fields.some(({ name, type }) => name === column && type === "number");
+  const value = isNumber ? typedNumber(text) : text;
+  if (!column || !sign || value === null) return searchFilter(query, fields);
+  return filter[COMPARISONS[sign as keyof typeof COMPARISONS]](column, value);
 }
 
 function sortRows(rows: readonly QueryFeature[], field: string | null, dir: "asc" | "desc"): readonly QueryFeature[] {
@@ -130,15 +120,25 @@ export class HonuaFeatureTableElement extends HonuaBaseElement {
     super.attributeChangedCallback(name, oldValue, newValue);
   }
 
+  #readSort(): void {
+    if (this.#userSorted) return;
+    this.#sortField = this.ga("sort-by")?.trim() || null;
+    this.#sortDir = this.ga("sort-dir")?.trim().toLowerCase() === "desc" ? "desc" : "asc";
+  }
+
+  /** Another widget can clear the filter, so the box empties with it. */
+  #syncFilterBox(snapshot: ExplorationSnapshot): void {
+    const [, , , box, clearButton] = this.#dom ?? [];
+    if (box?.value && !snapshot.filterClauses["table-filter"]) box.value = "";
+    if (clearButton) clearButton.hidden = !box?.value;
+  }
+
   protected override render(snapshot: ExplorationSnapshot): void {
-    if (!this.#userSorted) {
-      this.#sortField = this.ga("sort-by")?.trim() || null;
-      this.#sortDir = this.ga("sort-dir")?.trim().toLowerCase() === "desc" ? "desc" : "asc";
-    }
+    this.#readSort();
     const label = this.ga("label") ?? "Features";
     const loadBody = this.loadBody(snapshot);
-    if (loadBody) {
-      this.#stopVirtual();
+    if (loadBody) this.#stopVirtual();
+    if (snapshot.loading) {
       this.#dom = null;
       this.innerHTML = panelHtml(escapeHtml(label), loadBody, "", "honua-chart-body");
       return;
@@ -146,9 +146,13 @@ export class HonuaFeatureTableElement extends HonuaBaseElement {
     const filterable = isTruthyAttr(this, "filterable") && this.canPublish("filters");
     const active = this.vis(snapshot);
     const [cols, numeric] = [this.#getCols(snapshot), this.#numFields(snapshot)];
-    if (this.#dom?.[3]?.value && !snapshot.filterClauses["table-filter"]) this.#dom[3].value = "";
     this.#ensureShell([label, cols, filterable, snapshot.capabilities.filter]);
-    if (this.#dom?.[4]) this.#dom[4].hidden = !this.#dom[3]?.value;
+    this.#syncFilterBox(snapshot);
+    if (loadBody) {
+      this.paint("", this.#dom![0]!);
+      this.paint(loadBody, this.#dom![1]!);
+      return;
+    }
     const ps = Math.floor(this.gn("page-size") ?? 0);
     const isPaged = ps > 0 && !isTruthyAttr(this, "virtual");
     const args: RenderArgs = [
@@ -340,7 +344,13 @@ export class HonuaFeatureTableElement extends HonuaBaseElement {
       const col = colEl.value;
       const val = inEl.value;
       this.#page = 0;
-      const expr = buildTableFilterExpr(val, col, [this.#getCols(snap), this.#numFields(snap)]);
+      const cols = col ? [col] : this.#getCols(snap);
+      const isListed = cols.every((name) => snap.fields.some((field) => field.name === name));
+      const known = isListed ? snap.fields : [...snap.fields, ...inferFields(snap.allFeatures)];
+      const fields = cols.map(
+        (name) => known.find((field) => field.name === name) ?? { name, type: "unknown" as const },
+      );
+      const expr = buildTableFilterExpr(val, col, this.cx.readsStatistics ? fieldsOnServer(fields) : fields);
       this.cx.setFilter("table-filter", expr, {
         ...this.ao,
         label: expr ? `${col ? formatLabel(col) : "Table"}: ${val.trim()}` : undefined,

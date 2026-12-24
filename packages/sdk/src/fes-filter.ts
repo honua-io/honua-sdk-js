@@ -56,10 +56,14 @@ function join(name: "And" | "Or", conditions: readonly Condition[]): Condition {
 const negate = (condition: Condition): Condition =>
   typeof condition === "string" ? element("Not", condition) : !condition;
 
+/** A condition on a text in which `%`, `_` and a backslash have the meaning that they have in SQL. */
+function isLike(field: string, pattern: FilterValue, matchCase: "true" | "false"): string {
+  const signs = ` wildCard="%" singleChar="_" escapeChar="\\" matchCase="${matchCase}"`;
+  return element("PropertyIsLike", reference(field) + literal(pattern), signs);
+}
+
 function like(field: string, pattern: FilterValue): string {
-  const text = pattern === null ? pattern : String(pattern).replaceAll("\\", "\\\\");
-  const signs = ' wildCard="%" singleChar="_" escapeChar="\\" matchCase="true"';
-  return element("PropertyIsLike", reference(field) + literal(text), signs);
+  return isLike(field, pattern === null ? pattern : String(pattern).replaceAll("\\", "\\\\"), "true");
 }
 
 function between(field: string, min: FilterValue, max: FilterValue): string {
@@ -88,6 +92,8 @@ function compile(expr: FilterExpr): Condition {
       return between(expr.field, expr.min, expr.max);
     case "like":
       return like(expr.field, expr.value);
+    case "containsText":
+      return isLike(expr.field, `%${expr.value.replace(/[\\%_]/g, "\\$&")}%`, "false");
     case "eq":
       return expr.value === null ? isNull(expr.field) : compare("eq", expr.field, expr.value);
     case "neq":

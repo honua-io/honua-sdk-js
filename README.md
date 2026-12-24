@@ -8,7 +8,7 @@
 Honua JS SDK v1 is a lean, Apache-2.0 TypeScript monorepo built around two composable packages:
 
 - **[`@honua/sdk`](./packages/sdk/package.json)** (`<= 25 KB gz` root) — Protocol-neutral geospatial client (`createHonua`) for OGC API Features, WFS / WFS-T 2.0, GeoServices REST, OData v4, STAC v1.1, GeoParquet v1/v2 (HTTP Range + row-group bbox pruning), PMTiles, COG (`registerCogProtocol`), FlatGeobuf, Zarr, and native `fetch` gRPC-Web, plus one-call `honua.mount()`, live geofenced streams, receipt-based `applyEdits`, and focused tree-shakeable subpaths.
-- **[`@honua/ui`](./packages/ui/package.json)** (`<= 49 KB gz` root) — 18 framework-free `<honua-*>` Web Components (3D `terrain`/`sky` + `registerCustomLayers()`, time-series & COG raster BI widgets, pluggable `WidgetAggregationProvider`, place search through a client, nested TOC groups, raster/vector-tile curtain swipe) backed by one reactive `ExplorationContext` store, React 18/19 hooks & built-in JSX types (`@honua/ui/react`), and an opt-in spatial editor (`@honua/ui/editor`) tree-shaken out of the root bundle.
+- **[`@honua/ui`](./packages/ui/package.json)** (`<= 51 KB gz` root) — 18 framework-free `<honua-*>` Web Components (3D `terrain`/`sky` + `registerCustomLayers()`, time-series & COG raster BI widgets, pluggable `WidgetAggregationProvider`, place search through a client, nested TOC groups, raster/vector-tile curtain swipe) backed by one reactive `ExplorationContext` store, React 18/19 hooks & built-in JSX types (`@honua/ui/react`), and an opt-in spatial editor (`@honua/ui/editor`) tree-shaken out of the root bundle.
 
 ---
 
@@ -315,8 +315,8 @@ All 18 built-in custom elements register automatically when importing `@honua/ui
 CI enforces strict gzip budgets via `npm run verify:bundles` (see [`docs/bundle-sizes.md`](./docs/bundle-sizes.md)):
 
 - `@honua/sdk` root: `<= 25 KB gz`
-- `@honua/ui` root: `<= 49 KB gz`
-- Combined `@honua/sdk + @honua/ui` own code: `<= 92 KB gz`
+- `@honua/ui` root: `<= 51 KB gz`
+- Combined `@honua/sdk + @honua/ui` own code: `<= 95 KB gz`
 - `@honua/ui/editor` opt-in subpath: tree-shaken out of `@honua/ui` root
 
 ---

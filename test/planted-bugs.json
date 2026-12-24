@@ -392,8 +392,8 @@
   {
     "name": "Alternatives in a filter lose their parentheses",
     "file": "packages/sdk/src/filter.ts",
-    "search": "`(${expr.exprs.map((e) => compileFilter(e, dialect)).join(\" OR \")})`",
-    "replacement": "expr.exprs.map((e) => compileFilter(e, dialect)).join(\" OR \")",
+    "search": "`(${exprs.map((one) => compileFilter(one, dialect)).join(op === \"and\" ? \" AND \" : \" OR \")})`",
+    "replacement": "exprs.map((one) => compileFilter(one, dialect)).join(op === \"and\" ? \" AND \" : \" OR \")",
     "test": {
       "file": "packages/sdk/test/filter.test.ts",
       "name": "compiles 'an OR group inside AND' for each protocol"
@@ -1522,8 +1522,8 @@
   {
     "name": "A value in a filter does not get the type of its field",
     "file": "packages/sdk/src/cartography/filter-preset.ts",
-    "search": "const type = fields.find(({ name }) => name === field)?.type;",
-    "replacement": "const type = fields.find(({ name }) => name === `${field}?`)?.type;",
+    "search": "const known = fields.find(({ name }) => name === field);",
+    "replacement": "const known = fields.find(({ name }) => name === `${field}?`);",
     "test": {
       "file": "packages/sdk/test/declarative-filter.test.ts",
       "name": "a declarative filter gives a value the type of its field"
@@ -1532,8 +1532,8 @@
   {
     "name": "A table compares a text column with a number",
     "file": "packages/ui/src/elements/table.ts",
-    "search": "return filter[compare](col, isNumber ? +text : text);",
-    "replacement": "return filter[compare](col, +text);",
+    "search": "const value = isNumber ? typedNumber(text) : text;",
+    "replacement": "const value = isNumber || text ? typedNumber(text) : text;",
     "test": {
       "file": "packages/ui/test/browser/widget-filters.browser.ts",
       "name": "filters a table by a comparison with the code that the user types"
@@ -2137,6 +2137,476 @@
     "test": {
       "file": "packages/ui/test/browser/filters.browser.ts",
       "name": "moves the end of a range chart by a hundredth of its range with an arrow key"
+    }
+  },
+  {
+    "name": "A search on the server tells upper from lower case",
+    "file": "packages/sdk/src/filter.ts",
+    "search": "`LOWER(${column}) LIKE LOWER(${sqlLiteral(`%${text}%`)})`",
+    "replacement": "`${column} LIKE ${sqlLiteral(`%${text}%`)}`",
+    "test": {
+      "file": "packages/ui/test/load-state.test.ts",
+      "name": "finds the same first places in upper or lower case in a layer of 12000 rows"
+    }
+  },
+  {
+    "name": "A search takes a percent sign for any text",
+    "file": "packages/sdk/src/filter.ts",
+    "search": "text.replace(/[\\\\%_]/g, \"\\\\$&\")",
+    "replacement": "text",
+    "test": {
+      "file": "packages/sdk/test/filter.test.ts",
+      "name": "compiles 'the signs of LIKE' for each protocol"
+    }
+  },
+  {
+    "name": "A search in the browser finds a number by a part of it",
+    "file": "packages/sdk/src/text-search.ts",
+    "search": "if (type === \"string\") return",
+    "replacement": "if (type === \"string\" || type === \"number\") return",
+    "test": {
+      "file": "packages/sdk/test/text-search.test.ts",
+      "name": "searches every field for  5  with a condition that fits its type"
+    }
+  },
+  {
+    "name": "The notes of an OData server about a value become fields",
+    "file": "packages/sdk/src/odata/codec.ts",
+    "search": "!k.includes(\"@odata.\")",
+    "replacement": "!k.startsWith(\"@odata.\")",
+    "test": {
+      "file": "packages/sdk/test/analytics-and-transports.test.ts",
+      "name": "compiles OData v4 LIKE predicates faithfully and queries collections"
+    }
+  },
+  {
+    "name": "The first value of a field decides what a search finds in it",
+    "file": "packages/sdk/src/infer-fields.ts",
+    "search": "return [known, type].every(",
+    "replacement": "return known === \"number\" ? known : [known, type].every(",
+    "test": {
+      "file": "packages/sdk/test/text-search.test.ts",
+      "name": "finds 12a in rows of which only some show the kind of the field"
+    }
+  },
+  {
+    "name": "A search for a day that does not exist finds another",
+    "file": "packages/sdk/src/text-search.ts",
+    "search": "  if (day && new Date(start).getUTCDate() !== day) return null;\n",
+    "replacement": "",
+    "test": {
+      "file": "packages/sdk/test/text-search.test.ts",
+      "name": "searches every field for 2024-02-31 with a condition that fits its type"
+    }
+  },
+  {
+    "name": "A layer that does not list its fields cannot be searched",
+    "file": "packages/ui/src/layer-feed.ts",
+    "search": "if (this.#fields.length) return;",
+    "replacement": "if (!this.#fields.length) return;",
+    "test": {
+      "file": "packages/ui/test/load-state.test.ts",
+      "name": "searches a layer that never lists its fields, also when the search is there before its rows"
+    }
+  },
+  {
+    "name": "A search passes over a field without a value in the first rows",
+    "file": "packages/sdk/src/query/sample-fields.ts",
+    "search": "...(await readFilled(emptyIn(rows, names)))]);",
+    "replacement": "]);",
+    "test": {
+      "file": "packages/ui/test/load-state.test.ts",
+      "name": "searches a field that has no value in the first rows of a layer that never lists its fields"
+    }
+  },
+  {
+    "name": "A search says that a layer has no fields when it cannot be read",
+    "file": "packages/ui/src/layer-feed.ts",
+    "search": "throw this.#unsampled ?? new Error(\"This Layer has no fields to search\");",
+    "replacement": "throw new Error(\"This Layer has no fields to search\");",
+    "test": {
+      "file": "packages/ui/test/load-state.test.ts",
+      "name": "tells why the rows cannot be read when a search is there before them"
+    }
+  },
+  {
+    "name": "A search in the named fields of a provider asks for a part of a number",
+    "file": "packages/sdk/src/analytics/provider.ts",
+    "search": "type: typeOf(name) ?? \"string\"",
+    "replacement": "type: \"string\" as const",
+    "test": {
+      "file": "packages/sdk/test/source-aggregation-provider.test.ts",
+      "name": "searches the named fields of a layer that lists them by type"
+    }
+  },
+  {
+    "name": "A provider takes the fields that a layer does not list for text",
+    "file": "packages/sdk/src/analytics/provider.ts",
+    "search": "listed.length ? listed : sampleFields(source)",
+    "replacement": "listed",
+    "test": {
+      "file": "packages/sdk/test/source-aggregation-provider.test.ts",
+      "name": "searches the named fields of a layer that does not list them by type"
+    }
+  },
+  {
+    "name": "One field that a server does not filter by stops every search",
+    "file": "packages/sdk/src/query/sample-fields.ts",
+    "search": "names.length > 1 ? [names.slice(0, half), names.slice(half)] : []",
+    "replacement": "[]",
+    "test": {
+      "file": "packages/sdk/test/sample-fields.test.ts",
+      "name": "finds the other fields when the server refuses to filter by one"
+    }
+  },
+  {
+    "name": "The totals of a search stay unread until the map says what it shows",
+    "file": "packages/ui/src/layer-feed.ts",
+    "search": "      if (mode !== \"all\") await this.#knowFields();\n",
+    "replacement": "      if (reader.readScope().visibleArea) await this.#knowFields();\n",
+    "test": {
+      "file": "packages/ui/test/load-state.test.ts",
+      "name": "counts the rows of a search that is there before the map says what it shows"
+    }
+  },
+  {
+    "name": "A search does not look at what only a later row has",
+    "file": "packages/ui/src/context.ts",
+    "search": "    if (!this.#areFieldsListed) this.#fields = inferFields([feature], this.#fields);\n",
+    "replacement": "    if (!this.#fields.length) this.#fields = inferFields(this.#allFeatures);\n",
+    "test": {
+      "file": "packages/ui/test/load-state.test.ts",
+      "name": "finds a value that only a later row has, or that is of another kind there"
+    }
+  },
+  {
+    "name": "The address keeps the view that the page started with",
+    "file": "packages/ui/src/elements/exploration.ts",
+    "search": "snap.viewport ?? snap.camera ?? {}",
+    "replacement": "snap.camera ?? {}",
+    "test": {
+      "file": "packages/ui/test/browser/map.browser.ts",
+      "name": "saves in an address with a view where the user moved the map, and opens there again"
+    }
+  },
+  {
+    "name": "The address misses a turn of the map within the same area",
+    "file": "packages/ui/src/context.ts",
+    "search": "(!isTurned && bboxesEqual(this.#extent, bbox))",
+    "replacement": "bboxesEqual(this.#extent, bbox)",
+    "test": {
+      "file": "packages/ui/test/load-state.test.ts",
+      "name": "tells the view of a map that was turned within the same area"
+    }
+  },
+  {
+    "name": "A map without WebGL puts another zoom in the address",
+    "file": "packages/ui/src/elements/map.ts",
+    "search": "const zoom = zoomOfDrawnBox(box);",
+    "replacement": "const zoom = 10;",
+    "test": {
+      "file": "packages/ui/test/lifecycle.test.ts",
+      "name": "keeps the view of a link in the address of a map without WebGL, and follows its buttons"
+    }
+  },
+  {
+    "name": "The table filter asks a server for a part of a number",
+    "file": "packages/ui/src/elements/table.ts",
+    "search": "return searchFilter(query, fields);",
+    "replacement": "return searchFilter(query, fields.map(({ name }) => ({ name, type: \"string\" })));",
+    "test": {
+      "file": "packages/ui/test/browser/filters.browser.ts",
+      "name": "filters a table of 12,000 rows by a text in any column, with numbers and dates among them"
+    }
+  },
+  {
+    "name": "An error replaces the filter box of the table",
+    "file": "packages/ui/src/elements/table.ts",
+    "search": "if (snapshot.loading) {",
+    "replacement": "if (loadBody) {",
+    "test": {
+      "file": "packages/ui/test/browser/filters.browser.ts",
+      "name": "keeps the filter box of a table when the server refuses its filter, so that it can be emptied"
+    }
+  },
+  {
+    "name": "An error offers no way to clear the filter that caused it",
+    "file": "packages/ui/src/elements/base.ts",
+    "search": "errorHtml(error ?? fallbackError) + this.#undoHtml(snapshot)",
+    "replacement": "errorHtml(error ?? fallbackError)",
+    "test": {
+      "file": "packages/ui/test/load-state.test.ts",
+      "name": "offers to clear a refused filter in the place of the control that the error replaces"
+    }
+  },
+  {
+    "name": "A filter that leaves no rows makes the table forget its fields",
+    "file": "packages/ui/src/context.ts",
+    "search": "this.#applyFeatures(features, fields, label);",
+    "replacement": "this.#applyFeatures(features, undefined, label);",
+    "test": {
+      "file": "packages/ui/test/load-state.test.ts",
+      "name": "keeps the fields of a layer that never lists them when a table filter leaves no rows"
+    }
+  },
+  {
+    "name": "A table filter takes a column that the layer does not list for text",
+    "file": "packages/ui/src/elements/table.ts",
+    "search": "[...snap.fields, ...inferFields(snap.allFeatures)];",
+    "replacement": "[...snap.fields, { name: \"rank\", type: \"string\" } as const];",
+    "test": {
+      "file": "packages/ui/test/load-state.test.ts",
+      "name": "filters a table by the type that its rows show for a column that the layer does not list"
+    }
+  },
+  {
+    "name": "The address goes back to an earlier view when the page or a link sets one",
+    "file": "packages/ui/src/context.ts",
+    "search": "    if (camera) this.#state.viewport = null;\n",
+    "replacement": "",
+    "test": {
+      "file": "packages/ui/test/lifecycle.test.ts",
+      "name": "saves the camera that the page sets after the user moved a map that says no more"
+    }
+  },
+  {
+    "name": "A search asks the server for a text in a list",
+    "file": "packages/sdk/src/text-search.ts",
+    "search": "fields.filter(({ type }) => !/^(?:unknown|json|geometry)$/.test(type));",
+    "replacement": "fields\n    .filter(({ type }) => !/^(?:unknown|geometry)$/.test(type))\n    .map((field): SourceField => (field.type === \"json\" ? { ...field, type: \"string\" } : field));",
+    "test": {
+      "file": "packages/sdk/test/text-search.test.ts",
+      "name": "leaves lists and objects out in the browser too, where a server could not search them"
+    }
+  },
+  {
+    "name": "The filter builder rounds a long whole number",
+    "file": "packages/ui/src/elements/controls.ts",
+    "search": "(typedNumber(raw) ?? raw)",
+    "replacement": "Number(raw)",
+    "test": {
+      "file": "packages/ui/test/load-state.test.ts",
+      "name": "filters by a whole number that is too long for a number, digit by digit"
+    }
+  },
+  {
+    "name": "A comparison in a table rounds a long whole number",
+    "file": "packages/ui/src/elements/table.ts",
+    "search": "isNumber ? typedNumber(text) : text",
+    "replacement": "isNumber ? Number(text) : text",
+    "test": {
+      "file": "packages/ui/test/load-state.test.ts",
+      "name": "compares a table column with a whole number that is too long for a number, digit by digit: =9007199254740993"
+    }
+  },
+  {
+    "name": "A search rounds a long whole number",
+    "file": "packages/sdk/src/text-search.ts",
+    "search": "!Number.isSafeInteger(value) ? text.replace(\"+\", \"\") : value",
+    "replacement": "!Number.isSafeInteger(value) ? value : value",
+    "test": {
+      "file": "packages/sdk/test/text-search.test.ts",
+      "name": "keeps every digit of a long whole number"
+    }
+  },
+  {
+    "name": "A search asks a field of days for a moment",
+    "file": "packages/sdk/src/text-search.ts",
+    "search": "filter.gte(field, dayText(start)!)",
+    "replacement": "filter.gte(field, new Date(start).toISOString())",
+    "test": {
+      "file": "packages/sdk/test/text-search.test.ts",
+      "name": "searches every field for 2024-02 with a condition that fits its type"
+    }
+  },
+  {
+    "name": "A declarative filter rounds a long whole number",
+    "file": "packages/sdk/src/cartography/filter-preset.ts",
+    "search": "type === \"number\" ? typedNumber(value.trim()) : null",
+    "replacement": "type === \"number\" ? Number(value.trim()) : null",
+    "test": {
+      "file": "packages/sdk/test/declarative-filter.test.ts",
+      "name": "a declarative filter keeps every digit of a long whole number in a number field"
+    }
+  },
+  {
+    "name": "One long whole number makes a number field a text field",
+    "file": "packages/sdk/src/infer-fields.ts",
+    "search": "one === \"number\" || one === \"digits\"",
+    "replacement": "one === \"number\"",
+    "test": {
+      "file": "packages/sdk/test/text-search.test.ts",
+      "name": "takes a field with some whole numbers that are too long for a number for a number field"
+    }
+  },
+  {
+    "name": "A search over WFS tells upper from lower case",
+    "file": "packages/sdk/src/fes-filter.ts",
+    "search": "%`, \"false\");",
+    "replacement": "%`, \"true\");",
+    "test": {
+      "file": "packages/sdk/test/wfs-filters.test.ts",
+      "name": "writes {\"op\":\"containsText\",\"field\":\"lanes\",\"value\":\"a\\\\b%_\"} in the filter language of the standard"
+    }
+  },
+  {
+    "name": "A search on the server names a number that the database computes",
+    "file": "packages/ui/src/layer-feed.ts",
+    "search": "searchFilter(text, fieldsOnServer(this.#fields))",
+    "replacement": "searchFilter(text, this.#fields)",
+    "test": {
+      "file": "packages/ui/test/load-state.test.ts",
+      "name": "leaves a number that the database computes out of a search on the server"
+    }
+  },
+  {
+    "name": "A table filter on the server names a number that the database computes",
+    "file": "packages/ui/src/elements/table.ts",
+    "search": "this.cx.readsStatistics ? fieldsOnServer(fields) : fields",
+    "replacement": "fields",
+    "test": {
+      "file": "packages/ui/test/load-state.test.ts",
+      "name": "leaves a number that the database computes out of a table on the server"
+    }
+  },
+  {
+    "name": "A provider leaves a named field of an unknown type out of a search",
+    "file": "packages/sdk/src/analytics/provider.ts",
+    "search": "name === wanted && type !== \"unknown\")?.type",
+    "replacement": "name === wanted && type)?.type",
+    "test": {
+      "file": "packages/sdk/test/source-aggregation-provider.test.ts",
+      "name": "searches a named field as text when the layer does not say its type"
+    }
+  },
+  {
+    "name": "A layer with dates as text has no first and last moment",
+    "file": "packages/sdk/src/analytics/provider.ts",
+    "search": "features.map(withMoment(request))",
+    "replacement": "features",
+    "test": {
+      "file": "packages/sdk/test/source-aggregation-provider.test.ts",
+      "name": "reads the first and the last moment from rows with dates as text"
+    }
+  },
+  {
+    "name": "The time slider sends moments to a field with days only",
+    "file": "packages/ui/src/elements/time-slider.ts",
+    "search": "moment % DAY === 0) ? 10 : undefined",
+    "replacement": "moment % DAY === 0) ? undefined : undefined",
+    "test": {
+      "file": "packages/ui/test/load-state.test.ts",
+      "name": "offers whole days for a field with days only, and filters by them"
+    }
+  },
+  {
+    "name": "The first and the last day of a field with days only are lost",
+    "file": "packages/sdk/src/analytics/provider.ts",
+    "search": "parseNumeric(readMoment(attrs",
+    "replacement": "parseNumeric((attrs",
+    "test": {
+      "file": "packages/ui/test/load-state.test.ts",
+      "name": "offers whole days for a field with days only, and filters by them"
+    }
+  },
+  {
+    "name": "A layer with many empty fields is asked once for each of them",
+    "file": "packages/sdk/src/query/sample-fields.ts",
+    "search": "await read(filter.or(...names.map(filter.isNotNull)))",
+    "replacement": "(await Promise.all(names.map((name) => read(filter.isNotNull(name))))).flat()",
+    "test": {
+      "file": "packages/sdk/test/sample-fields.test.ts",
+      "name": "looks for all empty fields of a layer at once"
+    }
+  },
+  {
+    "name": "A server that finds rows without a value is asked without an end",
+    "file": "packages/sdk/src/query/sample-fields.ts",
+    "search": "others.length < names.length ?",
+    "replacement": "others.length < names.length + (searches < 9 ? 1 : 0) ?",
+    "test": {
+      "file": "packages/sdk/test/sample-fields.test.ts",
+      "name": "stops when a server finds rows for a field and sends no value of it"
+    }
+  },
+  {
+    "name": "A search misses an id that is stored in braces",
+    "file": "packages/sdk/src/text-search.ts",
+    "search": "[one, `{${one}}`]",
+    "replacement": "[one]",
+    "test": {
+      "file": "packages/sdk/test/text-search.test.ts",
+      "name": "finds an id with and without the braces in which some servers write it"
+    }
+  },
+  {
+    "name": "A declarative filter asks a server for a part of a number",
+    "file": "packages/sdk/src/cartography/filter-preset.ts",
+    "search": "(isText ? null : searchFilter(part, [known]))",
+    "replacement": "(null as FilterExpr | null)",
+    "test": {
+      "file": "packages/sdk/test/declarative-filter.test.ts",
+      "name": "a declarative filter for a part of a value equals a number, which has no text to look in"
+    }
+  },
+  {
+    "name": "An address loses the view after a move to an area without a flight",
+    "file": "packages/ui/src/elements/map-gl.ts",
+    "search": "if (instant) this.#scheduleExtent();",
+    "replacement": "if (instant) void 0;",
+    "test": {
+      "file": "packages/ui/test/browser/map.browser.ts",
+      "name": "saves in the address the view that a link or the page sets, without a flight to it"
+    }
+  },
+  {
+    "name": "A slow look for empty fields loses the fields that are known",
+    "file": "packages/sdk/src/query/sample-fields.ts",
+    "search": "if (isHonuaError(error) && error.retryable) return [];",
+    "replacement": "if (isHonuaError(error) && error.retryable) throw error;",
+    "test": {
+      "file": "packages/sdk/test/sample-fields.test.ts",
+      "name": "keeps the fields of the first rows when the server has no time to look for others"
+    }
+  },
+  {
+    "name": "A small layer with moments in milliseconds has no rows for a day",
+    "file": "packages/sdk/src/cell-value.ts",
+    "search": "comparableCell(asMomentNextTo(a, b)), comparableCell(asMomentNextTo(b, a))]",
+    "replacement": "comparableCell(a), comparableCell(b)]",
+    "test": {
+      "file": "packages/ui/test/load-state.test.ts",
+      "name": "finds the rows of a day in 300 rows whose server writes moments in milliseconds"
+    }
+  },
+  {
+    "name": "A moment in milliseconds never equals the instant that it is",
+    "file": "packages/sdk/src/cell-value.ts",
+    "search": "comparableCell(asMomentNextTo(a, b)) === comparableCell(asMomentNextTo(b, a))",
+    "replacement": "comparableCell(a) === comparableCell(b)",
+    "test": {
+      "file": "packages/sdk/test/filter.test.ts",
+      "name": "compares moments in milliseconds with the days and instants in moments = '2026-01-05T12:00:00Z'"
+    }
+  },
+  {
+    "name": "An older load cancels the rows of a newer one after both read the fields",
+    "file": "packages/ui/src/layer-feed.ts",
+    "search": "if (mode !== \"all\") await this.#knowFields();\n      // An older load that asked for its rows now would cancel the request of the newer one.\n      if (isOvertaken()) return null;",
+    "replacement": "if (mode !== \"all\" && !this.#fields.length) await this.#sampleFields();",
+    "test": {
+      "file": "packages/ui/test/load-state.test.ts",
+      "name": "shows the rows of a search that is typed while the fields of the layer are read"
+    }
+  },
+  {
+    "name": "A long run of digits that is no number stops the page",
+    "file": "packages/sdk/src/text-search.ts",
+    "search": "(?:\\d+(?:\\.\\d*)?|\\.\\d+)",
+    "replacement": "(?:\\d+\\.?\\d*|\\.\\d+)",
+    "test": {
+      "file": "packages/sdk/test/text-search.test.ts",
+      "name": "reads a long run of digits that is no number at once"
     }
   }
 ]

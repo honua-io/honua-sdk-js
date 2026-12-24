@@ -85,6 +85,7 @@ export type {
   RegisteredSourceInput,
   StoryState,
   SwipeState,
+  MapView,
   ViewportState,
   VisibleFeaturesOptions,
 } from "./types.js";

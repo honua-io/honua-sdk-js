@@ -75,9 +75,11 @@ interface PropertySchema {
 const isShape = ({ format = "", $ref = "" }: PropertySchema): boolean =>
   format.startsWith("geometry") || /geojson/i.test($ref);
 
+const TEXT_FORMATS: Readonly<Record<string, SourceField["type"]>> = { date: "date", "date-time": "date", uuid: "guid" };
+
 function fieldType({ type, format }: PropertySchema): SourceField["type"] {
   const [stored] = [type ?? []].flat().filter((name) => name !== "null");
-  if (stored === "string") return format === "date" || format === "date-time" ? "date" : "string";
+  if (stored === "string") return TEXT_FORMATS[format ?? ""] ?? "string";
   if (stored === "integer" || stored === "number") return "number";
   if (stored === "boolean") return "boolean";
   return stored === "object" || stored === "array" ? "json" : "unknown";

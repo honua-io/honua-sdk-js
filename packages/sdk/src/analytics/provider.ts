@@ -1,15 +1,17 @@
 import type { BBox, Geometry } from "geojson";
 import { aggregateMetric, filterFeaturesBySearch, statisticOfNothing } from "../cartography/format.js";
 import { type GroupSummary, mergeAnswers, summarizeGroups } from "../cartography/stored-values.js";
-import { instantText } from "../cell-value.js";
+import { instantText, isInstantText } from "../cell-value.js";
 import { HonuaCapabilityNotSupportedError, isHonuaError } from "../errors.js";
 import { filter } from "../filter.js";
 import { sourceAccess } from "../http.js";
 import { moreRowsRemain } from "../page-signals.js";
-import { trackPages } from "../page-tracker.js";
+import { loadOnce, trackPages } from "../page-tracker.js";
 import { dateFieldsOf } from "../protocols-result.js";
+import { sampleFields } from "../query/sample-fields.js";
 import { readRequest } from "../read-request.js";
-import type { FilterExpr, HonuaQuery, HonuaSource, QueryFeature, QueryResult } from "../types.js";
+import { fieldsOnServer, searchFilter } from "../text-search.js";
+import type { FilterExpr, HonuaQuery, HonuaSource, QueryFeature, QueryResult, SourceField } from "../types.js";
 
 const DEFAULT_MAX_SAMPLE_ROWS = 10_000;
 const DEFAULT_HISTOGRAM_BINS = 10;
@@ -86,12 +88,10 @@ type AggRes = SourceAggregationResult;
 type ProviderConfig = SourceAggregationProviderOptions & {
   readonly enableServerStatistics: boolean;
   readonly maxSampleRows: number;
+  readonly readFields: () => Promise<readonly SourceField[]>;
 };
 
 type ScopeQuery = Pick<HonuaQuery, "filter" | "bbox" | "intersects">;
-const getFeatureId = (feature: QueryFeature): string => (feature.id != null ? String(feature.id) : "");
-const searchFeatures = <P extends Props>(rows: readonly QueryFeature<P>[], text: string) =>
-  filterFeaturesBySearch(rows, text, getFeatureId);
 const propOf = (feature: QueryFeature, field: string): unknown => (feature.properties as Props | null)?.[field];
 const REPORTED_FAILURES: ReadonlySet<string> = new Set(["aborted", "auth", "network", "rate_limit", "timeout"]);
 /** Reading every row instead would meet the same failure, or hide it. */
@@ -104,6 +104,8 @@ const parseNumeric = (raw: unknown): number | null => {
   const num = raw == null || raw === "" ? Number.NaN : typeof raw === "number" ? raw : Number(raw);
   return Number.isFinite(num) ? num : null;
 };
+/** A moment in milliseconds. A server gives the first and the last day of a field with days only as text. */
+const readMoment = (raw: unknown): unknown => (isInstantText(raw) ? Date.parse(raw) : raw);
 const readRowAttrs = (rawRow: unknown): Props | null => {
   const rec = rawRow && typeof rawRow === "object" ? (rawRow as Props) : null;
   const attrs = rec?.attributes ?? rec?.properties;
@@ -117,17 +119,14 @@ function shapeOf({ ignoreFilters, spatialFilters = [] }: FilterScopeRequest): Ge
   return spatialFilters[0];
 }
 
-function buildScopeQuery(request: FilterScopeRequest, search = "", fields?: readonly string[]): ScopeQuery {
+function buildScopeQuery(request: FilterScopeRequest, search?: FilterExpr | null): ScopeQuery {
   const exprs: FilterExpr[] = request.where ? [request.where] : [];
   if (!request.ignoreFilters) {
     if (request.filter) exprs.push(request.filter);
     const list = Array.isArray(request.filters) ? request.filters : request.filters ? [request.filters] : [];
     for (const item of list) if (item) exprs.push(item);
   }
-  if (search && fields?.length) {
-    const clauses = fields.map((name) => filter.like(name, `%${search}%`));
-    exprs.push(clauses.length === 1 ? clauses[0] : filter.or(...clauses));
-  }
+  if (search) exprs.push(search);
   const combined = exprs.length <= 1 ? exprs[0] : filter.and(...exprs);
   const intersects = shapeOf(request);
   return {
@@ -135,6 +134,19 @@ function buildScopeQuery(request: FilterScopeRequest, search = "", fields?: read
     ...(request.extent && { bbox: request.extent }),
     ...(intersects && { intersects }),
   };
+}
+
+async function describeFields(source: HonuaSource<any>): Promise<readonly SourceField[]> {
+  const listed = (await source.inspect().catch(() => null))?.fields ?? [];
+  return listed.length ? listed : sampleFields(source);
+}
+
+/** The condition of a search in the named fields. One whose type is not known counts as text. */
+async function searchIn({ readFields, searchFields: names = [] }: ProviderConfig, text: string) {
+  if (!text || !names.length) return null;
+  const known = await readFields();
+  const typeOf = (wanted: string) => known.find(({ name, type }) => name === wanted && type !== "unknown")?.type;
+  return searchFilter(text, fieldsOnServer(names.map((name) => ({ name, type: typeOf(name) ?? "string" }))));
 }
 
 async function buildStatsUrl(source: HonuaSource<any>, request: AggReq, config: ProviderConfig): Promise<string> {
@@ -173,7 +185,7 @@ function parseStatsResponse(body: Props, request: AggReq): AggRes | null {
   if (!first) return null;
   const numOf = (attrs: Props, key?: string) => (key ? (parseNumeric(attrs[key]) ?? 0) : 0);
   const statisticOf = (attrs: Props, stat: string) =>
-    parseNumeric(attrs[findAttrKey(attrs, STAT_VALUE) ?? ""]) ?? statisticOfNothing(stat);
+    parseNumeric(readMoment(attrs[findAttrKey(attrs, STAT_VALUE) ?? ""])) ?? statisticOfNothing(stat);
   if (request.kind !== "groupBy") {
     const [valKey, cntKey] = [findAttrKey(first, STAT_VALUE), findAttrKey(first, STAT_COUNT)];
     if (!valKey && !cntKey) return null;
@@ -307,7 +319,7 @@ async function executeAggregate<P extends Props>(
 ): Promise<AggRes | null> {
   const search = request.ignoreFilters ? "" : (request.searchText?.trim() ?? "");
   const clientSearch = Boolean(search && !config.searchFields?.length);
-  const scope = buildScopeQuery(request, search, config.searchFields);
+  const scope = buildScopeQuery(request, await searchIn(config, search));
   const reqOpts = request.signal ? { signal: request.signal } : undefined;
   if (request.kind === "count" && !clientSearch) {
     const total = await source.count(scope, reqOpts);
@@ -323,13 +335,20 @@ async function executeAggregate<P extends Props>(
   const query: HonuaQuery = { ...scope, ...fieldsOpt, includeGeometry: false };
   const sampleOpts = { maxRows: config.maxSampleRows, capability: `aggregate:${request.kind}`, signal: request.signal };
   const queried = await fetchSampleFeatures(source, query, sampleOpts);
-  const features = clientSearch ? searchFeatures(queried, search) : queried;
+  const features = clientSearch ? filterFeaturesBySearch(queried, search) : queried;
   if (request.kind === "groupBy") return computeGroupBy(features, request);
   if (request.kind === "histogram") return computeHistogram(features, request);
   if (request.kind === "timeseries") return computeTimeseries(features, request);
-  const value = aggregateMetric(features, request.kind, request.field);
+  const value = aggregateMetric(features.map(withMoment(request)), request.kind, request.field);
   return { value, count: features.length, totalCount: features.length };
 }
+
+const withMoment =
+  ({ kind, field = "" }: AggReq) =>
+  (feature: QueryFeature<Props>): QueryFeature<Props> =>
+    kind === "min" || kind === "max"
+      ? { ...feature, properties: { [field]: readMoment(feature.properties?.[field]) } }
+      : feature;
 
 function projectRecord<P extends Props>(item: QueryFeature<P>, fields?: readonly string[]): QueryFeature<P> {
   if (!fields?.length) return item;
@@ -350,11 +369,11 @@ async function executeQueryPage<P extends Props>(
   if (search && !config.searchFields?.length) {
     const query: HonuaQuery = { ...buildScopeQuery(request), ...(orderBy && { orderBy }) };
     const sampleOpts = { maxRows: config.maxSampleRows, capability: "queryPage:search", signal: request.signal };
-    const matched = searchFeatures(await fetchSampleFeatures(source, query, sampleOpts), search);
+    const matched = filterFeaturesBySearch(await fetchSampleFeatures(source, query, sampleOpts), search);
     const features = matched.slice(offset, offset + limit).map((item) => projectRecord(item, request.fields));
     return { features, totalCount: matched.length, offset, limit };
   }
-  const countQuery = buildScopeQuery(request, search, config.searchFields);
+  const countQuery = buildScopeQuery(request, await searchIn(config, search));
   if (limit === 0) return { features: [], totalCount: await source.count(countQuery, reqOpts), offset, limit };
   const pageQuery: HonuaQuery = {
     ...countQuery,
@@ -376,6 +395,7 @@ export function createSourceAggregationProvider<P extends Props = Props>(
   options: SourceAggregationProviderOptions = {},
 ): SourceAggregationProvider<P> {
   const config: ProviderConfig = {
+    readFields: loadOnce(() => describeFields(source)),
     ...options,
     enableServerStatistics: options.enableServerStatistics ?? true,
     maxSampleRows: Math.max(1, Math.floor(options.maxSampleRows ?? DEFAULT_MAX_SAMPLE_ROWS)),

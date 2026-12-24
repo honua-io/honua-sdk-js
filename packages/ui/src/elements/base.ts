@@ -107,9 +107,22 @@ export abstract class HonuaBaseElement extends BaseHTMLElement {
   }
 
   /** What a widget shows in place of its content until there is data, or when it could not be loaded. */
-  protected loadBody({ loading, error }: ExplorationSnapshot, fallbackError = ""): string {
-    if (!loading) return error || fallbackError ? errorHtml(error ?? fallbackError) : "";
+  protected loadBody(snapshot: ExplorationSnapshot, fallbackError = ""): string {
+    const { loading, error } = snapshot;
+    if (!loading) return error || fallbackError ? errorHtml(error ?? fallbackError) + this.#undoHtml(snapshot) : "";
     return `<div class="honua-skeleton" style="height:26px"></div>`.repeat(3);
+  }
+
+  /** A filter can be what the server refuses, and the control that set it may be what the error replaces. */
+  #undoHtml(snapshot: ExplorationSnapshot): string {
+    if (!this.#canClear(snapshot)) return "";
+    this.on("[data-undo]", () => this.#rAct("clear-filter"));
+    return btnHtml("honua-btn-sm", "data-undo", "Clear filters");
+  }
+
+  #canClear({ filterClauses, searchText }: ExplorationSnapshot): boolean {
+    const isSet = searchText || Object.values(filterClauses).some((c) => c.ownerId !== "base" && !c.pinned);
+    return Boolean(isSet) && this.canPublish("filters");
   }
 
   /** The same for a widget that is drawn from the loaded rows. They can come later than the totals. */
@@ -306,13 +319,10 @@ export abstract class HonuaBaseElement extends BaseHTMLElement {
 
   #mHtm(snapshot: ExplorationSnapshot): string {
     const fExt = this.followsSlice("extent");
-    const canClear =
-      this.canPublish("filters") &&
-      Object.values(snapshot.filterClauses).some((c) => c.ownerId !== "base" && !c.pinned);
     const canCsv = snapshot.capabilities.query && !isReadingRows(snapshot) && this.vis(snapshot).length > 0;
     const item = (act: string, lbl: string, cls = "honua-btn-sm") =>
       btnHtml(cls, `role="menuitem" data-wc-act="${act}"`, lbl);
-    return `<div class="honua-wc-menu" role="menu" popover="manual">${item("toggle-visibility", this.#wCol ? "Expand widget" : "Collapse widget")}${item("toggle-extent", `${fExt ? "✓ " : ""}Follow viewport`, fExt ? "honua-btn-sm is-active" : "honua-btn-sm")}${canClear ? item("clear-filter", "Clear filter") : ""}${canCsv ? item("export-csv", snapshot.loadedRows?.partialReason ? "Export CSV (partial)" : "Export CSV") : ""}</div>`;
+    return `<div class="honua-wc-menu" role="menu" popover="manual">${item("toggle-visibility", this.#wCol ? "Expand widget" : "Collapse widget")}${item("toggle-extent", `${fExt ? "✓ " : ""}Follow viewport`, fExt ? "honua-btn-sm is-active" : "honua-btn-sm")}${this.#canClear(snapshot) ? item("clear-filter", "Clear filter") : ""}${canCsv ? item("export-csv", snapshot.loadedRows?.partialReason ? "Export CSV (partial)" : "Export CSV") : ""}</div>`;
   }
 
   #mountChrome(snapshot: ExplorationSnapshot): void {
