@@ -1116,7 +1116,7 @@
     "replacement": "",
     "test": {
       "file": "packages/sdk/test/offline-owner.test.ts",
-      "name": "edits that wait in the browser are sent only through the client that they were queued for"
+      "name": "queued edits are sent only through the client that they were queued for"
     }
   },
   {
@@ -1132,7 +1132,7 @@
   {
     "name": "Sign-in details go out over unencrypted HTTP",
     "file": "packages/sdk/src/http.ts",
-    "search": "if (options.allowInsecureHttp || !isUnencryptedRemote(target)) return;",
+    "search": "if (!isUnencryptedRemote(target) || !Object.keys(headers).some(mayHoldCredential)) return;",
     "replacement": "return;",
     "test": {
       "file": "packages/sdk/test/unencrypted-http.test.ts",

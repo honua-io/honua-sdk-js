@@ -59,7 +59,9 @@ describe("edits that wait in the browser", () => {
     expect(ana.followCreates(layer.id, change).edits.deletes).toEqual([1]);
     expect(ben.followCreates(layer.id, change).edits.deletes).toEqual(["well-a"]);
   });
+});
 
+describe("queued edits", () => {
   it("are sent only through the client that they were queued for", async () => {
     const server = createEditServer();
     const [first, second] = [createHonua({ fetch: server.fetch }), createHonua({ fetch: server.fetch })];

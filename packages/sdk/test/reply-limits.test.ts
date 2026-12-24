@@ -47,7 +47,9 @@ describe("a reply that is larger than the client accepts", () => {
     await expect(openTransport({ fetch }).json("/a")).rejects.toMatchObject({ status: 404 });
     expect(cancel).toHaveBeenCalled();
   });
+});
 
+describe("the size limit of replies", () => {
   it("leaves the outcome of an edit unknown", async () => {
     const { fetch } = endlessReply();
     await using client = createHonua({ baseUrl, fetch, maxReplyBytes: 1_000 });

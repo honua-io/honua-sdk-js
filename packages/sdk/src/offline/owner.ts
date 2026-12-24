@@ -23,18 +23,16 @@ export function ownedStorageKey(client: HonuaClient, user: string, storageKey: s
   return [storageKey, encodeURIComponent(address), encodeURIComponent(user)].join("/");
 }
 
-function requireSameClient(isSame: boolean, message: string): void {
-  if (!isSame) throw new HonuaValidationError(message, { code: "honua.offline.other_client" });
+function refuseOtherClient(message: string): never {
+  throw new HonuaValidationError(message, { code: "honua.offline.other_client" });
 }
 
 /** Edits go out only with the sign-in of the client that they were queued for. */
 export function requireOwnSource(client: HonuaClient, source: HonuaSource<any>): void {
   const access = sourceAccess(source);
   const isLocal = !access && !source.url;
-  requireSameClient(
-    isLocal || access?.transport === clientTransport(client),
-    `Open ${source.id} with the client of this offline queue before its edits are sent`,
-  );
+  if (isLocal || access?.transport === clientTransport(client)) return;
+  refuseOtherClient(`Open ${source.id} with the client of this offline queue before its edits are sent`);
 }
 
 const STORE_CLIENTS = new WeakMap<object, HonuaClient>();
@@ -47,5 +45,5 @@ export function withStoreClient<S extends object>(store: S, client: HonuaClient)
 /** A store that the application wrote itself has no known client. */
 export function requireOwnStore(client: HonuaClient, store: object | undefined): void {
   const owner = store && STORE_CLIENTS.get(store);
-  requireSameClient(!owner || owner === client, "The replica store belongs to another client");
+  if (owner && owner !== client) refuseOtherClient("The replica store belongs to another client");
 }

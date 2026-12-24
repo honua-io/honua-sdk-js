@@ -38,9 +38,9 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("the basemap of a shared link", () => {
-  const basemapOf = (basemap: string, content?: string) => openPage({ basemap }, content).context.getSnapshot().basemap;
+const basemapOf = (basemap: string, content?: string) => openPage({ basemap }, content).context.getSnapshot().basemap;
 
+describe("the basemap of a shared link", () => {
   it.each(["dark", "Satellite", "light", "none"])("can be the built-in basemap %s", (name) => {
     expect(basemapOf(name)).toBe(name);
   });
@@ -61,7 +61,9 @@ describe("the basemap of a shared link", () => {
   ])("can be a style that the page offers in %s", (content) => {
     expect(basemapOf(OWN_STYLE, content)).toBe(OWN_STYLE);
   });
+});
 
+describe("the basemap that a shared link names", () => {
   it.each([
     `<honua-basemap-switcher for="main" presets="paper, ${OWN_STYLE}"></honua-basemap-switcher>`,
     `<honua-map exploration="main" basemap-switcher="paper, ${OWN_STYLE}"></honua-map>`,
@@ -91,9 +93,9 @@ describe("the basemap of a shared link", () => {
   });
 });
 
-describe("the style of a shared link", () => {
-  const styleOf = (viz: unknown) => openPage({ viz }).context.getSnapshot().visualization;
+const styleOf = (viz: unknown) => openPage({ viz }).context.getSnapshot().visualization;
 
+describe("the style of a shared link", () => {
   it("keeps valid colors", () => {
     const viz = {
       kind: "categorical",
@@ -115,7 +117,9 @@ describe("the style of a shared link", () => {
       expect(styleOf({ kind: "cluster", color })).toEqual({ kind: "cluster" });
     },
   );
+});
 
+describe("the style that a shared link describes", () => {
   it("leaves out numbers and names of another type", () => {
     const viz = { kind: "choropleth", field: "zone", breaks: [1, "2"], opacity: "1", classes: null, unit: {} };
     expect(styleOf(viz)).toEqual({ kind: "choropleth", field: "zone" });

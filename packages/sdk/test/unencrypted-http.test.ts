@@ -29,15 +29,17 @@ describe("unencrypted HTTP to another host", () => {
     await expect(openClient({ token }).read()).rejects.toMatchObject(REFUSED);
     expect(token).not.toHaveBeenCalled();
   });
+});
 
-  it("gets no headers that were set for one source", async () => {
+describe("the rule for unencrypted HTTP", () => {
+  it("covers headers that were set for one source", async () => {
     const { client, fetch } = openClient({ baseUrl: "https://example.org" });
     const source = await client.open(`${REMOTE}/places.geojson`, { headers: { "X-Key": "key" } });
     await expect(source.query()).rejects.toMatchObject(REFUSED);
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it("is found in an address that takes its scheme from the page", async () => {
+  it("covers an address that takes its scheme from the page", async () => {
     vi.stubGlobal("location", { href: "http://localhost/app/" });
     const { client, fetch } = openClient({ baseUrl: undefined });
     const headers = { "X-Key": "key" };
@@ -49,15 +51,17 @@ describe("unencrypted HTTP to another host", () => {
     await own.query();
     expect(fetch).toHaveBeenCalledTimes(1);
   });
+});
 
-  it("gets no sign-in details through a redirect", async () => {
+describe("requests over unencrypted HTTP", () => {
+  it("carry no sign-in details after a redirect", async () => {
     const { client, fetch } = openClient({ allowInsecureHttp: false, baseUrl: "http://localhost:8080", apiKey: "key" });
     fetch.mockResolvedValueOnce(new Response(null, { status: 302, headers: { location: `${REMOTE}/parks` } }));
     await client.layer("parks", 0).query();
     expect(new Headers(fetch.mock.calls[1][1]?.headers).has("X-API-Key")).toBe(false);
   });
 
-  it("gets requests without sign-in details, and any request when the application allows it", async () => {
+  it("are sent without sign-in details, and with them when the application allows it", async () => {
     const anonymous = openClient({ headers: { Accept: "application/json" } });
     await anonymous.read();
     expect(anonymous.fetch).toHaveBeenCalled();
@@ -66,7 +70,7 @@ describe("unencrypted HTTP to another host", () => {
     expect(new Headers(allowed.fetch.mock.calls[0][1]?.headers).get("X-API-Key")).toBe("key");
   });
 
-  it("gets an edit without sign-in details", async () => {
+  it("include an edit without sign-in details", async () => {
     const { client, fetch } = openClient({});
     fetch.mockResolvedValue(Response.json({ deleteResults: [{ objectId: 1, success: true }] }));
     const receipt = await client.layer("parks", 0).applyEdits({ deletes: [1] }, { idempotencyKey: "one" });

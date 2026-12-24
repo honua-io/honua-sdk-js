@@ -162,6 +162,13 @@ export function withSourceAccess<S extends HonuaSource<any>>(source: S, access: 
 
 export const sourceAccess = (source: HonuaSource<any>): SourceAccess | undefined => SOURCE_ACCESS.get(source);
 
+function requireEncryption(target: string, headers: Readonly<Record<string, string>>): void {
+  if (!isUnencryptedRemote(target) || !Object.keys(headers).some(mayHoldCredential)) return;
+  const message =
+    "Sign-in details are not sent over unencrypted HTTP to another host. Use an https:// address, or pass `allowInsecureHttp: true`";
+  throw new HonuaError(message, { kind: "auth", code: "honua.auth.insecure_http", url: target });
+}
+
 export function createHttpTransport(options: HonuaOptions = {}): HttpTransport {
   const rawBase = options.baseUrl ?? options.url;
   const baseUrl = rawBase ? trimTrailingSlashes(rawBase) : undefined;
@@ -204,14 +211,6 @@ export function createHttpTransport(options: HonuaOptions = {}): HttpTransport {
   const identifiesCaller: HttpTransport["identifiesCaller"] = (url, headers) =>
     identifyingHeaders({ ...headers, ...(receivesSignIn(url) && signInHeaders(options.token && "?")) }).length > 0;
 
-  function requirePrivacy(target: string, headers: Readonly<Record<string, string>>): void {
-    if (options.allowInsecureHttp || !isUnencryptedRemote(target)) return;
-    if (!Object.keys(headers).some(mayHoldCredential)) return;
-    const message =
-      "Sign-in details are not sent over unencrypted HTTP to another host. Use an https:// address, or pass `allowInsecureHttp: true`";
-    throw new HonuaError(message, { kind: "auth", code: "honua.auth.insecure_http", url: target });
-  }
-
   /** Ask for a token to replace a refused one; without another token the refusal stands. */
   async function replacementToken(refusal: HonuaError, rejectedToken = ""): Promise<string> {
     const next = await askToken({ rejectedToken });
@@ -230,7 +229,8 @@ export function createHttpTransport(options: HonuaOptions = {}): HttpTransport {
       const own = headersWithinOrigin(req.headers, req.headersFor ?? requested, target);
       const signsIn = receivesSignIn(target);
       sent.url = target;
-      requirePrivacy(target, { ...own, ...(signsIn && signInHeaders(options.token && "?")) });
+      if (!options.allowInsecureHttp)
+        requireEncryption(target, { ...own, ...(signsIn && signInHeaders(options.token && "?")) });
       if (signsIn && !signsInItself(own) && !("token" in session)) session.token = await askToken();
       sent.headers = signsIn ? overriding(signInHeaders(session.token), own) : { ...own };
       return sent.headers;
