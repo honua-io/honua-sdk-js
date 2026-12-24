@@ -35,8 +35,9 @@ export interface ZarrStore {
   readonly arrays: Readonly<Record<string, ZarrArrayMetadata>>;
   /**
    * The stored bytes of one chunk, or null when the store leaves the chunk out because every value in it is the
-   * array's `fillValue`. Storage that answers 403 for a missing file gives an error, because a sign-in that ended looks
-   * the same.
+   * array's `fillValue`. Storage can answer 403 for a missing file. That counts as left out once another chunk of the
+   * array was read, while the store can still be read, and when the storage gives the same answer for a file that it
+   * cannot have. Otherwise it is an error, because the caller may not be allowed to read the array.
    */
   readChunk(
     arrayPath: string,
@@ -90,11 +91,12 @@ interface ZarrRequestOptions extends ZarrOpenOptions {
   readonly headers?: Readonly<Record<string, string>>;
 }
 
-const isMissing = (error: unknown): boolean => error instanceof HonuaHttpError && error.status === 404;
+const hasStatus = (error: unknown, status: number): boolean =>
+  error instanceof HonuaHttpError && error.status === status;
+const isMissing = (error: unknown): boolean => hasStatus(error, 404);
 
 /** Object storage answers 403 for a file that does not exist to a caller who may not list the files. */
-const mayBeMissing = (error: unknown): boolean =>
-  isMissing(error) || (error instanceof HonuaHttpError && error.status === 403);
+const mayBeMissing = (error: unknown): boolean => isMissing(error) || hasStatus(error, 403);
 
 /** The address of a file in the store. The query of the store's address, such as a signature, belongs to each file. */
 function fileUrl(storeUrl: string, path: string): string {
@@ -162,11 +164,19 @@ function collectV3Arrays(v3: Record<string, unknown>): Record<string, ZarrArrayM
   return arrays;
 }
 
+interface LoadedStore {
+  readonly format: 2 | 3;
+  /** The metadata file that the store has. */
+  readonly file: string;
+  readonly metadata: Record<string, unknown>;
+  readonly arrays: Record<string, ZarrArrayMetadata>;
+}
+
 async function loadV2Store(
   transport: HttpTransport,
   base: string,
   options: ZarrRequestOptions,
-): Promise<{ metadata: Record<string, unknown>; arrays: Record<string, ZarrArrayMetadata> }> {
+): Promise<Pick<LoadedStore, "file" | "metadata" | "arrays">> {
   const arrays: Record<string, ZarrArrayMetadata> = {};
   const consolidated = await fetchJsonOrNull(transport, fileUrl(base, ".zmetadata"), options);
   if (consolidated && typeof consolidated.metadata === "object" && consolidated.metadata !== null) {
@@ -178,7 +188,7 @@ async function loadV2Store(
         arrays[arrPath] = parseV2Array(arrPath, val, entries[attrKey]);
       }
     }
-    return { metadata: consolidated, arrays };
+    return { file: ".zmetadata", metadata: consolidated, arrays };
   }
   const { headers, signal } = options;
   const single = await transport
@@ -189,7 +199,7 @@ async function loadV2Store(
       throw new HonuaValidationError(`No Zarr v3 (zarr.json) or v2 (.zmetadata / .zarray) found at ${store}`);
     });
   arrays[""] = parseV2Array("", single);
-  return { metadata: single, arrays };
+  return { file: ".zarray", metadata: single, arrays };
 }
 
 /** Open a Zarr v2 (`.zmetadata` / `.zarray`) or v3 (`zarr.json`) store over HTTP. */
@@ -210,17 +220,65 @@ function storeAddress(url: string): string {
   return path + address.slice(end);
 }
 
+/** A name that no store has. */
+const ABSENT_FILE = ".honua-absent-file";
+
+/**
+ * Tells what a store means by status 403 for a chunk. It hides that the file is missing when it gives the same answer
+ * for a file that it cannot have, while the caller may still read the metadata.
+ */
+function createRefusalCheck(transport: HttpTransport, base: string, metadataFile: string) {
+  let hidesMissing = false;
+  return async (request: ZarrRequestOptions): Promise<boolean> => {
+    const statusOf = async (file: string): Promise<number | undefined> => {
+      try {
+        // A copy in the cache of the browser does not show that the store can still be read.
+        return await transport.request(
+          fileUrl(base, file),
+          { ...request, cache: "no-store" },
+          async ({ body, status }) => {
+            await body?.cancel();
+            return status;
+          },
+        );
+      } catch (error) {
+        if (error instanceof HonuaHttpError) return error.status;
+        throw error;
+      }
+    };
+    const refusesAbsent = hidesMissing || (await statusOf(ABSENT_FILE)) === 403;
+    hidesMissing = refusesAbsent && (await statusOf(metadataFile)) === 200;
+    return !hidesMissing;
+  };
+}
+
+async function loadStore(transport: HttpTransport, base: string, options: ZarrRequestOptions): Promise<LoadedStore> {
+  const v3 = await fetchJsonOrNull(transport, fileUrl(base, "zarr.json"), options);
+  return v3 && Number(v3.zarr_format) === 3
+    ? { format: 3, file: "zarr.json", metadata: v3, arrays: collectV3Arrays(v3) }
+    : { format: 2, ...(await loadV2Store(transport, base, options)) };
+}
+
+/** How the files of the chunks of an array are named. */
+function chunkNames(array: ZarrArrayMetadata | undefined, storeFormat: 2 | 3) {
+  const format = array?.format ?? storeFormat;
+  return {
+    format,
+    dimensionSeparator: array?.dimensionSeparator ?? (format === 3 ? "/" : "."),
+    ...(array ? { chunkKeyPrefix: array.chunkKeyPrefix } : {}),
+  };
+}
+
 export async function openZarrStoreOver(
   transport: HttpTransport,
   url: string,
   options: ZarrRequestOptions,
 ): Promise<ZarrStore> {
   const base = storeAddress(url);
-  const v3 = await fetchJsonOrNull(transport, fileUrl(base, "zarr.json"), options);
-  const loaded =
-    v3 && Number(v3.zarr_format) === 3
-      ? { format: 3 as const, metadata: v3, arrays: collectV3Arrays(v3) }
-      : { format: 2 as const, ...(await loadV2Store(transport, base, options)) };
+  const loaded = await loadStore(transport, base, options);
+  const isRefused = createRefusalCheck(transport, base, loaded.file);
+  /** The arrays of which a chunk was read. */
+  const readable = new Set<string>();
 
   return {
     url: base,
@@ -230,21 +288,23 @@ export async function openZarrStoreOver(
     async readChunk(arrayPath, coords, chunkOpts) {
       const clean = trimSlashes(arrayPath);
       const array = loaded.arrays[clean];
-      const meta = array ?? loaded.arrays[""];
-      const fmt = meta?.format ?? loaded.format;
-      const chunk = fetchChunk(transport, base, {
-        arrayPath: clean,
-        coords,
-        headers: options.headers,
-        signal: chunkOpts?.signal ?? options.signal,
-        format: fmt,
-        dimensionSeparator: meta?.dimensionSeparator ?? (fmt === 3 ? "/" : "."),
-        ...(meta ? { chunkKeyPrefix: meta.chunkKeyPrefix } : {}),
-      });
-      return chunk.catch((error: unknown) => {
-        if (array && isMissing(error) && hasChunk(array, coords)) return null;
+      const requestOptions = { headers: options.headers, signal: chunkOpts?.signal ?? options.signal };
+      try {
+        const bytes = await fetchChunk(transport, base, {
+          arrayPath: clean,
+          coords,
+          ...requestOptions,
+          ...chunkNames(array ?? loaded.arrays[""], loaded.format),
+        });
+        readable.add(clean);
+        return bytes;
+      } catch (error) {
+        const mayBeLeftOut = array && hasChunk(array, coords);
+        if (mayBeLeftOut && isMissing(error)) return null;
+        const mayBeHidden = mayBeLeftOut && readable.has(clean) && hasStatus(error, 403);
+        if (mayBeHidden && !(await isRefused(requestOptions))) return null;
         throw error;
-      });
+      }
     },
   };
 }

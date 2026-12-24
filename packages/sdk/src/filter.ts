@@ -5,7 +5,9 @@ import { shapeOnGlobe } from "./query/on-globe.js";
 import { type Answer, joinAnswers, opposite } from "./sql-answer.js";
 import type { FilterExpr, FilterValue } from "./types.js";
 
-const SAFE_FIELD_RE = /^[A-Za-z_][A-Za-z0-9_.-]*$/;
+const PLAIN_FIELD = /^[A-Za-z_][A-Za-z0-9_.-]*$/;
+/** Letters of every script, and the marks and joiners that some scripts need inside a word. */
+const SAFE_FIELD = /^[\p{L}\p{Nl}_][\p{L}\p{N}\p{M}\p{Pc}\p{Cf}.-]*$/u;
 
 export const filter = {
   eq(field: string, value: FilterValue): FilterExpr {
@@ -64,13 +66,13 @@ export const filter = {
 } as const;
 
 /** Whether a filter for a server can name a field. */
-export const isFilterName = (field: string): boolean => SAFE_FIELD_RE.test(field);
+export const isFilterName = (field: string): boolean => SAFE_FIELD.test(field);
 
 function quoteField(field: string, dialect: "sql" | "cql2"): string {
   if (!isFilterName(field)) {
     throw new Error(`Invalid filter field name: "${field}"`);
   }
-  return dialect === "sql" ? `"${field}"` : field;
+  return dialect === "sql" || !PLAIN_FIELD.test(field) ? `"${field}"` : field;
 }
 
 function sqlLiteral(value: FilterValue): string {

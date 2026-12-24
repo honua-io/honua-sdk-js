@@ -282,3 +282,25 @@ it("gives a stored value one colour when the sampled blocks have no data", async
   expect(tiles[0]).not.toBe(tiles[1]);
   expect(tiles.slice(2)).toEqual(tiles.slice(0, 2));
 });
+
+describe("a further page of the file", () => {
+  const picture = storedImage({
+    side: 1024,
+    tags: { BitsPerSample: [8] },
+    valueAt: (column) => (column < 512 ? 1 : 0),
+  });
+  const page = storedImage({ side: 1024, tags: { BitsPerSample: [8] }, valueAt: () => 1 });
+  const ofPage = (side: number, NewSubfileType: number, value: number) =>
+    storedImage({ side, tags: { BitsPerSample: [8], NewSubfileType }, valueAt: () => value });
+
+  it("keeps its mask", async () => {
+    const readTile = await openImages([picture, page, ofPage(1024, 4, 0)]);
+    expect((await readTile(4, 1, 1))[3]).toBe(255);
+  });
+
+  it("keeps its smaller copy", async () => {
+    const readTile = await openImages([picture, page, ofPage(512, 1, 1)]);
+    const whole = await readTile(0, 0, 0);
+    expect([whole[0], whole[63 * 4]]).toEqual([255, 0]);
+  });
+});

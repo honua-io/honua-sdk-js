@@ -174,7 +174,8 @@ const pageWithoutRows = <P extends Record<string, unknown>>(
 ): QueryResult<P> => makeQueryResult<P>({ ...meta, crs: requestedCrs(query) }, { features: [], truncated: false });
 
 interface EarlierPage extends Pick<PageState, "matched">, Pick<Reply, "payload"> {
-  readonly hasSentOffset: boolean;
+  readonly query: HonuaQuery;
+  readonly state: PageState;
   readonly ctx: PageContext;
 }
 
@@ -203,11 +204,11 @@ async function countBehind(
  * likely. Such a server knows no offset, so a next page would have had a link. One that took an offset before can
  * refuse a larger one with rows still to come.
  */
-const isPastTheEnd = (error: unknown, { payload, matched, hasSentOffset, ctx }: EarlierPage): boolean =>
+const isPastTheEnd = (error: unknown, { payload, matched, query, state, ctx }: EarlierPage): boolean =>
   isHonuaError(error) &&
   error.status === 400 &&
   (ctx.protocol === "ogc" || ctx.protocol === "stac") &&
-  !hasSentOffset &&
+  (state.link !== undefined || !query.offset) &&
   matched === undefined &&
   !isMarked(payload);
 
@@ -218,9 +219,28 @@ const endAt =
     throw error;
   };
 
+interface NextPage extends Pick<PageState, "link"> {
+  readonly truncated: boolean;
+  readonly received: number;
+  /** The count that an earlier page gave. */
+  readonly counted?: number;
+}
+
+function requireRowsAsCounted(payload: Reply["payload"], { truncated, received, link, counted }: NextPage): void {
+  // The page goes by that count for want of a link or a mark of its own.
+  const wasCountedBefore = counted !== undefined && !link && !isMarked(payload);
+  if (truncated && !received && wasCountedBefore)
+    throw new HonuaValidationError(
+      "The matching rows changed during the read: fewer are left than were counted. Read them again",
+      { code: "honua.query.rows_changed" },
+    );
+}
+
 /** An OData limit counts the rows of all linked pages together. Elsewhere it is the size of each page. */
-const withoutDelivered = (query: HonuaQuery, delivered: number, { protocol }: PageContext): HonuaQuery =>
-  protocol === "odata" && query.limit !== undefined ? { ...query, limit: Math.max(0, query.limit - delivered) } : query;
+function withRestOfLimit(query: HonuaQuery, delivered: number, { protocol }: PageContext): HonuaQuery {
+  const isSharedLimit = protocol === "odata" && query.limit !== undefined;
+  return isSharedLimit ? { ...query, limit: Math.max(0, query.limit - delivered) } : query;
+}
 
 async function readPage<P extends Record<string, unknown>>(
   query: HonuaQuery,
@@ -247,8 +267,9 @@ async function readPage<P extends Record<string, unknown>>(
   const matched = reported ?? (await countBehind({ payload, rows, state }, query, ctx));
   const received = features.length;
   const { delivered = 0 } = state;
-  const wanted = withoutDelivered(query, delivered, ctx);
+  const wanted = withRestOfLimit(query, delivered, ctx);
   const { offset, truncated, nextOffset } = continuation(payload, wanted, { link, received, matched });
+  requireRowsAsCounted(payload, { truncated, received, link, counted: state.matched });
   const crs = resultCrs(query, ctx, namedCrs({ payload, contentCrs, rows }));
   const result = makeQueryResult({ ...meta, crs }, { features, truncated, nextOffset });
   const track = state.track ?? trackPages(offset);
@@ -257,8 +278,7 @@ async function readPage<P extends Record<string, unknown>>(
 
   const next = { ...query, offset: nextOffset ?? offset + received };
   const nextState = { link, seen, track, matched, delivered: link ? delivered + received : 0 };
-  const hasSentOffset = !state.link && Boolean(query.offset);
-  const endWhenRefused = endAt(pageWithoutRows<P>(meta, query), { payload, matched, hasSentOffset, ctx });
+  const endWhenRefused = endAt(pageWithoutRows<P>(meta, query), { payload, matched, query, state, ctx });
   const nextPage = loadOnce(async () => (await readPage<P>(next, ctx, nextState).catch(endWhenRefused)).result);
   return { result: { ...result, nextPage }, total };
 }

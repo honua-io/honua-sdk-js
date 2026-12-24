@@ -1,4 +1,4 @@
-import { type FilterExpr, HonuaValidationError } from "@honua/sdk";
+import { type FilterExpr, HonuaValidationError, compileFilter } from "@honua/sdk";
 import { compileODataFilter } from "@honua/sdk/odata";
 import { describe, expect, it } from "vitest";
 
@@ -33,3 +33,22 @@ it.each(["zone", "_id", "Zone2", "Address/City", "Honua.Parcel/Name", "$it/Name"
     expect(compileODataFilter({ op: "eq", field, value: 1 })).toBe(`${field} eq 1`);
   },
 );
+
+/** Persian and Hindi words hold a joiner or a non-joiner, and the undertie is a connector. */
+const JOINED = ["\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645", "\u0915\u094d\u200d\u0937", "a\u203fb"];
+
+describe("a field name with a joiner", () => {
+  it.each(JOINED)("is accepted by OData: %s", (field) => {
+    expect(compileODataFilter({ op: "isNull", field })).toBe(`${field} eq null`);
+  });
+
+  it.each(JOINED)("is accepted in quotes by SQL and CQL2: %s", (field) => {
+    for (const dialect of ["sql", "cql2"] as const)
+      expect(compileFilter({ op: "isNull", field }, dialect)).toBe(`"${field}" IS NULL`);
+  });
+
+  it.each(['a"b', "a b", "\u200da", "a;b"])("is refused where it is not a name: %j", (field) => {
+    for (const dialect of ["sql", "cql2"] as const)
+      expect(() => compileFilter({ op: "isNull", field }, dialect)).toThrow("Invalid filter field name");
+  });
+});

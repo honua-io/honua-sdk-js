@@ -91,6 +91,8 @@ class ZoneWatcher<P extends Record<string, unknown>> {
   readonly #registration: Registration<P>;
   /** For each feature, the positions in `#zones` of those it is in. Zones can share an id or a name. */
   readonly #insideByFeature = new Map<string, Set<number>>();
+  /** The features that no change has placed since the stream missed some. */
+  readonly #unconfirmed = new Set<string>();
   readonly #end = new AbortController();
   #zones: readonly Zone[] = [];
   /** The changes that came while the zones load, or null once each change is compared with them right away. */
@@ -145,6 +147,7 @@ class ZoneWatcher<P extends Record<string, unknown>> {
     const features = featuresOf(delta);
     if (delta.kind === "delete" && delta.id !== undefined) this.#insideByFeature.delete(String(delta.id));
     if (delta.kind === "snapshot") this.#forgetAllBut(features);
+    if (delta.kind === "reset") for (const id of this.#insideByFeature.keys()) this.#unconfirmed.add(id);
     for (const feature of features) if (hasGeometry(feature)) this.#place(feature, { id: delta.id, cursor });
   }
 
@@ -158,9 +161,11 @@ class ZoneWatcher<P extends Record<string, unknown>> {
     const fid = featureIdentifier(feature, id);
     const inside = this.#insideByFeature.get(fid) ?? new Set<number>();
     this.#insideByFeature.set(fid, inside);
+    const mayHaveLeft = this.#unconfirmed.delete(fid);
     for (const [index, { feature: zone, id: zoneId }] of this.#zones.entries()) {
       const isInside = geometryIntersects(feature.geometry, zone.geometry);
-      if (inside.has(index) === isInside) continue;
+      const wasInside = inside.has(index);
+      if (wasInside === isInside && !(wasInside && mayHaveLeft)) continue;
       if (isInside) inside.add(index);
       else inside.delete(index);
       const transition = isInside ? "enter" : "exit";

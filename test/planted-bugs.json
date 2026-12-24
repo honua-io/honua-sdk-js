@@ -276,7 +276,7 @@
     "replacement": "",
     "test": {
       "file": "packages/sdk/test/http-reliability.test.ts",
-      "name": "stops at once when cancelled while waiting for the reply"
+      "name": "stops at once when cancelled while waiting for the reply, 50 ms late"
     }
   },
   {
@@ -286,7 +286,7 @@
     "replacement": "await elapsed.finally",
     "test": {
       "file": "packages/sdk/test/http-reliability.test.ts",
-      "name": "stops at once when cancelled between two attempts"
+      "name": "stops at once when cancelled between two attempts, 50 ms late"
     }
   },
   {
@@ -1412,8 +1412,8 @@
   {
     "name": "The smaller copy of a further page is drawn in place of the first page's",
     "file": "packages/sdk/src/cog-picture.ts",
-    "search": " && !copies.some(hasSizeOf(image))",
-    "replacement": "",
+    "search": "    if (!(role & (TRANSPARENCY_MASK | REDUCED_COPY))) break;\n    if (role & TRANSPARENCY_MASK) masks.push(image);\n    else if (widthOf(image) > 0 && !copies.some(hasSizeOf(image))) copies.push(image);",
+    "replacement": "    if (!(role & (TRANSPARENCY_MASK | REDUCED_COPY))) continue;\n    if (role & TRANSPARENCY_MASK) masks.push(image);\n    else if (widthOf(image) > 0) copies.push(image);",
     "test": {
       "file": "packages/sdk/test/raster-corpus.test.ts",
       "name": "draws every pixel as the file stores it: 'overview of rgb-two-pages-copies'"
@@ -1670,16 +1670,6 @@
     }
   },
   {
-    "name": "A swipe leaves out the part of a line up to the divider",
-    "file": "packages/sdk/src/geometry/clip.ts",
-    "search": "if (previous && isInside(previous) !== isInside(position)) part.push(",
-    "replacement": "if (previous && isInside(previous) && !isInside(position) && !part.length) part.push(",
-    "test": {
-      "file": "packages/sdk/test/antimeridian.test.ts",
-      "name": "a swipe split cuts a line where it crosses the divider"
-    }
-  },
-  {
     "name": "A picture whose code cannot be loaded fails without a word",
     "file": "packages/ui/src/elements/controls.ts",
     "search": "          this.cx.notify({ severity: \"warning\",",
@@ -1732,8 +1722,8 @@
   {
     "name": "A page from DuckDB with unreadable shapes looks like one without shapes",
     "file": "packages/sdk/src/duckdb/index.ts",
-    "search": "if (stored instanceof Uint8Array && !(",
-    "replacement": "if (stored instanceof Uint8Array && !stored.length && !(",
+    "search": "const isUnreadable = stored instanceof Uint8Array || ",
+    "replacement": "const isUnreadable = ",
     "test": {
       "file": "packages/sdk/test/duckdb-virtual-table.test.ts",
       "name": "refuses a page whose geometry column is not WKB"
@@ -1817,16 +1807,6 @@
     "test": {
       "file": "packages/sdk/test/shape-heights.test.ts",
       "name": "asks a GeoServices layer for the heights that an edit would write back"
-    }
-  },
-  {
-    "name": "Zones that share an id are taken for one zone",
-    "file": "packages/sdk/src/geofences.ts",
-    "search": "for (const [index, { feature: zone, id: zoneId }] of this.#zones.entries()) {",
-    "replacement": "for (const { feature: zone, id: zoneId } of this.#zones) {\n      const index = Number.parseInt(zoneId, 36);",
-    "test": {
-      "file": "packages/sdk/test/geofence-identity.test.ts",
-      "name": "keeps zones that share an id apart"
     }
   },
   {
@@ -1932,8 +1912,8 @@
   {
     "name": "Removing a batch while it is sent keeps the later batches back",
     "file": "packages/sdk/src/offline/replay.ts",
-    "search": "      if (remaining && !removedMeanwhile) heldRows.hold(remaining);",
-    "replacement": "      if (removedMeanwhile) break;\n      if (remaining) heldRows.hold(remaining);",
+    "search": "    if (unfinished) heldRows.hold(unfinished);",
+    "replacement": "    if (!unfinished) break;\n    heldRows.hold(unfinished);",
     "test": {
       "file": "packages/sdk/test/replay-order.test.ts",
       "name": "sends the other batches when one is removed while it is sent"
@@ -1952,7 +1932,7 @@
   {
     "name": "A chunk that a store leaves out is an error",
     "file": "packages/sdk/src/zarr/store.ts",
-    "search": "if (array && isMissing(error) && hasChunk(array, coords)) return null;",
+    "search": "if (mayBeLeftOut && isMissing(error)) return null;",
     "replacement": "",
     "test": {
       "file": "packages/sdk/test/zarr-store.test.ts",
@@ -2200,16 +2180,6 @@
     }
   },
   {
-    "name": "A layer that does not list its fields cannot be searched",
-    "file": "packages/ui/src/layer-feed.ts",
-    "search": "if (this.#fields.length && !this.#sampling && isAnswered) return;",
-    "replacement": "if (!this.#fields.length) return;",
-    "test": {
-      "file": "packages/ui/test/load-state.test.ts",
-      "name": "searches a layer that never lists its fields, also when the search is there before its rows"
-    }
-  },
-  {
     "name": "A search passes over a field without a value in the first rows",
     "file": "packages/sdk/src/query/sample-fields.ts",
     "search": "...(await readFilled(emptyIn(rows, names)))]);",
@@ -2257,16 +2227,6 @@
     "test": {
       "file": "packages/sdk/test/sample-fields.test.ts",
       "name": "finds the other fields when the server refuses to filter by one"
-    }
-  },
-  {
-    "name": "The totals of a search stay unread until the map says what it shows",
-    "file": "packages/ui/src/layer-feed.ts",
-    "search": "      if (mode !== \"all\") await this.#knowFields(reader.readScope().searchText);\n",
-    "replacement": "      if (reader.readScope().visibleArea) await this.#knowFields(reader.readScope().searchText);\n",
-    "test": {
-      "file": "packages/ui/test/load-state.test.ts",
-      "name": "counts the rows of a search that is there before the map says what it shows"
     }
   },
   {
@@ -2560,16 +2520,6 @@
     }
   },
   {
-    "name": "A slow look for empty fields loses the fields that are known",
-    "file": "packages/sdk/src/query/sample-fields.ts",
-    "search": "        onFailure?.(error);\n        return [];",
-    "replacement": "        throw error;",
-    "test": {
-      "file": "packages/sdk/test/sample-fields.test.ts",
-      "name": "keeps the fields of the first rows when the server has no time to look for others"
-    }
-  },
-  {
     "name": "A small layer with moments in milliseconds has no rows for a day",
     "file": "packages/sdk/src/cell-value.ts",
     "search": "comparableCell(asMomentNextTo(a, b)), comparableCell(asMomentNextTo(b, a))]",
@@ -2590,16 +2540,6 @@
     }
   },
   {
-    "name": "An older load cancels the rows of a newer one after both read the fields",
-    "file": "packages/ui/src/layer-feed.ts",
-    "search": "if (mode !== \"all\") await this.#knowFields(reader.readScope().searchText);\n      // An older load that asked for its rows now would cancel the request of the newer one.\n      if (isOvertaken()) return null;",
-    "replacement": "if (mode !== \"all\" && !this.#fields.length) await this.#sampleFields();",
-    "test": {
-      "file": "packages/ui/test/load-state.test.ts",
-      "name": "shows the rows of a search that is typed while the fields of the layer are read"
-    }
-  },
-  {
     "name": "A long run of digits that is no number stops the page",
     "file": "packages/sdk/src/text-search.ts",
     "search": "(?:\\d+(?:\\.\\d*)?|\\.\\d+)",
@@ -2607,6 +2547,426 @@
     "test": {
       "file": "packages/sdk/test/text-search.test.ts",
       "name": "reads a long run of digits that is no number at once"
+    }
+  },
+  {
+    "name": "The call limit ends before the reply is read, so its timeout does too",
+    "file": "packages/sdk/src/http.ts",
+    "search": "handedOver = !consume;",
+    "replacement": "handedOver = !consume;\n          limit.release(handedOver);",
+    "test": {
+      "file": "packages/sdk/test/http-reliability.test.ts",
+      "name": "ends at the timeout when the server stops halfway through its reply, 300 ms late"
+    }
+  },
+  {
+    "name": "The call limit ends before the reply is read, so cancelling does nothing",
+    "file": "packages/sdk/src/http.ts",
+    "search": "handedOver = !consume;",
+    "replacement": "handedOver = !consume;\n          limit.release(handedOver);",
+    "test": {
+      "file": "packages/sdk/test/http-reliability.test.ts",
+      "name": "stops at once when cancelled while reading the reply, 300 ms late"
+    }
+  },
+  {
+    "name": "A call never runs out of time",
+    "file": "packages/sdk/src/call-limit.ts",
+    "search": "const timer = timeoutMs > 0 ?",
+    "replacement": "const timer = timeoutMs < 0 ?",
+    "test": {
+      "file": "packages/sdk/test/http-reliability.test.ts",
+      "name": "ends at the timeout when the server does not answer, 300 ms late"
+    }
+  },
+  {
+    "name": "The type of the sketch depends on the order in which the compiler reads files",
+    "file": "packages/ui/src/elements/map.ts",
+    "search": "dGeom: (): Polygon | LineString | null => this.#dGeom()",
+    "replacement": "dGeom: () => this.#dGeom()",
+    "test": {
+      "file": "packages/ui/test/declaration-order.test.ts",
+      "name": "declares the map element the same way in whatever order the compiler reads the shapes"
+    }
+  },
+  {
+    "name": "Saving an unchanged shape erases its measures",
+    "file": "packages/sdk/src/layer-description.ts",
+    "search": "hasMeasures: layer.hasM",
+    "replacement": "hasMeasures: false",
+    "test": {
+      "file": "packages/sdk/test/shape-heights.test.ts",
+      "name": "a GeoServices layer with measures keeps them when a row is read, edited and saved"
+    }
+  },
+  {
+    "name": "A changed shape erases its measures without a word",
+    "file": "packages/sdk/src/measured-shapes.ts",
+    "search": "if (stored === coordinatesOf(update)) return { ...update, geometry: undefined };",
+    "replacement": "return stored === coordinatesOf(update) ? { ...update, geometry: undefined } : update;",
+    "test": {
+      "file": "packages/sdk/test/shape-heights.test.ts",
+      "name": "a GeoServices layer with measures refuses a changed shape that would erase them, and sends nothing"
+    }
+  },
+  {
+    "name": "The mask of a further page hides the picture",
+    "file": "packages/sdk/src/cog-picture.ts",
+    "search": "if (!(role & (TRANSPARENCY_MASK | REDUCED_COPY))) break;",
+    "replacement": "if (!(role & (TRANSPARENCY_MASK | REDUCED_COPY))) continue;",
+    "test": {
+      "file": "packages/sdk/test/raster-corpus.test.ts",
+      "name": "a further page of the file keeps its mask"
+    }
+  },
+  {
+    "name": "The smaller copy of a further page is drawn for the picture",
+    "file": "packages/sdk/src/cog-picture.ts",
+    "search": "if (!(role & (TRANSPARENCY_MASK | REDUCED_COPY))) break;",
+    "replacement": "if (!(role & (TRANSPARENCY_MASK | REDUCED_COPY))) continue;",
+    "test": {
+      "file": "packages/sdk/test/raster-corpus.test.ts",
+      "name": "a further page of the file keeps its smaller copy"
+    }
+  },
+  {
+    "name": "A static catalog is read without end",
+    "file": "packages/sdk/src/cloud-native/catalog.ts",
+    "search": "state.visited.size >= state.maxDocuments",
+    "replacement": "false",
+    "test": {
+      "file": "packages/sdk/test/static-catalog.test.ts",
+      "name": "stops reading a catalog without end"
+    }
+  },
+  {
+    "name": "A geofence misses a re-entry after a stream reset",
+    "file": "packages/sdk/src/geofences.ts",
+    "search": "if (delta.kind === \"reset\") for",
+    "replacement": "if (delta.kind === \"reset\" && !features) for",
+    "test": {
+      "file": "packages/sdk/test/geofence-zones.test.ts",
+      "name": "tells of a feature that is in a zone again after the stream missed changes"
+    }
+  },
+  {
+    "name": "A chunk that hides behind status 403 is an error",
+    "file": "packages/sdk/src/zarr/store.ts",
+    "search": "return !hidesMissing;",
+    "replacement": "return true;",
+    "test": {
+      "file": "packages/sdk/test/zarr-store.test.ts",
+      "name": "a chunk that the storage answers with 403 is null where every missing file gets that answer"
+    }
+  },
+  {
+    "name": "A refused chunk counts as left out",
+    "file": "packages/sdk/src/zarr/store.ts",
+    "search": "return !hidesMissing;",
+    "replacement": "return false;",
+    "test": {
+      "file": "packages/sdk/test/zarr-store.test.ts",
+      "name": "a chunk that the storage answers with 403 is an error when the storage refuses the chunk alone"
+    }
+  },
+  {
+    "name": "Chunks count as left out after the sign-in has ended",
+    "file": "packages/sdk/src/zarr/store.ts",
+    "search": "hidesMissing = refusesAbsent && (await statusOf(metadataFile)) === 200;",
+    "replacement": "hidesMissing = refusesAbsent;",
+    "test": {
+      "file": "packages/sdk/test/zarr-store.test.ts",
+      "name": "a chunk that the storage answers with 403 is an error once the sign-in has ended"
+    }
+  },
+  {
+    "name": "A batch is sent again after a nested replay left its outcome unknown",
+    "file": "packages/sdk/src/offline/replay.ts",
+    "search": "  if (!batch) return;\n  if (batch.needsReconciliation) indeterminateEdit();",
+    "replacement": "  if (!batch) return;",
+    "test": {
+      "file": "packages/sdk/test/replay-order.test.ts",
+      "name": "does not send a batch whose outcome a nested replay left unknown"
+    }
+  },
+  {
+    "name": "A joiner is refused in an OData name",
+    "file": "packages/sdk/src/odata/codec.ts",
+    "search": "^(?:\\$it\\/)?[\\p{L}\\p{Nl}_][\\p{L}\\p{N}\\p{M}\\p{Pc}\\p{Cf}]*",
+    "replacement": "^(?:\\$it\\/)?[\\p{L}\\p{Nl}_][\\p{L}\\p{N}\\p{M}\\p{Pc}]*",
+    "test": {
+      "file": "packages/sdk/test/odata-filter.test.ts",
+      "name": "a field name with a joiner is accepted by OData: क्‍ष"
+    }
+  },
+  {
+    "name": "A joiner is refused in a SQL or CQL2 name",
+    "file": "packages/sdk/src/filter.ts",
+    "search": "\\p{M}\\p{Pc}\\p{Cf}.-]",
+    "replacement": "\\p{M}.-]",
+    "test": {
+      "file": "packages/sdk/test/odata-filter.test.ts",
+      "name": "a field name with a joiner is accepted in quotes by SQL and CQL2: क्‍ष"
+    }
+  },
+  {
+    "name": "Rows deleted during a read look like a server that repeats a page",
+    "file": "packages/sdk/src/protocols-pages.ts",
+    "search": "if (truncated && !received && wasCountedBefore)",
+    "replacement": "if (!truncated && !received && wasCountedBefore)",
+    "test": {
+      "file": "packages/sdk/test/page-signals.test.ts",
+      "name": "says that the rows changed when some are deleted while a silent layer is read"
+    }
+  },
+  {
+    "name": "A resolver that waits for another replay hangs",
+    "file": "packages/sdk/src/offline/replay.ts",
+    "search": "current: () => lines[lines.length - 1],",
+    "replacement": "current: () => lines[0],",
+    "test": {
+      "file": "packages/sdk/test/replay-order.test.ts",
+      "name": "lets a resolver wait for the replay of another source, and then sends its own batch"
+    }
+  },
+  {
+    "name": "A resolver that waits for its own replay hangs",
+    "file": "packages/sdk/src/offline/replay.ts",
+    "search": "if (lines.isAskedBy(request)) return Promise.resolve([]);",
+    "replacement": "",
+    "test": {
+      "file": "packages/sdk/test/replay-order.test.ts",
+      "name": "does not wait for itself when a resolver asks for the same replay"
+    }
+  },
+  {
+    "name": "A resolver that waits for a replay behind its own hangs",
+    "file": "packages/sdk/src/offline/replay.ts",
+    "search": "other.line === line || other.hasStarted",
+    "replacement": "other.line !== undefined",
+    "test": {
+      "file": "packages/sdk/test/replay-order.test.ts",
+      "name": "lets a resolver wait for a replay that was already waiting behind its own"
+    }
+  },
+  {
+    "name": "A later edit of a row overtakes the one that a nested replay left behind",
+    "file": "packages/sdk/src/offline/replay.ts",
+    "search": "  if (!batch) return;\n  if (batch.needs",
+    "replacement": "  if (batch?.id !== found.batch.id) return;\n  if (batch.needs",
+    "test": {
+      "file": "packages/sdk/test/replay-order.test.ts",
+      "name": "keeps the order of the edits of a row that a nested replay left behind"
+    }
+  },
+  {
+    "name": "The measures of a layer are looked up by a field that it lacks",
+    "file": "packages/sdk/src/measured-shapes.ts",
+    "search": "(await untilCancelled(readObjectIdField(), signal)) ?? \"OBJECTID\"",
+    "replacement": "\"OBJECTID\"",
+    "test": {
+      "file": "packages/sdk/test/shape-heights.test.ts",
+      "name": "a GeoServices layer with measures finds the stored shape by the object ID field of the layer, also before a first query"
+    }
+  },
+  {
+    "name": "A cached file stands for a store that refuses the caller",
+    "file": "packages/sdk/src/zarr/store.ts",
+    "search": "{ ...request, cache: \"no-store\" }",
+    "replacement": "request",
+    "test": {
+      "file": "packages/sdk/test/zarr-store.test.ts",
+      "name": "a chunk that the storage answers with 403 is an error once the sign-in has ended"
+    }
+  },
+  {
+    "name": "The SDK is published without its license",
+    "file": "packages/sdk/package.json",
+    "search": "\"README.md\",\n    \"LICENSE\"",
+    "replacement": "\"README.md\"",
+    "test": {
+      "file": "packages/sdk/test/release-tooling.test.ts",
+      "name": "ships the license with every package"
+    }
+  },
+  {
+    "name": "The UI package is published without its license",
+    "file": "packages/ui/package.json",
+    "search": "\"llms.txt\",\n    \"LICENSE\"",
+    "replacement": "\"llms.txt\"",
+    "test": {
+      "file": "packages/sdk/test/release-tooling.test.ts",
+      "name": "ships the license with every package"
+    }
+  },
+  {
+    "name": "A tarball without a license passes",
+    "file": "scripts/lib/release-packages.mjs",
+    "search": "if (!files.some(({ path }) => path === LICENSE))",
+    "replacement": "if (!files.length)",
+    "test": {
+      "file": "packages/sdk/test/release-tooling.test.ts",
+      "name": "refuses a package or a tarball without its license"
+    }
+  },
+  {
+    "name": "The checks before a push leave out the public API",
+    "file": "package.json",
+    "search": "node scripts/check-api.mjs && ",
+    "replacement": "",
+    "test": {
+      "file": "packages/sdk/test/release-tooling.test.ts",
+      "name": "checks the public API with everything else before a push"
+    }
+  },
+  {
+    "name": "The map worker is not found on a development server",
+    "file": "packages/sdk/src/map-worker.ts",
+    "search": "modules !== path ?",
+    "replacement": "modules === path ?",
+    "test": {
+      "file": "packages/sdk/test/map-worker.test.ts",
+      "name": "finds the worker of a development server where the map library is installed: http://localhost:5173/node_modules/@honua/sdk/dist/maplibre-gl/dist/maplibre-gl-worker.mjs"
+    }
+  },
+  {
+    "name": "A cancelled OGC query waits for what the server supports",
+    "file": "packages/sdk/src/ogc-items.ts",
+    "search": "untilCancelled(server.supports(option), signal)",
+    "replacement": "server.supports(option)",
+    "test": {
+      "file": "packages/sdk/test/ogc-standard-server.test.ts",
+      "name": "stops at once when a query is cancelled that waits for what the server supports, and leaves the others"
+    }
+  },
+  {
+    "name": "WKT in a local table gives rows without shapes",
+    "file": "packages/sdk/src/duckdb/index.ts",
+    "search": " || (typeof stored === \"string\" && !NO_SHAPE.has(stored.trim()))",
+    "replacement": "",
+    "test": {
+      "file": "packages/sdk/test/duckdb-virtual-table.test.ts",
+      "name": "refuses a page whose geometry column holds WKT"
+    }
+  },
+  {
+    "name": "An extent in a local system is taken for degrees",
+    "file": "packages/sdk/src/duckdb/sql.ts",
+    "search": "crs === undefined || isLonLat(crs)",
+    "replacement": "true || crs",
+    "test": {
+      "file": "packages/sdk/test/duckdb-virtual-table.test.ts",
+      "name": "looks for a small extent only where it is, in a system that is not in degrees"
+    }
+  },
+  {
+    "name": "A replay joins a line that nothing waits for any more",
+    "file": "packages/sdk/src/offline/replay.ts",
+    "search": "        lines.pop();",
+    "replacement": "        await null;\n        lines.pop();",
+    "test": {
+      "file": "packages/sdk/test/replay-order.test.ts",
+      "name": "sends a batch once when the resolver leaves a replay behind that asks again after 4 pauses"
+    }
+  },
+  {
+    "name": "An array that the caller may not read looks empty",
+    "file": "packages/sdk/src/zarr/store.ts",
+    "search": "mayBeLeftOut && readable.has(clean) &&",
+    "replacement": "mayBeLeftOut &&",
+    "test": {
+      "file": "packages/sdk/test/zarr-store.test.ts",
+      "name": "a chunk that the storage answers with 403 is an error when only the metadata of the array can be read"
+    }
+  },
+  {
+    "name": "One missing row stops the save of a layer with measures",
+    "file": "packages/sdk/src/measured-shapes.ts",
+    "search": "!atRisk.has(update) || stored === undefined",
+    "replacement": "!atRisk.has(update)",
+    "test": {
+      "file": "packages/sdk/test/shape-heights.test.ts",
+      "name": "a GeoServices layer with measures leaves it to the server to refuse a row that it does not have"
+    }
+  },
+  {
+    "name": "A cancelled save waits for the description of its layer",
+    "file": "packages/sdk/src/measured-shapes.ts",
+    "search": "untilCancelled(describe(), signal)",
+    "replacement": "describe()",
+    "test": {
+      "file": "packages/sdk/test/shape-heights.test.ts",
+      "name": "stops a save at once that is cancelled while the layer is described"
+    }
+  },
+  {
+    "name": "A row without a shape stops the page of a local table",
+    "file": "packages/sdk/src/duckdb/index.ts",
+    "search": "new Set([\"\", \"null\"])",
+    "replacement": "new Set([\"\"])",
+    "test": {
+      "file": "packages/sdk/test/duckdb-virtual-table.test.ts",
+      "name": "reads a row without a shape beside others, also from a column of text"
+    }
+  },
+  {
+    "name": "A swipe leaves out the part of a line up to the divider",
+    "file": "packages/sdk/src/geometry/clip.ts",
+    "search": "if (previous && isInside(previous) !== isInside(position)) part.push(",
+    "replacement": "if (previous && isInside(previous) && !isInside(position) && !part.length) part.push(",
+    "test": {
+      "file": "packages/sdk/test/antimeridian.test.ts",
+      "name": "a swipe split cuts a line where it crosses the divider"
+    }
+  },
+  {
+    "name": "Zones that share an id are taken for one zone",
+    "file": "packages/sdk/src/geofences.ts",
+    "search": "for (const [index, { feature: zone, id: zoneId }] of this.#zones.entries()) {",
+    "replacement": "for (const { feature: zone, id: zoneId } of this.#zones) {\n      const index = Number.parseInt(zoneId, 36);",
+    "test": {
+      "file": "packages/sdk/test/geofence-identity.test.ts",
+      "name": "keeps zones that share an id apart"
+    }
+  },
+  {
+    "name": "A layer that does not list its fields cannot be searched",
+    "file": "packages/ui/src/layer-feed.ts",
+    "search": "if (this.#fields.length && !this.#sampling && isAnswered) return;",
+    "replacement": "if (!this.#fields.length) return;",
+    "test": {
+      "file": "packages/ui/test/load-state.test.ts",
+      "name": "searches a layer that never lists its fields, also when the search is there before its rows"
+    }
+  },
+  {
+    "name": "The totals of a search stay unread until the map says what it shows",
+    "file": "packages/ui/src/layer-feed.ts",
+    "search": "      if (mode !== \"all\") await this.#knowFields(reader.readScope().searchText);\n",
+    "replacement": "      if (reader.readScope().visibleArea) await this.#knowFields(reader.readScope().searchText);\n",
+    "test": {
+      "file": "packages/ui/test/load-state.test.ts",
+      "name": "counts the rows of a search that is there before the map says what it shows"
+    }
+  },
+  {
+    "name": "A slow look for empty fields loses the fields that are known",
+    "file": "packages/sdk/src/query/sample-fields.ts",
+    "search": "        onFailure?.(error);\n        return [];",
+    "replacement": "        throw error;",
+    "test": {
+      "file": "packages/sdk/test/sample-fields.test.ts",
+      "name": "keeps the fields of the first rows when the server has no time to look for others"
+    }
+  },
+  {
+    "name": "An older load cancels the rows of a newer one after both read the fields",
+    "file": "packages/ui/src/layer-feed.ts",
+    "search": "if (mode !== \"all\") await this.#knowFields(reader.readScope().searchText);\n      // An older load that asked for its rows now would cancel the request of the newer one.\n      if (isOvertaken()) return null;",
+    "replacement": "if (mode !== \"all\" && !this.#fields.length) await this.#sampleFields();",
+    "test": {
+      "file": "packages/ui/test/load-state.test.ts",
+      "name": "shows the rows of a search that is typed while the fields of the layer are read"
     }
   },
   {
@@ -2832,7 +3192,7 @@
   {
     "name": "The largest offset of a server counts as the end of its rows",
     "file": "packages/sdk/src/protocols-pages.ts",
-    "search": "  !hasSentOffset &&\n",
+    "search": "  (state.link !== undefined || !query.offset) &&\n",
     "replacement": "",
     "test": {
       "file": "packages/sdk/test/page-signals.test.ts",

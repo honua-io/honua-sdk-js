@@ -304,14 +304,19 @@ function parseGeometryValue(raw: unknown): Geometry | null {
   return Array.isArray(obj["coordinates"]) ? (obj as unknown as Geometry) : null;
 }
 
+/** What a column of text holds for a row without a shape. */
+const NO_SHAPE = new Set(["", "null"]);
+
 function extractFeatureGeometry(row: Record<string, unknown>, config: DuckDbFeatureMapping): Geometry | null {
   if (config.geometryColumn && Object.hasOwn(row, config.geometryColumn)) {
     const stored = row[config.geometryColumn];
     const parsed = parseGeometryValue(stored);
     if (parsed) return parsed;
-    if (stored instanceof Uint8Array && !(config.lngField && config.latField)) {
+    const isUnreadable = stored instanceof Uint8Array || (typeof stored === "string" && !NO_SHAPE.has(stored.trim()));
+    if (isUnreadable && !(config.lngField && config.latField)) {
+      const format = typeof stored === "string" ? "GeoJSON" : "WKB";
       const advice = "Store it as WKB or GeoJSON, or configure lngField and latField";
-      throw new HonuaValidationError(`DuckDB column "${config.geometryColumn}" is not readable WKB. ${advice}`);
+      throw new HonuaValidationError(`DuckDB column "${config.geometryColumn}" is not readable ${format}. ${advice}`);
     }
   }
   if (config.lngField && config.latField) {
@@ -440,6 +445,7 @@ export function createDuckDbAggregationProvider(options: DuckDbAggregationProvid
     latField: options.latField,
     geometryColumn: options.geometryColumn,
     searchFields: options.searchFields,
+    crs: options.crs,
     idField: options.idField,
   };
 

@@ -43,8 +43,9 @@ const hasSizeOf = (image: GeoTiffImageLike) => (other: GeoTiffImageLike) =>
   widthOf(other) === widthOf(image) && heightOf(other) === heightOf(image);
 
 /**
- * The other images of a file are masks, smaller copies of the first one, or further pages, which are not drawn. Of two
- * copies with one size the later belongs to a further page.
+ * The other images of a file are masks, smaller copies of the first one, or further pages, which are not drawn. The
+ * format does not tell to which page a mask or a copy belongs. This takes the page before it, and of two copies with one
+ * size it takes the later for one of a further page.
  */
 async function sortImages(tiff: GeoTiffHandleLike) {
   const base = await tiff.getImage(0);
@@ -54,8 +55,9 @@ async function sortImages(tiff: GeoTiffHandleLike) {
   for (let index = 1; index < count; index += 1) {
     const image = await tiff.getImage(index);
     const role = image.fileDirectory ? Number((await readTag(image, "NewSubfileType")) ?? 0) : REDUCED_COPY;
+    if (!(role & (TRANSPARENCY_MASK | REDUCED_COPY))) break;
     if (role & TRANSPARENCY_MASK) masks.push(image);
-    else if (role & REDUCED_COPY && widthOf(image) > 0 && !copies.some(hasSizeOf(image))) copies.push(image);
+    else if (widthOf(image) > 0 && !copies.some(hasSizeOf(image))) copies.push(image);
   }
   return { base, masks, copies: copies.sort((a, b) => widthOf(b) - widthOf(a)) };
 }

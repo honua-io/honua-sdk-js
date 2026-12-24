@@ -6,7 +6,12 @@ import { expect, it } from "vitest";
 import { findDeadLinks } from "../../../scripts/lib/agent-index.mjs";
 import { declarationHash } from "../../../scripts/lib/declaration-hash.mjs";
 import { automationExemption } from "../../../scripts/lib/pr-issue-disposition.mjs";
-import { distTag, findReleaseProblems, releasePackages } from "../../../scripts/lib/release-packages.mjs";
+import {
+  distTag,
+  findReleaseProblems,
+  releasePackages,
+  requireLicense,
+} from "../../../scripts/lib/release-packages.mjs";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
 const readText = (path: string) => readFileSync(join(ROOT, path), "utf8");
@@ -167,8 +172,10 @@ it("releases packages that the registry accepts and that belong together", () =>
 
 it("refuses a package of another version, and one that does not name its repository", () => {
   const url = "git+https://github.com/honua-io/honua-sdk-js.git";
-  const sdk = { path: "a", manifest: { name: "sdk", version: "2.0.0", repository: { url } } };
-  const ui = { path: "b", manifest: { name: "ui", version: "1.0.0", dependencies: { sdk: "1.0.0", other: "3.0.0" } } };
+  const files = ["LICENSE"];
+  const sdk = { path: "a", manifest: { name: "sdk", version: "2.0.0", files, repository: { url } } };
+  const dependencies = { sdk: "1.0.0", other: "3.0.0" };
+  const ui = { path: "b", manifest: { name: "ui", version: "1.0.0", files, dependencies } };
   expect(findReleaseProblems([sdk, ui], "2.0.0")).toEqual([
     "ui has version 1.0.0, not 2.0.0",
     "ui depends on sdk 1.0.0, not 2.0.0",
@@ -324,4 +331,21 @@ it("lets the release pull request of a prerelease pass without an issue", () => 
   expect(exemptionOf("chore(trunk): release js-sdk 1.0.0-alpha.0")).toBe("Release Please automation");
   expect(exemptionOf("chore(trunk): release js-sdk 1.0.0")).toBe("Release Please automation");
   expect(exemptionOf("chore(trunk): release js-sdk 1.0.0-alpha.0 and more")).toBeNull();
+});
+
+it("refuses a package or a tarball without its license", () => {
+  const [{ path, manifest }] = releasePackages();
+  const bare = { path, manifest: { ...manifest, files: ["dist"] } };
+  expect(findReleaseProblems([bare], manifest.version)).toEqual([`${manifest.name} does not ship its LICENSE`]);
+  expect(() => requireLicense(manifest.name, [{ path: "dist/index.js" }])).toThrow("has no LICENSE");
+  expect(() => requireLicense(manifest.name, [{ path: "LICENSE" }])).not.toThrow();
+});
+
+it("ships the license with every package", () => {
+  const [{ manifest }] = releasePackages();
+  expect(findReleaseProblems(releasePackages(), manifest.version)).toEqual([]);
+});
+
+it("checks the public API with everything else before a push", () => {
+  expect(readJson("package.json").scripts.verify).toContain("node scripts/check-api.mjs");
 });

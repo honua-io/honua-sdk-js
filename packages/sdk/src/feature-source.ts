@@ -302,6 +302,7 @@ function remoteContext(url: string, transport: HttpTransport, options: RemoteOpt
     isStatic: isStaticFile(protocol, base),
     wfsServer: {},
     ...reader,
+    describe,
     readObjectIdField,
     readIdField: async (edits: FeatureEdits, signal?: AbortSignal): Promise<string> => {
       const known = reader.learnedIdField();
@@ -392,6 +393,9 @@ export function createRemoteFeatureSource<P extends Props = Props>(
         options,
         transport,
         wfsTypeName: ctx.wfsTypeName,
+        describe: ctx.describe,
+        readObjectIdField: ctx.readObjectIdField,
+        query: reads.query,
       });
     },
   };

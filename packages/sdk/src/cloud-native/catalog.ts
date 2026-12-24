@@ -60,11 +60,12 @@ interface CatalogWalkState {
   readonly options: StaticCatalogOptions;
   readonly maxDepth: number;
   readonly maxItems: number;
+  readonly maxDocuments: number;
   readonly visited: Set<string>;
   readonly collections: StacNodeSummary[];
   readonly items: StacNodeSummary[];
   readonly allAssets: ClassifiedCloudNativeAsset[];
-  /** Links that a limit of the caller kept from being followed. */
+  /** Links that a limit kept from being followed. */
   readonly leftOut: string[];
 }
 
@@ -129,7 +130,11 @@ async function walkStacCatalog(
     if (!link?.href || (link.rel !== "child" && link.rel !== "item")) continue;
     const linked = new URL(link.href, finalUrl).href;
     if (state.visited.has(linked)) continue;
-    if (ctx.depth >= state.maxDepth || state.items.length >= state.maxItems) {
+    if (
+      ctx.depth >= state.maxDepth ||
+      state.items.length >= state.maxItems ||
+      state.visited.size >= state.maxDocuments
+    ) {
       state.leftOut.push(linked);
       break;
     }
@@ -194,9 +199,13 @@ function buildStaticCatalogHandle(
   };
 }
 
+/** A catalog can link to new documents without end. */
+const DEFAULT_MAX_DOCUMENTS = 1_000;
+
 /**
- * Read a static STAC `catalog.json` or `collection.json` and everything it links to, one document after another.
- * For a large catalog set `bbox`, `maxItems` or `maxDepth`; `truncated` then says whether a limit left something out.
+ * Read a static STAC `catalog.json` or `collection.json` and the documents it links to, one after another. It stops
+ * after 1,000 documents, or `maxDocuments`, and `truncated` says whether a limit left something out. For a large catalog
+ * set `bbox`, `maxItems` or `maxDepth` too.
  */
 export async function openStaticCatalog(
   client: HonuaClient,
@@ -210,6 +219,7 @@ export async function openStaticCatalog(
     options,
     maxDepth: options.maxDepth ?? Number.POSITIVE_INFINITY,
     maxItems: options.maxItems ?? Number.POSITIVE_INFINITY,
+    maxDocuments: options.maxDocuments ?? DEFAULT_MAX_DOCUMENTS,
     visited: new Set(),
     collections: [],
     items: [],

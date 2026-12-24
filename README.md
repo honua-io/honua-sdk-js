@@ -42,7 +42,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 
 All runtime peers are optional: install only the formats and renderers your app uses. The SDK loads an installed package when it first needs it, and an application builds without the others. When one is missing, the error names the package to install. To supply a format reader yourself, pass it as `driver`, for example `honua.open(url, { driver })`.
 
-Vite finds the worker of the map library by itself. With esbuild, add `maplibre-gl/dist/maplibre-gl-worker.mjs` as an entry point that keeps this path in the output folder.
+Vite finds the worker of the map library by itself. Its development server does when `maplibre-gl` is installed in the `node_modules` folder of the application. Otherwise call `setWorkerUrl()` of `maplibre-gl` before the first map. With esbuild, add `maplibre-gl/dist/maplibre-gl-worker.mjs` as an entry point that keeps this path in the output folder.
 
 ---
 
@@ -214,7 +214,7 @@ A WFS receives a `filter` in the filter language of the standard, and a long one
 
 GeoServices and in-memory updates require `feature.id` or an object ID attribute. If both are present they must agree. Include the object ID field in projected GeoServices queries so the returned features can be edited. The source reads the name of that field from the layer before the first edit that writes it. A layer that keeps its description private is taken to use `OBJECTID`. Open it with `{ objectIdField: "RowKey" }` when it uses another field.
 
-A position holds x, y, a height and a measure, in that order. Edits write heights to GeoServices, WFS, memory and the offline queue, and measures to all but WFS, which refuses them with `HonuaCapabilityNotSupportedError`. Every position of a shape needs the same values. `VertexEditSession` keeps the height and the measure of a vertex that moves, and gives a new vertex values between those of its neighbours. GeoServices queries ask for heights and not for measures, so saving a shape that was read that way removes its measures.
+A position holds x, y, a height and a measure, in that order. Edits write heights to GeoServices, WFS, memory and the offline queue, and measures to all but WFS, which refuses them with `HonuaCapabilityNotSupportedError`. Every position of a shape needs the same values. `VertexEditSession` keeps the height and the measure of a vertex that moves, and gives a new vertex values between those of its neighbours. GeoServices queries ask for heights and not for measures, so a shape that was read that way lacks them. On a layer that stores measures, saving such a shape unchanged leaves the stored one as it is, and saving it changed is refused with `HonuaValidationError`, because it would erase them.
 
 Create the queue with the client that opened your layers, and with a stable ID of the signed-in user:
 
@@ -226,7 +226,7 @@ const queue = createOfflineQueue(honua, { user: userId });
 
 Queued edits belong to that user at that server address. Another user in the same browser neither sees nor sends them. The ID is part of the storage key, so use an opaque ID such as the subject of the sign-in token, never the token. When another user signs in, create a new client and a new queue. A queue refuses a layer that another client opened with `honua.offline.other_client`. The storage is not encrypted: on a shared device, call `queue.clear()` when the user signs out. An app without sign-in passes a fixed name.
 
-The offline queue snapshots edits at enqueue time. Give each layer a unique source ID, especially when different services share a layer number. You can set the ID when opening a source with `{ id: "maui-parcels" }`. Calling `queue.flush(source)` sends the batches for that ID and leaves the others queued. For a mixed queue, pass a resolver such as `queue.flush(id => sources[id])`. Concurrent calls to `replay()` and `flush()` run one after another. Calls with the same source or resolver and the same options share one run.
+The offline queue snapshots edits at enqueue time. Give each layer a unique source ID, especially when different services share a layer number. You can set the ID when opening a source with `{ id: "maui-parcels" }`. Calling `queue.flush(source)` sends the batches for that ID and leaves the others queued. For a mixed queue, pass a resolver such as `queue.flush(id => sources[id])`. Concurrent calls to `replay()` and `flush()` run one after another. A resolver may wait for the replay of another source or with other options: such a replay runs before the resolver goes on. It must not wait for its own replay, which cannot end before it. Calls with the same source or resolver and the same options share one run.
 
 The queue saves each batch as its own `localStorage` entry, so several tabs can add edits at once. If the storage is full or blocked, `enqueue` throws `HonuaOfflineStorageError` and the edit is not queued. Pass `{ storage: null }` for a queue that lives only in memory. Entries that cannot be read stay in the storage and are listed by `queue.unreadable()`; delete one with `queue.remove(id)`. A rejected batch stays queued with any later batch that touches the same features, while other batches are sent.
 
@@ -240,7 +240,7 @@ For replicas, see [Replica downloads and uploads](docs/replica-sync.md) for how 
 
 ### Static STAC catalogs
 
-`openStaticCatalog()` reads every document that the catalog links to, one after another. For a large catalog set `bbox`, `maxItems` or `maxDepth`. The `truncated` field of the result is `true` when `maxItems` or `maxDepth` left something out.
+`openStaticCatalog()` reads the documents that the catalog links to, one after another, and stops after 1,000 of them. Set `maxDocuments` to read more. For a large catalog set `bbox`, `maxItems` or `maxDepth` too. The `truncated` field of the result is `true` when `maxDocuments`, `maxItems` or `maxDepth` left something out.
 
 ### Cloud GeoTIFF images
 

@@ -300,3 +300,20 @@ it("reports a shortened OData collection page", async () => {
   const last = await queryODataCollection(client, "Roads", { skip: 2 });
   expect(last.truncated).toBe(false);
 });
+
+it("says that the rows changed when some are deleted while a silent layer is read", async () => {
+  let deleted = false;
+  const { fetch } = layerServer(1);
+  await using client = createHonua({
+    fetch: async (input) => {
+      const offset = Number(new URL(String(input)).searchParams.get("resultOffset"));
+      return deleted && offset > 0 ? Response.json({ features: [] }) : fetch(String(input));
+    },
+  });
+  const first = await (await client.open(addresses.geoservices)).query();
+  deleted = true;
+  await expect(first.nextPage?.()).rejects.toMatchObject({
+    code: "honua.query.rows_changed",
+    message: expect.stringContaining("changed during the read"),
+  });
+});
