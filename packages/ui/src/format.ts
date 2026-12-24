@@ -1,4 +1,4 @@
-import { type SourceField, escapeHtml } from "@honua/sdk";
+import { type FilterExpr, type SourceField, escapeHtml } from "@honua/sdk";
 import {
   interpolateFeatureTemplate as fillTemplate,
   formatCellValue,
@@ -6,10 +6,11 @@ import {
   formatMetricValue,
   formatTick,
   parseCsvList,
+  parseDeclarativeFilter,
 } from "@honua/sdk/cartography";
 import { computeGeometryCentroid } from "@honua/sdk/geometry";
 import type { LoadedRows, QueryFeature } from "@honua/sdk/query";
-import { storedIdOf } from "./context-aggregation.js";
+import { errMsg, storedIdOf } from "./context-aggregation.js";
 
 export { computeGeometryCentroid, formatCellValue, formatLabel, formatMetricValue, formatTick, parseCsvList };
 
@@ -54,6 +55,18 @@ export const exportFileName = (name: string, loaded: LoadedRows | null): string 
   loaded?.partialReason ? name.replace(/(\.[^.]*)?$/, "-partial$1") : name;
 
 export const errorHtml = (text: string): string => `<div class="honua-error" role="alert">${escapeHtml(text)}</div>`;
+
+/** The filter that the author of a page wrote, or the HTML that says why it cannot be read. */
+export function readFilter(
+  raw: string | null,
+  fields: readonly SourceField[],
+): readonly [filter: FilterExpr | null, problem: string] {
+  try {
+    return [parseDeclarativeFilter(raw, fields), ""];
+  } catch (error) {
+    return [null, errorHtml(errMsg(error))];
+  }
+}
 export const UNREADABLE = "These numbers could not be read from the server.";
 
 export function panelHtml(titleHtml: string, bodyHtml: string, rightHtml = "", bodyCls = "", headCls = ""): string {

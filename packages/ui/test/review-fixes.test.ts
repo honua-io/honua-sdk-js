@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { HonuaValidationError } from "@honua/sdk";
 import { describe, expect, it, vi } from "vitest";
 import { parseDeclarativeFilter } from "../src/cartography.js";
 import { defineHonuaElements } from "../src/elements/register.js";
@@ -7,7 +8,7 @@ describe("UI review and security fixes", () => {
   it("parses declarative filters linearly without polynomial backtracking", () => {
     // Backtracking over this many characters takes longer than a test may run.
     const spaces = " ".repeat(200_000);
-    expect(parseDeclarativeFilter(`A=${spaces}`)).toBeNull();
+    expect(() => parseDeclarativeFilter(`A=${spaces}`)).toThrow(HonuaValidationError);
     expect(parseDeclarativeFilter(`A=a${spaces}b`)).toEqual({ op: "eq", field: "A", value: `a${spaces}b` });
 
     expect(parseDeclarativeFilter("status = active; score >= 10")).toEqual({

@@ -1300,6 +1300,46 @@
     }
   },
   {
+    "name": "A filter reads a code as a number",
+    "file": "packages/sdk/src/cartography/filter-preset.ts",
+    "search": "return isPlainNumber(value) ? Number(value) : value;",
+    "replacement": "return Number.isFinite(Number(value)) || isPlainNumber(value) ? Number(value) : value;",
+    "test": {
+      "file": "packages/sdk/test/declarative-filter.test.ts",
+      "name": "a declarative filter keeps the value of zone=1E5 as it is written"
+    }
+  },
+  {
+    "name": "A widget shows no error for a filter that cannot be read",
+    "file": "packages/ui/src/format.ts",
+    "search": "return [null, errorHtml(errMsg(error))];",
+    "replacement": "return [null, error ? \"\" : errorHtml(errMsg(error))];",
+    "test": {
+      "file": "packages/ui/test/browser/widget-filters.browser.ts",
+      "name": "shows an error in an indicator with a condition that cannot be read"
+    }
+  },
+  {
+    "name": "A value in a filter does not get the type of its field",
+    "file": "packages/sdk/src/cartography/filter-preset.ts",
+    "search": "const type = fields.find(({ name }) => name === field)?.type;",
+    "replacement": "const type = fields.find(({ name }) => name === `${field}?`)?.type;",
+    "test": {
+      "file": "packages/sdk/test/declarative-filter.test.ts",
+      "name": "a declarative filter gives a value the type of its field"
+    }
+  },
+  {
+    "name": "A table compares a text column with a number",
+    "file": "packages/ui/src/elements/table.ts",
+    "search": "return filter[compare](col, isNumber ? +text : text);",
+    "replacement": "return filter[compare](col, +text);",
+    "test": {
+      "file": "packages/ui/test/browser/widget-filters.browser.ts",
+      "name": "filters a table by a comparison with the code that the user types"
+    }
+  },
+  {
     "name": "A picture whose code cannot be loaded fails without a word",
     "file": "packages/ui/src/elements/controls.ts",
     "search": "          this.cx.notify({ severity: \"warning\",",
@@ -1310,6 +1350,26 @@
     }
   },
   {
+    "name": "A story compares a text with a number before the fields are known",
+    "file": "packages/ui/src/elements/story.ts",
+    "search": "this.#fields ? readable : null",
+    "replacement": "snap ? readable : null",
+    "test": {
+      "file": "packages/ui/test/browser/widget-filters.browser.ts",
+      "name": "starts a story with the rows of a code in a layer that is not loaded whole and describes its fields: true"
+    }
+  },
+  {
+    "name": "A filter with one value and a bar compares with the bar",
+    "file": "packages/sdk/src/cartography/filter-preset.ts",
+    "search": "isEquality ? values[0] : text",
+    "replacement": "isEquality && !text ? values[0] : text",
+    "test": {
+      "file": "packages/sdk/test/declarative-filter.test.ts",
+      "name": "a declarative filter keeps the value of status=open| as it is written"
+    }
+  },
+  {
     "name": "A scatter chart whose code cannot be loaded stays empty",
     "file": "packages/ui/src/elements/chart.ts",
     "search": "(!loaded && this.ga(\"type\")?.toLowerCase() === c.m)",
@@ -1317,6 +1377,26 @@
     "test": {
       "file": "packages/ui/test/browser/code-on-demand.browser.ts",
       "name": "says so when the code that draws a scatter chart cannot be loaded"
+    }
+  },
+  {
+    "name": "A story keeps the fields of the source before",
+    "file": "packages/ui/src/elements/story.ts",
+    "search": "[this.#sourceId, this.#fields] = [sourceId, null];",
+    "replacement": "[this.#sourceId, this.#fields] = [sourceId, this.#fields];",
+    "test": {
+      "file": "packages/ui/test/browser/widget-filters.browser.ts",
+      "name": "reads the filter of a story again for the fields of another source"
+    }
+  },
+  {
+    "name": "A story drops its filter when the first area has no rows",
+    "file": "packages/ui/src/elements/story.ts",
+    "search": "const isOver = !loading && !error && (sourceId || allFeatures.length);",
+    "replacement": "const isOver = !loading && !error && sourceId && allFeatures.length;",
+    "test": {
+      "file": "packages/ui/test/browser/widget-filters.browser.ts",
+      "name": "keeps the filter of a story when the first area on the map has no rows"
     }
   }
 ]
