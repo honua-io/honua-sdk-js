@@ -36,6 +36,10 @@
       "types": "./dist/cartography/index.d.ts",
       "default": "./dist/cartography/index.js"
     },
+    "./map-snapshot": {
+      "types": "./dist/map-snapshot/index.d.ts",
+      "default": "./dist/map-snapshot/index.js"
+    },
     "./offline": {
       "types": "./dist/offline/index.d.ts",
       "default": "./dist/offline/index.js"

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import type { VisualizationPreset } from "@honua/sdk";
+import { captureMapSnapshot } from "@honua/sdk/map-snapshot";
 import {
   HONUA_ELEMENT_ATTRIBUTES,
   HONUA_THEME_CSS,
@@ -22,7 +23,6 @@ import {
   resolveBasemapStyleSpec,
   resolveUiPalette,
 } from "../src/cartography.js";
-import { captureMapSnapshot } from "../src/elements/controls.js";
 import { findFirstLabelLayerId } from "../src/elements/map.js";
 
 const BIVARIATE_CELLS: readonly [string, string][] = [
@@ -274,6 +274,7 @@ describe("Round 7 Cartographic Craft, Wave 7 fixes & PNG snapshot export", () =>
 
     pngBtn?.click();
     styleBtn?.click();
+    await vi.waitFor(() => expect(events.map((e) => e.format)).toContain("png"));
 
     const pngEvent = events.find((e) => e.format === "png");
     const styleEvent = events.find((e) => e.format === "style");

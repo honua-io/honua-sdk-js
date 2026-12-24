@@ -283,7 +283,8 @@ All 18 built-in custom elements register automatically when importing `@honua/ui
 | `@honua/sdk/query` | Collect paged queries with a total limit, offset and cancellation |
 | `@honua/sdk/geometry` | Zero-dep geodesic distance/area, point buffers, intersections, centroids, bboxes. `buffer` of a line or an area needs `@turf/turf` |
 | `@honua/sdk/spatial` | Zero-dep spatial ops (`convexHull`, `simplifyGeometry`, `nearestPoint`, `spatialJoinLocal`) + optional `@turf/turf` engine |
-| `@honua/sdk/cartography` | Perceptually uniform palettes, legend/chart models, TOC state, PNG cartouche snapshots |
+| `@honua/sdk/cartography` | Perceptually uniform palettes, legend/chart models, TOC state |
+| `@honua/sdk/map-snapshot` | PNG pictures of a map with its title, legend, scale and attribution |
 | `@honua/sdk/cloud-native` | Static STAC v1.1 catalogs, Honua exports, dual-asset layer bundles, FlatGeobuf, COPC headers, GeoParquet metadata |
 | `@honua/sdk/cog` | Cloud Optimized GeoTIFF raster statistics & MapLibre COG tile protocol |
 | `@honua/sdk/zarr` | Zarr store and chunk access |
