@@ -4,7 +4,7 @@ import { HonuaCapabilityNotSupportedError, HonuaValidationError, assertNotAborte
 import { type HttpTransport, type SourceAccess, withSourceAccess } from "./http.js";
 import { requireWhole } from "./memory-query.js";
 import { findLibrary } from "./optional-peer.js";
-import { discardReply, readBytes } from "./server-reply.js";
+import { discardReply, readBytes, readReplyBytes } from "./server-reply.js";
 import type { HonuaQuery, HonuaSource, OpenOptions, SourceCapabilities, SourceMetadata } from "./types.js";
 
 export interface CogHeaderInfo {
@@ -41,7 +41,7 @@ export function openGeoTiff<Tiff>(
         async (response, request) => {
           const partial = response.status === 206;
           if (!partial) await discardReply(response, request);
-          const data = partial ? await response.arrayBuffer() : new ArrayBuffer(0);
+          const data = partial ? await readReplyBytes(response, request) : new ArrayBuffer(0);
           return {
             ok: true,
             status: response.status,

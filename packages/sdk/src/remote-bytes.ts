@@ -1,6 +1,6 @@
 import { HonuaHttpError, HonuaValidationError } from "./errors.js";
 import type { SourceAccess } from "./http.js";
-import { readBytes } from "./server-reply.js";
+import { joinBytes, readBytes } from "./server-reply.js";
 
 /** Read from the start of a file before anything about it is known. */
 const HEAD_BYTES = 16_384;
@@ -80,16 +80,6 @@ export async function openRemoteBytes(file: RemoteFile): Promise<RemoteBytes> {
     read,
     readAll: async () => (isWhole ? head : joinBytes([head, await read({ start: head.length })])),
   };
-}
-
-export function joinBytes(parts: readonly Uint8Array[]): Uint8Array {
-  const joined = new Uint8Array(parts.reduce((length, part) => length + part.length, 0));
-  let offset = 0;
-  for (const part of parts) {
-    joined.set(part, offset);
-    offset += part.length;
-  }
-  return joined;
 }
 
 interface SpanGroup {

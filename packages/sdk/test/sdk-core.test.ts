@@ -4,7 +4,6 @@ import {
   HonuaError,
   HonuaHttpError,
   HonuaRateLimitError,
-  REDACTED_HEADERS,
   compileFilter,
   createHonua,
   evaluateFilter,
@@ -90,16 +89,7 @@ describe("@honua/sdk core", () => {
     await expect(clientRef.open("https://demo.honua.io/a.geojson")).rejects.toThrow(/disposed/i);
   });
 
-  it("redacts all 6 canonical sensitive headers and URL credentials in failure receipts", async () => {
-    expect([...REDACTED_HEADERS].sort()).toEqual([
-      "authorization",
-      "cookie",
-      "proxy-authorization",
-      "set-cookie",
-      "x-api-key",
-      "x-honua-token",
-    ]);
-
+  it("redacts sensitive headers and URL credentials in failure receipts", async () => {
     const redacted = redactHeaders({
       Authorization: "Bearer super-secret-jwt",
       Cookie: "sid=abc123",
@@ -256,7 +246,7 @@ describe("@honua/sdk core", () => {
     expect(await src.count()).toBe(2);
 
     // Offline edit queue replay
-    const queue = createOfflineQueue({ storage: null });
+    const queue = createOfflineQueue(honua, { user: "ana", storage: null });
     queue.enqueue("parcels", {
       adds: [
         {

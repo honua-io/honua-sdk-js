@@ -4,7 +4,8 @@ import { HonuaValidationError, assertNotAborted } from "./errors.js";
 import { parseFeatureJson } from "./feature-json.js";
 import { type HttpTransport, operationPath } from "./http.js";
 import { toGsGeom } from "./protocols.js";
-import { failureIn, parseBody } from "./server-reply.js";
+import { redactServerText, secretsIn } from "./server-redaction.js";
+import { type RequestContext, failureIn, parseBody, readReplyText } from "./server-reply.js";
 import type {
   EditItemResult,
   EditOptions,
@@ -27,7 +28,7 @@ function toGsFeat(f: FeatureUpdate, id: string, field: string): Record<string, u
   return f.geometry ? { attributes, geometry: toGsGeom(f.geometry, id)[1] } : { attributes };
 }
 
-function parseEditItems(items: unknown, results: unknown): EditItemResult[] {
+function parseEditItems([items, results]: readonly unknown[], secrets: readonly string[]): EditItemResult[] {
   if (items != null && results != null) indeterminateEdit();
   const raw = items ?? results;
   if (raw == null) return [];
@@ -44,12 +45,22 @@ function parseEditItems(items: unknown, results: unknown): EditItemResult[] {
       : err
         ? String(err.description ?? err.message ?? err.code ?? "Edit failed")
         : undefined;
-    return { ...(isId(itemId) ? { id: itemId } : {}), success: r.success, ...(msg ? { error: msg } : {}) };
+    return {
+      ...(isId(itemId) ? { id: itemId } : {}),
+      success: r.success,
+      ...(msg ? { error: redactServerText(msg, secrets) } : {}),
+    };
   });
 }
 
+/** The body of an answered edit, and the request that it answers. */
+interface EditReply {
+  readonly text: string;
+  readonly request: RequestContext;
+}
+
 function parseJsonEdits(
-  text: string,
+  { text, request }: EditReply,
   edits: FeatureEdits,
   { protocol, rollbackOnFailure }: { protocol: SourceProtocol; rollbackOnFailure: boolean },
 ): EditResult {
@@ -64,9 +75,10 @@ function parseJsonEdits(
     throw indeterminateEditError("GeoServices 499 requires authentication.");
   }
   if (raw.error != null || (raw.committed !== undefined && typeof raw.committed !== "boolean")) indeterminateEdit();
-  const adds = parseEditItems(raw.adds, raw.addResults);
-  const updates = parseEditItems(raw.updates, raw.updateResults);
-  const deletes = parseEditItems(raw.deletes, raw.deleteResults);
+  const secrets = secretsIn(request.sentHeaders);
+  const adds = parseEditItems([raw.adds, raw.addResults], secrets);
+  const updates = parseEditItems([raw.updates, raw.updateResults], secrets);
+  const deletes = parseEditItems([raw.deletes, raw.deleteResults], secrets);
   const failed = [...adds, ...updates, ...deletes].some((r) => !r.success);
   if (raw.success !== undefined && (typeof raw.success !== "boolean" || (!raw.success && !failed))) indeterminateEdit();
   const committed = raw.committed ?? (!rollbackOnFailure || !failed);
@@ -75,14 +87,14 @@ function parseJsonEdits(
 
 /** An edit that was answered with an error keeps an unknown outcome; the server's explanation is the cause. */
 async function readJsonReceipt(
-  reply: { readonly text: string; readonly url: string },
+  reply: EditReply,
   edits: FeatureEdits,
   context: { protocol: SourceProtocol; rollbackOnFailure: boolean },
 ): Promise<EditResult> {
   try {
-    return parseJsonEdits(reply.text, edits, context);
+    return parseJsonEdits(reply, edits, context);
   } catch (error) {
-    const cause = await failureIn(parseBody(reply.text), { url: reply.url, method: "POST" });
+    const cause = await failureIn(parseBody(reply.text), reply.request);
     if (!cause || !(error instanceof HonuaValidationError)) throw error;
     throw new HonuaValidationError(error.message, { code: error.code, cause });
   }
@@ -107,9 +119,9 @@ interface EditContext {
   readonly transport: HttpTransport;
 }
 
-async function readEditReceipt(response: Response): Promise<string> {
+async function readEditReceipt(response: Response, request: RequestContext): Promise<EditReply> {
   try {
-    return await response.text();
+    return { text: await readReplyText(response, request), request };
   } catch {
     // The server returned success and may have committed the edit already.
     indeterminateEdit();
@@ -125,7 +137,7 @@ interface EditRequest {
   readonly isRepeatable: boolean;
 }
 
-async function sendEdits(transport: HttpTransport, { url, isRepeatable, ...request }: EditRequest): Promise<string> {
+async function sendEdits(transport: HttpTransport, { url, isRepeatable, ...request }: EditRequest): Promise<EditReply> {
   try {
     return await transport.request(url, { method: "POST", retries: 0, ...request }, readEditReceipt);
   } catch (error) {
@@ -151,10 +163,10 @@ async function postWfs(
     namespaceUri: ctx.options.namespaceUri,
     geometryProperty: ctx.options.geometryProperty,
   });
-  const text = await sendEdits(ctx.transport, { url: ctx.base, headers, body, signal, isRepeatable: false });
-  return text.trimStart().startsWith("{")
-    ? readJsonReceipt({ text, url: ctx.base }, edits, { protocol: ctx.protocol, rollbackOnFailure })
-    : parseWfsTransactionResponse(text, edits, { rollbackOnFailure });
+  const reply = await sendEdits(ctx.transport, { url: ctx.base, headers, body, signal, isRepeatable: false });
+  return reply.text.trimStart().startsWith("{")
+    ? readJsonReceipt(reply, edits, { protocol: ctx.protocol, rollbackOnFailure })
+    : parseWfsTransactionResponse(reply.text, edits, { rollbackOnFailure });
 }
 
 export async function postEdits(edits: FeatureEdits, editOpts: EditOptions, ctx: EditContext): Promise<EditResult> {
@@ -179,12 +191,12 @@ async function postBatch(edits: FeatureEdits, editOpts: EditOptions, ctx: EditCo
   headers.Accept ??= "application/json";
 
   const url = operationPath(base, "applyEdits");
-  const text = await sendEdits(transport, {
+  const reply = await sendEdits(transport, {
     url,
     headers,
     body: buildEditForm(edits, ctx, { rollbackOnFailure: String(rollbackOnFailure) }),
     signal,
     isRepeatable: Boolean(headers["Idempotency-Key"]),
   });
-  return readJsonReceipt({ text, url: url }, edits, { protocol, rollbackOnFailure });
+  return readJsonReceipt(reply, edits, { protocol, rollbackOnFailure });
 }

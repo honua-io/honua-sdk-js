@@ -189,15 +189,14 @@ describe("SDK review and security fixes", () => {
     const abortController = new AbortController();
     let isReadingBody = false;
     const slowJsonFetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
-      const response = new Response("", { status: 200, headers: { "Content-Type": "application/json" } });
-      response.text = () =>
-        new Promise((_resolve, reject) => {
+      const body = new ReadableStream<Uint8Array>({
+        pull(controller) {
           isReadingBody = true;
-          init?.signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")), {
-            once: true,
-          });
-        });
-      return response;
+          const interrupt = () => controller.error(new DOMException("Aborted", "AbortError"));
+          init?.signal?.addEventListener("abort", interrupt, { once: true });
+        },
+      });
+      return new Response(body, { status: 200, headers: { "Content-Type": "application/json" } });
     });
     const transport = createHttpTransport({
       baseUrl: "https://json.test",
@@ -229,7 +228,7 @@ describe("SDK review and security fixes", () => {
       features: [{ type: "Feature", id: 1, geometry: { type: "Point", coordinates: [0, 0] }, properties: {} }],
     });
 
-    const queue = createOfflineQueue({ storage, storageKey: "test:queue" });
+    const queue = createOfflineQueue(client, { user: "ana", storage, storageKey: "test:queue" });
     const failingBatch = queue.enqueue("assets", {
       updates: [{ type: "Feature", id: 999, geometry: { type: "Point", coordinates: [1, 1] }, properties: {} }],
     });

@@ -78,15 +78,16 @@ export function SelectedName({ context, nameField }: { context: ExplorationConte
 Put `<honua-editor></honua-editor>` inside the `<honua-exploration>`. It edits the selected feature and sends only the changed fields.
 
 ```ts
-import type { HonuaSource } from "@honua/sdk";
+import type { HonuaClient, HonuaSource } from "@honua/sdk";
 import { createOfflineQueue } from "@honua/sdk/offline";
 import { type HonuaEditorElement, registerHonuaEditor } from "@honua/ui/editor";
 
-export async function connectEditor(editor: HonuaEditorElement, layer: HonuaSource): Promise<void> {
+/** `client` opened `layer`. `user` is a stable ID of the signed-in user, never a token. */
+export async function connectEditor(editor: HonuaEditorElement, layer: HonuaSource, client: HonuaClient, user: string) {
   if (!(await layer.inspect()).capabilities.edit) throw new Error(`${layer.id} is read-only`);
   registerHonuaEditor();
   editor.source = layer;
-  editor.offlineQueue = createOfflineQueue({ storageKey: "my-app:edits" }); // later: queue.flush(layer)
+  editor.offlineQueue = createOfflineQueue(client, { user, storageKey: "my-app:edits" }); // later: queue.flush(layer)
 }
 ```
 

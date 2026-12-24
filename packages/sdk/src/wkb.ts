@@ -7,10 +7,20 @@ const EWKB_SRID = 0x20000000;
 const EWKB_TYPE_MASK = 0x0fffffff;
 const ISO_DIMENSION_STEP = 1000;
 
+/** Real shapes have a few levels. More would exhaust the call stack of whatever reads them. */
+const MAX_GEOMETRY_DEPTH = 32;
+
+export function requireGeometryDepth(depth: number): void {
+  if (depth <= MAX_GEOMETRY_DEPTH) return;
+  const code = "honua.geometry.too_deep";
+  throw new HonuaValidationError(`A geometry has more than ${MAX_GEOMETRY_DEPTH} levels of collections`, { code });
+}
+
 type SingleGeometry = Point | LineString | Polygon;
 
 /** Reads on through nested geometries; each may have a byte order and dimensions of its own. */
 class WkbReader {
+  #depth = 0;
   #offset = 0;
   #littleEndian = true;
   #hasZ = false;
@@ -19,6 +29,14 @@ class WkbReader {
   constructor(private readonly view: DataView) {}
 
   geometry = (): Geometry => {
+    this.#depth += 1;
+    requireGeometryDepth(this.#depth);
+    const geometry = this.#shape();
+    this.#depth -= 1;
+    return geometry;
+  };
+
+  #shape(): Geometry {
     const type = this.#header();
     switch (type) {
       case 1:
@@ -38,7 +56,7 @@ class WkbReader {
       default:
         throw new HonuaValidationError(`Unsupported WKB geometry type: ${type}`);
     }
-  };
+  }
 
   /** The geometry type, after noting byte order and dimensions from ISO thousands or EWKB flags. */
   #header(): number {

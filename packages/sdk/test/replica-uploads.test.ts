@@ -1,4 +1,4 @@
-import { createHonua } from "@honua/sdk";
+import { type HonuaClient, createHonua } from "@honua/sdk";
 import { type ReplicaCheckpoint, createReplica, createReplicaStore, syncReplica } from "@honua/sdk/offline";
 import { afterEach, expect, it, vi } from "vitest";
 import { webStorage } from "./support/web-storage.js";
@@ -46,8 +46,8 @@ function replicaServer(failures: Failure[] = []) {
   return { applied, requests, fetch };
 }
 
-function openStore(storage = webStorage()) {
-  const store = createReplicaStore({ storage });
+function openStore(client: HonuaClient, storage = webStorage()) {
+  const store = createReplicaStore(client, { user: "ana", storage });
   store.save(checkpoint);
   return { storage, store };
 }
@@ -56,14 +56,14 @@ afterEach(() => vi.unstubAllGlobals());
 
 it("applies an upload once when its reply is lost and it is retried after a reload", async () => {
   const server = replicaServer(["lost reply"]);
-  const { storage, store } = openStore();
   await using client = createHonua({ baseUrl, fetch: server.fetch });
+  const { storage, store } = openStore(client);
   await expect(syncReplica(client, "Demo", { ...upload, store, edits })).rejects.toMatchObject({ kind: "network" });
   expect(server.requests).toHaveLength(1);
   const pending = store.get(replicaId)?.pendingUpload;
   expect(pending).toMatchObject({ edits, direction: "upload", idempotencyKey: server.requests[0].key });
 
-  const reloaded = createReplicaStore({ storage });
+  const reloaded = createReplicaStore(client, { user: "ana", storage });
   await syncReplica(client, "Demo", { ...upload, store: reloaded, edits });
   expect(server.requests[1]).toEqual(server.requests[0]);
   expect(server.applied).toEqual(edits);
@@ -75,8 +75,8 @@ it("applies an upload once when its reply is lost and it is retried after a relo
 
 it("sends an unconfirmed upload again when the next sync names no edits, and refuses to skip it", async () => {
   const server = replicaServer(["lost reply"]);
-  const { store } = openStore();
   await using client = createHonua({ baseUrl, fetch: server.fetch });
+  const { store } = openStore(client);
   await expect(syncReplica(client, "Demo", { ...upload, store, edits })).rejects.toThrow();
   await expect(syncReplica(client, "Demo", { ...upload, store, edits: otherEdits })).rejects.toMatchObject({
     code: "honua.replica.upload_unconfirmed",
@@ -91,8 +91,8 @@ it("sends an unconfirmed upload again when the next sync names no edits, and ref
 it.each([200, 400])("shows the server's own error with HTTP %i and accepts corrected edits", async (status) => {
   const error = { code: 400, message: "Uploaded replica edits failed to apply.", details: ["Layer 0: name"] };
   const server = replicaServer([() => Response.json({ error }, { status })]);
-  const { store } = openStore();
   await using client = createHonua({ baseUrl, fetch: server.fetch });
+  const { store } = openStore(client);
   await expect(syncReplica(client, "Demo", { ...upload, store, edits })).rejects.toMatchObject({
     message: "Uploaded replica edits failed to apply: Layer 0: name",
     status: 400,
@@ -109,8 +109,8 @@ it.each([
   [{ success: false, message: "Layer 0 is read-only" }, "Layer 0 is read-only"],
 ])("accepts corrected edits after the unsuccessful sync %j", async (reply, message) => {
   const server = replicaServer([() => Response.json(reply)]);
-  const { store } = openStore();
   await using client = createHonua({ baseUrl, fetch: server.fetch });
+  const { store } = openStore(client);
   await expect(syncReplica(client, "Demo", { ...upload, store, edits })).rejects.toThrow(message);
   await syncReplica(client, "Demo", { ...upload, store, edits: otherEdits });
   expect(server.applied).toEqual(otherEdits);
@@ -125,8 +125,8 @@ it("refuses a second upload of the replica while one runs", async () => {
   };
   vi.stubGlobal("navigator", { locks: { request } });
   const server = replicaServer();
-  const { store } = openStore();
   await using client = createHonua({ baseUrl, fetch: server.fetch });
+  const { store } = openStore(client);
   const start = () => syncReplica(client, "Demo", { ...upload, store, edits });
   const [first, second] = await Promise.allSettled([start(), start()]);
   expect(first.status).toBe("fulfilled");
@@ -138,8 +138,8 @@ it("refuses a second upload of the replica while one runs", async () => {
 
 it("protects a refused upload again once its repeat has no answer", async () => {
   const server = replicaServer([() => new Response("", { status: 400 }), "lost reply"]);
-  const { store } = openStore();
   await using client = createHonua({ baseUrl, fetch: server.fetch });
+  const { store } = openStore(client);
   await expect(syncReplica(client, "Demo", { ...upload, store, edits })).rejects.toMatchObject({ status: 400 });
   await expect(syncReplica(client, "Demo", { replicaId, store })).rejects.toMatchObject({ kind: "network" });
   await expect(syncReplica(client, "Demo", { ...upload, store, edits: otherEdits })).rejects.toMatchObject({
@@ -163,8 +163,8 @@ it.each([
 
 it("asks for a key when the store cannot keep the upload", async () => {
   const server = replicaServer();
-  const store = createReplicaStore({ storage: null });
   await using client = createHonua({ baseUrl, fetch: server.fetch });
+  const store = createReplicaStore(client, { user: "ana", storage: null });
   await expect(syncReplica(client, "Demo", { ...upload, store, edits })).rejects.toThrow("idempotencyKey");
   expect(server.requests).toHaveLength(0);
   await syncReplica(client, "Demo", { ...upload, store, edits, idempotencyKey: "mine" });
@@ -173,20 +173,20 @@ it("asks for a key when the store cannot keep the upload", async () => {
 
 it("does not send an upload whose key could not be stored", async () => {
   const entries = new Map<string, string>();
-  const { store } = openStore(webStorage(entries));
+  const server = replicaServer();
+  await using client = createHonua({ baseUrl, fetch: server.fetch });
+  const { store } = openStore(client, webStorage(entries));
   vi.spyOn(entries, "set").mockImplementation(() => {
     throw new DOMException("exceeded the quota", "QuotaExceededError");
   });
-  const server = replicaServer();
-  await using client = createHonua({ baseUrl, fetch: server.fetch });
   await expect(syncReplica(client, "Demo", { ...upload, store, edits })).rejects.toMatchObject({ kind: "storage" });
   expect(server.requests).toHaveLength(0);
 });
 
 it("sends the generation of each layer", async () => {
   const server = replicaServer();
-  const { store } = openStore();
   await using client = createHonua({ baseUrl, fetch: server.fetch });
+  const { store } = openStore(client);
   await syncReplica(client, "Demo", { replicaId, direction: "download", store });
   await syncReplica(client, "Demo", { replicaId, direction: "download", layerServerGens });
   for (const { body } of server.requests) {
@@ -204,11 +204,11 @@ it.each([
   [{ properties: { exceededTransferLimit: true } }, "more_changes_remain", partway],
   [{ fullResyncRequired: true }, "full_resync_required", { serverGen: 20 }],
 ])("keeps the checkpoint after %j until onDownload confirms it", async (flags, checkpointHeld, confirmed) => {
-  const { store } = openStore();
   await using client = createHonua({
     baseUrl,
     fetch: async () => Response.json({ success: true, layerServerGens: newGens, ...flags }),
   });
+  const { store } = openStore(client);
   const options = { replicaId, direction: "download", store } as const;
   expect(await syncReplica(client, "Demo", options)).toMatchObject({ checkpointHeld });
   expect(store.get(replicaId)).toEqual(checkpoint);
@@ -219,16 +219,18 @@ it.each([
 it.each([{ success: false }, { success: true }, { error: { code: 500, message: "Sync failed" } }])(
   "keeps the checkpoint after the failed or incomplete reply %j",
   async (reply) => {
-    const { store } = openStore();
     await using client = createHonua({ baseUrl, fetch: async () => Response.json(reply) });
+    const { store } = openStore(client);
     await expect(syncReplica(client, "Demo", { replicaId, direction: "download", store })).rejects.toThrow();
     expect(store.get(replicaId)).toEqual(checkpoint);
   },
 );
 
 it("reports an unreadable stored checkpoint instead of treating the replica as new", () => {
-  const entries = new Map([[`honua:replicas/${replicaId}`, "{broken"]]);
-  const store = createReplicaStore({ storage: webStorage(entries) });
+  const client = createHonua({ baseUrl });
+  const key = `honua:replicas/${encodeURIComponent(baseUrl)}/ana/${replicaId}`;
+  const entries = new Map([[key, "{broken"]]);
+  const store = createReplicaStore(client, { user: "ana", storage: webStorage(entries) });
   expect(() => store.get(replicaId)).toThrow(/unreadable/);
   expect(entries.size).toBe(1);
 });

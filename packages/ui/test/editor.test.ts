@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { type EditResult, HonuaError, HonuaNetworkError, HonuaValidationError } from "@honua/sdk";
+import { type EditResult, HonuaError, HonuaNetworkError, HonuaValidationError, createHonua } from "@honua/sdk";
 import { createOfflineQueue } from "@honua/sdk/offline";
 import type { Feature, LineString, Point, Polygon } from "geojson";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -254,7 +254,7 @@ it("<honua-editor> creates via startCreate (adds) and deletes via deleteSelected
 
 it("<honua-editor> assigns a replayable ID before enqueueing offline creates so updates and deletes target the same ID", async () => {
   const ctx = createExplorationContext({ features: [SAMPLE_FEATURE], sourceId: "assets" });
-  const queue = createOfflineQueue({ storage: null });
+  const queue = createOfflineQueue(createHonua(), { user: "ana", storage: null });
   vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
   const applyEdits = vi.fn<EditorSourceLike["applyEdits"]>();
   const editor = await mountEditor(ctx, { source: { id: "assets", applyEdits } });
@@ -327,7 +327,7 @@ it("<honua-editor> normalizes epoch-ms and ISO datetime source values for date i
 it("<honua-editor> queues an edit whose reply was lost, and reports its outcome as unknown", async () => {
   const ctx = createExplorationContext({ features: [SAMPLE_FEATURE], sourceId: "assets" });
   ctx.selectFeature(SAMPLE_FEATURE);
-  const queue = createOfflineQueue({ storage: null });
+  const queue = createOfflineQueue(createHonua(), { user: "ana", storage: null });
   const editor = await mountEditor(ctx, {
     source: { id: "assets", applyEdits: vi.fn().mockRejectedValue(new Error("Network offline")) },
   });
@@ -352,7 +352,7 @@ it("<honua-editor> queues an edit whose reply was lost, and reports its outcome 
 it("<honua-editor> rejects permanent server errors without queueing into OfflineEditQueue", async () => {
   const ctx = createExplorationContext({ features: [SAMPLE_FEATURE], sourceId: "assets" });
   ctx.selectFeature(SAMPLE_FEATURE);
-  const queue = createOfflineQueue({ storage: null });
+  const queue = createOfflineQueue(createHonua(), { user: "ana", storage: null });
   const applyEdits = vi
     .fn<EditorSourceLike["applyEdits"]>()
     .mockRejectedValueOnce(new HonuaValidationError("Invalid network_id constraint"))
@@ -386,7 +386,7 @@ it("<honua-editor> leaves indeterminate saves unqueued if the browser loses conn
   const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(true);
   const ctx = createExplorationContext({ features: [SAMPLE_FEATURE], sourceId: "assets" });
   ctx.selectFeature(SAMPLE_FEATURE);
-  const queue = createOfflineQueue({ storage: null });
+  const queue = createOfflineQueue(createHonua(), { user: "ana", storage: null });
   const applyEdits = vi.fn(async () => {
     online.mockReturnValue(false);
     throw new HonuaValidationError("Reconcile the edit", { code: "honua.edit.indeterminate" });

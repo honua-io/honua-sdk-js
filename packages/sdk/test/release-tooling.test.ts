@@ -126,6 +126,31 @@ it.each([
   expect(started.filter((name) => !existsSync(join(ROOT, ".github/workflows", name)))).toEqual([]);
 });
 
+/** The jobs of a workflow, by name. */
+function jobsOf(text: string): Record<string, string> {
+  const [, jobs] = text.split(/^jobs:\n/m);
+  const parts = jobs.split(/^ {2}([\w-]+):\n/m).slice(1);
+  return Object.fromEntries(parts.flatMap((name, index) => (index % 2 ? [] : [[name, parts[index + 1]]])));
+}
+
+it("gives an identity token only to jobs that install nothing and use no cache", () => {
+  const jobs = jobsOf(publishWorkflow);
+  const trusted = Object.keys(jobs).filter((name) => /^ +id-token: write$/m.test(jobs[name]));
+  expect(trusted).toEqual(["publish-js-packages", "attest-published-packages"]);
+  for (const name of trusted) expect(jobs[name]).not.toMatch(/npm (?:ci|install|run)|\bnpx\b|^ +cache:/m);
+  expect(publishWorkflow.split(/^jobs:/m)[0]).not.toContain("id-token");
+  expect(jobs["build-js-packages"]).toContain("npm ci");
+});
+
+it("publishes the packages that the build job packed, only in the protected environment", () => {
+  const { "publish-js-packages": publish, "build-js-packages": build } = jobsOf(publishWorkflow);
+  expect(publish).toContain("needs: build-js-packages\n");
+  expect(publish).toContain("environment: npm-publish\n");
+  expect(publish).not.toContain("pack-release.mjs");
+  for (const job of [build, publish]) expect(job).toContain("name: packed-release\n");
+  expect(build).toContain('publish-release.mjs "${RUNNER_TEMP}/packed-release" --dry-run\n');
+});
+
 it("publishes a release that it creates", () => {
   expect(workflow).toContain("gh workflow run publish-js-sdk.yml");
 });

@@ -4,7 +4,7 @@
  */
 
 import { clientTransport } from "../http.js";
-import { parseBody, readReply, rejectFailure } from "../server-reply.js";
+import { parseBody, readReply, readReplyText, rejectFailure } from "../server-reply.js";
 import type { HonuaClient } from "../types.js";
 
 export interface AdminServiceSummary {
@@ -124,7 +124,7 @@ export function createAdminClient(client: HonuaClient): HonuaAdminClient {
           if (contentType.includes("json")) {
             return readReply<AdminHealthStatus>(response, request);
           }
-          const text = (await response.text()).trim();
+          const text = (await readReplyText(response, request)).trim();
           await rejectFailure(parseBody(text), request);
           return { status: text || (response.ok ? "Ready" : "Not Ready") };
         },

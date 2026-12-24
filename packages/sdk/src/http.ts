@@ -1,6 +1,13 @@
 import { type CallLimit, limitCall } from "./call-limit.js";
-import { headersWithinOrigin, identifyingHeaders, sameOrigin, withinPageOrigin } from "./credential-scope.js";
+import {
+  headersWithinOrigin,
+  identifyingHeaders,
+  isUnencryptedRemote,
+  sameOrigin,
+  withinPageOrigin,
+} from "./credential-scope.js";
 import { HonuaError, HonuaNetworkError, HonuaValidationError, parseRetryAfterMs } from "./errors.js";
+import { mayHoldCredential } from "./redaction.js";
 import { fetchWithinScope } from "./redirects.js";
 import { type RequestContext, readRefusal, readReply } from "./server-reply.js";
 import type { HonuaClient, HonuaOptions, HonuaSource } from "./types.js";
@@ -10,6 +17,7 @@ const MAX_RETRY_WAIT_MS = 10_000;
 const TOKEN_REFUSALS = new Set([401, 498, 499]);
 const DEFAULT_TIMEOUT_MS = 30_000;
 const DEFAULT_RETRIES = 2;
+const DEFAULT_MAX_REPLY_BYTES = 64 * 1024 * 1024;
 
 export interface HttpRequestOptions {
   readonly method?: string;
@@ -105,7 +113,9 @@ const signsInItself = (headers: Record<string, string> = {}): boolean =>
 
 const bearer = (token: string): string => (token.startsWith("Bearer ") ? token : `Bearer ${token}`);
 
-const received = (response: Response, sent: SentRequest): RequestContext => ({
+const received = (response: Response, sent: SentRequest, maxReplyBytes: number): RequestContext => ({
+  maxReplyBytes,
+  sentHeaders: sent.headers,
   method: sent.method,
   url: response.url || sent.url,
   headers: { ...sent.headers, ...Object.fromEntries(response.headers) },
@@ -152,12 +162,21 @@ export function withSourceAccess<S extends HonuaSource<any>>(source: S, access: 
 
 export const sourceAccess = (source: HonuaSource<any>): SourceAccess | undefined => SOURCE_ACCESS.get(source);
 
+function requireEncryption(target: string, headers: Readonly<Record<string, string>>): void {
+  if (!isUnencryptedRemote(target) || !Object.keys(headers).some(mayHoldCredential)) return;
+  const message =
+    "Sign-in details are not sent over unencrypted HTTP to another host. Use an https:// address, or pass `allowInsecureHttp: true`";
+  throw new HonuaError(message, { kind: "auth", code: "honua.auth.insecure_http", url: target });
+}
+
 export function createHttpTransport(options: HonuaOptions = {}): HttpTransport {
   const rawBase = options.baseUrl ?? options.url;
   const baseUrl = rawBase ? trimTrailingSlashes(rawBase) : undefined;
   const fetchImpl = options.fetch ?? globalThis.fetch.bind(globalThis);
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const retries = options.retries ?? DEFAULT_RETRIES;
+  const { maxReplyBytes = DEFAULT_MAX_REPLY_BYTES } = options;
+  if (!(maxReplyBytes > 0)) throw new HonuaValidationError("maxReplyBytes must be a positive number");
 
   function resolveUrl(pathOrUrl: string): string {
     if (/^(?:https?|wss?):\/\//i.test(pathOrUrl)) {
@@ -210,6 +229,8 @@ export function createHttpTransport(options: HonuaOptions = {}): HttpTransport {
       const own = headersWithinOrigin(req.headers, req.headersFor ?? requested, target);
       const signsIn = receivesSignIn(target);
       sent.url = target;
+      if (!options.allowInsecureHttp)
+        requireEncryption(target, { ...own, ...(signsIn && signInHeaders(options.token && "?")) });
       if (signsIn && !signsInItself(own) && !("token" in session)) session.token = await askToken();
       sent.headers = signsIn ? overriding(signInHeaders(session.token), own) : { ...own };
       return sent.headers;
@@ -220,7 +241,7 @@ export function createHttpTransport(options: HonuaOptions = {}): HttpTransport {
     limit.signal.throwIfAborted();
     const response = await fetchWithinScope({ url: requested, headers, init, fetchImpl, headersFor });
     if (response.ok) return response;
-    throw await readRefusal(response, received(response, sent));
+    throw await readRefusal(response, received(response, sent, maxReplyBytes));
   }
 
   /** Decide whether a failed attempt is followed by another one, and wait for it. */
@@ -255,7 +276,9 @@ export function createHttpTransport(options: HonuaOptions = {}): HttpTransport {
         try {
           const response = await limit.race(send(requested, req, call));
           handedOver = !consume;
-          return consume ? await limit.raceReader(consume(response, received(response, sent))) : (response as T);
+          return consume
+            ? await limit.raceReader(consume(response, received(response, sent, maxReplyBytes)))
+            : (response as T);
         } catch (cause) {
           retriesLeft = await prepareRetry(asHonuaError(cause, call), retriesLeft, call);
         }

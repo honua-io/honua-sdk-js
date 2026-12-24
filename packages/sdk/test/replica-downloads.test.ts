@@ -1,4 +1,4 @@
-import { createHonua } from "@honua/sdk";
+import { type HonuaClient, createHonua } from "@honua/sdk";
 import { createReplica, createReplicaStore, syncReplica } from "@honua/sdk/offline";
 import { expect, it, vi } from "vitest";
 import { webStorage } from "./support/web-storage.js";
@@ -27,8 +27,8 @@ const changes = {
 
 it("delivers the initial extract before saving a compact per-layer checkpoint", async () => {
   const storage = webStorage();
-  const store = createReplicaStore({ storage });
   await using client = createHonua({ baseUrl, fetch: async () => Response.json(response) });
+  const store = createReplicaStore(client, { user: "ana", storage });
   const result = await createReplica(client, "Demo", {
     ...registration,
     store,
@@ -40,7 +40,7 @@ it("delivers the initial extract before saving a compact per-layer checkpoint", 
     },
   });
   expect(result).toMatchObject({ replicaId, serverGen: 10, layerServerGens, initialLayers: layers });
-  const restored = createReplicaStore({ storage }).get(replicaId);
+  const restored = createReplicaStore(client, { user: "ana", storage }).get(replicaId);
   expect(restored).toMatchObject({ ...registration, serverGen: 10, layerServerGens, exceededTransferLimit: true });
   expect(restored).not.toHaveProperty("initialLayers");
 });
@@ -60,8 +60,8 @@ function replicaSyncClient() {
 it("retains the last applied generation through a failed download and a subsequent upload", async () => {
   const storage = webStorage();
   await using client = replicaSyncClient();
-  await createReplica(client, "Demo", { ...registration, store: createReplicaStore({ storage }) });
-  const store = createReplicaStore({ storage });
+  await createReplica(client, "Demo", { ...registration, store: createReplicaStore(client, { user: "ana", storage }) });
+  const store = createReplicaStore(client, { user: "ana", storage });
   const options = { replicaId, store, direction: "download" } as const;
   await expect(
     syncReplica(client, "Demo", {
@@ -71,11 +71,11 @@ it("retains the last applied generation through a failed download and a subseque
       },
     }),
   ).rejects.toThrow("disk full");
-  expect(createReplicaStore({ storage }).get(replicaId)?.serverGen).toBe(10);
+  expect(createReplicaStore(client, { user: "ana", storage }).get(replicaId)?.serverGen).toBe(10);
   const onDownload = vi.fn();
   await syncReplica(client, "Demo", { ...options, direction: "upload", onDownload });
   expect(onDownload).not.toHaveBeenCalled();
-  expect(createReplicaStore({ storage }).get(replicaId)).toMatchObject({
+  expect(createReplicaStore(client, { user: "ana", storage }).get(replicaId)).toMatchObject({
     serverGen: 10,
     layerServerGens,
     exceededTransferLimit: true,
@@ -89,7 +89,7 @@ it("retains the last applied generation through a failed download and a subseque
     },
   });
   expect(result.exceededTransferLimit).toBe(false);
-  expect(createReplicaStore({ storage }).get(replicaId)).toMatchObject({
+  expect(createReplicaStore(client, { user: "ana", storage }).get(replicaId)).toMatchObject({
     serverGen: 14,
     layerServerGens: changes.layerServerGens,
     exceededTransferLimit: false,
@@ -110,7 +110,7 @@ it("leaves no checkpoint if the initial per-replica download cannot be applied",
     baseUrl,
     fetch: async () => Response.json({ replicaID: replicaId, serverGen: 10, layers }),
   });
-  const store = createReplicaStore({ storage: null });
+  const store = createReplicaStore(client, { user: "ana", storage: null });
   await expect(
     createReplica(client, "Demo", {
       ...registration,
@@ -134,8 +134,8 @@ it.each([
   { layerServerGens: [layerServerGens[0], { id: 0, serverGen: null }] },
   { layers: [{ id: 0, features: [null] }] },
 ])("rejects invalid per-layer responses before applying or saving them (%j)", async (invalid) => {
-  const store = createReplicaStore({ storage: null });
   await using client = createHonua({ baseUrl, fetch: async () => Response.json({ ...response, ...invalid }) });
+  const store = createReplicaStore(client, { user: "ana", storage: null });
   const onDownload = vi.fn();
   await expect(createReplica(client, "Demo", { ...registration, store, onDownload })).rejects.toThrow(/replica/i);
   expect(onDownload).not.toHaveBeenCalled();
@@ -143,7 +143,6 @@ it.each([
 });
 
 it("rejects a sync missing one of the previously registered generations", async () => {
-  const store = createReplicaStore({ storage: null });
   await using client = createHonua({
     baseUrl,
     fetch: async (input) =>
@@ -151,17 +150,18 @@ it("rejects a sync missing one of the previously registered generations", async 
         ? Response.json(response)
         : Response.json({ success: true, layerServerGens: [changes.layerServerGens[0]] }),
   });
+  const store = createReplicaStore(client, { user: "ana", storage: null });
   await createReplica(client, "Demo", { ...registration, store });
   await expect(syncReplica(client, "Demo", { replicaId, store })).rejects.toThrow(/incomplete/i);
   expect(store.get(replicaId)?.layerServerGens).toEqual(layerServerGens);
 });
 
 it("does not create a download checkpoint from an upload-only response", async () => {
-  const store = createReplicaStore({ storage: null });
   await using client = createHonua({
     baseUrl,
     fetch: async () => Response.json({ success: true, serverGen: "20" }),
   });
+  const store = createReplicaStore(client, { user: "ana", storage: null });
   const sync = await syncReplica(client, "Demo", { replicaId, direction: "upload", store });
   expect(sync.serverGen).toBe(20);
   expect(store.get(replicaId)).toBeNull();
@@ -181,8 +181,8 @@ function pagedServer(newest: number) {
   return { askedFrom, fetch };
 }
 
-function checkpointAt(serverGen: number, storage = webStorage()) {
-  const store = createReplicaStore({ storage });
+function checkpointAt(client: HonuaClient, serverGen: number, storage = webStorage()) {
+  const store = createReplicaStore(client, { user: "ana", storage });
   store.save({ replicaId, serviceId: "Demo", layers: [0], syncModel: "perReplica", serverGen, createdAt: "now" });
   return { storage, store };
 }
@@ -190,7 +190,7 @@ function checkpointAt(serverGen: number, storage = webStorage()) {
 it("keeps the generation of the last complete download until every page is applied, also across a reload", async () => {
   const server = pagedServer(15);
   await using client = createHonua({ baseUrl, fetch: server.fetch });
-  const { storage, store } = checkpointAt(10);
+  const { storage, store } = checkpointAt(client, 10);
   const applied: unknown[] = [];
   const download = (target: typeof store) =>
     syncReplica(client, "Demo", {
@@ -206,7 +206,7 @@ it("keeps the generation of the last complete download until every page is appli
     resumeFrom: { serverGen: 12 },
   });
 
-  const reloaded = createReplicaStore({ storage });
+  const reloaded = createReplicaStore(client, { user: "ana", storage });
   await download(reloaded);
   expect(reloaded.get(replicaId)).toMatchObject({ serverGen: 10, resumeFrom: { serverGen: 14 } });
   await download(reloaded);
@@ -219,7 +219,7 @@ it("keeps the generation of the last complete download until every page is appli
 it("keeps the applied pages when an upload runs between them", async () => {
   const server = pagedServer(15);
   await using client = createHonua({ baseUrl, fetch: server.fetch });
-  const { store } = checkpointAt(10);
+  const { store } = checkpointAt(client, 10);
   await syncReplica(client, "Demo", { replicaId, store, direction: "download", onDownload: () => {} });
   const partway = store.get(replicaId);
   expect(partway).toMatchObject({ serverGen: 10, resumeFrom: { serverGen: 12 } });
@@ -231,7 +231,7 @@ it("keeps the applied pages when an upload runs between them", async () => {
 it("accepts an upload reply that only counts the changes", async () => {
   const reply = { success: true, serverGen: 20, edits: [{ id: 0, adds: 1 }] };
   await using client = createHonua({ baseUrl, fetch: async () => Response.json(reply) });
-  const { store } = checkpointAt(10);
+  const { store } = checkpointAt(client, 10);
   const edits = [{ id: 0, adds: [{ attributes: { name: "new" } }] }];
   await syncReplica(client, "Demo", { replicaId, store, direction: "upload", edits });
   expect(store.get(replicaId)?.pendingUpload).toBeUndefined();
@@ -244,7 +244,7 @@ it.each([
 ])("does not deliver a reply that lacks announced changes or advance past it (%j)", async (changed) => {
   const reply = { success: true, serverGen: 20, edits: [{ id: 0, ...changed }] };
   await using client = createHonua({ baseUrl, fetch: async () => Response.json(reply) });
-  const { store } = checkpointAt(10);
+  const { store } = checkpointAt(client, 10);
   const onDownload = vi.fn();
   const attempt = syncReplica(client, "Demo", { replicaId, store, direction: "download", onDownload });
   await expect(attempt).rejects.toMatchObject({ code: "honua.replica.incomplete_reply" });
