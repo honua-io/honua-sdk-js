@@ -67,6 +67,17 @@ it("stops the playback of the time slider when the rows cannot be read", async (
   await vi.waitFor(() => expect(document.querySelector("[data-time-toggle]")?.textContent).toBe("Play"), 5_000);
 });
 
+it("saves the camera that the page sets after the user moved a map that says no more", async () => {
+  document.body.innerHTML = "<honua-exploration sync-url></honua-exploration>";
+  const { context } = document.querySelector<HonuaExplorationElement>("honua-exploration")!;
+  const addressView = () => new URLSearchParams(location.hash.slice(1)).get("cam");
+  context.setExtent([10, 50, 12, 52], "map", { center: [11, 51], zoom: 7, pitch: 0, bearing: 0 });
+  await vi.waitFor(() => expect(addressView()).toBe("11.0000,51.0000,7.00"));
+  context.setCamera({ center: [-30, 10], zoom: 4 });
+  await vi.waitFor(() => expect(addressView()).toBe("-30.0000,10.0000,4.00"));
+  history.replaceState(null, "", location.pathname);
+});
+
 it("keeps the view of a link in the address of a map without WebGL, and follows its buttons", async () => {
   history.replaceState(null, "", "#cam=10.8000,50.4000,6.50");
   const addressView = () => new URLSearchParams(location.hash.slice(1)).get("cam");

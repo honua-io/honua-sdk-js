@@ -1533,7 +1533,7 @@
     "name": "A table compares a text column with a number",
     "file": "packages/ui/src/elements/table.ts",
     "search": "const value = isNumber ? typedNumber(text) : text;",
-    "replacement": "const value = typedNumber(text);",
+    "replacement": "const value = isNumber || text ? typedNumber(text) : text;",
     "test": {
       "file": "packages/ui/test/browser/widget-filters.browser.ts",
       "name": "filters a table by a comparison with the code that the user types"
@@ -2365,15 +2365,15 @@
     "search": "    if (camera) this.#state.viewport = null;\n",
     "replacement": "",
     "test": {
-      "file": "packages/ui/test/browser/map.browser.ts",
-      "name": "saves in the address the view that a link or the page sets, without a flight to it"
+      "file": "packages/ui/test/lifecycle.test.ts",
+      "name": "saves the camera that the page sets after the user moved a map that says no more"
     }
   },
   {
     "name": "A search asks the server for a text in a list",
     "file": "packages/sdk/src/text-search.ts",
-    "search": "if (type === \"string\") return",
-    "replacement": "if (type === \"string\" || type === \"json\") return",
+    "search": "fields.filter(({ type }) => !/^(?:unknown|json|geometry)$/.test(type));",
+    "replacement": "fields\n    .filter(({ type }) => !/^(?:unknown|geometry)$/.test(type))\n    .map((field): SourceField => (field.type === \"json\" ? { ...field, type: \"string\" } : field));",
     "test": {
       "file": "packages/sdk/test/text-search.test.ts",
       "name": "leaves lists and objects out in the browser too, where a server could not search them"
