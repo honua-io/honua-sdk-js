@@ -2048,5 +2048,15 @@
       "file": "packages/sdk/test/wfs-filters.test.ts",
       "name": "compares with an empty text in CQL where a WFS applies it, because some read an empty literal as no value"
     }
+  },
+  {
+    "name": "The end of a time series that nobody moved cuts off the newest rows",
+    "file": "packages/ui/src/elements/range-filter.ts",
+    "search": "!isSamePlace(high, limits[1], limits)",
+    "replacement": "true",
+    "test": {
+      "file": "packages/ui/test/chart-timeseries-raster.test.ts",
+      "name": "<honua-chart> leaves the end of a binned timeseries open when only the start is moved"
+    }
   }
 ]

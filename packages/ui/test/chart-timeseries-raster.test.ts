@@ -123,6 +123,47 @@ it("<honua-chart> filters timeseries via SVG pointer drag", async () => {
   ctx.dispose();
 });
 
+it("<honua-chart> leaves the end of a binned timeseries open when only the start is moved", async () => {
+  const features: Feature[] = Array.from({ length: 30 }, (_, index) => ({
+    type: "Feature",
+    id: index + 1,
+    geometry: null as never,
+    properties: { observed_at: new Date(Date.UTC(2025, 0, index + 1)).toISOString() },
+  }));
+  const ctx = createExplorationContext({ features, sourceId: "ts-binned" });
+  const chart = await mountTimeseriesChart(ctx, { field: "observed_at", bins: "5" });
+  const thumb = (end: string) => chart.querySelector<HTMLInputElement>(`input[data-ts-thumb="${end}"]`)!;
+  const move = async (end: string, day: number) => {
+    thumb(end).value = String(Date.UTC(2025, 0, day));
+    thumb(end).dispatchEvent(new Event("change", { bubbles: true }));
+    await flush();
+  };
+  const shownIds = () => ctx.getSnapshot().features.map(({ id }) => id);
+  const labels = () => Object.values(ctx.getSnapshot().filterClauses).map(({ label }) => label);
+
+  await move("min", 20);
+  expect(shownIds()).toEqual([20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30]);
+  expect(labels()).toEqual(["Observed At: from 2025-01-20"]);
+  await move("max", 25);
+  expect(shownIds()).toEqual([20, 21, 22, 23, 24, 25]);
+  expect(labels()).toEqual(["Observed At: 2025-01-20–2025-01-25"]);
+  chart.querySelector<HTMLButtonElement>("[data-chart-reset]")!.click();
+  await flush();
+  await move("max", 12);
+  expect(shownIds()).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+  expect(labels()).toEqual(["Observed At: up to 2025-01-12"]);
+  chart.querySelector<HTMLButtonElement>("[data-chart-reset]")!.click();
+  await flush();
+
+  const svg = chart.querySelector<SVGSVGElement>("svg.honua-ts-svg")!;
+  svg.dispatchEvent(new MouseEvent("pointerdown", { clientX: 130, bubbles: true }));
+  svg.dispatchEvent(new MouseEvent("pointerup", { clientX: 239, bubbles: true }));
+  await flush();
+  expect(shownIds()).toContain(30);
+  expect(shownIds()).not.toContain(1);
+  ctx.dispose();
+});
+
 it("<honua-chart> renders COG raster band histograms for source-mode='raster' and field='raster'", async () => {
   const ctx = createExplorationContext({ sourceId: "cog-dem" });
   const chart = document.createElement("honua-chart") as HonuaChartElement;
