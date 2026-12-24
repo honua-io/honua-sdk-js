@@ -2,6 +2,7 @@ import { foldIntoCreates } from "./edit-batches.js";
 import { indeterminateEdit, indeterminateEditError, isLostReply, verifyReceipt } from "./edit-receipts.js";
 import { HonuaValidationError, assertNotAborted } from "./errors.js";
 import { parseFeatureJson } from "./feature-json.js";
+import { heightAndMeasure } from "./geometry-dimension.js";
 import { type HttpTransport, operationPath } from "./http.js";
 import { toGsGeom } from "./protocols.js";
 import { redactServerText, secretsIn } from "./server-redaction.js";
@@ -25,7 +26,10 @@ function toGsFeat(f: FeatureUpdate, id: string, field: string): Record<string, u
   if (f.id !== undefined && !Object.keys(attributes).some((key) => key.toLowerCase() === field.toLowerCase())) {
     attributes[field] = f.id;
   }
-  return f.geometry ? { attributes, geometry: toGsGeom(f.geometry, id)[1] } : { attributes };
+  if (!f.geometry) return { attributes };
+  const { hasZ, hasM } = heightAndMeasure(f.geometry);
+  const [, shape] = toGsGeom(f.geometry, id);
+  return { attributes, geometry: { ...shape, ...(hasZ && { hasZ }), ...(hasM && { hasM }) } };
 }
 
 function parseEditItems([items, results]: readonly unknown[], secrets: readonly string[]): EditItemResult[] {

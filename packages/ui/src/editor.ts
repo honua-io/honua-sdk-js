@@ -39,6 +39,7 @@ export type {
   SnapResult,
   SnapTarget,
   VertexEditOptions,
+  VertexPosition,
 } from "./editor-vertex.js";
 
 export type {
@@ -409,8 +410,8 @@ export class HonuaEditorElement extends EditorBaseEl {
     const name = el.dataset.editorField;
     const snapshot = this.#cx?.getSnapshot();
     if (!name || !snapshot) return;
-    const type = this.#activeSchema(snapshot).find((field) => field.name === name)?.type;
-    this.setFieldValue(name, ed.parseFieldInput(el, type, this.#draft.base[name]));
+    const field = this.#activeSchema(snapshot).find((candidate) => candidate.name === name);
+    this.setFieldValue(name, ed.parseFieldInput(el, field, this.#draft.base[name]));
   }
 
   #render(snapshot: ExplorationSnapshot): void {

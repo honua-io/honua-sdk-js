@@ -1,10 +1,15 @@
 import { escapeHtml } from "@honua/sdk";
 import type { SourceField } from "@honua/sdk";
 import type { QueryFeature } from "@honua/sdk/query";
-import type { Geometry, LineString, Point, Polygon } from "geojson";
+import type { Geometry, LineString, Point, Polygon, Position } from "geojson";
 import { btnHtml, formatLabel } from "./format.js";
 
 export type Coord2D = readonly [number, number];
+/**
+ * A place for a vertex. A height and a measure can follow; without them a vertex keeps those it has. A shape without
+ * them stays without.
+ */
+export type VertexPosition = readonly [number, number, ...number[]];
 export type SnapTarget = Coord2D | QueryFeature | Geometry;
 export type EditableGeometry = Point | LineString | Polygon;
 export type EditorFieldType = "string" | "number" | "boolean" | "select" | "date";
@@ -21,7 +26,8 @@ export interface VertexEditOptions {
   readonly snapToleranceDeg?: number;
 }
 export interface EditorFieldOption {
-  readonly value: string;
+  /** Give a number for a field that holds numbers, so that a choice is saved as a number. */
+  readonly value: string | number;
   readonly label?: string;
 }
 export interface EditorFieldSchema {
@@ -32,13 +38,16 @@ export interface EditorFieldSchema {
   readonly min?: number;
   readonly max?: number;
   readonly step?: number;
-  readonly options?: readonly (string | EditorFieldOption)[];
+  readonly options?: readonly (string | number | EditorFieldOption)[];
   readonly placeholder?: string;
   readonly readOnly?: boolean;
 }
 
 const UNSAFE_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+const DATE_AND_TIME = /^(\d{4}-\d{2}-\d{2})([T ].*)$/;
+const TIME_WITHOUT_ZONE = /^\d{4}-\d{2}-\d{2}[T ][\d:.]+$/;
+const INTEGER = /^-?\d+$/;
 const isSafeKey = (k: string): boolean => k.length > 0 && !UNSAFE_KEYS.has(k);
 const defineSafe = <T>(target: Record<string, T>, key: string, value: T): void => {
   if (isSafeKey(key))
@@ -77,12 +86,12 @@ export function changedProps(
   return safeProps(Object.fromEntries(Object.entries(to).filter(([key, value]) => from[key] !== value)));
 }
 
-const parseDateMs = (r: unknown): number =>
-  typeof r === "number"
-    ? Number.isFinite(r)
-      ? r
-      : Number.NaN
-    : Date.parse(r instanceof Date ? r.toISOString() : String(r ?? "").trim());
+function parseDateMs(r: unknown): number {
+  if (typeof r === "number") return Number.isFinite(r) ? r : Number.NaN;
+  if (r instanceof Date) return r.getTime();
+  const text = String(r ?? "").trim();
+  return Date.parse(TIME_WITHOUT_ZONE.test(text) ? `${text.replace(" ", "T")}Z` : text);
+}
 
 const toDateInput = (r: unknown): string => {
   if (r == null || r === "") return "";
@@ -90,18 +99,27 @@ const toDateInput = (r: unknown): string => {
   return Number.isFinite(ms) ? new Date(ms).toISOString().slice(0, 10) : String(r);
 };
 
+/** The stored date moved by whole days until the form shows the picked day, with its time and offset kept. */
+function moveToDay(stored: unknown, day: string): unknown {
+  const daysMs = parseDateMs(day) - parseDateMs(toDateInput(stored));
+  if (!Number.isFinite(daysMs)) return typeof stored === "number" ? parseDateMs(day) : day;
+  if (typeof stored === "number") return stored + daysMs;
+  const [, storedDay, time] = DATE_AND_TIME.exec(String(stored).trim()) ?? [];
+  return storedDay ? new Date(parseDateMs(storedDay) + daysMs).toISOString().slice(0, 10) + time : day;
+}
+
 function fromDateInput(val: string, orig: unknown): unknown {
   const s = val.trim();
-  if (!s) return typeof orig === "number" ? null : "";
+  if (!s) return orig === "" ? orig : null;
   if (orig != null && toDateInput(orig) === s) return orig;
   const ms = parseDateMs(s);
   if (!Number.isFinite(ms)) return val;
-  if (typeof orig === "number") return ms;
-  return ISO_DATE.test(s) && typeof orig === "string" && orig.includes("T") ? s + orig.slice(orig.indexOf("T")) : s;
+  if (ISO_DATE.test(s)) return moveToDay(orig, s);
+  return typeof orig === "number" ? ms : s;
 }
 
-const normOpts = (opts?: readonly (string | EditorFieldOption)[]): readonly EditorFieldOption[] =>
-  (opts ?? []).map((o) => (typeof o === "string" ? { value: o, label: o } : o));
+const normOpts = (opts: EditorFieldSchema["options"] = []): readonly EditorFieldOption[] =>
+  opts.map((o) => (typeof o === "object" ? o : { value: o }));
 
 export function inferEditorSchema(
   fields: readonly SourceField[],
@@ -139,7 +157,11 @@ function checkField(f: EditorFieldSchema, raw: unknown): string | null {
     if (f.max !== undefined && len > f.max) return bad(`must be at most ${f.max} characters`);
   } else if (f.type === "date") {
     if (!Number.isFinite(parseDateMs(raw))) return bad("must be a valid date");
-  } else if (f.type === "select" && f.options?.length && !normOpts(f.options).some((o) => o.value === String(raw))) {
+  } else if (
+    f.type === "select" &&
+    f.options?.length &&
+    !normOpts(f.options).some((o) => String(o.value) === String(raw))
+  ) {
     return bad("has an invalid selection");
   }
   return null;
@@ -171,14 +193,34 @@ export function serializeDateFields(
   return out;
 }
 
+/** An integer that a number would round stays text, as it is in the rows of a source. A stored double stays a number. */
+function fromNumberInput(text: string, stored: unknown): unknown {
+  if (text === "") return null;
+  const value = Number(text);
+  const isDouble = typeof stored === "number" && !Number.isSafeInteger(stored);
+  return INTEGER.test(text) && !Number.isSafeInteger(value) && !isDouble ? text : value;
+}
+
+/** The choice with the type of its option, or that of the stored value when the options are numbers written as text. */
+function fromSelect(text: string, { options }: EditorFieldSchema, stored: unknown): unknown {
+  const values = normOpts(options).map(({ value }) => value);
+  const holdsNumbers = typeof stored === "number" || values.some((value) => typeof value === "number");
+  if (text === "") return holdsNumbers ? null : text;
+  const chosen = values.find((value) => String(value) === text) ?? text;
+  return holdsNumbers && typeof chosen === "string" && Number.isFinite(Number(chosen))
+    ? fromNumberInput(chosen, stored)
+    : chosen;
+}
+
 export function parseFieldInput(
   el: HTMLInputElement | HTMLSelectElement,
-  fieldType: EditorFieldType | undefined,
+  field: EditorFieldSchema | undefined,
   baseVal: unknown,
 ): unknown {
-  if (fieldType === "boolean") return (el as HTMLInputElement).checked;
-  if (fieldType === "number") return el.value === "" ? null : Number(el.value);
-  return fieldType === "date" ? fromDateInput(el.value, baseVal) : el.value;
+  if (field?.type === "boolean") return (el as HTMLInputElement).checked;
+  if (field?.type === "number") return fromNumberInput(el.value, baseVal);
+  if (field?.type === "select") return fromSelect(el.value, field, baseVal);
+  return field?.type === "date" ? fromDateInput(el.value, baseVal) : el.value;
 }
 
 function renderFieldHtml(f: EditorFieldSchema, val: unknown, meta: readonly [EditorMode, boolean, string?]): string {
@@ -195,7 +237,7 @@ function renderFieldHtml(f: EditorFieldSchema, val: unknown, meta: readonly [Edi
     ctrl = `<select class="honua-select" ${attrs}><option value="" selected>—</option>${normOpts(f.options)
       .map(
         (o) =>
-          `<option value="${escapeHtml(o.value)}"${o.value === sv ? " selected" : ""}>${escapeHtml(o.label ?? o.value)}</option>`,
+          `<option value="${escapeHtml(o.value)}"${String(o.value) === sv ? " selected" : ""}>${escapeHtml(o.label ?? o.value)}</option>`,
       )
       .join("")}</select>`;
   } else {
@@ -296,6 +338,19 @@ function getValidRing(poly: Polygon, ringIndex: number): number[][] | null {
   return Array.isArray(ring) && ring.length >= 4 ? ring : null;
 }
 
+/** Keeps the size of the shape's positions: every position of a shape has the same values. */
+function placeVertex(at: Coord2D, given: VertexPosition, kept: Position): Position {
+  return [...at, ...given.slice(2), ...kept.slice(given.length)].slice(0, Math.max(2, kept.length));
+}
+
+/** A height or measure between those of two neighbours, by how far along the way the position lies. */
+function between(before: Position | undefined, after: Position | undefined, [x, y]: Coord2D): Position {
+  if (!before || !after) return before ?? after ?? [x, y];
+  const [start, end] = [before, after].map((p) => Math.hypot(p[0] - x, p[1] - y));
+  const share = start + end > 0 ? start / (start + end) : 0;
+  return before.slice(0, after.length).map((value, i) => value + (after[i] - value) * share);
+}
+
 export class VertexEditSession {
   readonly #history: EditableGeometry[];
   readonly #snapTargets: readonly SnapTarget[];
@@ -326,9 +381,9 @@ export class VertexEditSession {
     return (g.type === "LineString" ? g.coordinates : (g.coordinates[0] ?? []).slice(0, -1)).map((p) => [p[0], p[1]]);
   }
 
-  #resolveCoord(coord: Coord2D): [number, number] {
+  #resolveCoord(coord: VertexPosition): [number, number] {
     return this.#snapTargets.length && this.#snapToleranceDeg > 0
-      ? snapCoordinate(coord, this.#snapTargets, this.#snapToleranceDeg).coordinate
+      ? snapCoordinate([coord[0], coord[1]], this.#snapTargets, this.#snapToleranceDeg).coordinate
       : [coord[0], coord[1]];
   }
   #pushHistory(next: EditableGeometry): EditableGeometry {
@@ -338,35 +393,40 @@ export class VertexEditSession {
     return cloneGeom(next);
   }
 
-  moveVertex(index: number, coord: Coord2D, ringIndex = 0): EditableGeometry {
+  moveVertex(index: number, coord: VertexPosition, ringIndex = 0): EditableGeometry {
     const next = this.geometry;
     if (!Number.isInteger(index)) return next;
-    const pt = this.#resolveCoord(coord);
+    const at = this.#resolveCoord(coord);
     if (next.type === "Point") {
       if (index !== 0) return next;
-      next.coordinates = pt;
+      next.coordinates = placeVertex(at, coord, next.coordinates);
     } else if (next.type === "LineString") {
       if (index < 0 || index >= next.coordinates.length) return next;
-      next.coordinates.splice(index, 1, pt);
+      next.coordinates[index] = placeVertex(at, coord, next.coordinates[index]);
     } else {
       const ring = getValidRing(next, ringIndex);
       if (!ring || index < 0 || index >= ring.length - 1) return next;
-      ring.splice(index, 1, pt);
-      if (index === 0) ring.splice(ring.length - 1, 1, [...pt]);
+      ring[index] = placeVertex(at, coord, ring[index]);
+      if (index === 0) ring[ring.length - 1] = [...ring[0]];
     }
     return this.#pushHistory(next);
   }
 
-  insertVertex(afterIndex: number, coord: Coord2D, ringIndex = 0): EditableGeometry {
+  insertVertex(afterIndex: number, coord: VertexPosition, ringIndex = 0): EditableGeometry {
     const next = this.geometry;
     if (next.type === "Point" || !Number.isInteger(afterIndex)) return next;
-    const pt = this.#resolveCoord(coord);
+    const at = this.#resolveCoord(coord);
+    const vertexBetween = (before: Position | undefined, after: Position | undefined) =>
+      placeVertex(at, coord, between(before, after, at));
     if (next.type === "LineString") {
-      next.coordinates.splice(Math.max(0, Math.min(next.coordinates.length, afterIndex + 1)), 0, pt);
+      const line = next.coordinates;
+      const index = Math.max(0, Math.min(line.length, afterIndex + 1));
+      line.splice(index, 0, vertexBetween(line[index - 1], line[index]));
     } else {
       const ring = getValidRing(next, ringIndex);
       if (!ring) return next;
-      ring.splice(Math.max(0, Math.min(ring.length - 1, afterIndex + 1)), 0, pt);
+      const index = Math.max(0, Math.min(ring.length - 1, afterIndex + 1));
+      ring.splice(index, 0, vertexBetween(ring[index - 1] ?? ring[ring.length - 2], ring[index]));
       ring.splice(ring.length - 1, 1, [...ring[0]]);
     }
     return this.#pushHistory(next);

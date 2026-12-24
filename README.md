@@ -186,7 +186,7 @@ for await (const { data, cursor } of stream) {
 
 - **Messages.** `upsert` and `delete` carry one feature, and `operation` says whether it was inserted, updated or deleted. With `snapshot: true` the stream starts with a `snapshot` of the whole layer. `reset` means that the server no longer has some of the changes you missed. A message the SDK does not know ends the stream with an error.
 - **State.** `stream.state` is `connecting`, `live`, `retrying` or `closed`, and `stream.on("state", handler)` reports each step with the error behind it.
-- **Lost connections.** The stream connects again after 500 ms, and waits twice as long after each attempt that brings no event, up to 30 seconds. A longer wait asked for by the server is honoured. It resumes after the last event, and an event that the server repeats is delivered once. After 10 attempts in a row without an event, or a refusal such as 401 or 404, the stream closes. `reconnect: false` closes it with the first connection.
+- **Lost connections.** The stream connects again after 500 ms, and waits twice as long after each attempt that brings no event, up to 30 seconds. A longer wait asked for by the server is honoured. It resumes after the last event, and an event that the server repeats is delivered once. A connection that sends nothing for 90 seconds, not even the server's heartbeat, counts as lost. `idleTimeoutMs` changes that time, and 0 turns it off. Set it to more than the heartbeat interval of the server, which is 30 seconds unless the server is set otherwise. After 10 attempts in a row without an event, or a refusal such as 401 or 404, the stream closes. `reconnect: false` closes it with the first connection.
 - **The end.** `for await` finishes when you call `stream.close()`, and throws the error when the stream closes because of one. Events that arrived before are delivered first.
 - **Slow readers.** At most 1,000 events wait for a `for await` loop. When more arrive, the loop gets those 1,000 and then an error, and the stream closes. A stream without a loop is not limited: handlers added with `stream.on` see every event. A handler that throws ends the stream with its error.
 - **Resuming later.** Keep the `cursor` of the last event and pass it as `stream({ cursor })`. A redirect to another origin keeps the cursor and leaves sign-in details behind. In a browser that origin has to allow the `Last-Event-ID` header.
@@ -195,7 +195,7 @@ for await (const { data, cursor } of stream) {
 
 Use `queryAll` when a server can cap each page below your requested total. It applies the initial offset once, follows continuation links and returns a GeoJSON collection. When your limit ends the collection early, its `truncated` field is `true`. It rejects pages that repeat IDs from earlier pages. A zero limit skips network access. Supply an abort signal to cancel between pages or during a request.
 
-Both `source.query` and `queryAll` retain rows with no geometry. Use `feature.geometry?.type` or check for `null` before reading coordinates. For spatial operations, import `hasGeometry` from `@honua/sdk/geometry` and use `features.filter(hasGeometry)`. Map layers and geofences skip rows without geometry.
+Both `source.query` and `queryAll` retain rows with no geometry. Use `feature.geometry?.type` or check for `null` before reading coordinates. For spatial operations, import `hasGeometry` from `@honua/sdk/geometry` and use `features.filter(hasGeometry)`. Map layers skip rows without geometry. Geofences keep the last known place of such a row, and forget a feature that is deleted or that a snapshot leaves out.
 
 ```ts
 import { createHonua } from "@honua/sdk";
@@ -212,6 +212,8 @@ A remote query returns one page. If `page.truncated` is true and `page.nextPage`
 
 GeoServices and in-memory updates require `feature.id` or an object ID attribute. If both are present they must agree. Include the object ID field in projected GeoServices queries so the returned features can be edited. The default field is `OBJECTID`. For a custom field, open with `{ objectIdField: "RowKey" }` or call `await source.inspect()` to read the layer metadata.
 
+A position holds x, y, a height and a measure, in that order. Edits write heights to GeoServices, WFS, memory and the offline queue, and measures to all but WFS, which refuses them with `HonuaCapabilityNotSupportedError`. Every position of a shape needs the same values. `VertexEditSession` keeps the height and the measure of a vertex that moves, and gives a new vertex values between those of its neighbours. GeoServices queries ask for heights and not for measures, so saving a shape that was read that way removes its measures.
+
 Create the queue with the client that opened your layers, and with a stable ID of the signed-in user:
 
 ```ts
@@ -222,7 +224,7 @@ const queue = createOfflineQueue(honua, { user: userId });
 
 Queued edits belong to that user at that server address. Another user in the same browser neither sees nor sends them. The ID is part of the storage key, so use an opaque ID such as the subject of the sign-in token, never the token. When another user signs in, create a new client and a new queue. A queue refuses a layer that another client opened with `honua.offline.other_client`. The storage is not encrypted: on a shared device, call `queue.clear()` when the user signs out. An app without sign-in passes a fixed name.
 
-The offline queue snapshots edits at enqueue time. Give each layer a unique source ID, especially when different services share a layer number. You can set the ID when opening a source with `{ id: "maui-parcels" }`. Calling `queue.flush(source)` sends the batches for that ID and leaves the others queued. For a mixed queue, pass a resolver such as `queue.flush(id => sources[id])`. Concurrent calls to `replay()` and `flush()` share the first call's resolver and options.
+The offline queue snapshots edits at enqueue time. Give each layer a unique source ID, especially when different services share a layer number. You can set the ID when opening a source with `{ id: "maui-parcels" }`. Calling `queue.flush(source)` sends the batches for that ID and leaves the others queued. For a mixed queue, pass a resolver such as `queue.flush(id => sources[id])`. Concurrent calls to `replay()` and `flush()` run one after another. Calls with the same source or resolver and the same options share one run.
 
 The queue saves each batch as its own `localStorage` entry, so several tabs can add edits at once. If the storage is full or blocked, `enqueue` throws `HonuaOfflineStorageError` and the edit is not queued. Pass `{ storage: null }` for a queue that lives only in memory. Entries that cannot be read stay in the storage and are listed by `queue.unreadable()`; delete one with `queue.remove(id)`. A rejected batch stays queued with any later batch that touches the same features, while other batches are sent.
 
@@ -233,6 +235,10 @@ A feature created offline needs an ID of its own, so that later edits can name i
 After a confirmed partial commit only rejected rows remain in the batch. An unreadable, incomplete or inconsistent receipt raises `honua.edit.indeterminate` and marks the batch with `needsReconciliation`. If a GeoServices edit returns service code `499` in an HTTP 200 response, authenticate and reconcile the batch before replay. WFS transactions run without locks and the server controls rollback. A partial WFS count cannot identify which rows succeeded, even with `rollbackOnFailure` enabled. In these cases, check the source for committed rows, remove the batch with `queue.remove(batch.id)`, and enqueue only the outstanding edits.
 
 For replicas, see [Replica downloads and uploads](docs/replica-sync.md) for how to persist features before advancing the sync checkpoint and how to retry an upload.
+
+### Static STAC catalogs
+
+`openStaticCatalog()` reads every document that the catalog links to, one after another. For a large catalog set `bbox`, `maxItems` or `maxDepth`. The `truncated` field of the result is `true` when `maxItems` or `maxDepth` left something out.
 
 ### Cloud GeoTIFF images
 

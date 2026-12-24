@@ -388,6 +388,11 @@ export interface StreamOptions {
   readonly reconnect?: boolean;
   /** Shortest wait before connecting again (default: 500). It doubles with each attempt, up to 30 seconds. */
   readonly reconnectBaseMs?: number;
+  /**
+   * Longest silence before the connection counts as lost and a new one resumes where it was (default: 90000). The
+   * server sends a heartbeat every 30 seconds unless it is set otherwise. 0 waits forever.
+   */
+  readonly idleTimeoutMs?: number;
   /** Attempts in a row that bring no event before the stream ends with an error (default: 10). */
   readonly maxReconnectAttempts?: number;
   readonly signal?: AbortSignal;

@@ -74,8 +74,11 @@ export interface CloudNativeLayerBundle<P extends Record<string, unknown> = Reco
 
 export interface StaticCatalogOptions {
   readonly signal?: AbortSignal;
+  /** Links to follow from the first document down to an item (default: as many as there are). */
   readonly maxDepth?: number;
+  /** Items to read (default: all). */
   readonly maxItems?: number;
+  /** Leave out what lies outside this box. Its west side is east of its east side when it crosses the 180th meridian. */
   readonly bbox?: BBox;
   /** Read the README.md and AGENTS.md of the publisher (default). Pass `false` to leave them out. */
   readonly includeDocs?: boolean;
@@ -94,6 +97,8 @@ export interface StaticCatalogHandle {
   readonly collections: readonly StacNodeSummary[];
   readonly items: readonly StacNodeSummary[];
   readonly assets: readonly ClassifiedCloudNativeAsset[];
+  /** `maxDepth` or `maxItems` left out part of the catalog. */
+  readonly truncated: boolean;
   openAsset(
     asset: ClassifiedCloudNativeAsset,
     options?: OpenOptions,

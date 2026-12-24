@@ -182,8 +182,10 @@ it("serializes overlapping flush and replay without removing a failed successor"
   expect(load().pending()).toEqual([second]);
 });
 
-it("does not shift a different batch if the confirmed one was removed in flight", async () => {
-  const fetch = vi.fn(async () => {
+it("sends the next batch when the one before it was removed in flight", async () => {
+  const sent: string[] = [];
+  const fetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+    sent.push(new Headers(init?.headers).get("Idempotency-Key")!);
     queue.remove(first.id);
     return Response.json({ deletes: [{ success: true }] });
   });
@@ -194,7 +196,8 @@ it("does not shift a different batch if the confirmed one was removed in flight"
   const first = queue.enqueue(source.id, { deletes: [1] });
   const second = queue.enqueue(source.id, { deletes: [2] });
   await queue.flush(source);
-  expect(load().pending()).toEqual([second]);
+  expect(sent).toEqual([first.id, second.id]);
+  expect(load().pending()).toEqual([]);
 });
 
 it("reuses the idempotency key on retry and generates a new key after a drained queue reload", async () => {

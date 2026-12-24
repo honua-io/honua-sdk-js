@@ -1,6 +1,7 @@
 import { INDETERMINATE_EDIT, indeterminateEdit, isLostReply, verifyReceipt } from "../edit-receipts.js";
 import { HonuaValidationError, isHonuaError } from "../errors.js";
 import { sourceAccess } from "../http.js";
+import { untilCancelled } from "../server-description.js";
 import type { EditResult, FeatureEdits, HonuaClient, HonuaSource } from "../types.js";
 import { followAssignedIds, linkCreatedFeatures } from "./assigned-ids.js";
 import { requireOwnSource } from "./owner.js";
@@ -165,12 +166,11 @@ async function drain(request: ReplayRequest): Promise<readonly ReplayedBatch[]> 
     try {
       const { result, remaining, removedMeanwhile } = await replayBatch({ key, batch }, request);
       if (result) results.push({ batchId: batch.id, result });
-      if (removedMeanwhile) break;
-      if (remaining) heldRows.hold(remaining);
+      if (remaining && !removedMeanwhile) heldRows.hold(remaining);
     } catch (error) {
       if (stopsReplay(error, options.signal)) throw error;
       failures.push(error);
-      heldRows.hold(batch);
+      if (isQueued(records, { key, batch })) heldRows.hold(batch);
     }
   }
   if (failures.length) throw failures[0];
@@ -184,16 +184,31 @@ function withReplayLock<T>(storageKey: string, options: ReplayOptions, run: () =
   return locks.request(`${storageKey}:replay`, { signal: options.signal }, run) as Promise<T>;
 }
 
+const isSameRequest = (a: ReplayRequest, b: ReplayRequest): boolean =>
+  a.resolveSource === b.resolveSource &&
+  a.options.signal === b.options.signal &&
+  (a.options.rollbackOnFailure ?? true) === (b.options.rollbackOnFailure ?? true);
+
+/** Replays with other sources or options run one after another. A repeated call shares the replay under way. */
 export function createReplay(queue: ReplayedQueue): Replay {
-  let active: ReturnType<Replay> | undefined;
-  // Share the in-flight drain, even if the resolver synchronously calls flush().
+  const unfinished: { readonly request: ReplayRequest; readonly done: ReturnType<Replay> }[] = [];
+  let last: Promise<void> = Promise.resolve();
+  // Register the replay before its resolver runs: the resolver can call flush() itself.
   return (resolveSource, options = {}) => {
-    const run = () => drain({ ...queue, resolveSource, options });
-    active ??= Promise.resolve()
-      .then(() => (queue.records.shared ? withReplayLock(queue.storageKey, options, run) : run()))
-      .finally(() => {
-        active = undefined;
-      });
-    return active;
+    const request = { ...queue, resolveSource, options };
+    const same = unfinished.find((other) => isSameRequest(other.request, request));
+    if (same) return same.done;
+    const run = () => drain(request);
+    const start = () => (queue.records.shared ? withReplayLock(queue.storageKey, options, run) : run());
+    const done = untilCancelled(last, options.signal).then(start);
+    const replay = { request, done };
+    const finish = () => {
+      unfinished.splice(unfinished.indexOf(replay), 1);
+    };
+    // A cancelled replay can end before the one that it waited for. Results are not kept for the next replay.
+    const earlier = last;
+    last = done.then(finish, finish).then(() => earlier);
+    unfinished.push(replay);
+    return replay.done;
   };
 }

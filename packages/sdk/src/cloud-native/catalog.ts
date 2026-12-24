@@ -24,11 +24,22 @@ function normalizeBBox2D(raw: readonly unknown[]): readonly [number, number, num
   return undefined;
 }
 
+/** A box whose west side is east of its east side crosses the 180th meridian and covers two ranges. */
+const longitudes = (west: number, east: number): readonly (readonly [number, number])[] =>
+  west <= east
+    ? [[west, east]]
+    : [
+        [west, 180],
+        [-180, east],
+      ];
+
 function bboxesOverlap(a: BBox, b: BBox): boolean {
   const a2 = normalizeBBox2D(a);
   const b2 = normalizeBBox2D(b);
   if (!a2 || !b2) return true;
-  return !(a2[2] < b2[0] || a2[0] > b2[2] || a2[3] < b2[1] || a2[1] > b2[3]);
+  if (a2[3] < b2[1] || a2[1] > b2[3]) return false;
+  const others = longitudes(b2[0], b2[2]);
+  return longitudes(a2[0], a2[2]).some(([west, east]) => others.some((other) => west <= other[1] && east >= other[0]));
 }
 
 function extractNodeBBox(doc: Record<string, unknown>): BBox | undefined {
@@ -70,6 +81,8 @@ interface CatalogWalkState {
   readonly collections: StacNodeSummary[];
   readonly items: StacNodeSummary[];
   readonly allAssets: ClassifiedCloudNativeAsset[];
+  /** Links that a limit of the caller kept from being followed. */
+  readonly leftOut: string[];
 }
 
 async function fetchStacNode(
@@ -119,7 +132,6 @@ async function walkStacCatalog(
   url: string,
   ctx: { readonly depth: number; readonly parentCollectionId?: string },
 ): Promise<StacNodeSummary | null> {
-  if (state.visited.has(url) || ctx.depth > state.maxDepth || state.items.length >= state.maxItems) return null;
   state.visited.add(url);
   const { doc, finalUrl } = await fetchStacNode(state, url);
   const { summary, collectionId } = buildNodeSummary(doc, finalUrl, ctx.parentCollectionId);
@@ -132,8 +144,13 @@ async function walkStacCatalog(
   const links = Array.isArray(doc.links) ? (doc.links as Array<{ rel?: string; href?: string }>) : [];
   for (const link of links) {
     if (!link?.href || (link.rel !== "child" && link.rel !== "item")) continue;
-    if (state.items.length >= state.maxItems) break;
-    await walkStacCatalog(state, new URL(link.href, finalUrl).href, {
+    const linked = new URL(link.href, finalUrl).href;
+    if (state.visited.has(linked)) continue;
+    if (ctx.depth >= state.maxDepth || state.items.length >= state.maxItems) {
+      state.leftOut.push(linked);
+      break;
+    }
+    await walkStacCatalog(state, linked, {
       depth: ctx.depth + 1,
       parentCollectionId: collectionId,
     });
@@ -185,6 +202,7 @@ function buildStaticCatalogHandle(
     collections: state.collections,
     items: state.items,
     assets: state.allAssets,
+    truncated: state.leftOut.length > 0,
     openAsset: (asset, openOpts) => openClassifiedAsset(asset, transport, openOpts),
     openBundle: (itemOrCollection, bundleOpts) => {
       const baseUrl = "url" in itemOrCollection ? itemOrCollection.url : rootUrl;
@@ -193,7 +211,10 @@ function buildStaticCatalogHandle(
   };
 }
 
-/** Traverse a static STAC `catalog.json` / `collection.json` directly over HTTP with bbox pruning and companion docs. */
+/**
+ * Read a static STAC `catalog.json` or `collection.json` and everything it links to, one document after another.
+ * For a large catalog set `bbox`, `maxItems` or `maxDepth`; `truncated` then says whether a limit left something out.
+ */
 export async function openStaticCatalog(
   client: HonuaClient,
   catalogUrl: string,
@@ -204,12 +225,13 @@ export async function openStaticCatalog(
   const state: CatalogWalkState = {
     transport: clientTransport(client),
     options,
-    maxDepth: options.maxDepth ?? 3,
-    maxItems: options.maxItems ?? 200,
+    maxDepth: options.maxDepth ?? Number.POSITIVE_INFINITY,
+    maxItems: options.maxItems ?? Number.POSITIVE_INFINITY,
     visited: new Set(),
     collections: [],
     items: [],
     allAssets: [],
+    leftOut: [],
   };
   const root = await walkStacCatalog(state, cleanUrl, { depth: 0 });
   const rootUrl = root?.url ?? cleanUrl;

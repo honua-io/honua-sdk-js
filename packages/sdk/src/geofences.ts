@@ -43,13 +43,14 @@ function normalizeStaticZones(input: GeofenceZoneInput): Feature<Geometry, Recor
 function zoneIdentifier(zone: Feature<Geometry, Record<string, unknown>>, index: number): string {
   if (zone.id !== undefined && zone.id !== null) return String(zone.id);
   const propId = zone.properties?.id ?? zone.properties?.zoneId ?? zone.properties?.name;
-  return propId !== undefined ? String(propId) : `zone-${index}`;
+  return propId != null ? String(propId) : `zone-${index}`;
 }
 
-function featureIdentifier(feature: Feature<Geometry, Record<string, unknown>>): string {
-  if (feature.id !== undefined && feature.id !== null) return String(feature.id);
-  const propId = feature.properties?.id;
-  return propId !== undefined ? String(propId) : "feature-unknown";
+function featureIdentifier(
+  feature: Feature<Geometry | null, Record<string, unknown>>,
+  changedId?: string | number,
+): string {
+  return String(feature.id ?? changedId ?? feature.properties?.id ?? "feature-unknown");
 }
 
 interface StreamChange<P extends Record<string, unknown>> {
@@ -76,7 +77,8 @@ function featuresOf<P extends Record<string, unknown>>(delta: FeatureDelta<P>): 
 class ZoneWatcher<P extends Record<string, unknown>> {
   readonly #stream: WatchedStream;
   readonly #registration: Registration<P>;
-  readonly #insideByFeature = new Map<string, Set<string>>();
+  /** For each feature, the positions in `#zones` of those it is in. Zones can share an id or a name. */
+  readonly #insideByFeature = new Map<string, Set<number>>();
   readonly #end = new AbortController();
   #zones: readonly Feature<Geometry, Record<string, unknown>>[] = [];
   /** The changes that came while the zones load, or null once each change is compared with them right away. */
@@ -89,7 +91,7 @@ class ZoneWatcher<P extends Record<string, unknown>> {
 
   watch(zones: GeofenceZoneInput): void {
     if (isHonuaSource(zones)) void this.#load(zones);
-    else this.#zones = normalizeStaticZones(zones);
+    else this.#zones = normalizeStaticZones(zones).filter(hasGeometry);
   }
 
   accept(change: StreamChange<P>): void {
@@ -128,20 +130,27 @@ class ZoneWatcher<P extends Record<string, unknown>> {
   }
 
   #compare({ delta, cursor }: StreamChange<P>): void {
+    const features = featuresOf(delta);
     if (delta.kind === "delete" && delta.id !== undefined) this.#insideByFeature.delete(String(delta.id));
-    else for (const feature of featuresOf(delta)) this.#place(feature, cursor);
+    if (delta.kind === "snapshot") this.#forgetAllBut(features);
+    for (const feature of features) if (hasGeometry(feature)) this.#place(feature, { id: delta.id, cursor });
   }
 
-  #place(feature: Feature<Geometry, P>, cursor?: string): void {
-    const fid = featureIdentifier(feature);
-    const inside = this.#insideByFeature.get(fid) ?? new Set<string>();
+  /** A feature that a snapshot leaves out is gone, as after its deletion. */
+  #forgetAllBut(features: readonly Feature<Geometry, P>[]): void {
+    const present = new Set(features.map((feature) => featureIdentifier(feature)));
+    for (const id of this.#insideByFeature.keys()) if (!present.has(id)) this.#insideByFeature.delete(id);
+  }
+
+  #place(feature: Feature<Geometry, P>, { id, cursor }: { id?: string | number; cursor?: string }): void {
+    const fid = featureIdentifier(feature, id);
+    const inside = this.#insideByFeature.get(fid) ?? new Set<number>();
     this.#insideByFeature.set(fid, inside);
     for (const [index, zone] of this.#zones.entries()) {
-      const zid = zoneIdentifier(zone, index);
       const isInside = geometryIntersects(feature.geometry, zone.geometry);
-      if (inside.has(zid) === isInside) continue;
-      if (isInside) inside.add(zid);
-      else inside.delete(zid);
+      if (inside.has(index) === isInside) continue;
+      if (isInside) inside.add(index);
+      else inside.delete(index);
       const transition = isInside ? "enter" : "exit";
       if (this.#registration.transition !== transition) continue;
       this.#registration.handler({
@@ -149,7 +158,7 @@ class ZoneWatcher<P extends Record<string, unknown>> {
         time: new Date().toISOString(),
         sourceId: this.#stream.sourceId,
         ...(cursor ? { cursor } : {}),
-        data: { feature, featureId: fid, zone, zoneId: zid, transition },
+        data: { feature, featureId: fid, zone, zoneId: zoneIdentifier(zone, index), transition },
       });
     }
   }
