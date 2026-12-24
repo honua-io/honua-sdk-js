@@ -1,4 +1,5 @@
 import type { BBox } from "geojson";
+import { bboxesIntersect, sidesMeet } from "../bbox-geometry.js";
 import { epsgCode } from "../crs.js";
 
 /**
@@ -33,6 +34,10 @@ const LON_LAT_CODES = new Set(
 );
 
 export const isLonLat = (crs: string | number): boolean => LON_LAT_CODES.has(epsgCode(crs) ?? 0);
+
+/** How to compare boxes with rows in a system: only longitudes go on at the other side of 180°. */
+export const boxComparisonFor = (crs?: string | null): typeof sidesMeet =>
+  crs && !isLonLat(crs) ? sidesMeet : bboxesIntersect;
 
 const MAX_LONGITUDE = 360;
 const MAX_LATITUDE = 90;

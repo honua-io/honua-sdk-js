@@ -440,3 +440,36 @@ it("compiles spatialFilters with ST_Intersects and throws when geometryColumn is
     HonuaCapabilityNotSupportedError,
   );
 });
+
+it.each([
+  ["an extent", { extent: [170, -20, 180, -10] }],
+  ["a search", { searchText: "harbor" }],
+] as const)("refuses %s that the table is not configured for", async (_name, request) => {
+  const { connection, queries } = createMockConnection();
+  const provider = createDuckDbAggregationProvider({ connection, tableName: "assets" });
+  await expect(provider.aggregate({ kind: "metric", stat: "count", ...request })).rejects.toThrow(
+    HonuaCapabilityNotSupportedError,
+  );
+  await expect(provider.queryPage(request)).rejects.toThrow(HonuaCapabilityNotSupportedError);
+  expect(queries).toEqual([]);
+});
+
+const EAST = '("lng" >= 170 AND "lng" <= 190 AND "lat" >= -20 AND "lat" <= -10)';
+const WEST = '("lng" >= -190 AND "lng" <= -170 AND "lat" >= -20 AND "lat" <= -10)';
+
+it.each([
+  ["with its west side east of its east side", [170, -20, -170, -10], `(${EAST} OR ${WEST})`],
+  ["that passes 180 degrees", [170, -20, 190, -10], `(${EAST} OR ${WEST})`],
+  ["that passes -180 degrees", [-190, -20, -170, -10], `(${WEST} OR ${EAST})`],
+] as const)("selects both sides of the antimeridian for an extent %s", (_name, extent, sql) => {
+  expect(buildWhereClause({ extent }, { lngField: "lng", latField: "lat" })).toBe(`WHERE ${sql}`);
+  expect(buildWhereClause({ extent }, { geometryColumn: "geom" })).toContain(
+    'ST_Intersects_Extent("geom", ST_MakeEnvelope(170, -20, 190, -10))',
+  );
+});
+
+it("keeps an extent beyond degrees in one part", () => {
+  expect(buildWhereClause({ extent: [400, 0, 500, 50] }, { lngField: "x", latField: "y" })).toBe(
+    'WHERE ("x" >= 400 AND "x" <= 500 AND "y" >= 0 AND "y" <= 50)',
+  );
+});

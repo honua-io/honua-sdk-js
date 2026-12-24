@@ -5,6 +5,7 @@
  */
 
 import type { BBox, Feature, Geometry, MultiPolygon, Polygon, Position } from "geojson";
+import { bboxesIntersect } from "../bbox-geometry.js";
 import {
   computeFeaturesBBox,
   computeGeometryBBox,
@@ -25,6 +26,7 @@ import {
 } from "./points.js";
 
 export {
+  bboxesIntersect,
   bufferPoint,
   computeConvexHullRing,
   computeFeaturesBBox,

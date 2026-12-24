@@ -751,9 +751,9 @@
   },
   {
     "name": "The lowest height of a box is read as its east side",
-    "file": "packages/sdk/src/filter.ts",
-    "search": "const [upperA, upperB] = [a.length / 2, b.length / 2];",
-    "replacement": "const [upperA, upperB] = [2, 2];",
+    "file": "packages/sdk/src/bbox-geometry.ts",
+    "search": "const upper = bbox.length / 2;",
+    "replacement": "const upper = bbox.length > 4 ? 2 : bbox.length / 2;",
     "test": {
       "file": "packages/sdk/test/local-crs.test.ts",
       "name": "a box with heights selects by its sides: GeoParquet"
@@ -1360,6 +1360,36 @@
     }
   },
   {
+    "name": "A box over the antimeridian has no other side",
+    "file": "packages/sdk/src/bbox-geometry.ts",
+    "search": "return [box, [west + turn, south, east + turn, north]];",
+    "replacement": "return turn ? [box] : [];",
+    "test": {
+      "file": "packages/sdk/test/antimeridian.test.ts",
+      "name": "a box over the antimeridian that passes 180 degrees selects the rows on both sides"
+    }
+  },
+  {
+    "name": "DuckDB ignores a search that its table is not configured for",
+    "file": "packages/sdk/src/duckdb/sql.ts",
+    "search": "if (trimmedSearch) predicates.push(",
+    "replacement": "if (trimmedSearch && geomConfig?.searchFields?.length) predicates.push(",
+    "test": {
+      "file": "packages/sdk/test/duckdb-virtual-table.test.ts",
+      "name": "refuses a search that the table is not configured for"
+    }
+  },
+  {
+    "name": "DuckDB ignores an extent that its table is not configured for",
+    "file": "packages/sdk/src/duckdb/sql.ts",
+    "search": "if (req.extent) predicates.push(",
+    "replacement": "if (req.extent && (geomConfig?.geometryColumn || geomConfig?.lngField)) predicates.push(",
+    "test": {
+      "file": "packages/sdk/test/duckdb-virtual-table.test.ts",
+      "name": "refuses an extent that the table is not configured for"
+    }
+  },
+  {
     "name": "A picture whose code cannot be loaded fails without a word",
     "file": "packages/ui/src/elements/controls.ts",
     "search": "          this.cx.notify({ severity: \"warning\",",
@@ -1387,6 +1417,16 @@
     "test": {
       "file": "packages/sdk/test/declarative-filter.test.ts",
       "name": "a declarative filter keeps the value of status=open| as it is written"
+    }
+  },
+  {
+    "name": "A box on a plan goes on at the other side of 180",
+    "file": "packages/sdk/src/query/degrees.ts",
+    "search": "crs && !isLonLat(crs) ? sidesMeet : bboxesIntersect",
+    "replacement": "crs === \"\" ? sidesMeet : bboxesIntersect",
+    "test": {
+      "file": "packages/sdk/test/local-crs.test.ts",
+      "name": "a box in the system of the rows does not go on at the other side of 180: FlatGeobuf"
     }
   },
   {

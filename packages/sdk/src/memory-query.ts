@@ -3,7 +3,6 @@ import { compareCells } from "./cell-value.js";
 import { CRS84, requireRowsCrs } from "./crs.js";
 import { HonuaCapabilityNotSupportedError } from "./errors.js";
 import {
-  bboxesIntersect,
   computeFeaturesBBox,
   computeGeometryBBox,
   evaluateFilter,
@@ -12,6 +11,7 @@ import {
   getProperty,
 } from "./filter.js";
 import { requireAreaInRowUnits } from "./query/area-units.js";
+import { boxComparisonFor } from "./query/degrees.js";
 import { requirePageBounds } from "./query/page-bounds.js";
 import { type TimedRows, timeAsFilter } from "./time-filter.js";
 import type { HonuaQuery, HonuaSource, QueryFeature } from "./types.js";
@@ -21,15 +21,17 @@ type Row<P> = Feature<Geometry | null, P>;
 type Props = Record<string, unknown>;
 
 /** What a row has to satisfy, one condition for each part of the query. */
-function conditionsOf({ where, filter, bbox, intersects, within, contains }: HonuaQuery) {
+function conditionsOf({ where, filter, bbox, intersects, within, contains }: HonuaQuery, crs?: string | null) {
   const conditions: ((row: Row<Props>) => boolean)[] = [];
   if (where?.trim()) conditions.push(compileWherePredicate(where));
   if (filter) conditions.push((row) => evaluateFilter(row, filter));
-  if (bbox)
+  if (bbox) {
+    const boxesMeet = boxComparisonFor(crs);
     conditions.push(({ geometry }) => {
       const box = computeGeometryBBox(geometry);
-      return box !== null && bboxesIntersect(box, bbox);
+      return box !== null && boxesMeet(box, bbox);
     });
+  }
   if (intersects) conditions.push(({ geometry }) => geometryIntersects(geometry, intersects));
   if (within) conditions.push(({ geometry }) => geometryWithin(geometry, within));
   if (contains) conditions.push(({ geometry }) => geometryWithin(contains, geometry));
@@ -52,14 +54,15 @@ const projectRow = <P extends Props>(row: Row<P>, { fields, includeGeometry }: H
   properties: fields ? (Object.fromEntries(fields.map((name) => [name, row.properties?.[name]])) as P) : row.properties,
 });
 
-/** Answer a query from features that were all read. */
+/** Answer a query from features that were all read. Without a coordinate system they can be in degrees. */
 export function applyQueryInMemory<P extends Props>(
   features: readonly Row<P>[],
   query: HonuaQuery = {},
+  crs?: string | null,
 ): { readonly features: Row<P>[]; readonly truncated: boolean; readonly nextOffset?: number } {
   requirePageBounds(query);
   const { orderBy, offset = 0, limit } = query;
-  const conditions = conditionsOf(query);
+  const conditions = conditionsOf(query, crs);
   const matching = features.filter((row) => conditions.every((matches) => matches(row)));
   if (orderBy?.length) matching.sort((a, b) => compareRows(a, b, orderBy));
 
@@ -81,7 +84,7 @@ export function answerInMemory<P extends Props>(source: HeldRows<P>, query: Honu
   const { rows, crs = CRS84 } = source;
   requireRowsCrs(query, source, crs);
   requireAreaInRowUnits(query, source, { crs, locate: () => computeFeaturesBBox(rows) });
-  return { ...applyQueryInMemory(rows, timeAsFilter(query, source)), crs };
+  return { ...applyQueryInMemory(rows, timeAsFilter(query, source), crs), crs };
 }
 
 /** Whether nothing in the query leaves a row out, apart from its page. */
