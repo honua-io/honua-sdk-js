@@ -1518,5 +1518,15 @@
       "file": "packages/sdk/test/text-search.test.ts",
       "name": "leaves lists and objects out in the browser too, where a server could not search them"
     }
+  },
+  {
+    "name": "The filter builder rounds a long whole number",
+    "file": "packages/ui/src/elements/controls.ts",
+    "search": "field.type === \"number\" && isHeld ? n : raw",
+    "replacement": "field.type === \"number\" && Number.isFinite(n) ? n : raw",
+    "test": {
+      "file": "packages/ui/test/load-state.test.ts",
+      "name": "filters by a whole number that is too long for a number, digit by digit"
+    }
   }
 ]

@@ -581,6 +581,20 @@ it("finds a value that only a later row has, or that is of another kind there", 
   expect(idsWith("12")).toEqual(["a", "b"]);
 });
 
+it("filters by a whole number that is too long for a number, digit by digit", async () => {
+  const { context } = show('<honua-filter-builder fields="code"></honua-filter-builder>');
+  const row = (id: string) => ({ type: "Feature" as const, id, geometry: null, properties: { code: id } });
+  const rows = [row("9007199254740993"), row("9007199254740992")];
+  context.setFeatures(rows, { fields: [{ name: "code", type: "number" }] });
+  await settle();
+  const part = (name: string) => document.querySelector<HTMLInputElement>(`[data-fb-${name}]`)!;
+  part("field").value = "code";
+  part("op").value = "eq";
+  part("value").value = "9007199254740993";
+  part("apply").click();
+  expect(context.getSnapshot().features.map(({ id }) => id)).toEqual(["9007199254740993"]);
+});
+
 it("keeps the fields of a layer that never lists them when a table filter leaves no rows", async () => {
   const { source, countNamed } = openUndescribedLayer();
   const { context } = show("<honua-feature-table filterable></honua-feature-table>");

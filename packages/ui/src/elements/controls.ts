@@ -88,7 +88,10 @@ export class HonuaFilterBuilderElement extends HonuaBaseElement {
       const raw = part("value").value.trim();
       if (!f || !raw) return;
       const field = snapshot.fields.find((x) => x.name === f) ?? { name: f, type: "string" };
-      const v = field.type === "number" && Number.isFinite(Number(raw)) ? Number(raw) : raw;
+      const n = Number(raw);
+      // A number cannot hold the digits of a long id, and the text can.
+      const isHeld = Number.isSafeInteger(n) || (Number.isFinite(n) && !Number.isInteger(n));
+      const v = field.type === "number" && isHeld ? n : raw;
       const expr =
         op === "like" ? searchFilter(raw, [field]) : filter[op as "eq" | "neq" | "gte" | "lte"](f, v as never);
       this.cx.setFilter(`${this.actorId}:${f}:${++this.#seq}`, expr, {
