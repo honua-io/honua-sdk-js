@@ -8,6 +8,7 @@ import { type GroupSummary, mergeAnswers } from "../cartography/stored-values.js
 import { cellValue, dayText, instantText, utcText } from "../cell-value.js";
 import { decimalValue, joinParts } from "../decimal-value.js";
 import { HonuaValidationError, assertNotAborted } from "../errors.js";
+import { decodeWkb } from "../wkb.js";
 import {
   type DuckDbAggregationKind,
   type DuckDbAggregationRequest,
@@ -17,11 +18,13 @@ import {
   type DuckDbPageSql,
   type DuckDbSourceFormat,
   type DuckDbWhereInput,
+  HISTOGRAM_BINS,
   buildAggregateSql,
   buildCreateViewSql,
   buildDropViewSql,
   buildPageSql,
   buildWhereClause,
+  clampBinCount,
   compileFilterToSql,
   detectDuckDbFormat,
   quoteIdent,
@@ -272,7 +275,16 @@ function parseTimeNumber(raw: unknown): number {
   return Number.NaN;
 }
 
+function parseWkb(bytes: Uint8Array): Geometry | null {
+  try {
+    return decodeWkb(bytes);
+  } catch {
+    return null;
+  }
+}
+
 function parseGeometryValue(raw: unknown): Geometry | null {
+  if (raw instanceof Uint8Array) return parseWkb(raw);
   let candidate: unknown = raw;
   if (typeof raw === "string") {
     const trimmed = raw.trim();
@@ -294,8 +306,13 @@ function parseGeometryValue(raw: unknown): Geometry | null {
 
 function extractFeatureGeometry(row: Record<string, unknown>, config: DuckDbFeatureMapping): Geometry | null {
   if (config.geometryColumn && Object.hasOwn(row, config.geometryColumn)) {
-    const parsed = parseGeometryValue(row[config.geometryColumn]);
+    const stored = row[config.geometryColumn];
+    const parsed = parseGeometryValue(stored);
     if (parsed) return parsed;
+    if (stored instanceof Uint8Array && !(config.lngField && config.latField)) {
+      const advice = "Store it as WKB or GeoJSON, or configure lngField and latField";
+      throw new HonuaValidationError(`DuckDB column "${config.geometryColumn}" is not readable WKB. ${advice}`);
+    }
   }
   if (config.lngField && config.latField) {
     const lng = toOptionalFiniteNumber(row[config.lngField]);
@@ -356,6 +373,25 @@ function readStoredValue(raw: unknown, type: string): unknown {
   return isNumber && Number.isFinite(number) ? number : text;
 }
 
+/** Every bin of a histogram. DuckDB answers with those that hold a row, from the first one on. */
+function withEmptyBins(rows: readonly Record<string, unknown>[], count: number): DuckDbHistogramBin[] {
+  const filled = rows.map((row, index) => ({
+    index: toFiniteNumber(row["bin_idx"], index),
+    min: toFiniteNumber(row["min"], 0),
+    max: toFiniteNumber(row["max"], 0),
+    count: toFiniteNumber(row["count"], 0),
+  }));
+  const [first] = filled;
+  if (!first) return [];
+  const width = first.max - first.min;
+  const byIndex = new Map(filled.map(({ index, ...bin }) => [index, bin]));
+  return Array.from(
+    { length: width > 0 ? count : 1 },
+    (_, index) =>
+      byIndex.get(index) ?? { min: first.min + width * index, max: first.min + width * (index + 1), count: 0 },
+  );
+}
+
 function mapAggregationRows(
   req: DuckDbAggregationRequest,
   rows: readonly Record<string, unknown>[],
@@ -372,11 +408,7 @@ function mapAggregationRows(
   }
   if (kind === "histogram") {
     return {
-      bins: rows.map((row) => ({
-        min: toFiniteNumber(row["min"], 0),
-        max: toFiniteNumber(row["max"], 0),
-        count: toFiniteNumber(row["count"], 0),
-      })),
+      bins: withEmptyBins(rows, clampBinCount(req.bins, HISTOGRAM_BINS)),
     };
   }
   if (kind === "timeseries") {

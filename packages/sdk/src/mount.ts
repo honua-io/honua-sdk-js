@@ -13,6 +13,7 @@ import { loadLibrary } from "./optional-peer.js";
 import {
   MAX_QUALITATIVE_CATEGORIES,
   buildVisualizationLayers,
+  clusterSourceOptions,
   isVisualizationPreset,
   resolveBasemapStyle,
   resolvePalette,
@@ -178,14 +179,8 @@ const rowSource = (data: FeatureCollection | undefined, preset: VisualizationPre
   type: "geojson",
   data,
   promoteId: DRAWN_ID,
-  ...clusterOptsFor(preset),
+  ...clusterSourceOptions(preset),
 });
-
-function clusterOptsFor(preset?: VisualizationPreset): Record<string, unknown> {
-  return preset?.kind === "cluster"
-    ? { cluster: true, clusterRadius: preset.radius ?? 50, clusterMaxZoom: preset.maxZoom ?? 14 }
-    : {};
-}
 
 function runCleanups(fns: readonly (() => void)[]): Array<() => void> {
   for (const fn of fns) {
@@ -577,7 +572,8 @@ export async function mountMap(
         if (map.getLayer?.(lid)) map.removeLayer?.(lid);
       }
 
-      if ((entry.preset?.kind === "cluster") !== (nextPreset?.kind === "cluster") && entry.lastFc) {
+      const [shown, wanted] = [entry.preset, nextPreset].map((one) => JSON.stringify(clusterSourceOptions(one)));
+      if (shown !== wanted && entry.lastFc) {
         if (map.getSource?.(targetSourceId)) map.removeSource?.(targetSourceId);
         map.addSource?.(targetSourceId, rowSource(entry.lastFc, nextPreset));
       }

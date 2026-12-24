@@ -1,4 +1,4 @@
-import { escapeHtml, filter } from "@honua/sdk";
+import { type FilterExpr, escapeHtml, filter } from "@honua/sdk";
 import { isTruthyAttr, parseCsvNumbers } from "../cartography.js";
 import type { ExplorationContext } from "../context.js";
 import { UNREADABLE, btnHtml, formatLabel, panelHtml } from "../format.js";
@@ -10,13 +10,20 @@ type DomainValue = string | number;
 interface Domain {
   readonly status: ReadingStatus;
   readonly values: readonly DomainValue[];
+  /** Whether rows can lie between two values, because these are even steps. */
+  readonly isSpread?: boolean;
 }
 
+const MOST_TICKS = 256;
+
+/** Even steps from the first value to the last. The last one is a tick of its own, also when the steps pass it. */
 function spreadTicks(min: number, max: number, step: number | null): number[] {
-  const width = step && step > 0 ? step : Math.max(1, (max - min) / 10);
-  const ticks: number[] = [];
-  for (let v = min; v <= max + 1e-9 && ticks.length < 256; v += width) ticks.push(Number(v.toFixed(6)));
-  return ticks;
+  if (!(max >= min)) return [];
+  const tenth = (max - min) / 10;
+  const width = step && step > 0 ? step : Number.isInteger(min) && Number.isInteger(max) ? Math.max(1, tenth) : tenth;
+  const count = Math.min(MOST_TICKS, Math.ceil((max - min) / width - 1e-9)) || 0;
+  const between = Array.from({ length: count }, (_, index) => Number((min + width * index).toPrecision(15)));
+  return [min, ...between.slice(1), ...(max > min ? [max] : [])];
 }
 
 /** The values of the whole Layer: each one when they are few, or an even spread between the first and the last. */
@@ -37,7 +44,8 @@ function readDomain(cx: ExplorationContext, field: string, step: number | null):
   const status = statuses.find((one) => one === "failed") ?? statuses.find((one) => one === "loading") ?? "ready";
   const hasValues = status === "ready" && first.count !== 0;
   const ticks = hasValues ? spreadTicks(first.value, last.value, step) : [];
-  return { status, values: type === "date" ? ticks.map((tick) => new Date(tick).toISOString()) : ticks };
+  const values = type === "date" ? ticks.map((tick) => new Date(tick).toISOString()) : ticks;
+  return { status, values, isSpread: true };
 }
 
 const sortValues = (values: readonly DomainValue[]): DomainValue[] =>
@@ -76,6 +84,7 @@ export class HonuaTimeSliderElement extends HonuaBaseElement {
   ] as const;
 
   #domain: readonly DomainValue[] = [];
+  #isSpread = false;
   #cursor = -1;
   #playing = false;
   #timer: ReturnType<typeof setInterval> | null = null;
@@ -169,7 +178,8 @@ export class HonuaTimeSliderElement extends HonuaBaseElement {
   #findDomain(snapshot: ExplorationSnapshot, field: string): Domain {
     if (snapshot.loading || snapshot.error) return { status: "loading", values: [] };
     const [min, max, step] = [this.gn("min"), this.gn("max"), this.gn("step")];
-    if (min !== null && max !== null && max >= min) return { status: "ready", values: spreadTicks(min, max, step) };
+    if (min !== null && max !== null && max >= min)
+      return { status: "ready", values: spreadTicks(min, max, step), isSpread: true };
     if (this.cx?.readsStatistics) return readDomain(this.cx, field, step);
     return { status: "ready", values: collectValues(snapshot, field) };
   }
@@ -191,11 +201,12 @@ export class HonuaTimeSliderElement extends HonuaBaseElement {
       this.paint(panelHtml(escapeHtml(label), loadBody, "", "honua-time-body"));
       return;
     }
+    this.#isSpread = Boolean(domain.isSpread);
     const domainKey = nextDomain.join("|");
     if (domainKey !== this.#domKey) {
       this.#domKey = domainKey;
       this.#domain = nextDomain;
-      if (this.#cursor < 0 || this.#cursor >= this.#domain.length) this.#cursor = Math.max(0, this.#domain.length - 1);
+      if (this.#cursor < 0 || this.#cursor >= this.#domain.length) this.#cursor = this.#domain.length - 1;
     }
     const speeds = this.#getSpeeds();
     if (speeds.length > 0 && !speeds.includes(this.#spd)) this.#spd = speeds[0];
@@ -207,17 +218,14 @@ export class HonuaTimeSliderElement extends HonuaBaseElement {
       return;
     }
     const canFilter = snapshot.capabilities.filter && this.canPublish("filters") && this.#domain.length > 0;
-    const idx = Math.max(0, Math.min(this.#cursor, Math.max(0, this.#domain.length - 1)));
-    const mode = (this.ga("mode") ?? "cumulative").toLowerCase();
-    const startVal = mode === "window" ? this.#domain[idx] : this.#domain[0];
-    const endVal = this.#domain[idx];
+    const idx = this.#position;
     const hasActiveClause = Boolean(snapshot.filterClauses["time-slider"]);
     const rangeText =
       this.#domain.length === 0
         ? "No temporal data"
-        : mode === "window" || startVal === endVal
-          ? String(endVal)
-          : `${String(startVal)} → ${String(endVal)}`;
+        : this.#isWindow
+          ? this.#windowText(idx)
+          : [...new Set([this.#domain[0], this.#domain[idx]])].join(" → ");
     const speedBtn =
       speeds.length > 0
         ? btnHtml(
@@ -263,19 +271,40 @@ export class HonuaTimeSliderElement extends HonuaBaseElement {
   #setTimeFlt(): void {
     if (!this.cx || this.#domain.length === 0) return;
     const field = this.ga("field") ?? "date";
-    const mode = (this.ga("mode") ?? "cumulative").toLowerCase();
-    const idx = Math.max(0, Math.min(this.#cursor, this.#domain.length - 1));
-    const startVal = mode === "window" ? this.#domain[idx] : this.#domain[0];
-    const endVal = this.#domain[idx];
+    const idx = this.#position;
+    const [name, end] = [formatLabel(field), this.#domain[idx]];
     this.cx.setFilter(
       "time-slider",
-      mode === "window" ? filter.eq(field, endVal) : filter.between(field, startVal, endVal),
+      this.#isWindow ? this.#windowFilter(field, idx) : filter.between(field, this.#domain[0], end),
       {
         ...this.ao,
-        label:
-          mode === "window" ? `${formatLabel(field)}: ${String(endVal)}` : `${formatLabel(field)}: ≤ ${String(endVal)}`,
+        label: this.#isWindow ? `${name}: ${this.#windowText(idx)}` : `${name}: ≤ ${end}`,
         pinned: true,
       },
     );
+  }
+
+  get #position(): number {
+    return Math.max(0, Math.min(this.#cursor, this.#domain.length - 1));
+  }
+
+  get #isWindow(): boolean {
+    return this.ga("mode")?.toLowerCase() === "window";
+  }
+
+  /** Where the window that starts at a tick ends, when rows can lie between it and the next one. */
+  #windowEnd(index: number): DomainValue | undefined {
+    return this.#isSpread ? this.#domain[index + 1] : undefined;
+  }
+
+  #windowFilter(field: string, index: number): FilterExpr {
+    const [start, end] = [this.#domain[index], this.#windowEnd(index)];
+    return end === undefined ? filter.eq(field, start) : filter.and(filter.gte(field, start), filter.lt(field, end));
+  }
+
+  #windowText(index: number): string {
+    const [start, end] = [this.#domain[index], this.#windowEnd(index)];
+    const isOneUnit = Number.isInteger(start) && Number(end) === Number(start) + 1;
+    return end === undefined || isOneUnit ? `${start}` : `${start} to before ${end}`;
   }
 }

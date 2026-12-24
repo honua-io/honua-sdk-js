@@ -1,6 +1,5 @@
 import { escapeHtml } from "@honua/sdk";
-import { parseDeclarativeFilter } from "../cartography.js";
-import { UNREADABLE, errorHtml, formatLabel, formatMetricValue, renderScopePill } from "../format.js";
+import { UNREADABLE, errorHtml, formatLabel, formatMetricValue, readFilter, renderScopePill } from "../format.js";
 import type { ExplorationSnapshot, MetricResult, MetricStat } from "../types.js";
 import { HONUA_COUPLING_ATTRIBUTES, HonuaBaseElement } from "./base.js";
 
@@ -95,7 +94,11 @@ export class HonuaIndicatorElement extends HonuaBaseElement {
       subHtml = `<span>${!rs ? "No raster stats" : deltaLabel ? escapeHtml(deltaLabel) : `${formatMetricValue(rs.count, { format: "compact" })} pixels`}</span>`;
     } else {
       const followExtent = this.followsSlice("extent");
-      const where = parseDeclarativeFilter(a("where"));
+      const [where, problem] = readFilter(a("where"), snapshot.fields);
+      if (problem) {
+        showInstead(problem);
+        return;
+      }
       const m = this.cx?.computeMetric(rawStat as MetricStat, field, {
         followExtent,
         ignoreFilters: !this.followsSlice("filters"),

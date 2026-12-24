@@ -14,6 +14,43 @@ export function flatBBox(bbox: BBox): [number, number, number, number] {
   return [bbox[0], bbox[1], bbox[upper], bbox[upper + 1]];
 }
 
+type Sides = ReturnType<typeof flatBBox>;
+
+/** Whether a box can be in degrees, also one around a whole map whose center is near 180°. */
+const canBeInDegrees = ([west, south, east, north]: Sides): boolean =>
+  Math.max(Math.abs(west), Math.abs(east)) <= 540 &&
+  Math.abs(west + east) / 2 <= 360 &&
+  Math.max(Math.abs(south), Math.abs(north)) <= 90;
+
+/** The sides of a box, and those of the same box once around the world when it reaches over 180° of longitude. */
+export function boxesAround(bbox: BBox): Sides[] {
+  const box = flatBBox(bbox);
+  const [west, south, east, north] = box;
+  if (!canBeInDegrees(box) || (west >= -180 && west <= east && east <= 180)) return [box];
+  if (west > east)
+    return [
+      [west, south, east + 360, north],
+      [west - 360, south, east, north],
+    ];
+  const turn = west < -180 ? 360 : -360;
+  return [box, [west + turn, south, east + turn, north]];
+}
+
+/** Whether the sides of two boxes meet, in any coordinate system. Heights are not compared. */
+export function sidesMeet(a: BBox, b: BBox): boolean {
+  const [[west, south, east, north], other] = [flatBBox(a), flatBBox(b)];
+  return west <= other[2] && east >= other[0] && south <= other[3] && north >= other[1];
+}
+
+/**
+ * Whether two boxes in longitude and latitude meet, also on the other side of 180°. Either can have heights, which are
+ * not compared.
+ */
+export function bboxesIntersect(a: BBox, b: BBox): boolean {
+  const others = boxesAround(b);
+  return boxesAround(a).some((box) => others.some((other) => sidesMeet(box, other)));
+}
+
 /** The area of a box. One that crosses the antimeridian, with its west edge east of its east edge, has two parts. */
 export function bboxToGeometry(bbox: BBox): Geometry {
   const [minX, minY, maxX, maxY] = flatBBox(bbox);

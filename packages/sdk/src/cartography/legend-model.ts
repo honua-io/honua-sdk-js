@@ -1,5 +1,6 @@
 import { filter } from "../filter.js";
 import {
+  CLUSTER_STEPS,
   DEFAULT_HEATMAP_PALETTE,
   resolveMutedBasemapPalette,
   resolvePalette,
@@ -327,11 +328,16 @@ export function buildLegendModel(
     return { items: [], ...buildRampLegend(ctx, viz), overlays };
   }
   if (viz?.kind === "cluster") {
+    const [medium, large] = CLUSTER_STEPS;
     const cs = resolveThreeStops(viz.palette, [viz.color ?? "#0072b2", "#125c96", "#083661"]);
     return {
       subtitle: "Spatial Clusters",
       items: [],
-      dots: (["< 25", "25 – 99", "100+"] as const).map((lbl, i) => ({ d: 12 + i * 4, c: cs[i], lbl })),
+      dots: [`< ${medium}`, `${medium} – ${large - 1}`, `${large}+`].map((lbl, i) => ({
+        d: 12 + i * 4,
+        c: cs[i],
+        lbl,
+      })),
       dotsMeta: `${scopeFeatures.length} pts`,
       overlays,
     };

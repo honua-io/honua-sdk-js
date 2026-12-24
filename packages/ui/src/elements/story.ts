@@ -1,13 +1,8 @@
 import { escapeHtml } from "@honua/sdk";
 import type { BBox } from "geojson";
-import {
-  buildPresetFromAttributes,
-  parseCsvNumbers,
-  parseDeclarativeFilter,
-  prefersReducedMotion,
-} from "../cartography.js";
+import { buildPresetFromAttributes, parseCsvNumbers, prefersReducedMotion } from "../cartography.js";
 import { getFeatureId } from "../context.js";
-import { btnHtml, parseCsvList } from "../format.js";
+import { btnHtml, parseCsvList, readFilter } from "../format.js";
 import type { ExplorationSnapshot } from "../types.js";
 import { BaseHTMLElement, HONUA_COUPLING_ATTRIBUTES, HonuaBaseElement } from "./base.js";
 
@@ -99,6 +94,9 @@ export class HonuaStoryElement extends HonuaBaseElement {
   #initDone = false;
   #camDone = false;
   #lastN = -1;
+  #sourceId: string | null = null;
+  /** The fields of the source, or null until its first read is over. */
+  #fields: ExplorationSnapshot["fields"] | null = null;
 
   constructor() {
     super("story");
@@ -164,12 +162,27 @@ export class HonuaStoryElement extends HonuaBaseElement {
     if (list.length === 0) return;
 
     const featureCountChanged = snapshot.allFeatures.length !== this.#lastN && snapshot.allFeatures.length > 0;
-    if (!this.#initDone || featureCountChanged) {
+    if (this.#learnFields(snapshot) || !this.#initDone || featureCountChanged) {
       this.#lastN = snapshot.allFeatures.length;
       this.#initDone = true;
       this.#applyStep(Math.min(this.#activeIdx, list.length - 1));
     }
     this.#renderNav();
+  }
+
+  /**
+   * Learn the fields of a source once, and say whether that happened. A filter without matches can leave no fields to
+   * look at, so they are never forgotten before the source changes.
+   */
+  #learnFields({ sourceId, fields, loading, error, allFeatures }: ExplorationSnapshot): boolean {
+    if (sourceId !== this.#sourceId) {
+      [this.#sourceId, this.#fields] = [sourceId, null];
+      this.cx?.setFilter("story", null, this.ao);
+    }
+    const isOver = !loading && !error && (sourceId || allFeatures.length);
+    if (!isOver || this.#fields?.length || (this.#fields && !fields.length)) return false;
+    this.#fields = fields;
+    return true;
   }
 
   readonly #onStep = (ev: Event): void => {
@@ -249,7 +262,11 @@ export class HonuaStoryElement extends HonuaBaseElement {
     const title = a("title") ?? `Chapter ${index + 1}`;
     const o = this.ao;
     const fA = a("filter");
-    const pf = parseDeclarativeFilter(fA);
+    const [readable, problem] = readFilter(fA, this.#fields ?? []);
+    // The type of a value depends on its field, so a filter waits until the fields are known.
+    const pf = this.#fields ? readable : null;
+    step.querySelector(":scope > .honua-error")?.remove();
+    step.insertAdjacentHTML("afterbegin", problem);
     ctx.setFilter("story", pf, { ...o, label: pf ? `Chapter: ${fA?.trim()}` : undefined });
     const preset = buildPresetFromAttributes(a("preset"), {
       field: a("field") ?? snap.colorField,

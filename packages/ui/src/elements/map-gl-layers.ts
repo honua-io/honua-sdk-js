@@ -8,6 +8,7 @@ import {
   buildSkySpec,
   buildTerrainDemSource,
   buildTerrainHillshadeLayer,
+  clusterSourceOptions,
   drawnIdOf,
   findFirstLabelLayerId,
   fitPresetToRows,
@@ -98,7 +99,8 @@ export class MapGlLayerManager {
   #boundLayerIds = new Set<string>();
   #lastVizKey = "";
   #lastOrderKey = "";
-  #clusterEnabled = false;
+  /** How the primary source groups its points. */
+  #grouping = "";
   #terrainEnabled = false;
   #skyEnabled = false;
   #terrainDemUrl = "";
@@ -107,11 +109,9 @@ export class MapGlLayerManager {
     this.#host = host;
   }
 
-  /** Forget what a style had. The handlers stay with the map. */
+  /** Draw everything again. The layers of the primary source stay known, because the old style can still have them. */
   reset(): void {
-    this.#primaryLayerIds = [];
     this.#lastVizKey = this.#lastOrderKey = this.#terrainDemUrl = "";
-    this.#clusterEnabled = false;
   }
 
   applyTerrainSky(): void {
@@ -329,10 +329,9 @@ export class MapGlLayerManager {
     const map = this.#host.ml!;
     const primaryLayer = snapshot.layers.find((entry) => entry.kind === "primary");
     const viz = this.#host.glBridge.gViz(snapshot);
-    const wantCluster = viz?.kind === "cluster";
     const vizKey = `${JSON.stringify(viz ?? "default")}::${syncCtx.theme[0]}`;
     const primaryFc = this.#buildPrimaryFc(snapshot, syncCtx, viz);
-    if (!map.getSource?.(PRIMARY_SOURCE_ID) || this.#clusterEnabled !== wantCluster || this.#lastVizKey !== vizKey) {
+    if (!map.getSource?.(PRIMARY_SOURCE_ID) || this.#lastVizKey !== vizKey) {
       this.#rebuildPrimary(primaryFc, viz, syncCtx.theme);
       if (!this.#boundLayerIds.has(PRIMARY_SOURCE_ID)) this.#bindPrimaryEvents();
       this.syncDraw();
@@ -344,18 +343,15 @@ export class MapGlLayerManager {
 
   #rebuildPrimary(primaryFc: FeatureCollection, viz: VisualizationPreset | null, theme: "dark" | "light"): void {
     const map = this.#host.ml!;
-    const wantCluster = viz?.kind === "cluster";
+    const clusterOptions = clusterSourceOptions(viz);
+    const grouping = JSON.stringify(clusterOptions);
     for (const layerId of this.#primaryLayerIds) if (map.getLayer?.(layerId)) map.removeLayer?.(layerId);
     this.#primaryLayerIds = [];
     this.#lastOrderKey = "";
-    if (!map.getSource?.(PRIMARY_SOURCE_ID) || this.#clusterEnabled !== wantCluster) {
+    if (!map.getSource?.(PRIMARY_SOURCE_ID) || this.#grouping !== grouping) {
       if (map.getSource?.(PRIMARY_SOURCE_ID)) map.removeSource?.(PRIMARY_SOURCE_ID);
-      const clusterOptions =
-        wantCluster && viz?.kind === "cluster"
-          ? { cluster: true, clusterRadius: viz.radius ?? 48, clusterMaxZoom: viz.maxZoom ?? 14 }
-          : {};
       map.addSource?.(PRIMARY_SOURCE_ID, { type: "geojson", data: primaryFc, ...clusterOptions });
-      this.#clusterEnabled = wantCluster;
+      this.#grouping = grouping;
     } else map.getSource?.(PRIMARY_SOURCE_ID)?.setData?.(primaryFc);
     const beforeLayerId = findFirstLabelLayerId(map);
     for (const spec of buildPrimaryLayerSpecs(PRIMARY_SOURCE_ID, viz, theme)) {

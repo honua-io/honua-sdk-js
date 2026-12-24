@@ -1,7 +1,7 @@
 import { escapeHtml, filter } from "@honua/sdk";
 import type { FilterExpr, SourceField } from "@honua/sdk";
 import type { QueryFeature } from "@honua/sdk/query";
-import { isTruthyAttr, parseDeclarativeFilter } from "../cartography.js";
+import { isTruthyAttr } from "../cartography.js";
 import { getFeatureId } from "../context.js";
 import {
   btnHtml,
@@ -39,6 +39,8 @@ type RenderArgs = readonly [
   isPaged: boolean,
 ];
 
+const COMPARISONS = { "=": "eq", "<": "lt", "<=": "lte", ">": "gt", ">=": "gte" } as const;
+
 function buildTableFilterExpr(
   query: string,
   col: string,
@@ -48,11 +50,11 @@ function buildTableFilterExpr(
   if (!t) return null;
   const like = (c: string) => filter.like(c, `%${t}%`);
   if (col) {
-    return /^([<>]=?|=)\s*-?\d/.test(t)
-      ? parseDeclarativeFilter(`${col}${t}`)
-      : meta[1].has(col) && /^-?\d+(?:\.\d+)?$/.test(t)
-        ? filter.eq(col, +t)
-        : like(col);
+    const isNumber = meta[1].has(col);
+    const [, sign = isNumber ? "=" : "", text = t] = /^([<>]=?|=)\s*(-?\d.*)$/.exec(t) ?? [];
+    const compare = COMPARISONS[sign as keyof typeof COMPARISONS];
+    if (!compare || (isNumber && Number.isNaN(+text))) return like(col);
+    return filter[compare](col, isNumber ? +text : text);
   }
   const c = meta[0].map(like);
   return c.length > 1 ? filter.or(...c) : (c[0] ?? null);

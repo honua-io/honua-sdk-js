@@ -73,14 +73,14 @@ function createMockMapLibre() {
     }
     fitBounds = vi.fn();
     on(event: string, layerOrFn: any, fn?: any) {
-      const key = typeof layerOrFn === "string" ? `${event}:${layerOrFn}` : event;
-      const cb = typeof layerOrFn === "string" ? fn : layerOrFn;
+      const key = fn ? `${event}:${[layerOrFn].flat()}` : event;
+      const cb = fn ?? layerOrFn;
       if (!handlers.has(key)) handlers.set(key, new Set());
       handlers.get(key)!.add(cb);
     }
     off(event: string, layerOrFn: any, fn?: any) {
-      const key = typeof layerOrFn === "string" ? `${event}:${layerOrFn}` : event;
-      const cb = typeof layerOrFn === "string" ? fn : layerOrFn;
+      const key = fn ? `${event}:${[layerOrFn].flat()}` : event;
+      const cb = fn ?? layerOrFn;
       handlers.get(key)?.delete(cb);
     }
     once(event: string, fn: any) {

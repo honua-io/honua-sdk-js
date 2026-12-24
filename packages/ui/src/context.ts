@@ -19,7 +19,7 @@ import {
   summarizeGroups,
   unusedColors,
 } from "@honua/sdk/cartography";
-import { computeGeometryBBox } from "@honua/sdk/geometry";
+import { bboxesIntersect, computeGeometryBBox } from "@honua/sdk/geometry";
 import type { LoadedRows, QueryFeature } from "@honua/sdk/query";
 import type { BBox, Geometry } from "geojson";
 import {
@@ -31,7 +31,6 @@ import {
   type WidgetAggregationQuery,
   type WidgetAggregationResult,
   bboxesEqual,
-  bboxesIntersect,
   combineFilterExprs,
   filterFeaturesByExtent,
   getFeatureId,
