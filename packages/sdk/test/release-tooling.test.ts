@@ -1,14 +1,16 @@
 import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
 import { expect, it } from "vitest";
 import { automationExemption } from "../../../scripts/lib/pr-issue-disposition.mjs";
+import { distTag, findReleaseProblems, releasePackages } from "../../../scripts/lib/release-packages.mjs";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
 const readText = (path: string) => readFileSync(join(ROOT, path), "utf8");
 const readJson = (path: string) => JSON.parse(readText(path));
 const workflow = readText(".github/workflows/release-please.yml");
+const publishWorkflow = readText(".github/workflows/publish-js-sdk.yml");
 const { packages, plugins = [] } = readJson("release-please-config.json");
 const released = readJson(".release-please-manifest.json");
 const TAG = `js-sdk-v${released["."]}`;
@@ -58,17 +60,35 @@ it("releases only packages that exist, and writes versions only into files that 
   expect(files.filter((path) => !existsSync(join(ROOT, path)))).toEqual([]);
 });
 
-it("moves both published packages to the version of the release", () => {
+it("moves every published package, and every version of ours that one names, to the version of the release", () => {
   const targets = packages["."]["extra-files"].map(
     ({ path, jsonpath }: { path: string; jsonpath?: string }) => `${path} ${jsonpath}`,
   );
+  const published = releasePackages();
+  const names = published.map(({ manifest }) => manifest.name);
+  const templates = readdirSync(join(ROOT, "packages/create-honua-app/templates"));
+  const manifests = [
+    ...published.map(({ path }) => path),
+    ...templates.map((id) => `packages/create-honua-app/templates/${id}`),
+  ];
+  const pins = manifests.flatMap((path) => {
+    const dependencies = Object.keys(readJson(join(path, "package.json")).dependencies ?? {});
+    return names
+      .filter((name) => dependencies.includes(name))
+      .map((name) => `${path}/package.json $.dependencies['${name}']`);
+  });
+  expect(pins).toHaveLength(1 + 2 * templates.length);
   expect(targets).toEqual(
-    expect.arrayContaining([
-      "packages/sdk/package.json $.version",
-      "packages/ui/package.json $.version",
-      "packages/ui/package.json $.dependencies['@honua/sdk']",
-    ]),
+    expect.arrayContaining([...published.map(({ path }) => `${path}/package.json $.version`), ...pins]),
   );
+});
+
+it("gives applications made from a template the version being released", () => {
+  const { version } = readJson("package.json");
+  for (const id of readdirSync(join(ROOT, "packages/create-honua-app/templates"))) {
+    const { dependencies } = readJson(`packages/create-honua-app/templates/${id}/package.json`);
+    expect(dependencies).toMatchObject({ "@honua/sdk": version, "@honua/ui": version });
+  }
 });
 
 it("moves the lockfile with the packages, which the workspace plugin would undo", () => {
@@ -84,18 +104,56 @@ it("moves the lockfile with the packages, which the workspace plugin would undo"
   expect(plugins).toEqual([]);
 });
 
-it("runs only scripts that exist", () => {
-  const scripts = [...workflow.matchAll(/\bscripts\/[\w./-]+\.(?:mjs|sh)\b/g)].map(([path]) => path);
-  expect(scripts).not.toHaveLength(0);
-  expect(scripts.filter((path) => !existsSync(join(ROOT, path)))).toEqual([]);
+it.each([
+  ["release", workflow],
+  ["publish", publishWorkflow],
+])("the %s workflow runs only scripts that exist", (_name, text) => {
+  const files = [...text.matchAll(/\bscripts\/[\w./-]+\.(?:mjs|sh)\b/g)].map(([path]) => path);
+  const { scripts } = readJson("package.json");
+  const commands = [...text.matchAll(/npm run ([\w:-]+)/g)].map(([, name]) => name);
+  expect(files).not.toHaveLength(0);
+  expect(files.filter((path) => !existsSync(join(ROOT, path)))).toEqual([]);
+  expect(commands.filter((name) => !(name in scripts))).toEqual([]);
 });
 
-it("starts only workflows that exist", () => {
-  const started = [...workflow.matchAll(/(?:gh workflow run|dispatch_tag_publish) ([\w-]+\.yml)/g)].map(
-    ([, name]) => name,
-  );
-  expect(started).toContain("publish-js-sdk.yml");
+it.each([
+  ["release", workflow],
+  ["publish", publishWorkflow],
+])("the %s workflow starts only workflows that exist", (_name, text) => {
+  const started = [...text.matchAll(/gh workflow run ([\w-]+\.yml)/g)].map(([, name]) => name);
   expect(started.filter((name) => !existsSync(join(ROOT, ".github/workflows", name)))).toEqual([]);
+});
+
+it("publishes a release that it creates", () => {
+  expect(workflow).toContain("gh workflow run publish-js-sdk.yml");
+});
+
+it("attests every package that it publishes", () => {
+  const [, matrix = ""] = publishWorkflow.match(/\n {8}package:\n((?: {10}- .+\n)+)/) ?? [];
+  const attested = [...matrix.matchAll(/- "(.+)"/g)].map(([, name]) => name);
+  expect(attested).toEqual(releasePackages().map(({ manifest }) => manifest.name));
+});
+
+it("releases packages that the registry accepts and that belong together", () => {
+  expect(findReleaseProblems(releasePackages(), readJson("package.json").version)).toEqual([]);
+});
+
+it("refuses a package of another version, and one that does not name its repository", () => {
+  const url = "git+https://github.com/honua-io/honua-sdk-js.git";
+  const sdk = { path: "a", manifest: { name: "sdk", version: "2.0.0", repository: { url } } };
+  const ui = { path: "b", manifest: { name: "ui", version: "1.0.0", dependencies: { sdk: "1.0.0", other: "3.0.0" } } };
+  expect(findReleaseProblems([sdk, ui], "2.0.0")).toEqual([
+    "ui has version 1.0.0, not 2.0.0",
+    "ui depends on sdk 1.0.0, not 2.0.0",
+    `ui does not name its repository ${url}`,
+  ]);
+});
+
+it("keeps a prerelease away from people who ask for the latest version", () => {
+  expect(distTag("1.0.0-alpha.0")).toBe("alpha");
+  expect(distTag("1.0.0")).toBe("latest");
+  expect(distTag("0.9.0-beta.1")).toBe("latest");
+  expect(() => distTag("1.0.0-1")).toThrow("without a name");
 });
 
 it("lets the release pull request of a prerelease pass without an issue", () => {
