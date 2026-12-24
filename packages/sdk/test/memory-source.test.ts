@@ -42,6 +42,17 @@ describe("ids of features that are added without one", () => {
   });
 });
 
+it("replaces a row by adding one with the id that the same edits delete", async () => {
+  const source = await openRows([1, 2]);
+  const added = { ...row(1), properties: { isNew: true } };
+  const { committed } = await source.applyEdits({ adds: [added], deletes: [1] });
+  expect(committed).toBe(true);
+  expect((await source.query({})).features.map(({ id, properties }) => [id, properties?.isNew])).toEqual([
+    [2, undefined],
+    [1, true],
+  ]);
+});
+
 describe("an addition with an id that is taken", () => {
   it.each<[string, readonly number[], readonly Row[]]>([
     ["by a stored row", [1], [row(1)]],

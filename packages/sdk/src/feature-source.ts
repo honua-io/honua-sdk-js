@@ -122,6 +122,7 @@ function memoryEditor<P extends Props>(store: QueryFeature<P>[]): HonuaSource<P>
     };
     for (const { id } of edits.adds ?? []) ids.reserve(id);
     const taken = new Set(store.map(({ id }) => id));
+    for (const id of edits.deletes ?? []) taken.delete(id);
     const adds = (edits.adds ?? []).map((item) => {
       if (item.id != null && taken.has(item.id)) return fail(item.id, "Feature id is already in use");
       const id = item.id ?? ids.allocate();

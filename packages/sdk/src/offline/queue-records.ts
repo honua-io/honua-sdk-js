@@ -34,6 +34,8 @@ export interface AssignedId {
 }
 
 const ORDER_DIGITS = 16;
+const FORGOTTEN = "forgotten/";
+const MAX_FORGOTTEN_IDS = 500;
 const ORDER = /^\d{16}(?=-)/;
 
 function randomHex(): string {
@@ -63,9 +65,19 @@ function createAssignedIdRecords(store: RecordStore) {
   const nameOf = (sourceId: string, temporaryId: string) =>
     `${encodeURIComponent(sourceId)}:${encodeURIComponent(temporaryId)}`;
   const keyOf = (sourceId: string, temporaryId: string) => `${store.prefix}ids/${nameOf(sourceId, temporaryId)}`;
-  const forgottenKeyOf = (name: string) => `${store.prefix}forgotten/${name}`;
+  const forgottenKeyOf = (name: string) => `${store.prefix}${FORGOTTEN}${name}`;
+  /** The oldest IDs give way, so that a queue that is used for years does not fill the storage. */
   const markForgotten = (names: readonly string[]) => {
-    for (const name of names) store.write(forgottenKeyOf(name), "true");
+    if (!names.length) return;
+    const added = new Set(names.slice(-MAX_FORGOTTEN_IDS).map(forgottenKeyOf));
+    const earlier = store
+      .keys(FORGOTTEN)
+      .filter((key) => !added.has(key))
+      .map((key) => ({ key, order: Number(store.read(key)) }))
+      .sort((a, b) => b.order - a.order);
+    for (const { key } of earlier.slice(MAX_FORGOTTEN_IDS - added.size)) store.remove(key);
+    const next = Math.max(Date.now(), (earlier[0]?.order ?? 0) + 1);
+    for (const [index, key] of [...added].entries()) store.write(key, String(next + index));
   };
   return {
     read(sourceId: string, temporaryId: string): AssignedId | undefined {

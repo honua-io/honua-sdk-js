@@ -95,3 +95,15 @@ it("a batch that the server refused as one too many is known not to be applied",
   queue.clear();
   expect(isForgotten()).toBe(true);
 });
+
+it("keeps a limited number of forgotten ids, the latest ones", () => {
+  const { storage, queue } = setUp();
+  const rounds = 600;
+  for (let round = 0; round < rounds; round += 1) {
+    queue.enqueue(LAYER, { adds: [{ ...well, id: `well-${round}` }] });
+    queue.clear();
+  }
+  expect(storage.length).toBe(500);
+  const isForgotten = (round: number) => queue.followCreates(LAYER, { deletes: [`well-${round}`] }).hasForgottenId;
+  expect([rounds - 1, rounds - 500, rounds - 501].map(isForgotten)).toEqual([true, true, false]);
+});

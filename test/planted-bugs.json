@@ -818,5 +818,25 @@
       "file": "packages/sdk/test/shape-buffer.test.ts",
       "name": "keeps both sides of a polygon that crosses itself"
     }
+  },
+  {
+    "name": "A row cannot be replaced by one with the same id",
+    "file": "packages/sdk/src/feature-source.ts",
+    "search": "for (const id of edits.deletes ?? []) taken.delete(id);",
+    "replacement": "",
+    "test": {
+      "file": "packages/sdk/test/memory-source.test.ts",
+      "name": "replaces a row by adding one with the id that the same edits delete"
+    }
+  },
+  {
+    "name": "Forgotten temporary ids fill the storage",
+    "file": "packages/sdk/src/offline/queue-records.ts",
+    "search": "for (const { key } of earlier.slice(MAX_FORGOTTEN_IDS - added.size)) store.remove(key);",
+    "replacement": "",
+    "test": {
+      "file": "packages/sdk/test/forgotten-ids.test.ts",
+      "name": "keeps a limited number of forgotten ids, the latest ones"
+    }
   }
 ]
