@@ -106,8 +106,14 @@ it.each(Object.keys(addresses) as Protocol[])(
   },
 );
 
-/** Sends at most `cap` rows of a layer at a time, and `reply` tells what it says about the rest. */
-function layerServer(cap: number, { reply = (_more: boolean) => ({}), counts = true, countStatus = 200 } = {}) {
+interface LayerServer {
+  readonly signal?: "top-level transfer limit" | "transfer limit under properties";
+  readonly counts?: boolean;
+  readonly countStatus?: number;
+}
+
+/** Sends at most `cap` rows of a layer at a time, and says what remains only through `signal`. */
+function layerServer(cap: number, { signal, counts = true, countStatus = 200 }: LayerServer = {}) {
   const countRequests: URL[] = [];
   const fetch = async (input: RequestInfo | URL) => {
     const url = new URL(String(input));
@@ -117,7 +123,10 @@ function layerServer(cap: number, { reply = (_more: boolean) => ({}), counts = t
     }
     const start = readNumber(url, OFFSETS) || 0;
     const size = Math.min(cap, readNumber(url, LIMITS) ?? cap);
-    return Response.json({ features: rows.slice(start, start + size), ...reply(start + size < rows.length) });
+    return Response.json({
+      features: rows.slice(start, start + size),
+      ...(signal && signals[signal]({ more: start + size < rows.length, next: "" })),
+    });
   };
   return { fetch, countRequests };
 }
@@ -162,19 +171,19 @@ it("does not present rows as complete when the server refuses to count them", as
   await expect(queryAll(source)).rejects.toBeInstanceOf(HonuaHttpError);
 });
 
-it.each([
+it.each<{ name: string; cap: number; server: LayerServer; countRequestCount: number }>([
   { name: "a silent reply with every row", cap: 3, server: {}, countRequestCount: 1 },
   { name: "a server that does not count", cap: 3, server: { counts: false }, countRequestCount: 1 },
   {
     name: "a reply that says that nothing remains",
     cap: 3,
-    server: { reply: (more: boolean) => ({ exceededTransferLimit: more }) },
+    server: { signal: "top-level transfer limit" },
     countRequestCount: 0,
   },
   {
     name: "a last page after one with a mark",
     cap: 2,
-    server: { reply: (more: boolean) => (more ? { exceededTransferLimit: true } : {}) },
+    server: { signal: "transfer limit under properties" },
     countRequestCount: 0,
   },
 ])("reads a layer once, and counts it only when needed: $name", async ({ cap, server, countRequestCount }) => {
