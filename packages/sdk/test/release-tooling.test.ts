@@ -171,54 +171,77 @@ it("fails for a committed agent index with a dead link, and passes without a cop
   expect(findDeadLinks(link("gone.md"), folder)).toHaveLength(1);
 });
 
+const PROPOSAL = "automation/derived-artifacts-1-1";
+const RUN = {
+  GH_TOKEN: "app",
+  READ_TOKEN: "reader",
+  GITHUB_REPOSITORY: "owner/name",
+  GITHUB_RUN_ATTEMPT: "1",
+  GIT_CONFIG_COUNT: "1",
+  GIT_CONFIG_VALUE_0: "https://x-access-token:app@github.com/owner/name.git",
+};
+
+const gitIn =
+  (cwd: string) =>
+  (...args: string[]) =>
+    execFileSync("git", args, { cwd, stdio: "pipe" }).toString().trim();
+
 /** A repository whose trunk has moved since it was cloned. */
-function setUpProposal() {
-  const work = mkdtempSync(join(tmpdir(), "propose-index-"));
-  const [remote, clone, bin, log] = ["remote.git", "clone", "bin", "gh.log"].map((name) => join(work, name));
-  const git = (...args: string[]) => execFileSync("git", args, { cwd: clone, stdio: "pipe" }).toString().trim();
+function cloneBehindTrunk(work: string) {
+  const [remote, clone] = ["remote.git", "clone"].map((name) => join(work, name));
+  for (const folder of [remote, clone]) mkdirSync(folder);
+  const git = gitIn(clone);
   const commit = (message: string) => {
     git("add", ".");
     git("-c", "user.name=t", "-c", "user.email=t@example.test", "commit", "--quiet", "--allow-empty", "-m", message);
     return git("rev-parse", "HEAD");
   };
-  for (const folder of [clone, bin]) mkdirSync(folder);
-  execFileSync("git", ["init", "--quiet", "--bare", remote]);
+  gitIn(remote)("init", "--quiet", "--bare");
   git("init", "--quiet", "--initial-branch=trunk");
   for (const name of ["llms.txt", "llms-full.txt"]) writeFileSync(join(clone, name), "old\n");
-  const built = commit("start");
-  const newest = commit("later");
+  const [built, newest] = [commit("start"), commit("later")];
   git("push", "--quiet", remote, "trunk");
-  git("reset", "--quiet", "--hard", built);
-  const answer = `[[ "$2" == list ]] && printf '%s' "$OPEN_PULL_REQUESTS" || true`;
-  writeFileSync(join(bin, "gh"), `#!/usr/bin/env bash\necho "$*" >> '${log}'\n${answer}\n`);
-  chmodSync(join(bin, "gh"), 0o755);
-  const env = (run: number, openPullRequests: string) => ({
-    OPEN_PULL_REQUESTS: openPullRequests,
-    ...process.env,
-    PATH: `${bin}${delimiter}${process.env.PATH}`,
-    GH_TOKEN: "t",
-    GITHUB_REPOSITORY: "owner/name",
-    GITHUB_SHA: built,
-    GITHUB_RUN_ID: String(run),
-    GITHUB_RUN_ATTEMPT: "1",
-    GIT_CONFIG_COUNT: "1",
-    GIT_CONFIG_KEY_0: `url.${remote}.insteadOf`,
-    GIT_CONFIG_VALUE_0: "https://x-access-token:t@github.com/owner/name.git",
-  });
-  const propose = (run: number, index: string, openPullRequests = "") => {
-    git("checkout", "--quiet", "--force", built);
-    writeFileSync(join(clone, "llms.txt"), index);
-    writeFileSync(log, "");
-    execFileSync("bash", [join(ROOT, "scripts/propose-agent-index.sh")], {
-      cwd: clone,
-      env: env(run, openPullRequests),
-    });
-    return readFileSync(log, "utf8");
-  };
-  return { newest, propose, git: (...args: string[]) => git("--git-dir", remote, ...args) };
+  return { remote, clone, built, newest };
 }
 
-const PROPOSAL = "automation/derived-artifacts-1-1";
+/** A `gh` that logs its token and its arguments, and answers a list with the given pull requests. */
+function installFakeGh(work: string) {
+  const [gh, log] = ["gh", "gh.log"].map((name) => join(work, name));
+  const answer = `if [[ "$2" == list ]]; then jq -r "\${@: -1}" <<<"$OPEN_PULL_REQUESTS"; fi`;
+  writeFileSync(gh, `#!/usr/bin/env bash\necho "$GH_TOKEN $*" >> '${log}'\n${answer}\n`);
+  chmodSync(gh, 0o755);
+  return log;
+}
+
+function setUpProposal() {
+  const work = mkdtempSync(join(tmpdir(), "propose-index-"));
+  const { remote, clone, built, newest } = cloneBehindTrunk(work);
+  const log = installFakeGh(work);
+  const propose = (run: number, index: string, openPullRequests: readonly object[] = []) => {
+    gitIn(clone)("checkout", "--quiet", "--force", built);
+    writeFileSync(join(clone, "llms.txt"), index);
+    writeFileSync(log, "");
+    const env = {
+      ...process.env,
+      ...RUN,
+      PATH: `${work}${delimiter}${process.env.PATH}`,
+      GITHUB_SHA: built,
+      GITHUB_RUN_ID: String(run),
+      GIT_CONFIG_KEY_0: `url.${remote}.insteadOf`,
+      OPEN_PULL_REQUESTS: JSON.stringify(openPullRequests),
+    };
+    execFileSync("bash", [join(ROOT, "scripts/propose-agent-index.sh")], { cwd: clone, env });
+    return readFileSync(log, "utf8");
+  };
+  return { newest, propose, git: gitIn(remote) };
+}
+
+const openProposal = (failedCheck?: string) => ({
+  number: 7,
+  headRefName: PROPOSAL,
+  author: { login: "app/honua-io-bot" },
+  statusCheckRollup: [{ name: failedCheck ?? "SDK verified", conclusion: failedCheck ? "FAILURE" : "SUCCESS" }],
+});
 
 it("proposes the generated agent index in the form that the hygiene check accepts, on the newest trunk", () => {
   const { newest, propose, git } = setUpProposal();
@@ -227,20 +250,30 @@ it("proposes the generated agent index in the form that the hygiene check accept
     `chore(evidence): regenerate derived artifacts for ${newest}|${newest}`,
   );
   expect(git("diff", "--name-status", newest, PROPOSAL)).toBe("D\tllms-full.txt\nM\tllms.txt");
-  expect(calls).toMatch(/pr create .*--title chore\(evidence\): regenerate derived artifacts --body/);
-  expect(calls).toContain(`pr merge ${PROPOSAL}`);
+  expect(calls).toMatch(/^reader pr list /);
+  expect(calls).toMatch(/app pr create .*--title chore\(evidence\): regenerate derived artifacts --body/);
+  expect(calls).toContain(`app pr merge ${PROPOSAL}`);
 });
 
 it.each([
-  ["keeps an open proposal with the same index", "false", "new\n", false],
-  ["replaces an open proposal with another index", "false", "newer\n", true],
-  ["replaces an open proposal that failed the hygiene check", "true", "new\n", true],
-])("%s", (_name, hasFailed, index, isReplaced) => {
+  { name: "keeps an open proposal with the same index", index: "new\n", isReplaced: false },
+  { name: "keeps one that failed another check", index: "new\n", failed: "Real server", isReplaced: false },
+  { name: "replaces an open proposal with another index", index: "newer\n", isReplaced: true },
+  {
+    name: "replaces one that failed the hygiene check",
+    index: "new\n",
+    failed: "repo-hygiene / Repository hygiene",
+    isReplaced: true,
+  },
+])("$name", ({ index, failed, isReplaced }) => {
   const { propose } = setUpProposal();
   propose(1, "new\n");
-  const calls = propose(2, index, `7 ${PROPOSAL} ${hasFailed}`);
+  const other = { ...openProposal(), number: 8, author: { login: "someone" } };
+  const calls = propose(2, index, [openProposal(failed), other]);
   expect(calls.includes("pr close 7")).toBe(isReplaced);
   expect(calls.includes("pr create")).toBe(isReplaced);
+  expect(calls.includes("pr merge 7")).toBe(!isReplaced);
+  expect(calls).not.toContain("pr close 8");
 });
 
 it("does not take the version of a release for a change of the public type", () => {

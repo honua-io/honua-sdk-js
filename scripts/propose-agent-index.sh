@@ -2,6 +2,7 @@
 # Open a pull request with the agent index generated in this checkout.
 # The hygiene check of the organisation accepts trunk-owned files only on this branch name, from this
 # app, with this commit subject directly on the newest trunk.
+# GH_TOKEN belongs to the app. READ_TOKEN reads the checks of open pull requests, which the app may not.
 set -euo pipefail
 
 # A function is read whole before it runs, so the checkout below cannot change it.
@@ -23,7 +24,7 @@ propose() {
     return
   fi
 
-  proposals="$(gh pr list --repo "${GITHUB_REPOSITORY}" --state open --base trunk \
+  proposals="$(GH_TOKEN="${READ_TOKEN}" gh pr list --repo "${GITHUB_REPOSITORY}" --state open --base trunk --limit 200 \
     --json number,headRefName,author,statusCheckRollup \
     --jq '.[] | select(.author.login == "app/honua-io-bot" and (.headRefName | startswith("automation/derived-artifacts-")))
       | "\(.number) \(.headRefName) \(any(.statusCheckRollup[]?; .conclusion == "FAILURE" and ((.name // "") | endswith("Repository hygiene"))))"')"
@@ -32,6 +33,7 @@ propose() {
     git fetch --quiet --depth=1 "${remote}" "${head}"
     if [[ "${has_failed}" == "false" ]] && git diff --quiet --cached FETCH_HEAD -- llms.txt llms-full.txt; then
       echo "Pull request ${number} already has this index."
+      gh pr merge "${number}" --repo "${GITHUB_REPOSITORY}" --auto --merge
       return
     fi
     gh pr close "${number}" --repo "${GITHUB_REPOSITORY}" --delete-branch

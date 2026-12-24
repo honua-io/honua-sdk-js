@@ -320,7 +320,10 @@ jobs:
       group: agent-index
       cancel-in-progress: false
     permissions:
+      checks: read
       contents: read
+      pull-requests: read
+      statuses: read
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -342,6 +345,7 @@ jobs:
         run: node scripts/check-agent-index.mjs
 
       - name: Generate the index
+        id: generated
         if: ${{ !cancelled() && (steps.links.outcome == 'failure' || needs.release-please.outputs.released == 'true') }}
         run: |
           npm run build
@@ -349,7 +353,7 @@ jobs:
 
       - name: Mint a token for the pull request
         id: app-token
-        if: ${{ !cancelled() && (steps.links.outcome == 'failure' || needs.release-please.outputs.released == 'true') }}
+        if: ${{ !cancelled() && steps.generated.outcome == 'success' }}
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           app-id: ${{ secrets.BOT_APP_ID }}
@@ -361,4 +365,5 @@ jobs:
         if: ${{ !cancelled() && steps.app-token.outcome == 'success' }}
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          READ_TOKEN: ${{ github.token }}
         run: bash scripts/propose-agent-index.sh
