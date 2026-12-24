@@ -1,7 +1,7 @@
 import { HonuaCapabilityNotSupportedError, HonuaValidationError, createHonua } from "@honua/sdk";
 import { createOfflineQueue } from "@honua/sdk/offline";
 import type { Geometry } from "geojson";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 const LINE = [
   [1, 2, 30],
@@ -224,14 +224,19 @@ it("saves the shapes of a GeoServices layer without measures as they are", async
 
 it("stops a save at once that is cancelled while the layer is described", async () => {
   const cancelled = new AbortController();
+  const isAsked = vi.fn();
   const client = createHonua({
     retries: 0,
     fetch: () => {
-      queueMicrotask(() => cancelled.abort());
+      isAsked();
       return new Promise(() => {});
     },
   });
   const source = await client.open("https://gis.example.org/rest/services/a/FeatureServer/0");
-  const saving = source.applyEdits({ updates: [edited(PIPE), edited(RIVER)] }, { signal: cancelled.signal });
-  await expect(saving).rejects.toMatchObject({ name: "HonuaAbortError" });
+  const saving = source.applyEdits({ updates: [edited(RIVER)] }, { signal: cancelled.signal });
+  const outcome = saving.catch((error: Error) => error.name);
+  await vi.waitFor(() => expect(isAsked).toHaveBeenCalled());
+  cancelled.abort();
+  const turns = new Promise((resolve) => setTimeout(resolve, 0, "still waits"));
+  expect(await Promise.race([outcome, turns])).toBe("HonuaAbortError");
 });
