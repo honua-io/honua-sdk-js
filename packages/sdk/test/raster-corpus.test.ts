@@ -14,7 +14,7 @@ import {
 } from "./support/raster-corpus.js";
 
 const drawn = CORPUS.filter(({ refused }) => !refused).flatMap(({ levels = [], ...file }: CorpusFile) =>
-  levels.map((level) => ({ ...file, level, part: level === 0 ? "image" : "overview" })),
+  levels.map((level) => ({ ...file, level, part: `${level === 0 ? "image" : "overview"} of ${file.name}` })),
 );
 const refused = CORPUS.filter((file) => file.refused);
 
@@ -31,7 +31,7 @@ function findDifferences(actual: Uint8Array, expected: Uint8Array, tolerance: nu
     .filter((pixel) => pixel.stored.some((value, band) => Math.abs(value - pixel.drawn[band]) > tolerance));
 }
 
-it.each(drawn)("draws every pixel of the $part of $name as the file stores it", async (file) => {
+it.each(drawn)("draws every pixel as the file stores it: $part", async (file) => {
   const image = await drawLevel(await openTiles(readCorpusFile(file.name)), file.level);
   const differences = findDifferences(image, expectedPixels(file.name, file.level), file.tolerance ?? 0);
   expect({ count: differences.length, first: differences[0] }).toEqual({ count: 0, first: undefined });

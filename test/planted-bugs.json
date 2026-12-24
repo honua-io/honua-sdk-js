@@ -1106,7 +1106,7 @@
     "replacement": "if (role & TRANSPARENCY_MASK) copies.push(image);",
     "test": {
       "file": "packages/sdk/test/raster-corpus.test.ts",
-      "name": "draws every pixel of the overview of 'rgb-mask' as the file stores it"
+      "name": "draws every pixel as the file stores it: 'overview of rgb-mask'"
     }
   },
   {
@@ -1116,7 +1116,7 @@
     "replacement": "if (shown) return pixels;",
     "test": {
       "file": "packages/sdk/test/raster-corpus.test.ts",
-      "name": "draws every pixel of the image of 'rgb-mask-one-level' as the file stores it"
+      "name": "draws every pixel as the file stores it: 'image of rgb-mask-one-level'"
     }
   },
   {
@@ -1126,7 +1126,7 @@
     "replacement": "[6, \"rgb\"],",
     "test": {
       "file": "packages/sdk/test/raster-corpus.test.ts",
-      "name": "draws every pixel of the image of 'ycbcr-jpeg' as the file stores it"
+      "name": "draws every pixel as the file stores it: 'image of ycbcr-jpeg'"
     }
   },
   {
@@ -1136,7 +1136,7 @@
     "replacement": "[3, \"grey\"],",
     "test": {
       "file": "packages/sdk/test/raster-corpus.test.ts",
-      "name": "draws every pixel of the image of 'palette' as the file stores it"
+      "name": "draws every pixel as the file stores it: 'image of palette'"
     }
   },
   {
@@ -1146,7 +1146,7 @@
     "replacement": "false",
     "test": {
       "file": "packages/sdk/test/raster-corpus.test.ts",
-      "name": "draws every pixel of the image of 'grey-white-is-zero' as the file stores it"
+      "name": "draws every pixel as the file stores it: 'image of grey-white-is-zero'"
     }
   },
   {
@@ -1156,7 +1156,7 @@
     "replacement": "extra >= 0",
     "test": {
       "file": "packages/sdk/test/raster-corpus.test.ts",
-      "name": "draws every pixel of the image of 'rgb-infrared' as the file stores it"
+      "name": "draws every pixel as the file stores it: 'image of rgb-infrared'"
     }
   },
   {
@@ -1166,7 +1166,7 @@
     "replacement": "domain: domainOf(pixels, level.layout, nodata)",
     "test": {
       "file": "packages/sdk/test/raster-corpus.test.ts",
-      "name": "draws every pixel of the image of 'rgb-16-bit' as the file stores it"
+      "name": "draws every pixel as the file stores it: 'image of rgb-16-bit'"
     }
   }
 ]
