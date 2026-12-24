@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
 import { expect, it } from "vitest";
 import { findDeadLinks } from "../../../scripts/lib/agent-index.mjs";
+import { declarationHash } from "../../../scripts/lib/declaration-hash.mjs";
 import { automationExemption } from "../../../scripts/lib/pr-issue-disposition.mjs";
 import { distTag, findReleaseProblems, releasePackages } from "../../../scripts/lib/release-packages.mjs";
 
@@ -170,47 +171,83 @@ it("fails for a committed agent index with a dead link, and passes without a cop
   expect(findDeadLinks(link("gone.md"), folder)).toHaveLength(1);
 });
 
-it("proposes the generated agent index in the form that trunk accepts, and replaces an older proposal", () => {
+/** A repository whose trunk has moved since it was cloned. */
+function setUpProposal() {
   const work = mkdtempSync(join(tmpdir(), "propose-index-"));
-  const [remote, clone, bin] = ["remote.git", "clone", "bin"].map((name) => join(work, name));
+  const [remote, clone, bin, log] = ["remote.git", "clone", "bin", "gh.log"].map((name) => join(work, name));
   const git = (...args: string[]) => execFileSync("git", args, { cwd: clone, stdio: "pipe" }).toString().trim();
-  mkdirSync(clone);
-  mkdirSync(bin);
+  const commit = (message: string) => {
+    git("add", ".");
+    git("-c", "user.name=t", "-c", "user.email=t@example.test", "commit", "--quiet", "--allow-empty", "-m", message);
+    return git("rev-parse", "HEAD");
+  };
+  for (const folder of [clone, bin]) mkdirSync(folder);
   execFileSync("git", ["init", "--quiet", "--bare", remote]);
   git("init", "--quiet", "--initial-branch=trunk");
-  writeFileSync(join(clone, "llms.txt"), "old\n");
-  git("add", ".");
-  git("-c", "user.name=t", "-c", "user.email=t@example.test", "commit", "--quiet", "-m", "start");
-  const sha = git("rev-parse", "HEAD");
-  const log = join(work, "gh.log");
-  writeFileSync(join(bin, "gh"), `#!/usr/bin/env bash\necho "$*" >> '${log}'\n[[ "$2" == list ]] && echo 7 || true\n`);
+  for (const name of ["llms.txt", "llms-full.txt"]) writeFileSync(join(clone, name), "old\n");
+  const built = commit("start");
+  const newest = commit("later");
+  git("push", "--quiet", remote, "trunk");
+  git("reset", "--quiet", "--hard", built);
+  const answer = `[[ "$2" == list ]] && printf '%s' "$OPEN_PULL_REQUESTS" || true`;
+  writeFileSync(join(bin, "gh"), `#!/usr/bin/env bash\necho "$*" >> '${log}'\n${answer}\n`);
   chmodSync(join(bin, "gh"), 0o755);
-  const env = {
+  const env = (run: number, openPullRequests: string) => ({
+    OPEN_PULL_REQUESTS: openPullRequests,
     ...process.env,
     PATH: `${bin}${delimiter}${process.env.PATH}`,
     GH_TOKEN: "t",
     GITHUB_REPOSITORY: "owner/name",
-    GITHUB_SHA: sha,
-    GITHUB_RUN_ID: "12",
+    GITHUB_SHA: built,
+    GITHUB_RUN_ID: String(run),
     GITHUB_RUN_ATTEMPT: "1",
     GIT_CONFIG_COUNT: "1",
     GIT_CONFIG_KEY_0: `url.${remote}.insteadOf`,
     GIT_CONFIG_VALUE_0: "https://x-access-token:t@github.com/owner/name.git",
+  });
+  const propose = (run: number, index: string, openPullRequests = "") => {
+    git("checkout", "--quiet", "--force", built);
+    writeFileSync(join(clone, "llms.txt"), index);
+    writeFileSync(log, "");
+    execFileSync("bash", [join(ROOT, "scripts/propose-agent-index.sh")], {
+      cwd: clone,
+      env: env(run, openPullRequests),
+    });
+    return readFileSync(log, "utf8");
   };
-  const propose = () => execFileSync("bash", [join(ROOT, "scripts/propose-agent-index.sh")], { cwd: clone, env });
+  return { newest, propose, git: (...args: string[]) => git("--git-dir", remote, ...args) };
+}
 
-  propose();
-  expect(existsSync(log)).toBe(false);
+const PROPOSAL = "automation/derived-artifacts-1-1";
 
-  writeFileSync(join(clone, "llms.txt"), "new\n");
-  propose();
-  const branch = "automation/derived-artifacts-12-1";
-  expect(git("--git-dir", remote, "log", "--format=%s|%P", branch).split("\n")[0]).toBe(
-    `chore(evidence): regenerate derived artifacts for ${sha}|${sha}`,
+it("proposes the generated agent index in the form that the hygiene check accepts, on the newest trunk", () => {
+  const { newest, propose, git } = setUpProposal();
+  const calls = propose(1, "new\n");
+  expect(git("log", "-1", "--format=%s|%P", PROPOSAL)).toBe(
+    `chore(evidence): regenerate derived artifacts for ${newest}|${newest}`,
   );
-  const calls = readFileSync(log, "utf8");
-  expect(calls).toMatch(/pr close 7 .*\n.*pr create .*--title chore\(evidence\): regenerate derived artifacts --body/);
-  expect(calls).toContain(`pr merge ${branch}`);
+  expect(git("diff", "--name-status", newest, PROPOSAL)).toBe("D\tllms-full.txt\nM\tllms.txt");
+  expect(calls).toMatch(/pr create .*--title chore\(evidence\): regenerate derived artifacts --body/);
+  expect(calls).toContain(`pr merge ${PROPOSAL}`);
+});
+
+it.each([
+  ["keeps an open proposal with the same index", "false", "new\n", false],
+  ["replaces an open proposal with another index", "false", "newer\n", true],
+  ["replaces an open proposal that failed the hygiene check", "true", "new\n", true],
+])("%s", (_name, hasFailed, index, isReplaced) => {
+  const { propose } = setUpProposal();
+  propose(1, "new\n");
+  const calls = propose(2, index, `7 ${PROPOSAL} ${hasFailed}`);
+  expect(calls.includes("pr close 7")).toBe(isReplaced);
+  expect(calls.includes("pr create")).toBe(isReplaced);
+});
+
+it("does not take the version of a release for a change of the public type", () => {
+  const declaration = (version: string) => [`export declare const VERSION = "${version}";`];
+  const hash = declarationHash(declaration("1.0.0-alpha.0"), "1.0.0-alpha.0");
+  expect(declarationHash(declaration("1.0.0-alpha.1"), "1.0.0-alpha.1")).toBe(hash);
+  expect(declarationHash(["export declare const VERSION: string;"], "1.0.0-alpha.1")).not.toBe(hash);
 });
 
 it("lets the release pull request of a prerelease pass without an issue", () => {

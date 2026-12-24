@@ -316,6 +316,9 @@ jobs:
     if: ${{ !cancelled() && github.ref == 'refs/heads/trunk' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    concurrency:
+      group: agent-index
+      cancel-in-progress: false
     permissions:
       contents: read
     steps:
@@ -343,7 +346,6 @@ jobs:
         run: |
           npm run build
           node scripts/check-api.mjs --index llms.txt
-          git rm --quiet --ignore-unmatch llms-full.txt
 
       - name: Mint a token for the pull request
         id: app-token

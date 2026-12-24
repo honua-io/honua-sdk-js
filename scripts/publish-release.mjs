@@ -10,18 +10,27 @@ const isDryRun = values["dry-run"] ?? false;
 const folder = resolve(positionals[0] ?? assert.fail("Name the folder with the packed packages"));
 const published = join(folder, "published.tsv");
 
-function isPublished({ name, version }) {
+/** Ask the registry for a package, or for one version of it. An answer that is not a clear yes or no stops everything. */
+function isInRegistry(spec) {
   try {
-    return (
-      runNpm(["view", `${name}@${version}`, "version"], { stdio: ["ignore", "pipe", "ignore"] }).trim() === version
-    );
-  } catch {
-    return false;
+    return runNpm(["view", spec, "name"], { stdio: "pipe" }).trim() !== "";
+  } catch (error) {
+    if (error.stderr?.includes("E404")) return false;
+    throw error;
   }
 }
 
+/** A workflow can publish only packages that npm knows, so a missing one would leave a release half published. */
+function requireKnownPackages(names) {
+  const missing = names.filter((name) => !isInRegistry(name));
+  if (!missing.length) return;
+  const problem = `${missing.join(", ")} must be created on npm before a workflow can publish it. See CONTRIBUTING.md`;
+  if (!isDryRun) throw new Error(problem);
+  console.log(`::warning::${problem}`);
+}
+
 function publish({ name, version, filename }) {
-  if (isPublished({ name, version })) {
+  if (isInRegistry(`${name}@${version}`)) {
     console.log(`${name}@${version} is already published`);
     return;
   }
@@ -34,5 +43,7 @@ function publish({ name, version, filename }) {
 if (!isDryRun && !process.env.ACTIONS_ID_TOKEN_REQUEST_URL) {
   throw new Error("Only the publish workflow can publish: npm accepts its identity token and no password");
 }
+const packed = JSON.parse(readFileSync(join(folder, PACKED_LIST), "utf8"));
+requireKnownPackages(packed.map(({ name }) => name));
 writeFileSync(published, "");
-for (const entry of JSON.parse(readFileSync(join(folder, PACKED_LIST), "utf8"))) publish(entry);
+for (const entry of packed) publish(entry);

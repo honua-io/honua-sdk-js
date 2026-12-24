@@ -18,7 +18,7 @@ key or network.
 Point `<honua-exploration>` in `src/App.tsx` at another file, or at a Layer of a Honua Server:
 
 ```html
-<honua-exploration endpoint="https://demo.honua.io" source="maui-parcels/0" layout="canvas" surface="glass">
+<honua-exploration endpoint="https://demo.honua.io" source="maui-parcels/1" layout="canvas" surface="glass">
 ```
 
 The names in `field`, `fields` and `popup-fields` are columns of the data. Change them together with the source. The

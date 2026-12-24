@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import ts from "typescript";
@@ -7,9 +6,9 @@ import { discoverSkills } from "../packages/sdk/bin/honua-skills.mjs";
 import { HONUA_COUPLING_ATTRIBUTES } from "../packages/ui/dist/elements/base.js";
 import { HONUA_ELEMENTS } from "../packages/ui/dist/index.js";
 import { AGENT_INDEX, createAgentIndex, findDeadLinks } from "./lib/agent-index.mjs";
+import { declarationHash } from "./lib/declaration-hash.mjs";
 
 const read = (path) => JSON.parse(readFileSync(path, "utf8"));
-const hash = (data) => createHash("sha256").update(data).digest("hex");
 const coverage = read("config/sdk-coverage.v1.json");
 const protocol = read("config/protocol-certification.v1.json");
 const entries = new Map();
@@ -53,7 +52,10 @@ for (const [path, file] of entries) {
     for (const declaration of declarations) {
       for (const member of declaration.members ?? []) if (member.name) checkName(member.name.getText());
     }
-    signatures[item.name] = hash(declarations.map((d) => d.getText()).join("\n"));
+    signatures[item.name] = declarationHash(
+      declarations.map((d) => d.getText()),
+      coverage.sdk.version,
+    );
   }
   snapshot[path] = Object.fromEntries(Object.entries(signatures).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
 }
