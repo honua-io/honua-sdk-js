@@ -1,4 +1,4 @@
-import type { HonuaSource } from "@honua/sdk";
+import { HonuaCapabilityNotSupportedError, type HonuaSource } from "@honua/sdk";
 import type { LoadedRows } from "@honua/sdk/query";
 import type { BBox } from "geojson";
 import { type WidgetAggregationProvider, errMsg } from "./context-aggregation.js";
@@ -31,6 +31,9 @@ export class FollowedSource {
   /** How much of the Layer is loaded, when that is only a part. */
   #window: LoadedRows | null = null;
   #expectedViews = 0;
+  /** What the last map showed before it left. Only another area is a sign of a map then. */
+  #abandonedArea: BBox | null = null;
+  #drawingError: unknown = null;
   #isWaitingForMap = false;
   #hasFailed = false;
   #isDisposed = false;
@@ -94,7 +97,7 @@ export class FollowedSource {
 
   leave(): void {
     this.#feed?.stop();
-    this.#origin = this.#feed = this.#window = null;
+    this.#origin = this.#feed = this.#window = this.#drawingError = null;
     this.#isWaitingForMap = this.#hasFailed = false;
   }
 
@@ -113,7 +116,6 @@ export class FollowedSource {
 
   followVisibleArea(): void {
     if (this.#feed?.followsVisibleArea) this.refresh();
-    else this.#judgeShapes();
   }
 
   forgetTotals(): void {
@@ -122,19 +124,25 @@ export class FollowedSource {
 
   expectVisibleArea(): () => void {
     this.#expectedViews += 1;
-    this.#judgeShapes();
+    if (this.#drawingError) this.#follower.showFailure(errMsg(this.#drawingError));
     let isExpected = true;
     return () => {
       if (!isExpected) return;
       isExpected = false;
       this.#expectedViews -= 1;
-      if (this.#expectedViews === 0 && !this.#follower.readScope().visibleArea) this.followVisibleArea();
+      if (this.#expectedViews === 0) this.#continueWithoutMap();
     };
   }
 
-  /** A map that comes after the rows needs the shapes that they lost, or the reason why it cannot draw them. */
-  #judgeShapes(): void {
-    if (this.#feed?.lacksShapes) this.#reload(this.#feed);
+  #continueWithoutMap(): void {
+    this.#abandonedArea = this.#follower.readScope().visibleArea;
+    if (this.#feed && this.#drawingError) this.#reload(this.#feed);
+    else if (!this.#abandonedArea) this.followVisibleArea();
+  }
+
+  #hasMap(): boolean {
+    const { visibleArea } = this.#follower.readScope();
+    return this.#expectedViews > 0 || (visibleArea !== null && visibleArea !== this.#abandonedArea);
   }
 
   #reload(feed: LayerFeed): void {
@@ -158,14 +166,22 @@ export class FollowedSource {
     try {
       const layer = await feed.load({ readScope, expectsVisibleArea: () => this.#expectedViews > 0 });
       if (!layer || this.#feed !== feed) return;
-      this.#window = feed.isWindow ? layer.loadedRows : null;
       this.#isWaitingForMap = layer.isWaiting;
-      this.#hasFailed = false;
+      this.#drawingError = layer.drawingError;
+      this.#hasFailed =
+        Boolean(layer.drawingError) && !(layer.drawingError instanceof HonuaCapabilityNotSupportedError);
+      if (layer.drawingError && this.#hasMap()) {
+        this.#follower.showFailure(errMsg(layer.drawingError));
+        return;
+      }
+      if (layer.drawingError) console.warn("The rows are shown without their shapes", layer.drawingError);
+      this.#window = feed.isWindow ? layer.loadedRows : null;
       this.#follower.showLayer(layer, feed.label ?? layer.metadata?.name);
     } catch (error) {
       if (this.#feed !== feed) return;
       this.#isWaitingForMap = false;
       this.#hasFailed = true;
+      this.#drawingError = null;
       this.#follower.showFailure(errMsg(error));
     }
   }

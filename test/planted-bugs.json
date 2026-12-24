@@ -1012,11 +1012,21 @@
   {
     "name": "A map that comes after the rows shows a projected Layer as empty",
     "file": "packages/ui/src/followed-source.ts",
-    "search": "if (this.#feed?.lacksShapes) this.#reload(this.#feed);",
+    "search": "if (this.#drawingError) this.#follower.showFailure(errMsg(this.#drawingError));",
     "replacement": "",
     "test": {
       "file": "packages/ui/test/load-state.test.ts",
-      "name": "rows in meters that are shown before there is a map, in the system EPSG:32604 are refused when a map comes later, once and not for every move"
+      "name": "rows in meters that are shown before there is a map, in the system EPSG:32604 are refused when a map comes later, without a request: all"
+    }
+  },
+  {
+    "name": "A table stays unreadable after the map that could not draw its rows has left",
+    "file": "packages/ui/src/followed-source.ts",
+    "search": "if (this.#feed && this.#drawingError) this.#reload(this.#feed);\n    else if",
+    "replacement": "if",
+    "test": {
+      "file": "packages/ui/test/load-state.test.ts",
+      "name": "rows in meters that are shown before there is a map, in the system EPSG:32604 are shown again when the last map leaves: all"
     }
   }
 ]

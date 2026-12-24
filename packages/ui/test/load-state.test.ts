@@ -360,33 +360,71 @@ describe.each(["EPSG:32604", null])("rows with coordinates in meters, in the sys
   });
 });
 
-describe.each(["EPSG:32604", null])("rows in meters that are shown before there is a map, in the system %s", (crs) => {
-  it("are refused when a map comes later, once and not for every move", async () => {
-    const context = new ExplorationContext();
-    const source = await openInMeters(crs);
-    vi.spyOn(console, "warn").mockImplementation(() => {});
-    await context.attachSource(source, { load: "all" });
-    expect(context.getSnapshot().error).toBeFalsy();
-    const query = vi.spyOn(source, "query");
-    context.expectVisibleArea();
-    await vi.waitFor(() => expect(context.getSnapshot().error).toContain("drawing"));
-    const reads = query.mock.calls.length;
-    context.setExtent([-157, 20, -155, 22]);
-    await settle();
-    expect(query).toHaveBeenCalledTimes(reads);
-    expect(context.getSnapshot().error).toContain("drawing");
-  });
+it("reads the rows again for the next filter when the check of their coordinates lost the connection", async () => {
+  const source = await openInMeters(null);
+  const page = await source.query();
+  const lost = new HonuaNetworkError("connection lost");
+  vi.spyOn(source, "query")
+    .mockResolvedValueOnce({ ...page, features: [] })
+    .mockRejectedValueOnce(lost);
+  const context = new ExplorationContext();
+  context.expectVisibleArea();
+  await context.attachSource(source, { load: "all" });
+  expect(context.getSnapshot().error).toContain("connection lost");
+  context.setFilter("name", filter.eq("name", "Mill"));
+  await settle();
+  expect(context.getSnapshot().error).toContain("drawing");
+});
 
-  it("are not read again for a filter while there is no map", async () => {
-    const context = new ExplorationContext();
-    const source = await openInMeters(crs);
-    vi.spyOn(console, "warn").mockImplementation(() => {});
-    await context.attachSource(source, { load: "all" });
-    const query = vi.spyOn(source, "query").mockClear();
-    context.setSearch("Mill");
+async function showInMeters(crs: string | null, load: "all" | "page") {
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  const context = new ExplorationContext();
+  const source = await openInMeters(crs);
+  await context.attachSource(source, { load });
+  return { context, source, query: vi.spyOn(source, "query").mockClear() };
+}
+const SHAPELESS = [{ id: 1, geometry: null, properties: { name: "Mill" } }];
+
+describe.each(["EPSG:32604", null])("rows in meters that are shown before there is a map, in the system %s", (crs) => {
+  it.each(["all", "page"] as const)("are refused when a map comes later, without a request: %s", async (load) => {
+    const { context, query } = await showInMeters(crs, load);
+    expect(context.getSnapshot()).toMatchObject({ error: null, features: SHAPELESS });
+    context.expectVisibleArea();
+    context.setExtent([-157, 20, -155, 22]);
+    context.setExtent([-157, 20, -155, 23]);
     await settle();
+    expect(context.getSnapshot().error).toContain("drawing");
     expect(query).not.toHaveBeenCalled();
   });
+
+  it.each(["all", "page"] as const)("are shown again when the last map leaves: %s", async (load) => {
+    const { context, query } = await showInMeters(crs, load);
+    const leave = [context.expectVisibleArea(), context.expectVisibleArea()];
+    context.setExtent([-157, 20, -155, 22]);
+    leave[0]();
+    await settle();
+    expect(context.getSnapshot().error).toContain("drawing");
+    leave[1]();
+    await settle();
+    expect(context.getSnapshot()).toMatchObject({ error: null, refreshing: false, features: SHAPELESS });
+    expect(query).toHaveBeenCalledTimes(1);
+    context.setFilter("name", filter.eq("name", "Mill"));
+    await settle();
+    expect(context.getSnapshot()).toMatchObject({ error: null, features: SHAPELESS });
+  });
+});
+
+it("refuses rows in meters for a map that comes while they are being read, and shows them when it leaves meanwhile", async () => {
+  const { context, source } = await showInMeters("EPSG:32604", "all");
+  const attached = context.attachSource(source, { load: "all" });
+  const leave = context.expectVisibleArea();
+  await attached;
+  expect(context.getSnapshot().error).toContain("drawing");
+  const again = context.attachSource(source, { load: "all" });
+  leave();
+  await again;
+  await settle();
+  expect(context.getSnapshot()).toMatchObject({ error: null, features: SHAPELESS });
 });
 
 it.each([
