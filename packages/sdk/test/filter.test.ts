@@ -339,3 +339,19 @@ it("tells upper from lower case in LIKE and not in ILIKE", async () => {
   expect(await matching({ where: "name NOT LIKE 'R%'" })).toEqual(["road"]);
   expect(await matching({ where: "name ILIKE 'r%'" })).toEqual(names);
 });
+
+it.each([
+  ["moments >= '2026-01-05' AND moments < '2026-01-06'", [2]],
+  ["moments = '2026-01-05T12:00:00Z'", [2]],
+  ["moments <> '2026-01-05T14:00:00+02:00'", [1, 3]],
+])("compares moments in milliseconds with the days and instants in %s", async (where, ids) => {
+  await using client = createHonua();
+  const moments = [Date.UTC(2026, 0, 4), Date.UTC(2026, 0, 5, 12), Date.UTC(2026, 0, 6)];
+  const features = moments.map((moment, index) => ({
+    type: "Feature" as const,
+    geometry: null,
+    properties: { id: index + 1, moments: moment },
+  }));
+  const { features: selected } = await (await client.open({ features })).query({ where });
+  expect(selected.map(({ properties }) => properties.id)).toEqual(ids);
+});

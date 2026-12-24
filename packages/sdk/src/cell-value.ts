@@ -70,9 +70,17 @@ const isNumber = (value: unknown): value is number | bigint => typeof value === 
 const orderOf = <T extends string | number | bigint | boolean>(a: T, b: T): number =>
   a < b ? -1 : a > b ? 1 : a <= b ? 0 : Number.NaN;
 
+/** Some servers write a moment in milliseconds. Next to the text of a day or an instant, such a number is one. */
+const asMomentNextTo = (value: unknown, other: unknown): unknown =>
+  typeof value === "number" && looksLikeInstant(other) ? (instantText(value) ?? value) : value;
+
+/** Whether two cells hold the same value, whatever form each has. */
+export const isSameValue = (a: unknown, b: unknown): boolean =>
+  comparableCell(asMomentNextTo(a, b)) === comparableCell(asMomentNextTo(b, a));
+
 /** Negative, zero or positive as `a` comes before, with or after `b`; NaN when they have no order. */
 export function compareCells(a: unknown, b: unknown): number {
-  const [x, y] = [comparableCell(a), comparableCell(b)];
+  const [x, y] = [comparableCell(asMomentNextTo(a, b)), comparableCell(asMomentNextTo(b, a))];
   if (isNumber(x) && isNumber(y)) return orderOf(x, y);
   if (typeof x === "boolean" && typeof y === "boolean") return orderOf(x, y);
   if (typeof x === "string" && typeof y === "string") return orderOf(x, y);

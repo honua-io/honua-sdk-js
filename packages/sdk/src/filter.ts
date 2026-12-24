@@ -1,6 +1,6 @@
 import type { BBox, Feature, Geometry, Position } from "geojson";
 import { sidesMeet } from "./bbox-geometry.js";
-import { comparableCell, compareCells } from "./cell-value.js";
+import { compareCells, isSameValue } from "./cell-value.js";
 import { type Answer, joinAnswers, opposite } from "./sql-answer.js";
 import type { FilterExpr, FilterValue } from "./types.js";
 
@@ -33,7 +33,10 @@ export const filter = {
   like(field: string, pattern: string): FilterExpr {
     return { op: "like", field, value: pattern };
   },
-  /** Match a value that has this text anywhere in it, in upper or lower case. No character is a wildcard. */
+  /**
+   * Match a value that has this text anywhere in it, in upper or lower case. No character is a wildcard. An OGC API
+   * needs the `CASEI` function of CQL2 for it, and one without it refuses the query.
+   */
   containsText(field: string, text: string): FilterExpr {
     return { op: "containsText", field, value: text };
   },
@@ -183,8 +186,7 @@ const isTextOrNumber = (value: unknown): boolean => typeof value === "string" ||
 const isText = (value: unknown): boolean => isTextOrNumber(value) || typeof value === "boolean";
 /** A server that stores a truth value as a number compares it as one. */
 const isSameCell = (value: unknown, wanted: unknown): boolean =>
-  comparableCell(typeof value === "boolean" && typeof wanted === "number" ? Number(value) : value) ===
-  comparableCell(wanted);
+  isSameValue(typeof value === "boolean" && typeof wanted === "number" ? Number(value) : value, wanted);
 const writtenText = (value: unknown): string => (typeof value === "object" ? JSON.stringify(value) : String(value));
 
 /** Order a value and a bound. The text of a number has an order with a number. */

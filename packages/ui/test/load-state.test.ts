@@ -559,6 +559,20 @@ it("searches a field that has no value in the first rows of a layer that never l
   await vi.waitFor(() => expect(context.getSnapshot().features).toHaveLength(1));
 });
 
+it.each([300, LARGE])(
+  "finds the rows of a day in %i rows whose server writes moments in milliseconds",
+  async (count) => {
+    const { layer, source } = openPointLayer(count);
+    const context = new ExplorationContext();
+    await context.attachSource(source);
+    context.setSearch("2026-01-05");
+    const isThatDay = ({ observed }: { observed?: unknown }) => observed === Date.UTC(2026, 0, 5);
+    await vi.waitFor(() => expect(context.getSnapshot().features).toHaveLength(count / 30));
+    expect(layer.select(isThatDay)).toHaveLength(count / 30);
+    expect(context.getSnapshot().features.every(({ properties }) => isThatDay(properties))).toBe(true);
+  },
+);
+
 it("searches the other fields when the server refuses to filter by one that looks empty", async () => {
   const { source, countNamed } = openUndescribedLayer();
   const query = source.query.bind(source);

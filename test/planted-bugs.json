@@ -2568,5 +2568,25 @@
       "file": "packages/sdk/test/sample-fields.test.ts",
       "name": "keeps the fields of the first rows when the server has no time to look for others"
     }
+  },
+  {
+    "name": "A small layer with moments in milliseconds has no rows for a day",
+    "file": "packages/sdk/src/cell-value.ts",
+    "search": "comparableCell(asMomentNextTo(a, b)), comparableCell(asMomentNextTo(b, a))]",
+    "replacement": "comparableCell(a), comparableCell(b)]",
+    "test": {
+      "file": "packages/ui/test/load-state.test.ts",
+      "name": "finds the rows of a day in 300 rows whose server writes moments in milliseconds"
+    }
+  },
+  {
+    "name": "A moment in milliseconds never equals the instant that it is",
+    "file": "packages/sdk/src/cell-value.ts",
+    "search": "comparableCell(asMomentNextTo(a, b)) === comparableCell(asMomentNextTo(b, a))",
+    "replacement": "comparableCell(a) === comparableCell(b)",
+    "test": {
+      "file": "packages/sdk/test/filter.test.ts",
+      "name": "compares moments in milliseconds with the days and instants in moments = '2026-01-05T12:00:00Z'"
+    }
   }
 ]

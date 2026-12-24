@@ -17,7 +17,7 @@ function emptyIn(rows: Rows, names: readonly string[]): string[] {
 
 /**
  * The fields of a source that does not list them, as some of its rows show them. The fields without a value in the first
- * rows are looked for once more, so that only one without any value is left out, or one that the server cannot look for.
+ * rows are looked for in a limited number of further queries. A field stays out when none of them shows a value of it.
  */
 export async function sampleFields(source: HonuaSource<any>, signal?: AbortSignal): Promise<SourceField[]> {
   const read = async (condition?: FilterExpr): Promise<Rows> =>

@@ -1,5 +1,5 @@
 import type { Feature, Geometry } from "geojson";
-import { comparableCell, compareCells } from "./cell-value.js";
+import { compareCells, isSameValue } from "./cell-value.js";
 import { HonuaValidationError } from "./errors.js";
 import { getProperty, matchLike } from "./filter.js";
 import { type Answer, joinAnswers, opposite } from "./sql-answer.js";
@@ -10,9 +10,9 @@ type WhereCondition = (row: Row) => Answer;
 type WhereOperand = (row: Row) => unknown;
 
 const COMPARISONS: Readonly<Record<string, (left: unknown, right: unknown) => boolean>> = {
-  "=": (left, right) => comparableCell(left) === comparableCell(right),
-  "<>": (left, right) => comparableCell(left) !== comparableCell(right),
-  "!=": (left, right) => comparableCell(left) !== comparableCell(right),
+  "=": (left, right) => isSameValue(left, right),
+  "<>": (left, right) => !isSameValue(left, right),
+  "!=": (left, right) => !isSameValue(left, right),
   "<": (left, right) => compareCells(left, right) < 0,
   "<=": (left, right) => compareCells(left, right) <= 0,
   ">": (left, right) => compareCells(left, right) > 0,
