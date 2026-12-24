@@ -1,6 +1,7 @@
 import { HonuaCapabilityNotSupportedError, createHonua } from "@honua/sdk";
 import { registerCogProtocol, tileToMercatorBBox } from "@honua/sdk/cog";
-import { expect, it } from "vitest";
+import * as version2 from "geotiff-2";
+import { describe, expect, it } from "vitest";
 import { createMapLibrary, mountOn, rangeServer } from "./support/map-library.js";
 import {
   CORPUS,
@@ -17,6 +18,7 @@ const drawn = CORPUS.filter(({ refused }) => !refused).flatMap(({ levels = [], .
   levels.map((level) => ({ ...file, level, part: `${level === 0 ? "image" : "overview"} of ${file.name}` })),
 );
 const refused = CORPUS.filter((file) => file.refused);
+const LEFT_OUT_BLOCK = "heights-left-out-block";
 
 /** The place and the two colours of the pixels that are further apart than the tolerance. */
 function findDifferences(actual: Uint8Array, expected: Uint8Array, tolerance: number) {
@@ -50,6 +52,43 @@ it.each(refused)("refuses to mount $name", async ({ name, refused: feature }) =>
   await expect(mounting).rejects.toThrow(feature);
 });
 
+describe("with version 2 of geotiff", () => {
+  const open = (name: string) => openTiles(readCorpusFile(name), { driver: version2 });
+
+  it.each(drawn.filter(({ name }) => name !== LEFT_OUT_BLOCK))("draws every pixel of the $part", async (file) => {
+    const image = await drawLevel(await open(file.name), file.level);
+    expect(findDifferences(image, expectedPixels(file.name, file.level), file.tolerance ?? 0)).toEqual([]);
+  });
+
+  it.each(refused)("refuses to draw $name", async ({ name, refused: feature }) => {
+    const { z, x, y } = FIRST_TILE;
+    await expect((await open(name))(z, x, y)).rejects.toThrow(feature);
+  });
+
+  it("refuses only the tile of a block that the file leaves out", async () => {
+    const { z, x, y } = FIRST_TILE;
+    const readTile = await open(LEFT_OUT_BLOCK);
+    const [missing, east, south] = await Promise.allSettled([
+      readTile(z, x, y),
+      readTile(z, x + 1, y),
+      readTile(z, x, y + 1),
+    ]);
+    expect(missing).toMatchObject({ reason: expect.any(HonuaCapabilityNotSupportedError) });
+    const image = expectedPixels(LEFT_OUT_BLOCK, 0);
+    expect(east).toMatchObject({ value: cutTile(image, 1, 0) });
+    expect(south).toMatchObject({ value: cutTile(image, 0, 1) });
+  });
+});
+
+/** One tile of the expected pixels of a whole image. */
+function cutTile(image: Uint8Array, column: number, row: number): Uint8Array {
+  const starts = Array.from(
+    { length: TILE_SIDE },
+    (_, line) => ((row * TILE_SIDE + line) * 2 + column) * TILE_SIDE * 4,
+  );
+  return Uint8Array.from(starts.flatMap((start) => [...image.subarray(start, start + TILE_SIDE * 4)]));
+}
+
 it("gives a stored value one colour, although the first tile that asked was cancelled", async () => {
   const library = createMapLibrary();
   const client = createHonua({ fetch: rangeServer({ "/image.tif": readCorpusFile("heights") }).serve });
@@ -64,9 +103,7 @@ it("gives a stored value one colour, although the first tile that asked was canc
   const first = library.handlers.get("cog")!({ url: addressOf(0) }, cancelled).catch(() => undefined);
   cancelled.abort();
   const [{ data }] = await Promise.all([library.readTile(addressOf(1)), first]);
-  const rows = Array.from({ length: TILE_SIDE }, (_, row) => (row * TILE_SIDE * 2 + TILE_SIDE) * 4);
-  const image = expectedPixels("heights", 0);
-  expect([...(data as Uint8Array)]).toEqual(rows.flatMap((start) => [...image.subarray(start, start + TILE_SIDE * 4)]));
+  expect(data).toEqual(cutTile(expectedPixels("heights", 0), 1, 0));
 });
 
 const LARGE_SIDE = 65_536;

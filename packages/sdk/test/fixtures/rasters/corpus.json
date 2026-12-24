@@ -26,15 +26,26 @@
     {"name": "grey-16-bit", "levels": [0], "tolerance": 0},
     {"name": "grey-white-is-zero-16-bit", "levels": [0], "tolerance": 0},
     {"name": "grey-alpha-16-bit", "levels": [0], "tolerance": 0},
+    {"name": "grey-big-endian-16-bit", "levels": [0], "tolerance": 0},
     {"name": "heights", "levels": [0], "tolerance": 0},
+    {"name": "heights-rounded-nodata", "levels": [0], "tolerance": 0},
+    {"name": "heights-left-out-block", "levels": [0], "tolerance": 0},
     {"name": "rgb-16-bit", "levels": [0, 1], "tolerance": 0},
     {"name": "rgb-16-bit-one-level", "levels": [0], "tolerance": 0},
     {"name": "rgb-alpha-16-bit", "levels": [0, 1], "tolerance": 0},
+    {"name": "rgb-decimal", "levels": [0], "tolerance": 0},
     {"name": "three-bands-16-bit", "levels": [0], "tolerance": 0},
     {"name": "cmyk", "refused": "CMYK"},
     {"name": "lab", "refused": "CIELab"},
     {"name": "rgb-12-bit", "refused": "12-bit"},
     {"name": "complex", "refused": "sample format 6"},
-    {"name": "grey-64-bit", "refused": "64-bit"}
+    {"name": "grey-64-bit", "refused": "64-bit"},
+    {"name": "grey-24-bit", "refused": "24-bit"},
+    {"name": "grey-12-bit-jpeg", "refused": "JPEG"},
+    {"name": "grey-big-endian-predictor", "refused": "big-endian"},
+    {"name": "heights-big-endian-predictor", "refused": "big-endian"},
+    {"name": "heights-64-bit-predictor", "refused": "predictor 2"},
+    {"name": "heights-lerc", "refused": "LERC"},
+    {"name": "grey-1-bit-reversed", "refused": "FillOrder"}
   ]
 }

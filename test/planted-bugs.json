@@ -1168,5 +1168,55 @@
       "file": "packages/sdk/test/raster-corpus.test.ts",
       "name": "draws every pixel as the file stores it: 'image of rgb-16-bit'"
     }
+  },
+  {
+    "name": "A rounded nodata text no longer matches the 32-bit values of an image",
+    "file": "packages/sdk/src/cog-colors.ts",
+    "search": "nodata != null && band instanceof Float32Array ? Math.fround(nodata) : nodata",
+    "replacement": "nodata",
+    "test": {
+      "file": "packages/sdk/test/raster-corpus.test.ts",
+      "name": "draws every pixel as the file stores it: 'image of heights-rounded-nodata'"
+    }
+  },
+  {
+    "name": "The transparency of a 16-bit array is read as 16 bits although its depth is not known",
+    "file": "packages/sdk/src/cog-colors.ts",
+    "search": "alphaBytes(stored[3], 8)",
+    "replacement": "alphaBytes(stored[3], 16)",
+    "test": {
+      "file": "packages/sdk/test/cog-protocol.test.ts",
+      "name": "keeps the transparency of 16-bit arrays from 0 to 255"
+    }
+  },
+  {
+    "name": "An image whose missing pixels cannot be read is drawn with a value in their place",
+    "file": "packages/sdk/src/cog-layout.ts",
+    "search": "if (compression === LERC && format === FLOAT)",
+    "replacement": "if (false)",
+    "test": {
+      "file": "packages/sdk/test/raster-corpus.test.ts",
+      "name": "refuses to draw 'heights-lerc', and names what it cannot draw"
+    }
+  },
+  {
+    "name": "Big-endian values with a predictor are drawn from the wrong bytes",
+    "file": "packages/sdk/src/cog-layout.ts",
+    "search": "image.littleEndian === false",
+    "replacement": "false",
+    "test": {
+      "file": "packages/sdk/test/raster-corpus.test.ts",
+      "name": "refuses to draw 'grey-big-endian-predictor', and names what it cannot draw"
+    }
+  },
+  {
+    "name": "One block that a file leaves out breaks every tile of the image",
+    "file": "packages/sdk/src/cog-picture.ts",
+    "search": "  return cells.filter((cell) => !blocksIn(image, cell).some((block) => leftOut.has(block)));",
+    "replacement": "  return cells;",
+    "test": {
+      "file": "packages/sdk/test/raster-corpus.test.ts",
+      "name": "with version 2 of geotiff refuses only the tile of a block that the file leaves out"
+    }
   }
 ]

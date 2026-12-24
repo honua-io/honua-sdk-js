@@ -90,6 +90,11 @@ it("maps 3-band RGB rasters directly into RGBA pixels", () => {
   expect([...rgba]).toEqual([255, 128, 0, 255, 10, 20, 30, 255]);
 });
 
+it("keeps the transparency of 16-bit arrays from 0 to 255", () => {
+  const bands = [100, 50, 20, 255].map((value) => Uint16Array.of(value));
+  expect([...renderRasterToRgba(bands, { width: 1, height: 1 })]).toEqual([100, 50, 20, 255]);
+});
+
 it("registers cog:// protocol, caches GeoTIFF handles, reads exact pixel windows, and returns PNG bytes", async () => {
   const { host, addProtocol, removeProtocol, invoke } = createProtocolHost();
   const worldBBox = tileToMercatorBBox(0, 0, 0);

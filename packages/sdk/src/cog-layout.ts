@@ -30,6 +30,7 @@ export type StoredBands = RasterValueArray | readonly RasterValueArray[];
 export interface GeoTiffImageLike extends GeoKeyImage {
   /** Version 2 of the peer gives the tags as properties, version 3 through `loadValue`. */
   readonly fileDirectory?: Readonly<Record<string, unknown>> & { loadValue?(tag: string): Promise<unknown> };
+  readonly littleEndian?: boolean;
   getWidth?(): number;
   getHeight?(): number;
   getTileWidth?(): number;
@@ -59,6 +60,11 @@ export interface RasterLayout {
 const UNSIGNED = 1;
 const FLOAT = 3;
 const JPEG = 7;
+const LERC = 34887;
+const NO_PREDICTOR = 1;
+const DIFFERENCES = 2;
+const FLOAT_DIFFERENCES = 3;
+const WHOLE_NUMBER_BITS = 32;
 const SEPARATE_BANDS = 2;
 const PREMULTIPLIED_ALPHA = 1;
 const PLAIN_ALPHA = 2;
@@ -97,6 +103,29 @@ interface StoredSamples {
 
 type Refuse = (feature: string) => never;
 
+const isWholeNumberSize = (bits: number) => bits <= WHOLE_NUMBER_BITS && bits !== 24;
+
+/** The peer undoes the predictor in the byte order of the computer, and passes over the ones it does not know. */
+async function checkPredictor(image: GeoTiffImageLike, { bits, format }: StoredSamples, refuse: Refuse) {
+  const predictor = (await readNumber(image, "Predictor")) ?? NO_PREDICTOR;
+  if (predictor === NO_PREDICTOR) return;
+  const isKnown = predictor === DIFFERENCES || (predictor === FLOAT_DIFFERENCES && format === FLOAT);
+  if (!isKnown || bits % 8 !== 0 || (predictor === DIFFERENCES && bits > 32))
+    refuse(`${bits}-bit values with predictor ${predictor}`);
+  if (image.littleEndian === false && (bits > 8 || predictor === FLOAT_DIFFERENCES))
+    refuse(`big-endian values with predictor ${predictor}`);
+}
+
+/** The peer reads these from the wrong place, in the wrong order, or without the pixels that the file leaves out. */
+async function checkEncoding(image: GeoTiffImageLike, stored: StoredSamples, refuse: Refuse): Promise<void> {
+  const { bits, format } = stored;
+  const compression = await readNumber(image, "Compression");
+  if (((await readNumber(image, "FillOrder")) ?? 1) !== 1) refuse("values in reversed bit order (FillOrder 2)");
+  if (compression === LERC && format === FLOAT) refuse("decimal values with LERC compression");
+  if (compression === JPEG && bits !== 8) refuse(`${bits}-bit values with JPEG compression`);
+  await checkPredictor(image, stored, refuse);
+}
+
 /** The peer reads samples of other sizes from the wrong place, or not at all. */
 async function readStoredSamples(image: GeoTiffImageLike, refuse: Refuse): Promise<StoredSamples> {
   const count = image.getSamplesPerPixel?.() ?? 1;
@@ -108,9 +137,31 @@ async function readStoredSamples(image: GeoTiffImageLike, refuse: Refuse): Promi
   if (sizes.some((size) => size !== bits) || formats.some((other) => other !== format))
     refuse("bands of different types");
   if (format < UNSIGNED || format > FLOAT) refuse(`values of sample format ${format}`);
-  if (format !== FLOAT && bits > 32) refuse(`${bits}-bit whole numbers`);
+  if (format !== FLOAT && !isWholeNumberSize(bits)) refuse(`${bits}-bit whole numbers`);
+  if (format === FLOAT && ![16, 32, 64].includes(bits)) refuse(`${bits}-bit decimal numbers`);
   if (count > 1 && !areSeparate && bits % 8 !== 0) refuse(`several bands of ${bits}-bit values`);
-  return { count, bits, format, areSeparate };
+  const stored = { count, bits, format, areSeparate };
+  await checkEncoding(image, stored, refuse);
+  return stored;
+}
+
+const refusalOf =
+  (url: string): Refuse =>
+  (feature) => {
+    throw new HonuaCapabilityNotSupportedError(`drawing ${feature}`, "cog", url);
+  };
+
+/** Refuse a transparency mask that would hide or show the wrong pixels. */
+export const checkMask = (mask: GeoTiffImageLike, url: string) => readStoredSamples(mask, refusalOf(url));
+
+/**
+ * Whether the file leaves out blocks of the image. Version 2 of the peer cannot read those. Version 3 can, and would
+ * have to load the sizes of every block for the answer.
+ */
+export function leftOutBlocks({ fileDirectory }: GeoTiffImageLike): ReadonlySet<number> {
+  if (!fileDirectory || fileDirectory.loadValue) return new Set();
+  const sizes = Array.from((fileDirectory.TileByteCounts ?? fileDirectory.StripByteCounts ?? []) as ArrayLike<number>);
+  return new Set(sizes.flatMap((size, block) => (size === 0 ? [block] : [])));
 }
 
 /** A palette stores its colours in 16 bits, and some writers fill only the lower 8. */
@@ -135,9 +186,7 @@ async function readModel(image: GeoTiffImageLike, bandCount: number, refuse: Ref
 
 /** Read how an image stores its colours. An image that would be drawn in wrong colours is refused by name. */
 export async function readLayout(image: GeoTiffImageLike, url: string): Promise<RasterLayout> {
-  const refuse: Refuse = (feature) => {
-    throw new HonuaCapabilityNotSupportedError(`drawing ${feature}`, "cog", url);
-  };
+  const refuse = refusalOf(url);
   const stored = await readStoredSamples(image, refuse);
   const extras = await readNumbers(image, "ExtraSamples");
   const alphaExtra = extras.findIndex((extra) => extra === PREMULTIPLIED_ALPHA || extra === PLAIN_ALPHA);

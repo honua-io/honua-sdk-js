@@ -1,6 +1,6 @@
 import type { BBox } from "geojson";
 import type { CogColorMapName, ValueDomain } from "./cog-colors.js";
-import { domainOf, renderPicture } from "./cog-colors.js";
+import { domainOf, nodataIn, renderPicture } from "./cog-colors.js";
 import type { GeoTiffImageLike, RasterValueArray } from "./cog-layout.js";
 import {
   type CogPicture,
@@ -102,7 +102,7 @@ function quantileSorted(sorted: Float64Array, q: number): number {
  */
 export function computeRasterStats(values: RasterValueArray, options: RasterStatsOptions = {}): RasterStats {
   const count = values.length;
-  const nodata = options.nodata;
+  const nodata = nodataIn(values, options.nodata);
   const nodataIsNaN = typeof nodata === "number" && Number.isNaN(nodata);
   const binCount = Math.max(1, Math.min(256, Math.floor(options.bins ?? 16)));
 

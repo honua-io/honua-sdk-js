@@ -5,6 +5,8 @@ import {
   type PixelWindow,
   type RasterLayout,
   type StoredBands,
+  checkMask,
+  leftOutBlocks,
   readLayout,
   readTag,
 } from "./cog-layout.js";
@@ -57,11 +59,11 @@ export async function openPicture(tiff: GeoTiffHandleLike, url: string): Promise
   const hasSizeOf = (image: GeoTiffImageLike) => (mask: GeoTiffImageLike) =>
     widthOf(mask) === widthOf(image) && heightOf(mask) === heightOf(image);
   const baseMask = masks.find(hasSizeOf(baseImage));
-  const describe = async (image: GeoTiffImageLike): Promise<PictureLevel> => ({
-    image,
-    layout: await readLayout(image, url),
-    mask: masks.find(hasSizeOf(image)) ?? baseMask,
-  });
+  const describe = async (image: GeoTiffImageLike): Promise<PictureLevel> => {
+    const mask = masks.find(hasSizeOf(image)) ?? baseMask;
+    if (mask) await checkMask(mask, url);
+    return { image, layout: await readLayout(image, url), mask };
+  };
   const base = await describe(baseImage);
   const levels = [base];
   for (const copy of copies) {
@@ -126,8 +128,23 @@ function readMask(mask: GeoTiffImageLike, picture: GeoTiffImageLike, request: Pi
   });
 }
 
+const range = (from: number, to: number) => Array.from({ length: Math.max(0, to - from) }, (_, i) => from + i);
+
+/** The numbers of the blocks that a window touches. */
+function blocksIn(image: GeoTiffImageLike, [west, north, east, south]: PixelWindow): number[] {
+  const width = image.getTileWidth?.() || BLOCK_SIDE;
+  const height = image.getTileHeight?.() || BLOCK_SIDE;
+  const across = Math.ceil(widthOf(image) / width);
+  const columns = range(Math.floor(west / width), Math.ceil(east / width));
+  const rows = range(Math.floor(north / height), Math.ceil(south / height));
+  return rows.flatMap((row) => columns.map((column) => row * across + column));
+}
+
 export async function readPixels(level: PictureLevel, request: PixelRequest, url: string): Promise<PicturePixels> {
   const { image, layout, mask } = level;
+  const leftOut = leftOutBlocks(image);
+  if (leftOut.size && blocksIn(image, request.window).some((block) => leftOut.has(block)))
+    throw new HonuaCapabilityNotSupportedError("drawing a part that the file leaves out, before geotiff 3", "cog", url);
   const samples = layout.samples ? { samples: layout.samples } : {};
   const [stored, shown] = await Promise.all([
     readBands(image.readRasters({ ...request, ...samples }), url),
@@ -146,8 +163,10 @@ export async function readArea({ tiff, base }: CogPicture, options: GeoTiffReadO
   return splitAlpha(await readBands(reader.readRasters({ ...options, ...samples }), url), base.layout);
 }
 
+const BLOCK_SIDE = 256;
+const MAX_CELL_SIDE = 1024;
 const MAX_SAMPLED_PIXELS = 1024 * 1024;
-const MAX_SAMPLED_BLOCKS = 16;
+const MAX_SAMPLED_CELLS = 16;
 
 /** Up to `count` of the numbers below `length`, evenly apart. */
 function spread(length: number, count: number): number[] {
@@ -155,22 +174,27 @@ function spread(length: number, count: number): number[] {
   return Array.from({ length: taken }, (_, i) => Math.floor(((i + 0.5) * length) / taken));
 }
 
-/** The windows that stand for an image: all of a small one, and blocks from every part of a large one. */
+/** The windows that stand for an image: all of a small one, and cells from every part of a large one. */
 function sampleWindows(image: GeoTiffImageLike): PixelWindow[] {
   const width = widthOf(image);
   const height = heightOf(image);
-  if (width * height <= MAX_SAMPLED_PIXELS) return width && height ? [[0, 0, width, height]] : [];
-  const blockWidth = image.getTileWidth?.() || 256;
-  const blockHeight = image.getTileHeight?.() || 256;
-  const columns = spread(Math.ceil(width / blockWidth), Math.sqrt(MAX_SAMPLED_BLOCKS));
-  const rows = spread(Math.ceil(height / blockHeight), Math.floor(MAX_SAMPLED_BLOCKS / columns.length));
-  return rows.flatMap((row) =>
+  if (!width || !height) return [];
+  const leftOut = leftOutBlocks(image);
+  const isSmall = width * height <= MAX_SAMPLED_PIXELS;
+  if (isSmall && !leftOut.size) return [[0, 0, width, height]];
+  const cellWidth = Math.min(MAX_CELL_SIDE, image.getTileWidth?.() || BLOCK_SIDE);
+  const cellHeight = Math.min(MAX_CELL_SIDE, image.getTileHeight?.() || BLOCK_SIDE);
+  const [across, down] = [Math.ceil(width / cellWidth), Math.ceil(height / cellHeight)];
+  const columns = spread(across, isSmall ? across : Math.sqrt(MAX_SAMPLED_CELLS));
+  const rows = spread(down, isSmall ? down : Math.floor(MAX_SAMPLED_CELLS / columns.length));
+  const cells = rows.flatMap((row) =>
     columns.map((column): PixelWindow => {
-      const west = column * blockWidth;
-      const north = row * blockHeight;
-      return [west, north, Math.min(width, west + blockWidth), Math.min(height, north + blockHeight)];
+      const west = column * cellWidth;
+      const north = row * cellHeight;
+      return [west, north, Math.min(width, west + cellWidth), Math.min(height, north + cellHeight)];
     }),
   );
+  return cells.filter((cell) => !blocksIn(image, cell).some((block) => leftOut.has(block)));
 }
 
 /** The range of the stored values, from the same pixels whichever tile asks for it. */

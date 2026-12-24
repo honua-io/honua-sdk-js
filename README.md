@@ -220,7 +220,7 @@ For replicas, see [Replica downloads and uploads](docs/replica-sync.md) for how 
 
 ### Cloud GeoTIFF images
 
-`honua.mount()` and `registerCogProtocol()` draw an image in the colours that the file declares: grey with either end as black, a palette, RGB, and the YCbCr colours of JPEG compression, with a transparency mask, a transparency band or a nodata value. A grey band, and RGB with more than 8 bits, are stretched over one range for the whole image. Pass `domain` to `registerCogProtocol()` to choose that range. Three or more bands without declared colours are drawn as red, green and blue. An image that stores its colours in another way, such as CMYK, CIELab or 12-bit RGB, is refused with `HonuaCapabilityNotSupportedError`, which names what cannot be drawn.
+`honua.mount()` and `registerCogProtocol()` draw an image in the colours that the file declares: grey with either end as black, a palette, RGB, and the YCbCr colours of JPEG compression, with a transparency mask, a transparency band or a nodata value. A grey band, and RGB with more than 8 bits, are stretched over one range for the whole image. Pass `domain` to `registerCogProtocol()` to choose that range. Three or more bands without declared colours are drawn as red, green and blue. An image that stores its colours in another way, such as CMYK, CIELab or 12-bit RGB, or its values in an encoding that cannot be read right, such as decimal values with LERC compression or big-endian values with a predictor, is refused with `HonuaCapabilityNotSupportedError`, which names what cannot be drawn.
 
 ### Keyless Open Basemaps
 

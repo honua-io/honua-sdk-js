@@ -10,6 +10,7 @@ holds the expected pixels of a level: 0 is the image and 1 its overview.
 
 import gzip
 import json
+import struct
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -51,6 +52,8 @@ WIDE_PICTURE = np.stack([WIDE, WIDE[::-1], WIDE.T])
 WIDE_EDGE = SOFT_EDGE.astype("uint16") * 257
 HEIGHTS = whole_range((column * 3.5 - row).astype("float32"), -200, 900)
 HEIGHTS[:20, :20] = -9999
+LOWEST = np.finfo("float32").min
+UNIT_PICTURE = (WIDE_PICTURE / 4000).astype("float32")
 
 corpus = []
 
@@ -77,6 +80,10 @@ def wide_grey(bands, _):
 
 def inverted_wide_grey(bands, _):
     return np.stack([to_bytes(4000.0 - bands[0], 0, 4000)] * 3)
+
+
+def unit_picture(bands, _):
+    return to_bytes(bands[:3], 0, 1)
 
 
 def heights(bands, _):
@@ -113,13 +120,39 @@ def decode(path, to_colors, level):
     return np.moveaxis(colors, 0, 2).tobytes()
 
 
+def rewrite(path, *, lowest_bit_first=False, replaced=None):
+    """Make what the reference writer does not: a rounded nodata text, or bytes that start with their lowest bit."""
+    content = path.read_bytes()
+    if replaced:
+        old, new = replaced
+        assert content.count(old) == 1
+        content = content.replace(old, new.rjust(len(old)))
+    if lowest_bit_first:
+        start, = struct.unpack_from("<I", content, 4)
+        count, = struct.unpack_from("<H", content, start)
+        entries = [content[start + 2 + 12 * i:][:12] for i in range(count)]
+        tags = {struct.unpack_from("<H", entry)[0]: entry for entry in entries}
+        fill_order = 266
+        tags[fill_order] = struct.pack("<HHIHH", fill_order, 3, 1, 2, 0)
+        table = struct.pack("<H", len(tags)) + b"".join(tags[tag] for tag in sorted(tags)) + bytes(4)
+        reverse = bytes(int(f"{value:08b}"[::-1], 2) for value in range(256))
+        offsets, = struct.unpack_from("<I", tags[324], 8)
+        blocks = struct.unpack_from("<4I", content, offsets)
+        changed = bytearray(content)
+        for block in blocks:
+            changed[block:block + 512] = changed[block:block + 512].translate(reverse)
+        changed[4:8] = struct.pack("<I", len(content))
+        content = bytes(changed) + table
+    path.write_bytes(content)
+
+
 def write(name, bands, *, colors=None, has_overview=False, mask=None, layout="GTiff", refused=None, tolerance=0,
-          interpretation=None, second_page=None, **options):
+          interpretation=None, second_page=None, rewritten=None, **options):
     bands = bands if bands.ndim == 3 else bands[None]
     path = HERE / f"{name}.tif"
     created = {"tiled": True, "blockxsize": 64, "blockysize": 64, "compress": "DEFLATE", **options}
     if created["compress"] == "DEFLATE" and bands.dtype.kind in "iu" and "nbits" not in options:
-        created["predictor"] = 2
+        created.setdefault("predictor", 2)
     with TemporaryDirectory() as folder, rasterio.Env(GDAL_TIFF_INTERNAL_MASK=True):
         first = path if layout == "GTiff" else Path(folder) / "source.tif"
         with rasterio.open(first, "w", driver="GTiff", width=SIDE, height=SIDE, count=len(bands), dtype=bands.dtype,
@@ -140,6 +173,8 @@ def write(name, bands, *, colors=None, has_overview=False, mask=None, layout="GT
             copy(first, path, driver="COG", BLOCKSIZE=128, COMPRESS=created["compress"],
                  OVERVIEWS="FORCE_USE_EXISTING")
     Path(f"{path}.aux.xml").unlink(missing_ok=True)
+    if rewritten:
+        rewrite(path, **rewritten)
     if refused:
         corpus.append({"name": name, "refused": refused})
         return
@@ -191,12 +226,18 @@ write("grey-and-other-band", with_alpha(GREY, SOFT_EDGE), alpha="NO", interpreta
 write("grey-16-bit", WIDE, interpretation=wide_grey, **BLACK)
 write("grey-white-is-zero-16-bit", WIDE, interpretation=inverted_wide_grey, **WHITE)
 write("grey-alpha-16-bit", with_alpha(WIDE, WIDE_EDGE), alpha="YES", interpretation=wide_grey, **BLACK)
+write("grey-big-endian-16-bit", WIDE, endianness="BIG", predictor=1, interpretation=wide_grey, **BLACK)
 write("heights", HEIGHTS, nodata=-9999, interpretation=heights, **BLACK)
+write("heights-rounded-nodata", np.where(HEIGHTS == -9999, LOWEST, HEIGHTS), nodata=float(LOWEST),
+      rewritten={"replaced": (b"-3.4028234663852886e+38", b"-3.40282346638529e+38")}, interpretation=heights, **BLACK)
+write("heights-left-out-block", np.where((row < 64) & (column < 64), -9999, HEIGHTS), nodata=-9999, sparse_ok="YES",
+      interpretation=heights, **BLACK)
 
 WIDE_RGB = {"photometric": "RGB", "interpretation": wide_picture}
 write("rgb-16-bit", WIDE_PICTURE, has_overview=True, **WIDE_RGB)
 write("rgb-16-bit-one-level", WIDE_PICTURE, **WIDE_RGB)
 write("rgb-alpha-16-bit", with_alpha(WIDE_PICTURE, WIDE_EDGE), alpha="YES", has_overview=True, **WIDE_RGB)
+write("rgb-decimal", UNIT_PICTURE, photometric="RGB", interpretation=unit_picture)
 write("three-bands-16-bit", WIDE_PICTURE, interpretation=wide_picture, **BLACK)
 
 write("cmyk", with_alpha(PICTURE, SOFT_EDGE), photometric="CMYK", refused="CMYK")
@@ -204,6 +245,14 @@ write("lab", PICTURE, photometric="CIELAB", refused="CIELab")
 write("rgb-12-bit", WIDE_PICTURE, photometric="RGB", nbits=12, refused="12-bit")
 write("complex", HEIGHTS.astype("complex64"), refused="sample format 6")
 write("grey-64-bit", GREY.astype("int64"), refused="64-bit")
+write("grey-24-bit", GREY.astype("uint32"), nbits=24, refused="24-bit")
+write("grey-12-bit-jpeg", WIDE, nbits=12, compress="JPEG", refused="JPEG")
+write("grey-big-endian-predictor", WIDE, endianness="BIG", refused="big-endian")
+write("heights-big-endian-predictor", HEIGHTS, endianness="BIG", predictor=3, refused="big-endian")
+write("heights-64-bit-predictor", HEIGHTS.astype("float64"), predictor=2, refused="predictor 2")
+write("heights-lerc", np.where(INSIDE, 5, np.nan).astype("float32"), compress="LERC", refused="LERC")
+write("grey-1-bit-reversed", INSIDE.astype("uint8"), nbits=1, compress="NONE",
+      rewritten={"lowest_bit_first": True}, refused="FillOrder")
 
 lines = ",\n".join(f"    {json.dumps(entry)}" for entry in corpus)
 (HERE / "corpus.json").write_text(f'{{\n  "tile": {json.dumps(TILE)},\n  "files": [\n{lines}\n  ]\n}}\n')

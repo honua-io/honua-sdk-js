@@ -62,6 +62,10 @@ function getColorMapLut(name: CogColorMapName): Uint8Array {
   return lut;
 }
 
+/** The nodata text of a file can be rounded, while its 32-bit values hold the nearest number they can. */
+export const nodataIn = (band: RasterValueArray | undefined, nodata: number | null | undefined) =>
+  nodata != null && band instanceof Float32Array ? Math.fround(nodata) : nodata;
+
 const isNodataValue = (value: number, nodata: number | null | undefined) => !Number.isFinite(value) || value === nodata;
 
 /** A pixel of several bands has no data when every band says so. */
@@ -82,25 +86,27 @@ const isByteBand = (band: RasterValueArray) => band instanceof Uint8Array || ban
 
 /**
  * The stored values that become the darkest and the brightest colour. A single band uses all of its range. RGB keeps
- * its black, so that its colours keep their balance.
+ * its black, so that its colours keep their balance, and whole numbers up to 255 are drawn as they are.
  */
 export function domainOf(
   { bands, alpha }: PicturePixels,
   { model }: Pick<RasterLayout, "model">,
   nodata: number | null | undefined,
 ): ValueDomain | undefined {
+  const missing = nodataIn(bands[0], nodata);
   let min = Number.POSITIVE_INFINITY;
   let max = Number.NEGATIVE_INFINITY;
   for (const band of bands) {
     for (let i = 0; i < band.length; i += 1) {
       const value = band[i];
-      if (alpha?.[i] === 0 || isNodataValue(value, nodata)) continue;
+      if (alpha?.[i] === 0 || isNodataValue(value, missing)) continue;
       if (value < min) min = value;
       if (value > max) max = value;
     }
   }
   if (max < min) return undefined;
-  return model === "rgb" ? [0, Math.max(255, max)] : [min, max];
+  if (model !== "rgb") return [min, max];
+  return [0, bands[0] instanceof Float32Array ? max : Math.max(255, max)];
 }
 
 type Color = [red: number, green: number, blue: number];
@@ -183,7 +189,7 @@ export function renderPicture(
 ): Uint8ClampedArray {
   const pixelCount = options.width * options.height;
   const rgba = new Uint8ClampedArray(pixelCount * 4);
-  const paint = painterFor(bands, layout, options);
+  const paint = painterFor(bands, layout, { ...options, nodata: nodataIn(bands[0], options.nodata) });
   for (let pixel = 0; pixel < pixelCount; pixel += 1) {
     const opacity = alpha ? alpha[pixel] : 255;
     const color = opacity > 0 ? paint(pixel) : undefined;
@@ -197,7 +203,10 @@ export function renderPicture(
   return rgba;
 }
 
-/** Map single-band or RGB(A) raster band buffers into a 4-channel RGBA `Uint8ClampedArray`. */
+/**
+ * Map single-band or RGB(A) raster band buffers into a 4-channel RGBA `Uint8ClampedArray`. The transparency goes from
+ * 0 to 255, also in an array of 16-bit numbers.
+ */
 export function renderRasterToRgba(
   rasters: RasterValueArray | readonly RasterValueArray[],
   options: RenderRasterOptions,
@@ -206,7 +215,7 @@ export function renderRasterToRgba(
   if (stored.length === 0) return new Uint8ClampedArray(options.width * options.height * 4);
   const model = stored.length >= 3 ? "rgb" : "grey";
   const bands = stored.slice(0, model === "rgb" ? 3 : 1);
-  const pixels = { bands, alpha: stored.length > 3 ? alphaBytes(stored[3], 16) : undefined };
+  const pixels = { bands, alpha: stored.length > 3 ? alphaBytes(stored[3], 8) : undefined };
   const layout = { model, isInverted: false, isDrawnAsStored: model === "rgb" && isByteBand(bands[0]) } as const;
   const domain = options.domain ?? domainOf(pixels, layout, options.nodata);
   return renderPicture(pixels, layout, { ...options, domain });
