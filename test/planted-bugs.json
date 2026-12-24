@@ -1098,5 +1098,145 @@
       "file": "packages/ui/test/browser/dashboard-load-state.browser.ts",
       "name": "keeps the notice of a partial layer clear of the search field in the top panel of a canvas"
     }
+  },
+  {
+    "name": "A search on the server tells upper from lower case",
+    "file": "packages/sdk/src/filter.ts",
+    "search": "`LOWER(${column}) LIKE LOWER(${sqlLiteral(`%${text}%`)})`",
+    "replacement": "`${column} LIKE ${sqlLiteral(`%${text}%`)}`",
+    "test": {
+      "file": "packages/ui/test/load-state.test.ts",
+      "name": "finds the same first places in upper or lower case in a layer of 12000 rows"
+    }
+  },
+  {
+    "name": "A search takes a percent sign for any text",
+    "file": "packages/sdk/src/filter.ts",
+    "search": "text.replace(/[\\\\%_]/g, \"\\\\$&\")",
+    "replacement": "text",
+    "test": {
+      "file": "packages/sdk/test/filter.test.ts",
+      "name": "compiles 'the signs of LIKE' for each protocol"
+    }
+  },
+  {
+    "name": "A search in the browser finds a number by a part of it",
+    "file": "packages/sdk/src/text-search.ts",
+    "search": "if (type === \"string\" || type === \"json\") return",
+    "replacement": "if (type === \"string\" || type === \"number\") return",
+    "test": {
+      "file": "packages/sdk/test/text-search.test.ts",
+      "name": "searches every field for  5  with a condition that fits its type"
+    }
+  },
+  {
+    "name": "The notes of an OData server about a value become fields",
+    "file": "packages/sdk/src/odata/codec.ts",
+    "search": "!k.includes(\"@odata.\")",
+    "replacement": "!k.startsWith(\"@odata.\")",
+    "test": {
+      "file": "packages/sdk/test/analytics-and-transports.test.ts",
+      "name": "compiles OData v4 LIKE predicates faithfully and queries collections"
+    }
+  },
+  {
+    "name": "The first value of a field decides what a search finds in it",
+    "file": "packages/sdk/src/infer-fields.ts",
+    "search": "known ? \"string\" : type",
+    "replacement": "known ?? type",
+    "test": {
+      "file": "packages/sdk/test/text-search.test.ts",
+      "name": "finds 12a in rows of which only some show the kind of the field"
+    }
+  },
+  {
+    "name": "A search for a day that does not exist finds another",
+    "file": "packages/sdk/src/text-search.ts",
+    "search": "  if (day && new Date(start).getUTCDate() !== day) return null;\n",
+    "replacement": "",
+    "test": {
+      "file": "packages/sdk/test/text-search.test.ts",
+      "name": "searches every field for 2024-02-31 with a condition that fits its type"
+    }
+  },
+  {
+    "name": "A layer that does not list its fields cannot be searched",
+    "file": "packages/ui/src/layer-feed.ts",
+    "search": "    if (mode !== \"all\" && !this.#fields.length) await this.#sampleFields();\n    const scope = readScope();\n",
+    "replacement": "    const scope = readScope();\n",
+    "test": {
+      "file": "packages/ui/test/load-state.test.ts",
+      "name": "searches a layer that never lists its fields, also when the search is there before its rows"
+    }
+  },
+  {
+    "name": "A search passes over a field without a value in the first rows",
+    "file": "packages/sdk/src/query/sample-fields.ts",
+    "search": "inferFields([...rows, ...filled.flat()])",
+    "replacement": "inferFields(rows)",
+    "test": {
+      "file": "packages/ui/test/load-state.test.ts",
+      "name": "searches a field that has no value in the first rows of a layer that never lists its fields"
+    }
+  },
+  {
+    "name": "A search says that a layer has no fields when it cannot be read",
+    "file": "packages/ui/src/layer-feed.ts",
+    "search": "throw this.#unsampled ?? new Error(\"This Layer has no fields to search\");",
+    "replacement": "throw new Error(\"This Layer has no fields to search\");",
+    "test": {
+      "file": "packages/ui/test/load-state.test.ts",
+      "name": "tells why the rows cannot be read when a search is there before them"
+    }
+  },
+  {
+    "name": "A search in the named fields of a provider asks for a part of a number",
+    "file": "packages/sdk/src/analytics/provider.ts",
+    "search": "known.find((field) => field.name === name) ?? ",
+    "replacement": "",
+    "test": {
+      "file": "packages/sdk/test/source-aggregation-provider.test.ts",
+      "name": "searches the named fields of a layer that lists them by type"
+    }
+  },
+  {
+    "name": "A provider takes the fields that a layer does not list for text",
+    "file": "packages/sdk/src/analytics/provider.ts",
+    "search": "listed.length ? listed : sampleFields(source)",
+    "replacement": "listed",
+    "test": {
+      "file": "packages/sdk/test/source-aggregation-provider.test.ts",
+      "name": "searches the named fields of a layer that does not list them by type"
+    }
+  },
+  {
+    "name": "One field that a server does not filter by stops every search",
+    "file": "packages/sdk/src/query/sample-fields.ts",
+    "search": "      return [];\n",
+    "replacement": "      throw error;\n",
+    "test": {
+      "file": "packages/ui/test/load-state.test.ts",
+      "name": "searches the other fields when the server refuses to filter by one that looks empty"
+    }
+  },
+  {
+    "name": "The totals of a search stay unread until the map says what it shows",
+    "file": "packages/ui/src/layer-feed.ts",
+    "search": "    if (mode !== \"all\" && !this.#fields.length) await this.#sampleFields();\n    const scope = readScope();\n",
+    "replacement": "    const scope = readScope();\n    if (mode !== \"all\" && !this.#fields.length && (scope.visibleArea || !expectsVisibleArea())) await this.#sampleFields();\n",
+    "test": {
+      "file": "packages/ui/test/load-state.test.ts",
+      "name": "counts the rows of a search that is there before the map says what it shows"
+    }
+  },
+  {
+    "name": "A search does not look at what only a later row has",
+    "file": "packages/ui/src/context.ts",
+    "search": "    if (!this.#areFieldsListed) this.#fields = inferFields([feature], this.#fields);\n",
+    "replacement": "    if (!this.#fields.length) this.#fields = inferFields(this.#allFeatures);\n",
+    "test": {
+      "file": "packages/ui/test/load-state.test.ts",
+      "name": "finds a value that only a later row has, or that is of another kind there"
+    }
   }
 ]

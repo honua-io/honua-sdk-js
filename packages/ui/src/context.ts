@@ -109,7 +109,8 @@ export class ExplorationContext implements Disposable {
   readonly #aggregation: AggregationStore;
 
   #sourceId: string | null;
-  #fields: SourceField[];
+  #fields: SourceField[] = [];
+  #areFieldsListed = false;
   #allFeatures: QueryFeature[] = [];
   #filterClauses = new Map<string, FilterClause>();
   #searchText = "";
@@ -165,7 +166,7 @@ export class ExplorationContext implements Disposable {
     ];
     this.#sourceId = options.sourceId ?? null;
     this.#allFeatures = (options.features ?? []).map(withId);
-    this.#fields = options.fields ? [...options.fields] : inferFields(this.#allFeatures);
+    this.#setFields(options.fields);
     this.#capabilities = { ...DEFAULT_CAPABILITIES, ...options.capabilities };
     this.#layers = (options.layers ?? []).map(normalizeLayerEntry);
     this.#colorField = options.colorField ?? null;
@@ -238,11 +239,16 @@ export class ExplorationContext implements Disposable {
   #applyFeatures(features: readonly QueryFeature[], fields: readonly SourceField[] | undefined, label?: string): void {
     const rows = withSelectedId(features, this.#allFeatures, this.#selectedFeatureId);
     this.#allFeatures = rows.map(withId);
-    this.#fields = fields?.length ? [...fields] : inferFields(this.#allFeatures);
+    this.#setFields(fields);
     this.#hasData = true;
     Object.assign(this.#state, { loading: false, refreshing: false, error: null });
     this.#buildCategoryColors();
     if (this.#sourceId) this.#syncPrimaryLayer(label ?? this.#sourceId);
+  }
+
+  #setFields(listed: readonly SourceField[] | undefined): void {
+    this.#areFieldsListed = !!listed?.length;
+    this.#fields = listed?.length ? [...listed] : inferFields(this.#allFeatures);
   }
 
   #useOwnProvider(): void {
@@ -268,11 +274,11 @@ export class ExplorationContext implements Disposable {
     this.#commit();
   }
 
-  #showLayer({ metadata, features, isWaiting }: FedLayer, label?: string): void {
+  #showLayer({ metadata, fields, features, isWaiting }: FedLayer, label?: string): void {
     if (metadata) this.#capabilities = { ...DEFAULT_CAPABILITIES, ...metadata.capabilities };
     const isFirst = this.#state.loading;
     this.#aggregation[0] = this.#followed.completeProvider(this.#ownProvider);
-    this.#applyFeatures(features, metadata?.fields, label);
+    this.#applyFeatures(features, fields, label);
     this.#state.refreshing = isWaiting;
     if (isFirst) this.#commit();
     else this.#commitKeepingAggregation();
@@ -322,7 +328,7 @@ export class ExplorationContext implements Disposable {
     if (!withData || this.#followed.restart(previous.#followed) || !previous.#hasData) return;
     this.setFeatures(previous.#allFeatures, {
       sourceId: previous.#sourceId ?? undefined,
-      fields: previous.#fields,
+      fields: previous.#areFieldsListed ? previous.#fields : undefined,
       capabilities: previous.#capabilities,
       colorField: previous.#colorField ?? undefined,
     });
@@ -361,7 +367,7 @@ export class ExplorationContext implements Disposable {
     this.#allFeatures = upsertBy(this.#allFeatures, (item) => getFeatureId(item) === id, feature);
     if (id && this.#selectedFeatureId === id) this.#selectedFeature = feature;
     this.captureLayerProperties(feature);
-    if (!this.#fields.length) this.#fields = inferFields(this.#allFeatures);
+    if (!this.#areFieldsListed) this.#fields = inferFields([feature], this.#fields);
     this.#hasData = true;
     this.#followed.forgetTotals();
     this.#buildCategoryColors();
@@ -517,7 +523,7 @@ export class ExplorationContext implements Disposable {
     // The server has already filtered the rows of a window.
     const features = this.readsStatistics
       ? this.#allFeatures
-      : selectFeatures(this.#allFeatures, combined, this.#searchText);
+      : selectFeatures(this.#allFeatures, combined, { text: this.#searchText, fields: this.#fields });
     return [features, combined.filter, combined.clauses, combined.geometries] as const;
   }
 

@@ -1,9 +1,9 @@
-import { type FilterExpr, evaluateFilter } from "@honua/sdk";
+import { type FilterExpr, type SourceField, evaluateFilter } from "@honua/sdk";
 import { filterFeaturesBySearch } from "@honua/sdk/cartography";
 import { geometryIntersects } from "@honua/sdk/geometry";
 import type { QueryFeature } from "@honua/sdk/query";
 import type { Geometry } from "geojson";
-import { combineFilterExprs, storedIdOf } from "./context-aggregation.js";
+import { combineFilterExprs } from "./context-aggregation.js";
 import type { FilterClause } from "./types.js";
 
 export interface CombinedClauses {
@@ -26,10 +26,10 @@ export function combineClauses(byOwner: ReadonlyMap<string, FilterClause>, exclu
 export function selectFeatures(
   features: readonly QueryFeature[],
   { filter, geometries }: CombinedClauses,
-  searchText: string,
+  search: { readonly text: string; readonly fields: readonly SourceField[] },
 ): readonly QueryFeature[] {
   const isInside = ({ geometry }: QueryFeature) =>
     Boolean(geometry) && geometries.every((area) => geometryIntersects(geometry, area));
   const matching = filter ? features.filter((feature) => evaluateFilter(feature, filter)) : features;
-  return filterFeaturesBySearch(geometries.length ? matching.filter(isInside) : matching, searchText, storedIdOf);
+  return filterFeaturesBySearch(geometries.length ? matching.filter(isInside) : matching, search.text, search.fields);
 }

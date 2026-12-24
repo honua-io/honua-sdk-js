@@ -14,6 +14,7 @@ import { queryAll } from "@honua/sdk/query";
 import type { WidgetAggregationProvider } from "@honua/ui";
 import type { BBox, Feature, Geometry, Polygon } from "geojson";
 import { describe, expect, it, vi } from "vitest";
+import { openPointLayer } from "./support/point-layer.js";
 
 type SourceProtocol = HonuaSource["protocol"];
 
@@ -593,4 +594,14 @@ it("asks the server how many values an average has", async () => {
     onStatisticField: "value",
     outStatisticFieldName: "stat_value_count",
   });
+});
+
+it.each(["lists", "does not list"])("searches the named fields of a layer that %s them by type", async (habit) => {
+  const { layer, source } = openPointLayer(300);
+  const described = await source.inspect();
+  if (habit !== "lists") vi.spyOn(source, "inspect").mockResolvedValue({ ...described, fields: [] });
+  const provider = createSourceAggregationProvider(source, { searchFields: ["name", "rank"] });
+  const expected = layer.select(({ name, rank }) => String(name).includes("7") || rank === 7).length;
+  const answer = await provider.aggregate({ kind: "count", searchText: "7" });
+  expect(answer?.value).toBe(expected);
 });

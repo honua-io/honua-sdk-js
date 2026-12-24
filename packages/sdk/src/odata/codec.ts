@@ -43,6 +43,8 @@ export function compileODataFilter(expr: FilterExpr): string {
     }
     case "like":
       return compileODataLike(expr.field, expr.value);
+    case "containsText":
+      return `contains(tolower(${expr.field}),tolower(${odataLiteral(expr.value)}))`;
     case "in":
       return `${expr.field} in (${expr.values.map(odataLiteral).join(",")})`;
     case "between":
@@ -92,7 +94,7 @@ export function rowToFeature<P extends Record<string, unknown>>(
   }
   const properties: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(row)) {
-    if (k !== foundKey && !k.startsWith("@odata.")) properties[k] = v;
+    if (k !== foundKey && !k.includes("@odata.")) properties[k] = v;
   }
   const objectId = row.ObjectId ?? row.objectId ?? row.OBJECTID;
   const compositeId = row.LayerId != null && objectId != null ? `${row.LayerId}:${objectId}` : objectId;

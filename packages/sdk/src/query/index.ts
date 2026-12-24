@@ -6,6 +6,7 @@
 export type { LoadMode, LoadedRows, QueryFeature } from "../types.js";
 export { type CollectedFeatures, queryAll } from "./collect.js";
 export { requireDrawable } from "./drawable.js";
+export { sampleFields } from "./sample-fields.js";
 export {
   type LoadOptions,
   type LoadedFeatures,

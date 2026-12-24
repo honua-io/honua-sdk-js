@@ -319,8 +319,8 @@ it("inspect() appends f=json preserving query params, maps GeoServices field typ
     ["ratio", "number"],
     ["area", "number"],
     ["tmk", "string"],
-    ["guid", "string"],
-    ["globalid", "string"],
+    ["guid", "guid"],
+    ["globalid", "guid"],
     ["updated_at", "date"],
     ["thumb", "unknown"],
   ]);

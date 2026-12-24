@@ -138,7 +138,7 @@ it("combines filters, lng/lat extent, and searchText in buildWhereClause", () =>
   );
 
   expect(clause).toBe(
-    'WHERE "island" = \'Maui\' AND "acres" >= 5 AND ("lng" >= -156.7 AND "lng" <= -155.9 AND "lat" >= 20.5 AND "lat" <= 21.1) AND (CAST("name" AS VARCHAR) ILIKE \'%O\'\'Brien%\' OR CAST("owner" AS VARCHAR) ILIKE \'%O\'\'Brien%\')',
+    'WHERE "island" = \'Maui\' AND "acres" >= 5 AND ("lng" >= -156.7 AND "lng" <= -155.9 AND "lat" >= 20.5 AND "lat" <= 21.1) AND (contains(lower(CAST("name" AS VARCHAR)), lower(\'O\'\'Brien\')) OR contains(lower(CAST("owner" AS VARCHAR)), lower(\'O\'\'Brien\')))',
   );
 });
 

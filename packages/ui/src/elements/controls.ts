@@ -1,5 +1,5 @@
 import { escapeHtml, filter } from "@honua/sdk";
-import type { FilterExpr, HonuaClient } from "@honua/sdk";
+import type { HonuaClient } from "@honua/sdk";
 import {
   type LegendModelOptions,
   type SnapshotLegend,
@@ -9,9 +9,9 @@ import {
   filterFeaturesBySearch,
   legendCategoryField,
   renderTocBodyHtml,
+  searchFilter,
 } from "@honua/sdk/cartography";
 import { isTruthyAttr, resolveBasemapStyleSpec } from "../cartography.js";
-import { storedIdOf } from "../context-aggregation.js";
 import { isReadingRows } from "../context-state.js";
 import {
   ICONS,
@@ -89,12 +89,10 @@ export class HonuaFilterBuilderElement extends HonuaBaseElement {
       const op = part("op").value;
       const raw = part("value").value.trim();
       if (!f || !raw) return;
-      const v: string | number =
-        snapshot.fields.find((x) => x.name === f)?.type === "number" && Number.isFinite(Number(raw))
-          ? Number(raw)
-          : raw;
-      const expr: FilterExpr =
-        op === "like" ? filter.like(f, `%${raw}%`) : filter[op as "eq" | "neq" | "gte" | "lte"](f, v as never);
+      const field = snapshot.fields.find((x) => x.name === f) ?? { name: f, type: "string" };
+      const v = field.type === "number" && Number.isFinite(Number(raw)) ? Number(raw) : raw;
+      const expr =
+        op === "like" ? searchFilter(raw, [field]) : filter[op as "eq" | "neq" | "gte" | "lte"](f, v as never);
       this.cx.setFilter(`${this.actorId}:${f}:${++this.#seq}`, expr, {
         ...this.ao,
         label: `${formatLabel(f)} ${op === "eq" ? "=" : op} ${raw}`,
@@ -455,8 +453,9 @@ export class HonuaSearchElement extends HonuaBaseElement {
     const g = this.#g ?? this.#cl;
     const q = v.trim();
     if (this.cx && this.canPublish("filters")) {
+      const snapshot = this.cx.getSnapshot();
       this.cx.setSearch(
-        !g || !q || filterFeaturesBySearch(this.cx.getSnapshot().allFeatures, v, storedIdOf).length ? v : "",
+        !g || !q || filterFeaturesBySearch(snapshot.allFeatures, v, snapshot.fields).length ? v : "",
         this.ao,
       );
     }

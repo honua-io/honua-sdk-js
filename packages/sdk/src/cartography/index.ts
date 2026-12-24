@@ -95,10 +95,11 @@ export {
   formatLabel,
   formatMetricValue,
   formatTick,
-  inferFields,
   interpolateFeatureTemplate,
   parseCsvList,
 } from "./format.js";
+export { inferFields } from "../infer-fields.js";
+export { searchFilter } from "../text-search.js";
 export type { MetricFormatOptions } from "./format.js";
 export {
   buildTocSections,

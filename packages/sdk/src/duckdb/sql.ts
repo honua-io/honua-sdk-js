@@ -155,6 +155,8 @@ export function compileFilterToSql(expr: FilterExpr): string {
     case "lte":
     case "like":
       return `${quoteIdent(expr.field)} ${BINARY_OPS[expr.op]} ${quoteSqlLiteral(expr.value)}`;
+    case "containsText":
+      return `contains(lower(CAST(${quoteIdent(expr.field)} AS VARCHAR)), lower(${quoteSqlLiteral(expr.value)}))`;
     case "in":
       return compileInExpr(quoteIdent(expr.field), expr.values);
     case "between":
@@ -220,8 +222,9 @@ function compileWhere(req: DuckDbWhereInput, geomConfig?: DuckDbGeometryConfig, 
   }
   const trimmedSearch = !req.ignoreFilters ? req.searchText?.trim() : undefined;
   if (trimmedSearch && geomConfig?.searchFields?.length) {
-    const pattern = quoteSqlLiteral(`%${trimmedSearch}%`);
-    const parts = geomConfig.searchFields.map((f) => `CAST(${quoteIdent(f)} AS VARCHAR) ILIKE ${pattern}`);
+    const parts = geomConfig.searchFields.map((field) =>
+      compileFilterToSql({ op: "containsText", field, value: trimmedSearch }),
+    );
     predicates.push(parts.length === 1 ? parts[0] : `(${parts.join(" OR ")})`);
   }
   return predicates.length > 0 ? `WHERE ${predicates.join(" AND ")}` : "";

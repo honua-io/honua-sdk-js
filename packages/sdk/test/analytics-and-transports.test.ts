@@ -197,7 +197,14 @@ it("compiles OData v4 LIKE predicates faithfully and queries collections", async
     expect(String(input)).toContain("%24top=10");
     return jsonRes({
       "@odata.count": 1,
-      value: [{ id: "o-1", name: "Parcel A", geometry: { type: "Point", coordinates: [-156.45, 20.82] } }],
+      value: [
+        {
+          id: "o-1",
+          name: "Parcel A",
+          "geometry@odata.type": "#Edm.GeometryPoint",
+          geometry: { type: "Point", coordinates: [-156.45, 20.82] },
+        },
+      ],
     });
   };
   const res = await queryODataCollection(
@@ -211,6 +218,7 @@ it("compiles OData v4 LIKE predicates faithfully and queries collections", async
     },
   );
   expect(res.features[0].id).toBe("o-1");
+  expect(res.features[0].properties).toEqual({ id: "o-1", name: "Parcel A" });
   expect(res.count).toBe(1);
 });
 

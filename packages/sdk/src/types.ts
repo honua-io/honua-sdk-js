@@ -111,7 +111,7 @@ export type SourceLocator =
 
 export interface SourceField {
   readonly name: string;
-  readonly type: "string" | "number" | "boolean" | "date" | "geometry" | "json" | "unknown";
+  readonly type: "string" | "number" | "boolean" | "date" | "guid" | "geometry" | "json" | "unknown";
   readonly nullable?: boolean;
   readonly alias?: string;
   /** How to show its numbers. Without a format they keep every digit. */
@@ -189,6 +189,7 @@ export type FilterExpr =
       readonly field: string;
       readonly value: FilterValue;
     }
+  | { readonly op: "containsText"; readonly field: string; readonly value: string }
   | { readonly op: "in"; readonly field: string; readonly values: readonly FilterValue[] }
   | { readonly op: "between"; readonly field: string; readonly min: number | string; readonly max: number | string }
   | { readonly op: "isNull" | "isNotNull"; readonly field: string }

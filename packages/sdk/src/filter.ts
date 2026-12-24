@@ -32,6 +32,10 @@ export const filter = {
   like(field: string, pattern: string): FilterExpr {
     return { op: "like", field, value: pattern };
   },
+  /** Match a value that has this text anywhere in it, in upper or lower case. No character is a wildcard. */
+  containsText(field: string, text: string): FilterExpr {
+    return { op: "containsText", field, value: text };
+  },
   between(field: string, min: number | string, max: number | string): FilterExpr {
     return { op: "between", field, min, max };
   },
@@ -71,6 +75,15 @@ function sqlLiteral(value: FilterValue): string {
   return `'${value.replaceAll("'", "''")}'`;
 }
 
+/** Both sides are folded by the server, so that the exact text matches whatever its rules for letters are. */
+function compileContainsText(field: string, text: string, dialect: "sql" | "cql2"): string {
+  const column = quoteField(field, dialect);
+  if (dialect === "cql2") return `CASEI(${column}) LIKE CASEI(${sqlLiteral(`%${text.replace(/[\\%_]/g, "\\$&")}%`)})`;
+  return /[\\%_]/.test(text)
+    ? `POSITION(LOWER(${sqlLiteral(text)}) IN LOWER(${column})) > 0`
+    : `LOWER(${column}) LIKE LOWER(${sqlLiteral(`%${text}%`)})`;
+}
+
 export function compileFilter(expr: FilterExpr, dialect: "sql" | "cql2" = "sql"): string {
   switch (expr.op) {
     case "eq":
@@ -91,6 +104,8 @@ export function compileFilter(expr: FilterExpr, dialect: "sql" | "cql2" = "sql")
       return `${quoteField(expr.field, dialect)} <= ${sqlLiteral(expr.value)}`;
     case "like":
       return `${quoteField(expr.field, dialect)} LIKE ${sqlLiteral(expr.value)}`;
+    case "containsText":
+      return compileContainsText(expr.field, expr.value, dialect);
     case "in":
       if (expr.values.length === 0) return "1 = 0";
       return `${quoteField(expr.field, dialect)} IN (${expr.values.map(sqlLiteral).join(", ")})`;
@@ -159,7 +174,11 @@ export function getProperty(feature: Feature<Geometry | null> | Record<string, u
 
 const isTextOrNumber = (value: unknown): boolean => typeof value === "string" || typeof value === "number";
 const isText = (value: unknown): boolean => isTextOrNumber(value) || typeof value === "boolean";
-const isSameCell = (value: unknown, wanted: unknown): boolean => comparableCell(value) === comparableCell(wanted);
+/** A server that stores a truth value as a number compares it as one. */
+const isSameCell = (value: unknown, wanted: unknown): boolean =>
+  comparableCell(typeof value === "boolean" && typeof wanted === "number" ? Number(value) : value) ===
+  comparableCell(wanted);
+const writtenText = (value: unknown): string => (typeof value === "object" ? JSON.stringify(value) : String(value));
 
 /** Order a value and a bound. The text of a number has an order with a number. */
 function filterOrder(value: unknown, bound: unknown): number {
@@ -199,6 +218,8 @@ function answerCondition(value: unknown, condition: FieldCondition): Answer {
     }
     case "like":
       return isText(value) && matchLike(String(value), String(condition.value ?? ""));
+    case "containsText":
+      return writtenText(value).toLowerCase().includes(condition.value.toLowerCase());
     case "between":
       return filterOrder(value, condition.min) >= 0 && filterOrder(value, condition.max) <= 0;
   }
