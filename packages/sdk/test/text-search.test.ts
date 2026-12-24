@@ -1,5 +1,5 @@
 import { type SourceField, evaluateFilter, filter } from "@honua/sdk";
-import { filterFeaturesBySearch, inferFields, searchFilter } from "@honua/sdk/cartography";
+import { filterFeaturesBySearch, inferFields, searchFilter, typedNumber } from "@honua/sdk/cartography";
 import { expect, it } from "vitest";
 
 const ID = "b2dda408-7670-2a47-3e4a-b72b421d56f0";
@@ -21,7 +21,7 @@ it.each([
   ["mill", nameHas("mill")],
   [" 5 ", filter.or(nameHas("5"), filter.eq("rank", 5))],
   ["-2.5", filter.or(nameHas("-2.5"), filter.eq("rank", -2.5))],
-  ["12345678901234567890", nameHas("12345678901234567890")],
+  ["9007199254740991", filter.or(nameHas("9007199254740991"), filter.eq("rank", 9007199254740991))],
   ["1e3", nameHas("1e3")],
   ["True", filter.or(nameHas("True"), filter.eq("isOpen", true))],
   ["2024-02", filter.or(nameHas("2024-02"), observedFrom("2024-02-01", "2024-03-01"))],
@@ -33,6 +33,21 @@ it.each([
   [ID.toUpperCase(), filter.or(nameHas(ID.toUpperCase()), filter.in("key", [ID, ID.toUpperCase()]))],
 ])("searches every field for %s with a condition that fits its type", (text, expected) => {
   expect(searchFilter(text, FIELDS)).toEqual(expected);
+});
+
+it("keeps every digit of a long whole number", () => {
+  const long = "9007199254740993";
+  expect(searchFilter(long, FIELDS)).toEqual(filter.or(nameHas(long), filter.in("rank", [long])));
+  expect(["-9007199254740993", "9007199254740991", "0.5", "1e3", "x", "", "0x10", "1e999"].map(typedNumber)).toEqual([
+    "-9007199254740993",
+    9007199254740991,
+    0.5,
+    1000,
+    null,
+    null,
+    null,
+    null,
+  ]);
 });
 
 it("takes a field of an unknown type for text when there is no other", () => {

@@ -42,6 +42,7 @@ const SEARCHES: readonly [LayerName, string, number?][] = [
   ["points_900", "7"],
   ["points_900", "2026-01-02"],
   ["points_900", "no such place", 0],
+  ["points_900", "9007199254740993", 0],
   ["editable", "Editable 1"],
   ["editable", "tags"],
   ["editable", "50%_OFF", 1],

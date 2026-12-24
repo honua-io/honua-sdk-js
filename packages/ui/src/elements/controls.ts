@@ -7,6 +7,7 @@ import {
   legendCategoryField,
   renderTocBodyHtml,
   searchFilter,
+  typedNumber,
 } from "@honua/sdk/cartography";
 import type { SnapshotLegend, SnapshotLegendItem } from "@honua/sdk/map-snapshot";
 import { isTruthyAttr, resolveBasemapStyleSpec } from "../cartography.js";
@@ -88,10 +89,7 @@ export class HonuaFilterBuilderElement extends HonuaBaseElement {
       const raw = part("value").value.trim();
       if (!f || !raw) return;
       const field = snapshot.fields.find((x) => x.name === f) ?? { name: f, type: "string" };
-      const n = Number(raw);
-      // A number cannot hold the digits of a long id, and the text can.
-      const isHeld = Number.isSafeInteger(n) || (Number.isFinite(n) && !Number.isInteger(n));
-      const v = field.type === "number" && isHeld ? n : raw;
+      const v = field.type === "number" ? (typedNumber(raw) ?? raw) : raw;
       const expr =
         op === "like" ? searchFilter(raw, [field]) : filter[op as "eq" | "neq" | "gte" | "lte"](f, v as never);
       this.cx.setFilter(`${this.actorId}:${f}:${++this.#seq}`, expr, {

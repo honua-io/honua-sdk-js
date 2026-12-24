@@ -247,6 +247,7 @@
     "storedValueFilter": "6c558652a08cc1d727330479184270281b56fed3f8607605ba2ffd36ab832f95",
     "summarizeGroups": "e0b2509b3342992691a643921c95dcb8f2f22e9e1caecd915a7e0b5489c6d049",
     "syncOverlayAndPrimaryOrder": "6d8fdb7f3e76195bb2b27d5492eefa978888cf0c99ba34ef0318dd1e071c2c31",
+    "typedNumber": "e6d94dec84d27b73cc2862ad47e5f0e3f1a429533fdf609c42f136ca47bf4dc7",
     "unusedColors": "800c423361269bee335afaecfa4acf41bc0e76213ed0fef390aa3b2a3691fe13"
   },
   "@honua/sdk/map-snapshot": {

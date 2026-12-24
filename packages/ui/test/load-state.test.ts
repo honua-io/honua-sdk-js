@@ -581,12 +581,35 @@ it("finds a value that only a later row has, or that is of another kind there", 
   expect(idsWith("12")).toEqual(["a", "b"]);
 });
 
-it("filters by a whole number that is too long for a number, digit by digit", async () => {
-  const { context } = show('<honua-filter-builder fields="code"></honua-filter-builder>');
+/** Show a control beside three rows whose codes a number cannot tell apart. */
+async function showLongCodes(html: string) {
+  const { context } = show(html);
   const row = (id: string) => ({ type: "Feature" as const, id, geometry: null, properties: { code: id } });
-  const rows = [row("9007199254740993"), row("9007199254740992")];
+  const rows = ["9007199254740992", "9007199254740993", "9007199254740994"].map(row);
   context.setFeatures(rows, { fields: [{ name: "code", type: "number" }] });
   await settle();
+  return context;
+}
+
+it.each([
+  ["=9007199254740993", ["9007199254740993"]],
+  ["9007199254740993", ["9007199254740993"]],
+  [">9007199254740993", ["9007199254740994"]],
+  ["<=9007199254740993", ["9007199254740992", "9007199254740993"]],
+])(
+  "compares a table column with a whole number that is too long for a number, digit by digit: %s",
+  async (typed, ids) => {
+    const context = await showLongCodes("<honua-feature-table filterable></honua-feature-table>");
+    document.querySelector<HTMLSelectElement>("honua-feature-table select")!.value = "code";
+    const box = document.querySelector<HTMLInputElement>("honua-feature-table input")!;
+    box.value = typed;
+    box.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(context.getSnapshot().features.map(({ id }) => id)).toEqual(ids);
+  },
+);
+
+it("filters by a whole number that is too long for a number, digit by digit", async () => {
+  const context = await showLongCodes('<honua-filter-builder fields="code"></honua-filter-builder>');
   const part = (name: string) => document.querySelector<HTMLInputElement>(`[data-fb-${name}]`)!;
   part("field").value = "code";
   part("op").value = "eq";

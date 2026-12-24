@@ -3,8 +3,15 @@ import type { FilterExpr, SourceField } from "./types.js";
 
 const UUID = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
 export const isUuid = (text: string): boolean => UUID.test(text);
-const NUMBER = /^-?\d{1,15}(?:\.\d{1,9})?$/;
+const NUMBER = /^-?\d*\.?\d+(?:e[+-]?\d+)?$/i;
 const YEAR_MONTH_OR_DAY = /^([12]\d{3})(?:-(0[1-9]|1[0-2])(?:-(0[1-9]|[12]\d|3[01]))?)?$/;
+
+/** The value that a typed number has in a filter, or null when it is none. A long whole number stays text, digit by digit. */
+export function typedNumber(text: string): number | string | null {
+  const value = Number(text);
+  if (!NUMBER.test(text) || !Number.isFinite(value)) return null;
+  return Number.isInteger(value) && !Number.isSafeInteger(value) ? text : value;
+}
 
 /** The rows whose date is in the year, the month or the day that a text names. */
 function inPeriod(field: string, text: string): FilterExpr | null {
@@ -21,7 +28,11 @@ function inPeriod(field: string, text: string): FilterExpr | null {
 
 function matchField({ name, type }: SourceField, text: string): FilterExpr | null {
   if (type === "string") return filter.containsText(name, text);
-  if (type === "number") return NUMBER.test(text) ? filter.eq(name, Number(text)) : null;
+  if (type === "number") {
+    const value = /e/i.test(text) ? null : typedNumber(text);
+    // GeoServices REST takes a text after OR and an equals sign for an attack.
+    return typeof value === "string" ? filter.in(name, [value]) : value === null ? null : filter.eq(name, value);
+  }
   if (type === "boolean") return /^(?:true|false)$/i.test(text) ? filter.eq(name, /^t/i.test(text)) : null;
   if (type === "guid") return isUuid(text) ? filter.in(name, [text.toLowerCase(), text.toUpperCase()]) : null;
   return type === "date" ? inPeriod(name, text) : null;

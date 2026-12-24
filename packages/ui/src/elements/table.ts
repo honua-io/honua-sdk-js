@@ -1,6 +1,6 @@
 import { escapeHtml, filter } from "@honua/sdk";
 import type { FilterExpr, SourceField } from "@honua/sdk";
-import { inferFields, searchFilter } from "@honua/sdk/cartography";
+import { inferFields, searchFilter, typedNumber } from "@honua/sdk/cartography";
 import type { QueryFeature } from "@honua/sdk/query";
 import { isTruthyAttr } from "../cartography.js";
 import { getFeatureId } from "../context.js";
@@ -45,8 +45,9 @@ const COMPARISONS = { "=": "eq", "<": "lt", "<=": "lte", ">": "gt", ">=": "gte" 
 function buildTableFilterExpr(query: string, column: string, fields: readonly SourceField[]): FilterExpr | null {
   const [, sign = "", text = ""] = /^\s*([<>]=?|=)\s*(-?\d.*?)\s*$/.exec(query) ?? [];
   const isNumber = fields.some(({ name, type }) => name === column && type === "number");
-  if (!column || !sign || (isNumber && Number.isNaN(Number(text)))) return searchFilter(query, fields);
-  return filter[COMPARISONS[sign as keyof typeof COMPARISONS]](column, isNumber ? Number(text) : text);
+  const value = isNumber ? typedNumber(text) : text;
+  if (!column || !sign || value === null) return searchFilter(query, fields);
+  return filter[COMPARISONS[sign as keyof typeof COMPARISONS]](column, value);
 }
 
 function sortRows(rows: readonly QueryFeature[], field: string | null, dir: "asc" | "desc"): readonly QueryFeature[] {

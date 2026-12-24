@@ -1532,8 +1532,8 @@
   {
     "name": "A table compares a text column with a number",
     "file": "packages/ui/src/elements/table.ts",
-    "search": "(column, isNumber ? Number(text) : text);",
-    "replacement": "(column, Number(text));",
+    "search": "const value = isNumber ? typedNumber(text) : text;",
+    "replacement": "const value = typedNumber(text);",
     "test": {
       "file": "packages/ui/test/browser/widget-filters.browser.ts",
       "name": "filters a table by a comparison with the code that the user types"
@@ -2232,11 +2232,31 @@
   {
     "name": "The filter builder rounds a long whole number",
     "file": "packages/ui/src/elements/controls.ts",
-    "search": "field.type === \"number\" && isHeld ? n : raw",
-    "replacement": "field.type === \"number\" && Number.isFinite(n) ? n : raw",
+    "search": "(typedNumber(raw) ?? raw)",
+    "replacement": "Number(raw)",
     "test": {
       "file": "packages/ui/test/load-state.test.ts",
       "name": "filters by a whole number that is too long for a number, digit by digit"
+    }
+  },
+  {
+    "name": "A comparison in a table rounds a long whole number",
+    "file": "packages/ui/src/elements/table.ts",
+    "search": "isNumber ? typedNumber(text) : text",
+    "replacement": "isNumber ? Number(text) : text",
+    "test": {
+      "file": "packages/ui/test/load-state.test.ts",
+      "name": "compares a table column with a whole number that is too long for a number, digit by digit"
+    }
+  },
+  {
+    "name": "A search rounds a long whole number",
+    "file": "packages/sdk/src/text-search.ts",
+    "search": "!Number.isSafeInteger(value) ? text : value",
+    "replacement": "!Number.isSafeInteger(value) ? value : value",
+    "test": {
+      "file": "packages/sdk/test/text-search.test.ts",
+      "name": "keeps every digit of a long whole number"
     }
   }
 ]
