@@ -124,7 +124,7 @@ function greyPainter([band]: readonly RasterValueArray[], isInverted: boolean, o
   return (pixel) => {
     const value = band[pixel];
     if (isNodataValue(value, nodata)) return;
-    const position = max > min ? Math.max(0, Math.min(1, (value - min) / (max - min))) : 0.5;
+    const position = max > min ? Math.max(0, Math.min(1, (value - min) / (max - min))) : 0.5 + Math.sign(value - min) / 2;
     const index = Math.round((isReversed ? 1 - position : position) * 255) * 3;
     return [lut[index], lut[index + 1], lut[index + 2]];
   };
