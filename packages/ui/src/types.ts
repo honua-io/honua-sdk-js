@@ -7,6 +7,7 @@ import type {
   InteractionRule,
   StoredValue,
 } from "@honua/sdk/cartography";
+import { DEFAULT_CATEGORICAL_PALETTE } from "@honua/sdk/cartography";
 import type { LoadMode, LoadedRows, QueryFeature } from "@honua/sdk/query";
 import type { BBox, Geometry } from "geojson";
 
@@ -103,9 +104,9 @@ export interface ExplorationSnapshot {
   readonly camera: CameraState | null;
   readonly visualization: VisualizationPreset | null;
   readonly basemap: string;
-  readonly swipe: SwipeState | null;
   /** False until an attribute, a link or the user has named a basemap. A map without one follows the theme. */
   readonly hasChosenBasemap: boolean;
+  readonly swipe: SwipeState | null;
   readonly story: StoryState | null;
   readonly layers: readonly LayerEntry[];
   readonly capabilities: SourceCapabilities;
@@ -203,12 +204,4 @@ export const DEFAULT_CAPABILITIES: SourceCapabilities = {
   rasterTiles: false,
 };
 
-export const DEFAULT_CATEGORY_PALETTE: readonly string[] = [
-  "#0072b2",
-  "#e69f00",
-  "#009e73",
-  "#cc79a7",
-  "#d55e00",
-  "#56b4e9",
-  "#8c6d1f",
-];
+export const DEFAULT_CATEGORY_PALETTE = DEFAULT_CATEGORICAL_PALETTE;

@@ -486,6 +486,7 @@ export type VisualizationPreset =
       readonly fallbackColor?: string;
       readonly unit?: string;
       readonly opacity?: number;
+      /** The largest categories have a color of their own, as far as the palette goes. The others share `otherColor`. */
     }
   | {
       readonly kind: "proportional-symbol";

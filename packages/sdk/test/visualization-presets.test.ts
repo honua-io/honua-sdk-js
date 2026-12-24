@@ -180,7 +180,7 @@ describe("@honua/sdk cartographic visualization presets", () => {
     expect(resolvePalette("blue-neutral-rust")).toEqual(HONUA_PALETTES["blue-neutral-rust"]);
     expect(resolvePalette("teal-gold")).toEqual(HONUA_PALETTES["teal-gold"]);
     expect(resolvePalette("viridis")).toEqual(HONUA_PALETTES.viridis);
-    expect(resolvePalette("okabe-ito")).toHaveLength(7);
+    expect(new Set(resolvePalette("okabe-ito")).size).toBe(9);
 
     // Choropleth auto-computes breaks when omitted and handles missing/null values with neutral nullColor
     const choroplethLayers = buildVisualizationPreset("parcels", {
@@ -237,7 +237,7 @@ describe("@honua/sdk cartographic visualization presets", () => {
   it("caps categorical hues at 9 by default (preserving 3x3 bivariate) with neutral Other overflow, explicit nullColor, and building-safe label sandwiching", async () => {
     const elevenCategories: Record<string, string> = {};
     for (let i = 1; i <= 11; i += 1) {
-      elevenCategories[`Cat-${i}`] = HONUA_PALETTES["okabe-ito"][(i - 1) % 7];
+      elevenCategories[`Cat-${i}`] = HONUA_PALETTES["okabe-ito"][(i - 1) % 9];
     }
     const catLayers = buildVisualizationPreset("zones", {
       kind: "categorical",

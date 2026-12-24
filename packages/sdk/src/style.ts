@@ -5,7 +5,7 @@ import type { ClassificationMethod, VisualizationPreset } from "./types.js";
  * - Sequential: `blues`, `yl-or-rd`, `teal-gold`, `viridis`, `plasma`, `cyan-glow`,
  *   `ink-vermilion`, `parchment-ochre`, `marine-phosphor`, `alpine-slate`
  * - Diverging: `blue-neutral-rust` (colorblind-safe blue -> neutral -> rust)
- * - Qualitative: `okabe-ito` (<= 9 distinct classes by default so 3x3 bivariate matrices fit cleanly)
+ * - Qualitative: `okabe-ito`, with a color for each of the 9 categories that a map shows by default
  */
 export const HONUA_PALETTES = {
   blues: ["#b8d8eb", "#74b3d8", "#3587be", "#125c96", "#083661"],
@@ -19,7 +19,7 @@ export const HONUA_PALETTES = {
   "marine-phosphor": ["#0d2638", "#134e6f", "#1b8a8f", "#45c4a8", "#c2f5d8"],
   "alpine-slate": ["#e2e8ec", "#b4c3ce", "#768d9e", "#445a6b", "#1e2c38"],
   "blue-neutral-rust": ["#1f5a8a", "#6ba3c9", "#e2e5e9", "#d98254", "#a63a1e"],
-  "okabe-ito": ["#0072b2", "#e69f00", "#009e73", "#cc79a7", "#d55e00", "#56b4e9", "#8c6d1f"],
+  "okabe-ito": ["#0072b2", "#e69f00", "#009e73", "#cc79a7", "#d55e00", "#56b4e9", "#8c6d1f", "#9966ff", "#882255"],
 } as const satisfies Record<string, readonly string[]>;
 
 export type HonuaPaletteName = keyof typeof HONUA_PALETTES;
@@ -242,6 +242,12 @@ export function resolveBasemapStyle(
     return BASEMAP_URLS[key];
   }
   return basemap;
+}
+
+/** The colors of a palette that no category has yet. */
+export function unusedColors(palette: readonly string[], given: readonly (string | undefined)[]): string[] {
+  const taken = new Set(given.map((color) => color?.toLowerCase()));
+  return palette.filter((color) => !taken.has(color.toLowerCase()));
 }
 
 export function samplePalette(palette: readonly string[], count: number): readonly string[] {
@@ -511,9 +517,12 @@ function buildCategoryColorExpr(
   const palette = resolvePalette(opts.palette, "okabe-ito");
   const maxCats = Math.max(1, opts.maxCategories ?? MAX_QUALITATIVE_CATEGORIES);
   const fallback = opts.fallbackColor ?? DEFAULT_OTHER_COLOR;
-  const capped = (opts.categories ? Object.entries(opts.categories) : [])
-    .slice(0, maxCats)
-    .map(([k, v], idx) => [k, v || palette[idx % palette.length]]);
+  const listed = Object.entries(opts.categories ?? {}).slice(0, maxCats);
+  const unused = unusedColors(
+    palette,
+    listed.map(([, color]) => color),
+  );
+  const capped = listed.map(([k, v]) => [k, v || (unused.shift() ?? fallback)]);
   const matchExpr: unknown =
     capped.length > 0 ? ["match", ["to-string", ["get", field]], ...capped.flat(), fallback] : fallback;
   return [

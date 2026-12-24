@@ -632,8 +632,8 @@
   {
     "name": "Only one text of an instant has a color",
     "file": "packages/sdk/src/cartography/color.ts",
-    "search": "for (const value of group.storedValues) colorMap[`${value}`] = color;",
-    "replacement": "colorMap[key] = color;",
+    "search": "for (const value of storedValues) colorMap[`${value}`] = color;",
+    "replacement": "colorMap[`${storedValues[0]}`] = color;",
     "test": {
       "file": "packages/sdk/test/stored-values.test.ts",
       "name": "gives every text of one instant the color of its legend entry"
@@ -1167,6 +1167,36 @@
     "test": {
       "file": "packages/ui/test/browser/basemap-choice.browser.ts",
       "name": "opens a shared link with the basemap that was chosen"
+    }
+  },
+  {
+    "name": "The default palette has fewer colors than categories",
+    "file": "packages/sdk/src/style.ts",
+    "search": "\"#8c6d1f\", \"#9966ff\", \"#882255\"]",
+    "replacement": "\"#8c6d1f\"]",
+    "test": {
+      "file": "packages/ui/test/browser/map-classes.browser.ts",
+      "name": "categories have the same color on the map, in the legend and in the chart, and each its own"
+    }
+  },
+  {
+    "name": "A mounted map gives a color of the palette to a second category",
+    "file": "packages/sdk/src/mount.ts",
+    "search": "Math.min(maxCategories, pal.length));\n    const departed = isFull ? listed.find((name) => !counts.has(name)) : undefined;\n    if (isFull && departed === undefined) break;\n    const color = departed === undefined ? pal[listed.length]",
+    "replacement": "maxCategories);\n    const departed = isFull ? listed.find((name) => !counts.has(name)) : undefined;\n    if (isFull && departed === undefined) break;\n    const color = departed === undefined ? pal[listed.length % pal.length]",
+    "test": {
+      "file": "packages/ui/test/browser/map-classes.browser.ts",
+      "name": "categories share the color of the others when the palette has no more"
+    }
+  },
+  {
+    "name": "A dashboard gives a color that the page chose to a second category",
+    "file": "packages/ui/src/context.ts",
+    "search": "unusedColors(colors, Object.values(known))[0]",
+    "replacement": "unusedColors(colors, [])[Object.keys(known).length]",
+    "test": {
+      "file": "packages/ui/test/browser/map-classes.browser.ts",
+      "name": "categories have the same colors in every widget with one color that is in the palette"
     }
   }
 ]

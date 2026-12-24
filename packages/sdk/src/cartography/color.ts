@@ -12,6 +12,7 @@ import {
   resolveMutedBasemapPalette,
   resolvePalette,
   samplePalette,
+  unusedColors,
 } from "../style.js";
 import type { QueryFeature, VisualizationPreset } from "../types.js";
 import { type StoredValue, type StoredValueGroup, isUnknownGroup, summarizeGroups } from "./stored-values.js";
@@ -277,15 +278,18 @@ export function groupCategoriesWithOverflow(
   const isKnown = (group: CategoryCount) => !isUnknownGroup(group);
   const listed = [...listCategories(Object.keys(explicitCategories), layer.filter(isKnown), scope.filter(isKnown))];
   const colorMap: Record<string, string> = {};
-  const primaryEntries = listed.slice(0, maxCats).map(([key, group], i) => {
+  const givenColors = listed.slice(0, maxCats).map(([key]) => {
     const fallback = fallbackColors?.[key];
-    const own = fallback && fallback !== otherColor ? fallback : palette[i % palette.length];
-    const color = explicitCategories[key] || own;
-    for (const value of group.storedValues) colorMap[`${value}`] = color;
-    return { ...group, color };
+    return explicitCategories[key] || (fallback === otherColor ? undefined : fallback);
   });
-  const others = listed.slice(maxCats);
-  const otherCategories = others.map(([, group]) => group);
+  const unused = unusedColors(palette, givenColors);
+  const colored = listed.map(([, group], i) => ({
+    ...group,
+    color: i < maxCats ? givenColors[i] || unused.shift() : undefined,
+  }));
+  const primaryEntries = colored.filter((entry): entry is CategoryCount & { color: string } => Boolean(entry.color));
+  for (const { storedValues, color } of primaryEntries) for (const value of storedValues) colorMap[`${value}`] = color;
+  const otherCategories = colored.filter(({ color }) => !color).map(({ color: _none, ...group }) => group);
   for (const value of otherCategories.flatMap(({ storedValues }) => storedValues)) colorMap[`${value}`] = otherColor;
   const otherCount = otherCategories.reduce((sum, { count }) => sum + count, 0);
   const unknown = scope.find(isUnknownGroup);

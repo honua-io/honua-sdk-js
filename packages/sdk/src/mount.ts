@@ -122,10 +122,10 @@ function buildTopCategories(
   for (const [category] of sorted) {
     if (Object.hasOwn(categories, category)) continue;
     const listed = Object.keys(categories);
-    const isFull = listed.length >= Math.max(1, maxCategories);
+    const isFull = listed.length >= Math.max(1, Math.min(maxCategories, pal.length));
     const departed = isFull ? listed.find((name) => !counts.has(name)) : undefined;
     if (isFull && departed === undefined) break;
-    const color = departed === undefined ? pal[listed.length % pal.length] : categories[departed];
+    const color = departed === undefined ? pal[listed.length] : categories[departed];
     if (departed !== undefined) delete categories[departed];
     categories[category] = color;
   }
