@@ -51,14 +51,17 @@ export function createGrpcSource<P extends Record<string, unknown>>(
     id,
     protocol,
     url,
-    async inspect() {
+    async inspect(opts) {
+      const { sendsChanges } = await import("../server-description.js");
+      const access = { transport, headers: options.headers };
+      const stream = opts?.stream !== false && (await sendsChanges(layer.baseUrl, access, opts));
       return {
         id,
         protocol,
         url,
         crs: "OGC:CRS84",
         fields: [],
-        capabilities: { ...DEFAULT_CAPS, edit: false },
+        capabilities: { ...DEFAULT_CAPS, edit: false, stream },
       };
     },
     ...grpcReads<P>(ctx),

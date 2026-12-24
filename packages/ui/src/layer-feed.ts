@@ -190,7 +190,7 @@ export class LayerFeed {
 
   /** A Layer can be read without its description, for example when only its rows are public. */
   async #describe(): Promise<SourceMetadata | null> {
-    this.#described ??= this.#source.inspect({ signal: this.#signal }).catch(() => null);
+    this.#described ??= this.#source.inspect({ signal: this.#signal, stream: false }).catch(() => null);
     this.#metadata = await this.#described;
     return this.#metadata;
   }

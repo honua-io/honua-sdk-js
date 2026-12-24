@@ -411,11 +411,19 @@ export interface HonuaStream<P extends Record<string, unknown> = Record<string, 
   close(): Promise<void>;
 }
 
+export interface InspectOptions {
+  /** Ask the server again for what is already known. */
+  readonly refresh?: boolean;
+  /** `false` does not ask the server whether it sends changes, and `capabilities.stream` is then `false`. */
+  readonly stream?: boolean;
+  readonly signal?: AbortSignal;
+}
+
 export interface HonuaSource<P extends Record<string, unknown> = Record<string, unknown>> {
   readonly id: string;
   readonly protocol: SourceProtocol;
   readonly url?: string;
-  inspect(options?: { readonly refresh?: boolean; readonly signal?: AbortSignal }): Promise<SourceMetadata>;
+  inspect(options?: InspectOptions): Promise<SourceMetadata>;
   query(query?: HonuaQuery, options?: { readonly signal?: AbortSignal }): Promise<QueryResult<P>>;
   /** The exact number of matching rows. The rows are read only where the server does not say. */
   count(

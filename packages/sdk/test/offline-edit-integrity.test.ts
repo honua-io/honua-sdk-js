@@ -29,8 +29,10 @@ it("rejects conflicting update identifiers before any memory mutation or GeoServ
 });
 
 it("checks a custom ID field from metadata or explicit options and preserves unrelated attributes", async () => {
+  let edits = 0;
   const fetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
     if (!init?.body) return Response.json({ objectIdField: "RowKey" });
+    edits += 1;
     const form = new URLSearchParams(String(init.body));
     expect(JSON.parse(form.get("updates")!)).toEqual([{ attributes: { id: "label", RowKey: 7 } }]);
     return Response.json({ updateResults: [{ objectId: 7, success: true }] });
@@ -43,7 +45,7 @@ it("checks a custom ID field from metadata or explicit options and preserves unr
     await expect(source.applyEdits({ updates: [feature(7, { ROWKEY: 42 })] })).rejects.toThrow("object ID");
     await source.applyEdits({ updates: [feature(7, { id: "label" })] });
   }
-  expect(fetch).toHaveBeenCalledTimes(3);
+  expect(edits).toBe(2);
 });
 
 it("checks attribute-only update receipts against the configured object ID field", async () => {

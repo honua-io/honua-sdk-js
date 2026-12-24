@@ -1,4 +1,4 @@
-import type { BBox, FeatureCollection, Geometry } from "geojson";
+import type { FeatureCollection, Geometry } from "geojson";
 import { cellValue, cellValues } from "./cell-value.js";
 import { CRS84 } from "./crs.js";
 import { HonuaValidationError } from "./errors.js";
@@ -14,12 +14,12 @@ import type {
   QueryFeature,
   SourceCapabilities,
   SourceField,
-  SourceMetadata,
   SourceProtocol,
 } from "./types.js";
 
 import { parseFeatureJson } from "./feature-json.js";
 import { createGrpcSource } from "./grpc-web/source.js";
+import { inferFields } from "./infer-fields.js";
 import { layerDescription } from "./layer-description.js";
 import { layerAddress } from "./layer.js";
 import { loadOnce } from "./page-tracker.js";
@@ -29,19 +29,6 @@ import { type RequestContext, isExceptionReport, readReply, rejectFailure } from
 import { DEFAULT_CAPS, remoteCapabilities, requireCap } from "./source-capabilities.js";
 
 const isStr = (v: unknown): v is string => typeof v === "string";
-const isObj = (v: unknown): v is Record<string, unknown> => Boolean(v && typeof v === "object");
-
-function inferFields(features: readonly QueryFeature[]): SourceField[] {
-  const seen = new Map<string, SourceField["type"]>();
-  for (const f of features.slice(0, 20)) {
-    for (const [k, v] of Object.entries(f.properties ?? {})) {
-      if (seen.has(k) || v == null) continue;
-      const t = typeof v;
-      seen.set(k, t === "number" || t === "boolean" || t === "string" ? t : "json");
-    }
-  }
-  return Array.from(seen, ([name, type]) => ({ name, type }));
-}
 
 function resolveUpdateIds<P extends Record<string, unknown>>(
   edits: FeatureEdits<P>,
@@ -199,36 +186,6 @@ export function createMemorySource<P extends Props = Props>(
   };
 }
 
-function withParams(rawUrl: string, params: Record<string, string>): string {
-  const parsed = new URL(rawUrl);
-  for (const [k, v] of Object.entries(params)) parsed.searchParams.set(k, v);
-  return parsed.toString();
-}
-
-function parseExtentMetadata(raw: unknown): { readonly bbox?: BBox; readonly crs?: string } {
-  if (!isObj(raw)) return {};
-  const [bounds] = isObj(raw.spatial) && Array.isArray(raw.spatial.bbox) ? raw.spatial.bbox : [];
-  if (Array.isArray(bounds) && bounds.every(Number.isFinite)) {
-    if (bounds.length === 4) return { bbox: bounds as BBox };
-    if (bounds.length === 6) return { bbox: [bounds[0], bounds[1], bounds[3], bounds[4]] };
-  }
-  const coords = [raw.xmin, raw.ymin, raw.xmax, raw.ymax];
-  if (!coords.every(Number.isFinite)) return {};
-  const sr = raw.spatialReference as { latestWkid?: unknown; wkid?: unknown } | undefined;
-  const w = Number(sr?.latestWkid ?? sr?.wkid);
-  if (!Number.isInteger(w) || w <= 0 || w === 4326 || w === 4269) return { bbox: coords as BBox };
-  if (w === 3857 || w === 102100 || w === 102113) {
-    const deg = 180 / Math.PI;
-    return {
-      bbox: (coords as number[]).map((v, i) => {
-        const r = v / 6378137;
-        return (i % 2 ? Math.atan(Math.sinh(r)) : r) * deg;
-      }) as BBox,
-    };
-  }
-  return { bbox: coords as BBox, crs: `EPSG:${w}` };
-}
-
 function resolveWfsTypeName(resolvedUrl: string, id: string, explicit?: string): string {
   if (explicit) return explicit;
   try {
@@ -318,52 +275,6 @@ function remoteContext(url: string, transport: HttpTransport, options: RemoteOpt
 
 type RemoteContext = ReturnType<typeof remoteContext>;
 
-async function remoteFields(fields: unknown): Promise<SourceField[]> {
-  if (!Array.isArray(fields)) return [];
-  const { mapFieldType } = await import("./protocols.js");
-  return (fields as Array<{ name?: string; type?: string; alias?: string; nullable?: boolean }>).flatMap((f) =>
-    isStr(f?.name) ? [{ name: f.name, type: mapFieldType(f.type), alias: f.alias, nullable: f.nullable }] : [],
-  );
-}
-
-function remoteInspection<P extends Props>(
-  ctx: RemoteContext,
-  query: HonuaSource<P>["query"],
-): HonuaSource<P>["inspect"] {
-  const { base, id, protocol, caps, getJson, isGs } = ctx;
-  const baseMeta = { id, protocol, url: base, crs: CRS84, capabilities: caps };
-  let cachedMetadata: SourceMetadata | undefined;
-  return async (opts) => {
-    if (!opts?.refresh && cachedMetadata) return cachedMetadata;
-    if (protocol === "odata") {
-      // An entity set is a data endpoint. Honua Features requires a LayerId filter.
-      cachedMetadata = { ...baseMeta, name: id, fields: [] };
-    } else if (protocol === "geojson") {
-      const { features } = await query({}, { signal: opts?.signal });
-      cachedMetadata = {
-        ...baseMeta,
-        bbox: computeFeaturesBBox(features) ?? undefined,
-        featureCount: features.length,
-        fields: inferFields(features),
-      };
-    } else {
-      const { payload: p } = await getJson(isGs ? withParams(base, { f: "json" }) : base, opts?.signal);
-      const extMeta = parseExtentMetadata(p.extent);
-      const hasBBox = Array.isArray(p.bbox) && p.bbox.length === 4;
-      const fields = await remoteFields(p.fields);
-      cachedMetadata = {
-        ...baseMeta,
-        capabilities: ctx.capabilities.inspect(p.capabilities),
-        name: isStr(p.name) ? p.name : isStr(p.title) ? p.title : id,
-        crs: isStr(p.crs) ? p.crs : (!hasBBox && extMeta.crs) || CRS84,
-        bbox: hasBBox ? (p.bbox as unknown as BBox) : extMeta.bbox,
-        fields,
-      };
-    }
-    return cachedMetadata;
-  };
-}
-
 function remoteReads<P extends Props>(ctx: RemoteContext): Pick<HonuaSource<P>, "query" | "count" | "extent"> {
   const { base, id, protocol, getJson } = ctx;
   return {
@@ -400,12 +311,16 @@ export function createRemoteFeatureSource<P extends Props = Props>(
   const ctx = remoteContext(url, transport, options);
   const { id, protocol, base } = ctx;
   const reads = remoteReads<P>(ctx);
+  const inspection = loadOnce(async () => {
+    const { remoteInspection } = await import("./remote-inspection.js");
+    return remoteInspection({ ...ctx, query: reads.query, transport, headers: options.headers });
+  });
   const source: HonuaSource<P> = {
     id,
     protocol,
     url: base,
     ...reads,
-    inspect: remoteInspection(ctx, reads.query),
+    inspect: async (opts) => (await inspection())(opts),
     stream(streamOpts) {
       requireCap("stream", ctx);
       return createLayerStream<P>({ id, url: base, headers: options.headers }, transport, streamOpts);
@@ -426,5 +341,9 @@ export function createRemoteFeatureSource<P extends Props = Props>(
       });
     },
   };
-  return withSourceAccess(source, { transport, headers: options.headers, objectIdField: ctx.field });
+  return withSourceAccess(source, {
+    transport,
+    headers: options.headers,
+    objectIdField: ctx.field,
+  });
 }
