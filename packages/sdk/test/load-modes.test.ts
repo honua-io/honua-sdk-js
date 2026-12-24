@@ -63,10 +63,14 @@ it("reads only the visible area when it reaches over the edge of the world", asy
   expect(boxOf(rowRequests(layer)[0])).toMatchObject({ xmin: 170, xmax: -160, ymin: -40, ymax: -39 });
 });
 
+const WHOLE_WORLD: BBox = [-180, -90, 180, 90];
+
 it.each<[string, BBox, BBox, object | null]>([
   ["over 180 degrees on both", [170, -40, -160, -30], [175, -40, 200, -30], { xmin: 175, xmax: -160 }],
   ["on the other side of 180 degrees", [-180, -40, -160, -30], [170, -40, 190, -30], { xmin: -180, xmax: -170 }],
   ["from both ends of the view", [160, -40, -170, -30], [-190, -40, 165, -30], { xmin: 160, xmax: -170 }],
+  ["around the whole world", [-675, -85, 675, 85], WHOLE_WORLD, { xmin: -180, xmax: 180, ymin: -85, ymax: 85 }],
+  ["that is the whole world", WHOLE_WORLD, [170, -40, 190, -30], { xmin: 170, xmax: -170 }],
   ["nowhere", [170, -40, -160, -30], [0, -40, 10, -30], null],
 ])("reads where the visible area meets the area of the query %s", async (_name, own, visibleArea, box) => {
   const { layer, source } = openPointLayer(25_001);

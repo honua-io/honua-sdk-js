@@ -1,4 +1,4 @@
-import type { BBox, Geometry, MultiLineString, MultiPolygon } from "geojson";
+import type { BBox, Geometry, GeometryCollection } from "geojson";
 import { flatBBox, reachesOver180, turnGeometry } from "../bbox-geometry.js";
 import { computeGeometryBBox } from "../filter.js";
 import { clipGeometry } from "../geometry/clip.js";
@@ -18,19 +18,17 @@ function boxOnGlobe(bbox: BBox): BBox {
 function joinShapes(parts: readonly Geometry[]): Geometry {
   if (parts.length === 1) return parts[0];
   const flat = parts.flatMap((part) => (part.type === "GeometryCollection" ? part.geometries : part));
-  const areas = flat.flatMap((part): MultiPolygon["coordinates"] =>
-    part.type === "Polygon" ? [part.coordinates] : part.type === "MultiPolygon" ? part.coordinates : [],
-  );
-  if (flat.every(({ type }) => type.endsWith("Polygon"))) return { type: "MultiPolygon", coordinates: areas };
-  const lines = flat.flatMap((part): MultiLineString["coordinates"] =>
-    part.type === "LineString" ? [part.coordinates] : part.type === "MultiLineString" ? part.coordinates : [],
-  );
-  if (flat.every(({ type }) => type.endsWith("LineString"))) return { type: "MultiLineString", coordinates: lines };
-  return { type: "GeometryCollection", geometries: flat };
+  const kind = ["Point", "LineString", "Polygon"].find((one) => flat.every(({ type }) => type.endsWith(one)));
+  if (!kind) return { type: "GeometryCollection", geometries: flat };
+  const coordinates = flat.flatMap((part): unknown[] => {
+    const own = (part as Exclude<Geometry, GeometryCollection>).coordinates;
+    return part.type === kind ? [own] : own;
+  });
+  return { type: `Multi${kind}`, coordinates } as Geometry;
 }
 
 /** The same shape with its longitudes between -180 and 180, cut where it passes one of them. */
-function shapeOnGlobe(shape: Geometry): Geometry {
+export function shapeOnGlobe(shape: Geometry): Geometry {
   const box = computeGeometryBBox(shape);
   if (!box || !reachesOver180(box)) return shape;
   const east = clipGeometry(shape, 180, "right");

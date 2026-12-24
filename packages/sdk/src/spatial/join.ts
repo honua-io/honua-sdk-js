@@ -1,5 +1,5 @@
 import type { BBox, Feature, FeatureCollection, GeoJsonProperties, Geometry, Position } from "geojson";
-import { sidesMeet } from "../bbox-geometry.js";
+import { bboxesIntersect } from "../bbox-geometry.js";
 import { cellValue, comparableCell, compareCells } from "../cell-value.js";
 import { computeGeometryBBox, geometryIntersects, geometryWithin } from "../filter.js";
 import { computeGeometryCentroid, haversineDistanceMeters } from "../geometry/points.js";
@@ -97,7 +97,7 @@ function findJoinMatches(
   if (!tBox) return [];
   const matches: Feature[] = [];
   for (const item of indexed) {
-    if (!item.bbox || !sidesMeet(tBox, item.bbox)) continue;
+    if (!item.bbox || !bboxesIntersect(tBox, item.bbox)) continue;
     const hit =
       predicate === "within"
         ? geometryWithin(target.geometry, item.feature.geometry)

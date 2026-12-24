@@ -1,6 +1,7 @@
 import type { BBox, Feature, Geometry, Position } from "geojson";
-import { reachesOver180, sidesMeet, turnGeometry } from "./bbox-geometry.js";
+import { sidesMeet } from "./bbox-geometry.js";
 import { compareCells, isSameValue } from "./cell-value.js";
+import { shapeOnGlobe } from "./query/on-globe.js";
 import { type Answer, joinAnswers, opposite } from "./sql-answer.js";
 import type { FilterExpr, FilterValue } from "./types.js";
 
@@ -472,18 +473,11 @@ function atomicGeometryIntersects(a: Geometry, b: Geometry): boolean {
 
 type MaybeGeometry = Geometry | null | undefined;
 
-/** Compare two shapes, and once around the world to each side when one of them reaches over 180° of longitude. */
+/** Compare two shapes where they are on the globe, so that both sides of 180° of longitude count. */
 const onGlobe =
   (compare: (a: Geometry, b: Geometry) => boolean) =>
-  (a: MaybeGeometry, b: MaybeGeometry): boolean => {
-    if (!a || !b) return false;
-    if (compare(a, b)) return true;
-    const reachesOver = [a, b].some((shape) => {
-      const box = computeGeometryBBox(shape);
-      return box !== null && reachesOver180(box);
-    });
-    return reachesOver && [-360, 360].some((turn) => compare(turnGeometry(a, turn), b));
-  };
+  (a: MaybeGeometry, b: MaybeGeometry): boolean =>
+    Boolean(a && b && (compare(a, b) || compare(shapeOnGlobe(a), shapeOnGlobe(b))));
 
 export const geometryIntersects = onGlobe(intersectsFlat);
 export const geometryWithin = onGlobe(isWithinFlat);

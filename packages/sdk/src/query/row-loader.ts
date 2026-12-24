@@ -54,23 +54,28 @@ export function lonLatExtent(metadata: SourceMetadata | null): BBox | null {
   return bbox && (crs ? isLonLat(crs) : fitsDegrees(bbox)) ? flatBBox(bbox) : null;
 }
 
-/**
- * The part of the visible area inside the query's own area, or null when they do not touch. Both are on one line of
- * longitudes, on which the own area comes back with every turn around the world.
- */
-function overlap(area: BBox, own: BBox | undefined): BBox | null {
-  const [west, south, areaEast, north] = [area[0], Math.max(-90, area[1]), area[2], Math.min(90, area[3])];
-  if (!own) return [west, south, areaEast, north];
-  const east = areaEast < west ? areaEast + 360 : areaEast;
-  const [ownWest, ownSouth, side, ownNorth] = flatBBox(own);
-  const ownEast = side < ownWest ? side + 360 : side;
-  const [lower, upper] = [Math.max(south, ownSouth), Math.min(north, ownNorth)];
+const WORLD: BBox = [-180, -90, 180, 90];
+
+/** The west and the east side on one line of longitudes. A box around the whole world has no other sides. */
+function lngRange([west, , side]: readonly number[]): readonly [number, number] {
+  const east = side < west ? side + 360 : side;
+  return east - west >= 360 ? [-180, 180] : [west, east];
+}
+
+/** The part of the visible area inside the query's own area, or null when they do not touch. */
+function overlap(area: BBox, own: BBox = WORLD): BBox | null {
+  const [seen, owned] = [flatBBox(area), flatBBox(own)];
+  const [lower, upper] = [Math.max(-90, seen[1], owned[1]), Math.min(90, seen[3], owned[3])];
+  const [west, east] = lngRange(seen);
+  const [ownWest, ownEast] = lngRange(owned);
+  const isWorld = ownEast - ownWest >= 360;
+  // The own area comes back with every turn around the world.
   const parts = [-360, 0, 360]
-    .map((turn) => [Math.max(west, ownWest + turn), Math.min(east, ownEast + turn)])
+    .map((turn) => (isWorld ? [west, east] : [Math.max(west, ownWest + turn), Math.min(east, ownEast + turn)]))
     .filter(([from, to]) => from <= to);
   if (!parts.length || lower > upper) return null;
   // Two parts are no box, and the own area holds them both.
-  const [from, to] = parts.length === 1 ? parts[0] : [ownWest, side];
+  const [from, to] = isWorld || parts.length === 1 ? parts[0] : [ownWest, ownEast];
   return [from, lower, to, upper];
 }
 
