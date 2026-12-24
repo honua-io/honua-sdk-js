@@ -140,7 +140,7 @@ jobs:
       - name: Start Honua Server with its data
         id: server
         timeout-minutes: 5
-        uses: honua-io/honua-server/.github/actions/sdk-conformance@020082b257f7eec4b5d87ed24b9511d9cc719439
+        uses: honua-io/honua-server/.github/actions/sdk-conformance@879ceadcb87668cab4af67f68f873e774bfb09ac
 
       # The source of the server image that the step above starts.
       - name: Get the server's list of endpoints
@@ -180,7 +180,6 @@ jobs:
           path: ${{ runner.temp }}/sdk-conformance-*.log
           if-no-files-found: error
 
-  # Red until the gaps it reports are fixed, so "SDK verified" does not wait for it yet.
   conformance:
     name: SDK conformance
     uses: ./.github/workflows/conformance.yml
@@ -198,7 +197,7 @@ jobs:
       contents: read
     steps:
       - name: Require a recent green nightly run
-        uses: honua-io/honua-server/.github/actions/sdk-conformance/nightly-gate@020082b257f7eec4b5d87ed24b9511d9cc719439
+        uses: honua-io/honua-server/.github/actions/sdk-conformance/nightly-gate@879ceadcb87668cab4af67f68f873e774bfb09ac
         with:
           workflow: conformance.yml
 
@@ -210,6 +209,7 @@ jobs:
       - formats
       - planted-bugs
       - live
+      - conformance
     if: always()
     runs-on: ${{ vars.HONUA_LIGHT_RUNNER && (!github.event.pull_request || github.event.pull_request.head.repo.full_name == github.repository) && (!github.event.workflow_run || github.event.workflow_run.head_repository.full_name == github.repository) && fromJSON(vars.HONUA_LIGHT_RUNNER) || 'ubuntu-latest' }}
     timeout-minutes: 5

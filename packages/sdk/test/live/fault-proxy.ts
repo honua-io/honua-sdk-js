@@ -1,4 +1,8 @@
+import { setTimeout } from "node:timers/promises";
 import { environment } from "./environment.js";
+
+const LOG_DEADLINE_MS = 10_000;
+const LOG_POLL_MS = 50;
 
 interface RequestMatch {
   readonly method?: string;
@@ -29,6 +33,8 @@ export interface LoggedRequest {
   readonly event: "request" | "response";
   /** What became of a response. */
   readonly outcome?: string;
+  /** The fault that the proxy applied to the request of a response. */
+  readonly fault?: Pick<Fault, "kind"> | null;
   readonly method: string;
   readonly path: string;
   readonly headerSha256: Readonly<Record<string, string>>;
@@ -52,6 +58,12 @@ export async function clearFaults(): Promise<void> {
   await control(`${environment.proxyControlUrl}/faults`, { method: "DELETE" });
 }
 
+/** How many requests the armed faults of a kind have acted on. */
+export async function firedCount(kind: Fault["kind"]): Promise<number> {
+  const faults: (Fault & { readonly fired: number })[] = await control(`${environment.proxyControlUrl}/faults`);
+  return faults.filter((fault) => fault.kind === kind).reduce((sum, { fired }) => sum + fired, 0);
+}
+
 export async function clearLogs(): Promise<void> {
   for (const url of [environment.proxyControlUrl, environment.secondOriginControlUrl]) {
     await control(`${url}/log`, { method: "DELETE" });
@@ -63,6 +75,17 @@ const requestsAt = async (controlUrl: string) => (await logAt(controlUrl)).filte
 
 /** Every request and every response, in the order in which they passed the proxy. */
 export const proxyLog = () => logAt(environment.proxyControlUrl);
+
+/** The log once the proxy has dealt with every request in it, which for a held one is after its release. */
+export async function finishedProxyLog(): Promise<LoggedRequest[]> {
+  for (const end = Date.now() + LOG_DEADLINE_MS; Date.now() < end; await setTimeout(LOG_POLL_MS)) {
+    const log = await proxyLog();
+    const answered = new Set(log.filter(({ event }) => event === "response").map(({ sequence }) => sequence));
+    if (log.every(({ sequence }) => answered.has(sequence))) return log;
+  }
+  throw new Error("The fault proxy still has requests without a response");
+}
+
 export const proxyRequests = () => requestsAt(environment.proxyControlUrl);
 export const secondOriginRequests = () => requestsAt(environment.secondOriginControlUrl);
 
