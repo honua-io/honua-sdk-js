@@ -43,7 +43,7 @@ type RenderArgs = readonly [
 const COMPARISONS = { "=": "eq", "<": "lt", "<=": "lte", ">": "gt", ">=": "gte" } as const;
 
 function buildTableFilterExpr(query: string, column: string, fields: readonly SourceField[]): FilterExpr | null {
-  const [, sign = "", text = ""] = /^\s*([<>]=?|=)\s*(-?\d.*?)\s*$/.exec(query) ?? [];
+  const [, sign = "", text = ""] = /^([<>]=?|=)\s*(-?\d.*)$/.exec(query.trim()) ?? [];
   const isNumber = fields.some(({ name, type }) => name === column && type === "number");
   const value = isNumber ? typedNumber(text) : text;
   if (!column || !sign || value === null) return searchFilter(query, fields);
