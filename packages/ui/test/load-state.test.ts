@@ -565,3 +565,11 @@ it("finds a value that only a later row has, or that is of another kind there", 
   expect(idsWith("12a")).toEqual(["b"]);
   expect(idsWith("12")).toEqual(["a", "b"]);
 });
+
+it("tells the view of a map that was turned within the same area", () => {
+  const context = new ExplorationContext();
+  const view = { center: [0, 0], zoom: 3, pitch: 0 } as const;
+  context.setExtent([-1, -1, 1, 1], "map", { ...view, bearing: 0 });
+  context.setExtent([-1, -1, 1, 1], "map", { ...view, bearing: 180 });
+  expect(context.getSnapshot().viewport?.bearing).toBe(180);
+});

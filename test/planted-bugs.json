@@ -1238,5 +1238,35 @@
       "file": "packages/ui/test/load-state.test.ts",
       "name": "finds a value that only a later row has, or that is of another kind there"
     }
+  },
+  {
+    "name": "The address keeps the view that the page started with",
+    "file": "packages/ui/src/elements/exploration.ts",
+    "search": "snap.viewport ?? snap.camera ?? {}",
+    "replacement": "snap.camera ?? {}",
+    "test": {
+      "file": "packages/ui/test/browser/map.browser.ts",
+      "name": "saves in an address with a view where the user moved the map, and opens there again"
+    }
+  },
+  {
+    "name": "The address misses a turn of the map within the same area",
+    "file": "packages/ui/src/context.ts",
+    "search": "(!isTurned && bboxesEqual(this.#extent, bbox))",
+    "replacement": "bboxesEqual(this.#extent, bbox)",
+    "test": {
+      "file": "packages/ui/test/load-state.test.ts",
+      "name": "tells the view of a map that was turned within the same area"
+    }
+  },
+  {
+    "name": "A map without WebGL puts another zoom in the address",
+    "file": "packages/ui/src/elements/map.ts",
+    "search": "const zoom = zoomOfDrawnBox(box);",
+    "replacement": "const zoom = 10;",
+    "test": {
+      "file": "packages/ui/test/lifecycle.test.ts",
+      "name": "keeps the view of a link in the address of a map without WebGL, and follows its buttons"
+    }
   }
 ]

@@ -66,3 +66,17 @@ it("stops the playback of the time slider when the rows cannot be read", async (
   context.setFilter("rank", filter.eq("rank", 1));
   await vi.waitFor(() => expect(document.querySelector("[data-time-toggle]")?.textContent).toBe("Play"), 5_000);
 });
+
+it("keeps the view of a link in the address of a map without WebGL, and follows its buttons", async () => {
+  history.replaceState(null, "", "#cam=10.8000,50.4000,6.50");
+  const addressView = () => new URLSearchParams(location.hash.slice(1)).get("cam");
+  document.body.innerHTML = "<honua-exploration sync-url><honua-map></honua-map></honua-exploration>";
+  const place = { type: "Feature", id: 1, geometry: { type: "Point", coordinates: [10, 50] }, properties: {} } as const;
+  document.querySelector<HonuaExplorationElement>("honua-exploration")!.setFeatures([place], "places");
+  await vi.waitFor(() => expect(document.querySelector("honua-map svg path, honua-map svg circle")).not.toBeNull());
+  await settle();
+  expect(addressView()).toBe("10.8000,50.4000,6.50");
+  document.querySelector<HTMLElement>('honua-map [data-map-action="zoom-in"]')!.click();
+  await vi.waitFor(() => expect(addressView()).toBe("10.8000,50.4000,6.82"));
+  history.replaceState(null, "", location.pathname);
+});

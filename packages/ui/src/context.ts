@@ -65,6 +65,7 @@ import {
   type InteractionEventPayload,
   type InteractionRule,
   type LayerEntry,
+  type MapView,
   type MetricResult,
   type MetricStat,
   type MutationOptions,
@@ -506,8 +507,11 @@ export class ExplorationContext implements Disposable {
     this.#commitExtent(options);
   }
 
-  setExtent(bbox: BBox | null, actorIdOrOptions?: string | MutationOptions): void {
-    if (this.#disposed || bboxesEqual(this.#extent, bbox)) return;
+  /** Tell which area is visible, and the view of the map that shows it. */
+  setExtent(bbox: BBox | null, actorIdOrOptions?: string | MutationOptions, view: MapView | null = null): void {
+    const isTurned = view !== null && view.bearing !== this.#state.viewport?.bearing;
+    if (this.#disposed || (!isTurned && bboxesEqual(this.#extent, bbox))) return;
+    this.#state.viewport = bbox && view && { ...view, bbox };
     this.#extent = bbox ? (bbox.slice(0, 4) as BBox) : null;
     this.#commitExtent(actorIdOrOptions);
   }

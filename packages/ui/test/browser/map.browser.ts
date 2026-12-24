@@ -411,3 +411,50 @@ it("sends one event for a click after many changes of style and place", async ()
   await page.waitForTimeout(300);
   expect(await readings()).toEqual({ chosen: 1, clicks: 1 });
 });
+
+/** The center and the zoom that the address holds. */
+const addressView = () =>
+  page.evaluate(() => {
+    const [longitude, latitude, zoom] = (new URLSearchParams(location.hash.slice(1)).get("cam") ?? "").split(",");
+    return [longitude, latitude, zoom].map(Number);
+  });
+const mapView = () =>
+  inMap(({ map }) => {
+    const { lng, lat } = map.getCenter();
+    return [lng, lat, map.getZoom()];
+  });
+const expectClose = (actual: readonly number[], expected: readonly number[]) =>
+  actual.forEach((value, index) => expect(value).toBeCloseTo(expected[index], 1));
+
+async function placeSyncedMap(): Promise<void> {
+  await placeMap();
+  await page.evaluate(() => {
+    document.body.innerHTML = document.body.innerHTML.replace("<honua-exploration", "<honua-exploration sync-url");
+  });
+  await mapIsStill();
+}
+
+async function dragMap(): Promise<void> {
+  const from = await onScreen(EMPTY_SPOT);
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x - 150, from.y - 80, { steps: 5 });
+  await page.mouse.up();
+  await mapIsStill();
+}
+
+it.each([
+  ["without a view", ""],
+  ["with a view", "#cam=10.8,50.4,6.50"],
+])("saves in an address %s where the user moved the map, and opens there again", async (_name, hash) => {
+  await page.evaluate((start) => history.replaceState(null, "", start || location.pathname), hash);
+  await placeSyncedMap();
+  const before = await mapView();
+  await dragMap();
+  const moved = await mapView();
+  expect(Math.abs(moved[0] - before[0])).toBeGreaterThan(0.2);
+  await expect.poll(async () => (await addressView())[0]).toBeCloseTo(moved[0], 1);
+  expectClose(await addressView(), moved);
+  await placeSyncedMap();
+  expectClose(await mapView(), moved);
+});
