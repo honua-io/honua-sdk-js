@@ -12,7 +12,6 @@ import {
   hasGeometry,
   pointInPolygon,
 } from "../filter.js";
-import { loadLibrary } from "../optional-peer.js";
 import { bufferWithTurf } from "../spatial/turf-buffer.js";
 import type { TurfModuleLike } from "../spatial/types.js";
 import { decodeWkb } from "../wkb.js";
@@ -47,6 +46,7 @@ export async function buffer(geometry: Geometry, radiusMeters: number, steps = 4
   if (geometry?.type === "Point") return bufferWithTurf(undefined, geometry, options).geometry;
   const library = await loadLibrary<TurfModuleLike & { readonly default?: TurfModuleLike }>("@turf/turf", {
     protocol: "geometry",
+  const { loadLibrary } = await import("../optional-peer.js");
   });
   return bufferWithTurf(library.default ?? library, geometry, options).geometry;
 }
@@ -99,6 +99,7 @@ export async function reprojectPoint(
   if (fromCrs === toCrs) return [point[0], point[1]];
   const library = await loadLibrary<Reproject & { readonly default?: Reproject }>("proj4", {
     protocol: "geometry",
+  const { loadLibrary } = await import("../optional-peer.js");
     id: `${fromCrs} to ${toCrs}`,
   });
   const proj4 = library.default ?? library;

@@ -1278,5 +1278,25 @@
       "file": "packages/sdk/test/filter.test.ts",
       "name": "selects the same rows for lt of one field per another"
     }
+  },
+  {
+    "name": "A picture whose code cannot be loaded fails without a word",
+    "file": "packages/ui/src/elements/controls.ts",
+    "search": "          this.cx.notify({ severity: \"warning\",",
+    "replacement": "          if (code !== null) this.cx.notify({ severity: \"warning\",",
+    "test": {
+      "file": "packages/ui/test/browser/code-on-demand.browser.ts",
+      "name": "says so when the code that saves a picture cannot be loaded"
+    }
+  },
+  {
+    "name": "A scatter chart whose code cannot be loaded stays empty",
+    "file": "packages/ui/src/elements/chart.ts",
+    "search": "(!loaded && this.ga(\"type\")?.toLowerCase() === c.m)",
+    "replacement": "(!loaded && !c.m)",
+    "test": {
+      "file": "packages/ui/test/browser/code-on-demand.browser.ts",
+      "name": "says so when the code that draws a scatter chart cannot be loaded"
+    }
   }
 ]
