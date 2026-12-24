@@ -1,4 +1,4 @@
-import { createHonua } from "@honua/sdk";
+import { HonuaHttpError, createHonua } from "@honua/sdk";
 import { createSourceAggregationProvider } from "@honua/sdk/analytics";
 import { queryODataCollection } from "@honua/sdk/odata";
 import { queryAll } from "@honua/sdk/query";
@@ -105,6 +105,95 @@ it.each(Object.keys(addresses) as Protocol[])(
     expect(await first.nextPage?.()).toMatchObject({ truncated: false, features: [{ id: 3 }] });
   },
 );
+
+interface LayerServer {
+  readonly signal?: "top-level transfer limit" | "transfer limit under properties";
+  readonly counts?: boolean;
+  readonly countStatus?: number;
+}
+
+/** Sends at most `cap` rows of a layer at a time, and says what remains only through `signal`. */
+function layerServer(cap: number, { signal, counts = true, countStatus = 200 }: LayerServer = {}) {
+  const countRequests: URL[] = [];
+  const fetch = async (input: RequestInfo | URL) => {
+    const url = new URL(String(input));
+    if (url.searchParams.has("returnCountOnly")) {
+      countRequests.push(url);
+      if (counts) return Response.json({ count: rows.length }, { status: countStatus });
+    }
+    const start = readNumber(url, OFFSETS) || 0;
+    const size = Math.min(cap, readNumber(url, LIMITS) ?? cap);
+    return Response.json({
+      features: rows.slice(start, start + size),
+      ...(signal && signals[signal]({ more: start + size < rows.length, next: "" })),
+    });
+  };
+  return { fetch, countRequests };
+}
+
+it("reads every row of a layer that caps its replies and says nothing about it", async () => {
+  const { fetch, countRequests } = layerServer(1);
+  await using client = createHonua({ fetch });
+  const source = await client.open(addresses.geoservices);
+  expect(await source.query()).toMatchObject({ truncated: true, nextOffset: 1 });
+  countRequests.length = 0;
+  const { features, truncated } = await queryAll(source, { where: "value > 0", orderBy: [{ field: "value" }] });
+  expect(features.map(({ id }) => id)).toEqual([1, 2, 3]);
+  expect(truncated).toBe(false);
+  expect(countRequests.map(({ searchParams }) => searchParams.get("where"))).toEqual(["(value > 0)"]);
+});
+
+it("knows from an offset how many rows remain behind a silent reply", async () => {
+  await using client = createHonua({ fetch: layerServer(1).fetch });
+  const source = await client.open(addresses.geoservices);
+  expect((await queryAll(source, { offset: 1 })).features.map(({ id }) => id)).toEqual([2, 3]);
+});
+
+it("collects up to a limit above what a silent layer sends at once", async () => {
+  await using client = createHonua({ fetch: layerServer(1).fetch });
+  const source = await client.open(addresses.geoservices);
+  const idsWithin = async (limit: number) => (await queryAll(source, { limit })).features.map(({ id }) => id);
+  expect(await idsWithin(2)).toEqual([1, 2]);
+  expect(await idsWithin(5)).toEqual([1, 2, 3]);
+});
+
+it("does not count behind a page as long as its limit", async () => {
+  const { fetch, countRequests } = layerServer(2);
+  await using client = createHonua({ fetch });
+  const source = await client.open(addresses.geoservices);
+  expect(await source.query({ limit: 2 })).toMatchObject({ truncated: true, nextOffset: 2 });
+  expect(countRequests).toEqual([]);
+});
+
+it("does not present rows as complete when the server refuses to count them", async () => {
+  await using client = createHonua({ fetch: layerServer(3, { countStatus: 400 }).fetch });
+  const source = await client.open(addresses.geoservices);
+  await expect(queryAll(source)).rejects.toBeInstanceOf(HonuaHttpError);
+});
+
+it.each<{ name: string; cap: number; server: LayerServer; countRequestCount: number }>([
+  { name: "a silent reply with every row", cap: 3, server: {}, countRequestCount: 1 },
+  { name: "a server that does not count", cap: 3, server: { counts: false }, countRequestCount: 1 },
+  {
+    name: "a reply that says that nothing remains",
+    cap: 3,
+    server: { signal: "top-level transfer limit" },
+    countRequestCount: 0,
+  },
+  {
+    name: "a last page after one with a mark",
+    cap: 2,
+    server: { signal: "transfer limit under properties" },
+    countRequestCount: 0,
+  },
+])("reads a layer once, and counts it only when needed: $name", async ({ cap, server, countRequestCount }) => {
+  const { fetch, countRequests } = layerServer(cap, server);
+  await using client = createHonua({ fetch });
+  const collected = await queryAll(await client.open(addresses.geoservices));
+  expect(collected.features.map(({ id }) => id)).toEqual([1, 2, 3]);
+  expect(collected.truncated).toBe(false);
+  expect(countRequests).toHaveLength(countRequestCount);
+});
 
 it("reads on when the server splits the requested OData rows over linked pages", async () => {
   const [serverPage, requested, total] = [2, 3, 7];

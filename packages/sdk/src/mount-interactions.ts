@@ -99,17 +99,11 @@ export function layerInteractions(map: HonuaMapLike, maplibre: any, bus: HonuaEv
       map.on("click", closePopup);
       localCleanups.push(() => map.off?.("click", closePopup));
     }
-    for (const lid of layerIds) {
-      map.on("click", lid, onClick);
-      localCleanups.push(() => map.off?.("click", lid, onClick));
-      if (layerOpts.tooltip) {
-        map.on("mousemove", lid, onMove);
-        map.on("mouseleave", lid, onLeave);
-        localCleanups.push(() => {
-          map.off?.("mousemove", lid, onMove);
-          map.off?.("mouseleave", lid, onLeave);
-        });
-      }
+    // One handler for all layers of the source: its area and its outline report a feature once.
+    const handlers = { click: onClick, mousemove: onMove, mouseleave: onLeave };
+    for (const [type, handler] of Object.entries(handlers)) {
+      map.on(type, layerIds, handler);
+      localCleanups.push(() => map.off?.(type, layerIds, handler));
     }
     localCleanups.push(dispose);
     return localCleanups;

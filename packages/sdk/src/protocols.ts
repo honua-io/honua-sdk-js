@@ -128,6 +128,7 @@ function setGeoServices(query: HonuaQuery, { id, ids }: AddressContext, set: Set
   set("f", "geojson");
   if (ids?.length) set("objectIds", ids.join(","), "filter");
   if (query.includeGeometry === false) set("returnGeometry", "false");
+  else set("returnZ", "true");
   if (query.time) set("time", query.time.map(toEpochMs).join(","), "time");
   setGeoServicesSpatial(query, id, set);
 }
@@ -164,8 +165,8 @@ export function toGsGeom(g: Geometry, id: string): [string, Record<string, unkno
   let suffix: string = t;
   let body: Record<string, unknown>;
   if (t === "Point") {
-    const [x, y, z] = g.coordinates;
-    body = z !== undefined ? { x, y, z } : { x, y };
+    const [x, y, z, m] = g.coordinates;
+    body = { x, y, ...(z !== undefined && { z }), ...(m !== undefined && { m }) };
   } else if (t === "MultiPoint") {
     suffix = "Multipoint";
     body = { points: g.coordinates };

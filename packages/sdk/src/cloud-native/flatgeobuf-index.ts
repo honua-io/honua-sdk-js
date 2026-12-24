@@ -1,5 +1,5 @@
 import type { BBox } from "geojson";
-import { bboxesIntersect } from "../filter.js";
+import { bboxesIntersect } from "../bbox-geometry.js";
 import { type ByteSpan, type RemoteBytes, readSpans } from "../remote-bytes.js";
 import type { FlatGeobufHeader } from "./types.js";
 

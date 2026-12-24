@@ -326,3 +326,61 @@ it("resolves constructors for layer descriptors added via setLayers() even when 
     vi.doUnmock("@deck.gl/aggregation-layers");
   }
 });
+
+const CELL = tileToQuadbin(1, 2, 4);
+
+it.each<[string, readonly object[], (rows: any, onRowsSkipped: (count: number) => void) => unknown]>([
+  [
+    "h3Layer",
+    [{ h3: "85283473fffffff", n: 0 }, { h3: "85283473fffffff", n: null }, { h3: "85283473fffffff", n: "" }, { n: 5 }],
+    (data, onRowsSkipped) => h3Layer({ data, valueField: "n", extruded: true, onRowsSkipped }),
+  ],
+  [
+    "quadbinLayer",
+    [{ quadbin: CELL, n: 0 }, { quadbin: CELL }, { quadbin: CELL, n: "none" }, { n: 5 }],
+    (data, onRowsSkipped) => quadbinLayer({ data, valueField: "n", extruded: true, onRowsSkipped }),
+  ],
+  [
+    "hexbinLayer",
+    [{ lng: 0, lat: 0 }, { lng: 12 }, { lng: null, lat: null }, { type: "Feature", geometry: null }],
+    (data, onRowsSkipped) => hexbinLayer({ data, onRowsSkipped }),
+  ],
+  [
+    "arcLayer",
+    [
+      { from: [0, 0], to: [1, 1], n: 0 },
+      { from: [0, 0], to: [1, 1] },
+      { from: [0, 0], n: 1 },
+      { to: [1, 1], n: 1 },
+    ],
+    (data, onRowsSkipped) =>
+      arcLayer({
+        data,
+        getSourcePosition: (row: any) => row.from,
+        getTargetPosition: (row: any) => row.to,
+        valueField: "n",
+        onRowsSkipped,
+      }),
+  ],
+  [
+    "tripsLayer",
+    [{ path: [[0, 0]] }, { path: [] }, { path: null }, {}],
+    (data, onRowsSkipped) =>
+      tripsLayer({
+        data,
+        getPath: (row: any) => row.path,
+        getTimestamps: () => [0],
+        currentTime: 0,
+        onRowsSkipped,
+      }),
+  ],
+])("%s leaves out the rows without a value or a position and reports how many", (_name, rows, build) => {
+  const skipped = vi.fn();
+  const drawn = (data: readonly object[]) => (build(data, skipped) as { props: { data: unknown } }).props.data;
+  expect(drawn(rows)).toEqual([rows[0]]);
+  expect(skipped).toHaveBeenLastCalledWith(3);
+  expect(drawn(rows)).toBe(drawn(rows));
+  const complete = [rows[0]];
+  expect(drawn(complete)).toBe(complete);
+  expect(skipped).toHaveBeenLastCalledWith(0);
+});

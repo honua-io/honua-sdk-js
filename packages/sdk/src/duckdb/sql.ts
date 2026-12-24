@@ -1,4 +1,5 @@
 import type { BBox, Geometry } from "geojson";
+import { boxesAround, flatBBox } from "../bbox-geometry.js";
 import { HonuaCapabilityNotSupportedError, HonuaValidationError } from "../errors.js";
 import { COMPARISON_SIGNS } from "../filter.js";
 import type { FilterExpr, FilterValue } from "../types.js";
@@ -171,20 +172,32 @@ export function compileFilterToSql(expr: FilterExpr): string {
   }
 }
 
-function compileExtentPredicate(extent: BBox, geomConfig?: DuckDbGeometryConfig): string | null {
-  const [minX, minY, maxX, maxY] =
-    extent.length === 6 ? [extent[0], extent[1], extent[3], extent[4]] : [extent[0], extent[1], extent[2], extent[3]];
-  if (![minX, minY, maxX, maxY].every((v) => typeof v === "number" && Number.isFinite(v))) {
+function compileExtentPredicate(extent: BBox, geomConfig?: DuckDbGeometryConfig, sourceId?: string): string {
+  if (!flatBBox(extent).every((side) => Number.isFinite(side))) {
     throw new HonuaValidationError("Extent bbox coordinates must be finite numbers");
   }
-  if (geomConfig?.geometryColumn) {
-    return `ST_Intersects_Extent(${quoteIdent(geomConfig.geometryColumn)}, ST_MakeEnvelope(${minX}, ${minY}, ${maxX}, ${maxY}))`;
-  }
-  if (geomConfig?.lngField && geomConfig?.latField) {
-    const [lng, lat] = [quoteIdent(geomConfig.lngField), quoteIdent(geomConfig.latField)];
+  const { geometryColumn, lngField, latField } = geomConfig ?? {};
+  const compileBox = ([minX, minY, maxX, maxY]: readonly number[]): string => {
+    if (geometryColumn) {
+      return `ST_Intersects_Extent(${quoteIdent(geometryColumn)}, ST_MakeEnvelope(${minX}, ${minY}, ${maxX}, ${maxY}))`;
+    }
+    if (!lngField || !latField) {
+      const setting = "extent (configure geometryColumn, or lngField and latField, for DuckDB)";
+      throw new HonuaCapabilityNotSupportedError(setting, "duckdb", sourceId);
+    }
+    const [lng, lat] = [quoteIdent(lngField), quoteIdent(latField)];
     return `(${lng} >= ${minX} AND ${lng} <= ${maxX} AND ${lat} >= ${minY} AND ${lat} <= ${maxY})`;
+  };
+  const boxes = boxesAround(extent).map(compileBox);
+  return boxes.length > 1 ? `(${boxes.join(" OR ")})` : boxes[0];
+}
+
+function compileSearch(text: string, geomConfig?: DuckDbGeometryConfig, sourceId?: string): string {
+  if (!geomConfig?.searchFields?.length) {
+    throw new HonuaCapabilityNotSupportedError("searchText (configure searchFields for DuckDB)", "duckdb", sourceId);
   }
-  return null;
+  const parts = geomConfig.searchFields.map((field) => compileFilterToSql({ op: "containsText", field, value: text }));
+  return parts.length === 1 ? parts[0] : `(${parts.join(" OR ")})`;
 }
 
 function compileSpatialPredicates(
@@ -210,20 +223,12 @@ function compileWhere(req: DuckDbWhereInput, geomConfig?: DuckDbGeometryConfig, 
   if (!req.ignoreFilters && req.filter) predicates.push(compileFilterToSql(req.filter));
   if (!req.ignoreFilters && req.filters) predicates.push(compileFilterToSql(req.filters));
   if (req.where) predicates.push(compileFilterToSql(req.where));
-  if (req.extent) {
-    const extentSql = compileExtentPredicate(req.extent, geomConfig);
-    if (extentSql) predicates.push(extentSql);
-  }
+  if (req.extent) predicates.push(compileExtentPredicate(req.extent, geomConfig, sourceId));
   if (!req.ignoreFilters && req.spatialFilters?.length) {
     predicates.push(...compileSpatialPredicates(req.spatialFilters, geomConfig, sourceId));
   }
   const trimmedSearch = !req.ignoreFilters ? req.searchText?.trim() : undefined;
-  if (trimmedSearch && geomConfig?.searchFields?.length) {
-    const parts = geomConfig.searchFields.map((field) =>
-      compileFilterToSql({ op: "containsText", field, value: trimmedSearch }),
-    );
-    predicates.push(parts.length === 1 ? parts[0] : `(${parts.join(" OR ")})`);
-  }
+  if (trimmedSearch) predicates.push(compileSearch(trimmedSearch, geomConfig, sourceId));
   return predicates.length > 0 ? `WHERE ${predicates.join(" AND ")}` : "";
 }
 
@@ -259,7 +264,9 @@ function compileStatExpr(stat: DuckDbMetricStat, field?: string): string {
   return statisticSql(stat, `CAST(${quoteIdent(field)} AS DOUBLE)`);
 }
 
-function clampBinCount(bins: number | undefined, fallback: number): number {
+export const HISTOGRAM_BINS = 10;
+
+export function clampBinCount(bins: number | undefined, fallback: number): number {
   if (bins === undefined) return fallback;
   if (!Number.isFinite(bins) || bins < 1) throw new HonuaValidationError("DuckDB bin count must be positive");
   return Math.min(100, Math.floor(bins));
@@ -268,7 +275,7 @@ function clampBinCount(bins: number | undefined, fallback: number): number {
 function buildHistogramSql(tableIdent: string, req: DuckDbAggregationRequest, whereClause: string): string {
   if (!req.field) throw new HonuaValidationError('DuckDB "histogram" aggregation requires a field');
   const col = quoteIdent(req.field);
-  const n = clampBinCount(req.bins, 10);
+  const n = clampBinCount(req.bins, HISTOGRAM_BINS);
   const fullWhere = whereClause ? `${whereClause} AND (${col} IS NOT NULL)` : `WHERE ${col} IS NOT NULL`;
   return [
     `WITH filtered AS (SELECT CAST(${col} AS DOUBLE) AS v FROM ${tableIdent} ${fullWhere}),`,

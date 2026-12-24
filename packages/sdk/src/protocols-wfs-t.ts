@@ -2,6 +2,7 @@ import type { Geometry, Position } from "geojson";
 import { SaxesParser } from "saxes";
 import { indeterminateEdit } from "./edit-receipts.js";
 import { HonuaCapabilityNotSupportedError, HonuaValidationError } from "./errors.js";
+import { heightAndMeasure } from "./geometry-dimension.js";
 import { escapeHtml } from "./redaction.js";
 import type { EditItemResult, EditResult, FeatureEdits } from "./types.js";
 
@@ -15,11 +16,14 @@ function assertXmlName(name: string): string {
 function toGml32(g: Geometry, id: string): string {
   // WFS 2.0 orders the axes the way EPSG:4326 defines them: latitude first.
   const srs = ' srsName="urn:ogc:def:crs:EPSG::4326"';
-  const latLon = ([lon, lat]: Position) => `${lat} ${lon}`;
+  const { hasZ, hasM } = heightAndMeasure(g);
+  if (hasM) throw new HonuaCapabilityNotSupportedError("wfs-t measure (M) values", "wfs", id);
+  const dimension = hasZ ? ' srsDimension="3"' : "";
+  const latLon = ([lon, lat, ...height]: Position) => [lat, lon, ...height].join(" ");
   const tag = (n: string, b: string, a = "") => `<gml:${n}${a}>${b}</gml:${n}>`;
   const pos = (c: readonly Position[]) => c.map(latLon).join(" ");
-  const seq = (n: string, c: readonly Position[], a = "") => tag(n, tag("posList", pos(c)), a);
-  const pt = (c: Position, a = "") => tag("Point", tag("pos", latLon(c)), a);
+  const seq = (n: string, c: readonly Position[], a = "") => tag(n, tag("posList", pos(c), dimension), a);
+  const pt = (c: Position, a = "") => tag("Point", tag("pos", latLon(c), dimension), a);
   const poly = (r: readonly (readonly Position[])[], a = "") =>
     tag(
       "Polygon",

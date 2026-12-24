@@ -8,7 +8,7 @@ import { answerInMemory } from "./memory-query.js";
 import { splitObjectIds } from "./object-id-list.js";
 import { rowToFeature } from "./odata/codec.js";
 import { buildItemsRequest } from "./ogc-items.js";
-import { firstCount, linkHrefs, matchedRows, moreRowsRemain, nextPageHref } from "./page-signals.js";
+import { firstCount, isMarked, linkHrefs, matchedRows, moreRowsRemain, nextPageHref } from "./page-signals.js";
 import { loadOnce, trackPages } from "./page-tracker.js";
 import { extractFeatures, makeQueryResult } from "./protocols-result.js";
 import { type QueryContext, buildQueryUrl } from "./protocols.js";
@@ -171,6 +171,26 @@ function answerFromFile<P extends Record<string, unknown>>(
   return makeQueryResult({ ...meta, crs: answer.crs }, answer);
 }
 
+interface UncheckedPage extends Pick<NamedPage, "payload" | "rows"> {
+  readonly state: PageState;
+}
+
+/**
+ * How many rows match, for a first page that can be a part although nothing in it says so: a feature layer may send
+ * fewer rows than it was asked for. Undefined for every other page, and when the server answers without a count.
+ */
+async function countBehind(
+  { payload, rows, state }: UncheckedPage,
+  query: HonuaQuery,
+  ctx: PageContext,
+): Promise<number | undefined> {
+  if (ctx.protocol !== "geoservices" || state.countOnly || state.track) return undefined;
+  const isFull = query.limit !== undefined && rows.length >= query.limit;
+  if (isFull || !rows.length || isMarked(payload)) return undefined;
+  const [matches] = splitMatches(query, ctx.protocol);
+  return (await readPage(matches, ctx, { countOnly: true })).total;
+}
+
 async function readPage<P extends Record<string, unknown>>(
   query: HonuaQuery,
   ctx: PageContext,
@@ -189,10 +209,11 @@ async function readPage<P extends Record<string, unknown>>(
   const features = rows.map((row) => trimFeature(row, { fields, includeGeometry: query.includeGeometry }));
 
   const link = nextLink(payload, effectiveUrl, seen);
-  const matched = firstCount(matchedRows(payload), ctx.protocol === "wfs" && payload.count, state.matched);
-  const total = matched ?? firstCount(payload.count);
+  const reported = firstCount(matchedRows(payload), ctx.protocol === "wfs" && payload.count, state.matched);
+  const total = reported ?? firstCount(payload.count);
   if (state.countOnly && total !== undefined)
     return { result: makeQueryResult(meta, { features, truncated: false }), total };
+  const matched = reported ?? (await countBehind({ payload, rows, state }, query, ctx));
   const received = features.length;
   const { delivered = 0 } = state;
   // An OData limit counts the rows of all linked pages together. Elsewhere it is the size of each page.

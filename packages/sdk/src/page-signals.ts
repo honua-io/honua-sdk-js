@@ -41,6 +41,13 @@ function transferLimitFlags(payload: Payload): unknown[] {
   return [payload.truncated, payload.exceededTransferLimit, nested].filter((flag) => flag != null);
 }
 
+/** Whether a reply says in any way that rows remain, or that none do. */
+export const isMarked = (payload: Payload): boolean =>
+  transferLimitFlags(payload).length > 0 ||
+  nextPageHref(payload) !== undefined ||
+  typeof payload.nextOffset === "number" ||
+  matchedRows(payload) !== undefined;
+
 /** The one place that decides whether a reply left matching rows on the server. */
 export function moreRowsRemain(payload: Payload, page: PageProgress = COMPLETE): boolean {
   const { offset = 0, received = 0, limit } = page;

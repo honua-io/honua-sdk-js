@@ -1,69 +1,80 @@
+import { HonuaValidationError } from "../errors.js";
 import { filter } from "../filter.js";
 import { HONUA_PALETTES, type HonuaPaletteName } from "../style.js";
-import type { FilterExpr, VisualizationPreset } from "../types.js";
+import type { FilterExpr, SourceField, VisualizationPreset } from "../types.js";
 import { parseCsvNumbers } from "./color.js";
 
 const FILTER_CLAUSE = /^([a-z_][\w.-]*)\s*(>=|<=|!=|<>|[=><~])(.*)$/is;
+/** The parts between semicolons. A quoted value can hold one. */
+const FILTER_PARTS = /(?:[=><~|]\s*(?:"[^"]*"|'[^']*')|[^;])+/g;
+/** The values between bars. A quoted one can hold a bar. */
+const FILTER_VALUES = /("[^"]*"|'[^']*')\s*(?=\||$)|[^|]+/g;
+const QUOTED = /^(["'])(.*)\1$/s;
+/** A number as people write one. Codes such as 007 or 1E5 are text. */
+const PLAIN_NUMBER = /^-?(?:0|[1-9]\d*)?(?:\.\d+)?$/;
 
-function stripOuterQuotes(value: string): string {
-  const s = value.trim();
-  if (s.length >= 2 && ((s[0] === '"' && s[s.length - 1] === '"') || (s[0] === "'" && s[s.length - 1] === "'"))) {
-    return s.slice(1, -1);
-  }
-  return s;
+const withoutQuotes = (text: string): string => QUOTED.exec(text)?.[2] ?? text;
+
+function isPlainNumber(text: string): boolean {
+  const isExact = !Number.isInteger(Number(text)) || Number.isSafeInteger(Number(text));
+  return /\d/.test(text) && PLAIN_NUMBER.test(text) && isExact;
 }
 
-function coerceFilterScalar(token: string): string | number | boolean {
-  const s = stripOuterQuotes(token);
-  if (s === "true" || s === "false") return s === "true";
-  const n = Number(s);
-  return s !== "" && Number.isFinite(n) ? n : s;
+/** The value that a condition names, in the type of its field when that is known. Quotes make it a text. */
+function readFilterValue(text: string, type: SourceField["type"] | undefined): string | number | boolean {
+  const value = withoutQuotes(text);
+  if (type === "number" && value.trim() && Number.isFinite(Number(value))) return Number(value);
+  if (type === "string" || value !== text) return value;
+  if (value === "true" || value === "false") return value === "true";
+  return isPlainNumber(value) ? Number(value) : value;
 }
 
-function parseFilterClauseParts(clause: string): { field: string; op: string; rawVal: string } | null {
-  const [, field, op, value] = FILTER_CLAUSE.exec(clause.trim()) ?? [];
-  const rawVal = stripOuterQuotes(value ?? "");
-  return rawVal ? { field, op, rawVal } : null;
-}
-
-const CLAUSE_BUILDERS: Record<string, (field: string, value: any, raw: string) => FilterExpr> = {
-  ">=": (f, v) => filter.gte(f, v),
-  "<=": (f, v) => filter.lte(f, v),
-  ">": (f, v) => filter.gt(f, v),
-  "<": (f, v) => filter.lt(f, v),
-  "!=": (f, v) => filter.neq(f, v),
-  "<>": (f, v) => filter.neq(f, v),
-  "~": (f, _v, r) => filter.like(f, `%${r}%`),
-  "=": (f, v) => filter.eq(f, v),
+const CLAUSE_BUILDERS: Record<string, (field: string, value: any) => FilterExpr> = {
+  ">=": filter.gte,
+  "<=": filter.lte,
+  ">": filter.gt,
+  "<": filter.lt,
+  "!=": filter.neq,
+  "<>": filter.neq,
+  "=": filter.eq,
 };
 
-function buildClauseExpr(parts: { field: string; op: string; rawVal: string }): FilterExpr {
-  const { field, op, rawVal } = parts;
-  if ((op === "=" || op === "!=" || op === "<>") && rawVal.includes("|")) {
-    const vals = rawVal
-      .split("|")
-      .map((s) => s.trim())
-      .filter(Boolean)
-      .map(coerceFilterScalar);
-    if (vals.length) {
-      const expr = filter.in(field, vals);
-      return op === "=" ? expr : filter.not(expr);
-    }
+function parseFilterClause(clause: string, fields: readonly SourceField[]): FilterExpr {
+  const [, field, op, rest] = FILTER_CLAUSE.exec(clause) ?? [];
+  const text = rest?.trim() ?? "";
+  const values = (text.match(FILTER_VALUES) ?? []).map((one) => one.trim()).filter(Boolean);
+  if (!values.length || /^[=<>~]/.test(text)) {
+    const example = "Write a field, a comparison and a value, such as zone=R-1";
+    throw new HonuaValidationError(`The filter condition "${clause}" cannot be read. ${example}`);
   }
-  const coerced = coerceFilterScalar(rawVal);
-  const val = typeof coerced === "boolean" && op !== "=" && op !== "!=" && op !== "<>" ? rawVal : coerced;
-  return CLAUSE_BUILDERS[op](field, val, rawVal);
+  if (op === "~") return filter.like(field, `%${withoutQuotes(text)}%`);
+  const type = fields.find(({ name }) => name === field)?.type;
+  const isEquality = op === "=" || op === "!=" || op === "<>";
+  if (values.length > 1 && isEquality) {
+    const listed = filter.in(
+      field,
+      values.map((one) => readFilterValue(one, type)),
+    );
+    return op === "=" ? listed : filter.not(listed);
+  }
+  const value = readFilterValue(isEquality ? values[0] : text, type);
+  return CLAUSE_BUILDERS[op](field, typeof value === "boolean" && !isEquality ? text : value);
 }
 
-export function parseDeclarativeFilter(raw: string | null | undefined): FilterExpr | null {
+/**
+ * Read a filter such as `zone=R-1; area>=500; status=open|closed`. A value in quotes is a text, and so is a code such as
+ * `00123`. With the fields of the Layer, a value gets the type of its field. Throws `HonuaValidationError` for a
+ * condition that cannot be read.
+ */
+export function parseDeclarativeFilter(
+  raw: string | null | undefined,
+  fields: readonly SourceField[] = [],
+): FilterExpr | null {
   const trimmed = raw?.trim();
   if (!trimmed || /^(?:none|clear)$/i.test(trimmed)) return null;
-  const exprs: FilterExpr[] = [];
-  for (const part of trimmed.split(";")) {
-    const parsed = parseFilterClauseParts(part);
-    if (parsed) exprs.push(buildClauseExpr(parsed));
-  }
-  return !exprs.length ? null : exprs.length === 1 ? exprs[0] : filter.and(...exprs);
+  const clauses = (trimmed.match(FILTER_PARTS) ?? []).map((part) => part.trim()).filter(Boolean);
+  const exprs = clauses.map((clause) => parseFilterClause(clause, fields));
+  return exprs.length > 1 ? filter.and(...exprs) : (exprs[0] ?? null);
 }
 
 export interface PresetAttributeOptions {

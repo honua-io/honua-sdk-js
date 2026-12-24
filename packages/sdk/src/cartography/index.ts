@@ -25,6 +25,7 @@ export {
   resolvePalette,
   resolveThreeStops,
   samplePalette,
+  clusterSourceOptions,
   unusedColors,
 } from "../style.js";
 export type { HonuaPaletteName, MutedBasemapPalette, ResolveBasemapOptions } from "../style.js";

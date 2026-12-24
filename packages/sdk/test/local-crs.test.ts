@@ -11,6 +11,11 @@ const HAWAII: BBox = [-161, 18, -154, 23];
 const HILO: Position = [-155.09, 19.72];
 const HILO_IN_METERS: Position = [909_000, 2_183_000];
 const AROUND_HILO_IN_METERS: BBox = [908_999, 2_182_999, 909_001, 2_183_001];
+/** Near each other on the globe, but not on a plan. */
+const ACROSS: readonly Position[] = [
+  [180, 10],
+  [-175, 10],
+];
 
 const pointsAt = (positions: readonly Position[], crs?: unknown) =>
   ({
@@ -243,4 +248,14 @@ describe("a box with heights that leaves the SDK", () => {
     await (await client.open("https://gis.test/rest/services/roads/FeatureServer/0")).query({ bbox: TALL });
     expect(JSON.parse(sent[0].get("geometry") ?? "")).toEqual({ xmin: -161, ymin: 18, xmax: -154, ymax: 23 });
   });
+});
+
+it.each<[string, () => Promise<HonuaSource<any>>]>([
+  ["memory", () => openMemory(ACROSS, "urn:site:plan")],
+  ["GeoJSON", () => openGeoJson(ACROSS, UTM)],
+  ["FlatGeobuf", () => openFlatGeobuf(ACROSS, UTM)],
+  ["GeoParquet", () => openParquet(ACROSS, { crs: UTM })],
+])("a box in the system of the rows does not go on at the other side of 180: %s", async (_name, open) => {
+  const { features } = await (await open()).query({ bbox: [170, 0, 190, 50] });
+  expect(features.map(({ geometry }) => geometry.coordinates)).toEqual([[180, 10]]);
 });

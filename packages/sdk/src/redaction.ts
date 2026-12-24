@@ -8,7 +8,7 @@ const DESCRIPTIVE_HEADER =
 
 /** Query parameters that say what is asked for. Any other parameter may hold a credential. */
 const DESCRIPTIVE_PARAMETER =
-  /^(?:\$?(?:count|filter|format|orderby|select|skip|top)|bbox|crs|datetime|f|filter-lang|geometry(?:type)?|insr|layers|limit|objectids|offset|orderbyfields|outfields|outsr|outstatistics|properties|request|result(?:offset|recordcount|type)|return(?:countonly|extentonly|geometry|idsonly)|service|sortby|spatialrel|typenames?|version|where)$/i;
+  /^(?:\$?(?:count|filter|format|orderby|select|skip|top)|bbox|crs|datetime|f|filter-lang|geometry(?:type)?|insr|layers|limit|objectids|offset|orderbyfields|outfields|outsr|outstatistics|properties|request|result(?:offset|recordcount|type)|return(?:countonly|extentonly|geometry|idsonly|z)|service|sortby|spatialrel|typenames?|version|where)$/i;
 
 const CREDENTIAL_PATTERNS: readonly [RegExp, string][] = [
   [/\b(?:Bearer|Basic|Digest)\s+[A-Za-z0-9._~+/=-]{8,}/gi, "[REDACTED_AUTH]"],

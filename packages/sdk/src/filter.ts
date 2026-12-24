@@ -1,4 +1,5 @@
 import type { BBox, Feature, Geometry, Position } from "geojson";
+import { sidesMeet } from "./bbox-geometry.js";
 import { comparableCell, compareCells } from "./cell-value.js";
 import { type Answer, joinAnswers, opposite } from "./sql-answer.js";
 import type { FilterExpr, FilterValue } from "./types.js";
@@ -316,12 +317,6 @@ export function computeFeaturesBBox(features: readonly Feature<Geometry | null>[
   return seen ? [minX, minY, maxX, maxY] : null;
 }
 
-/** Whether the sides of two boxes meet. Either can also have heights, which are not compared. */
-export function bboxesIntersect(a: BBox, b: BBox): boolean {
-  const [upperA, upperB] = [a.length / 2, b.length / 2];
-  return a[0] <= b[upperB] && a[upperA] >= b[0] && a[1] <= b[upperB + 1] && a[upperA + 1] >= b[1];
-}
-
 export function pointInRing(point: readonly number[], ring: readonly (readonly number[])[]): boolean {
   const [px, py] = point;
   let inside = false;
@@ -452,7 +447,7 @@ function flattenAtomicGeometries(geometry: Geometry): Geometry[] {
 function atomicGeometryIntersects(a: Geometry, b: Geometry): boolean {
   const ba = computeGeometryBBox(a);
   const bb = computeGeometryBBox(b);
-  if (!ba || !bb || !bboxesIntersect(ba, bb)) return false;
+  if (!ba || !bb || !sidesMeet(ba, bb)) return false;
 
   if (a.type === "Point" && b.type === "Point") {
     return a.coordinates[0] === b.coordinates[0] && a.coordinates[1] === b.coordinates[1];
@@ -472,7 +467,7 @@ export function geometryIntersects(a: Geometry | null | undefined, b: Geometry |
   if (!a || !b) return false;
   const ba = computeGeometryBBox(a);
   const bb = computeGeometryBBox(b);
-  if (!ba || !bb || !bboxesIntersect(ba, bb)) return false;
+  if (!ba || !bb || !sidesMeet(ba, bb)) return false;
 
   const atomsA = flattenAtomicGeometries(a);
   const atomsB = flattenAtomicGeometries(b);

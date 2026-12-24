@@ -608,14 +608,15 @@ export class HonuaExportElement extends HonuaBaseElement {
       const emitExp = (filename: string, content: string, extra?: Record<string, unknown>) =>
         this.emit("honua:export", { format: f, filename, count, content, loadedRows, ...extra });
       if (f === "png") {
-        const { captureMapSnapshot } = await import("./map-picture.js");
-        const snap = captureMapSnapshot(mapEl, {
-          title: [this.ga("title") ?? this.ga("label"), partial].filter(Boolean).join(" · "),
-          snapshot,
-          scopeFeatures: scopeF,
-        });
+        const code = await import("./map-picture.js").catch(() => null);
+        if (!code) {
+          const detail = "Check the connection and try again.";
+          this.cx.notify({ severity: "warning", title: "The picture could not be saved", detail });
+          return;
+        }
+        const title = [this.ga("title") ?? this.ga("label"), partial].filter(Boolean).join(" · ");
         const fn = exportFileName(base.endsWith(".png") ? base : `${base}.png`, loadedRows);
-        const dataUrl = snap?.dataUrl ?? "";
+        const dataUrl = code.captureMapSnapshot(mapEl, { title, snapshot, scopeFeatures: scopeF })?.dataUrl ?? "";
         emitExp(fn, dataUrl, { dataUrl });
         if (dataUrl) downloadHref(dataUrl, fn);
         return;

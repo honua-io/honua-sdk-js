@@ -71,7 +71,10 @@ export function readGeometry(
   if (value == null) return null;
   if (isNative(encoding)) return nativeGeometry(value as NativeShape, encoding);
   const bytes = bytesOf(value);
-  if (bytes) return decodeWkb(bytes);
+  if (bytes) {
+    const geometry = decodeWkb(bytes);
+    return geometry.type === "Point" && !geometry.coordinates.length ? null : geometry;
+  }
   if (isGeometry(value)) return value;
   if (!isDeclared) return undefined;
   throw new HonuaValidationError(`Cannot read the shape of a row in the geometry column "${name}"`);

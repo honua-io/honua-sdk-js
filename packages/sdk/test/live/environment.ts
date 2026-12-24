@@ -92,8 +92,8 @@ export async function storedExtent(layer: LayerName): Promise<readonly [number, 
   return [extent.xmin, extent.ymin, extent.xmax, extent.ymax];
 }
 
-export async function storedIds(layer: LayerName): Promise<readonly number[]> {
-  return (await queryServer(layer, { returnIdsOnly: "true" })).objectIds;
+export async function storedIds(layer: LayerName, where = "1=1"): Promise<readonly number[]> {
+  return (await queryServer(layer, { where, returnIdsOnly: "true" })).objectIds;
 }
 
 export async function storedSum(layer: LayerName, field: string, where = "1=1"): Promise<number> {
