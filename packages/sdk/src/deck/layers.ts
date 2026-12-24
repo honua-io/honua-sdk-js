@@ -1,5 +1,6 @@
 import { HonuaValidationError } from "../errors.js";
 import { resolvePalette, samplePalette } from "../style.js";
+import { completeRows, isPosition } from "./complete-rows.js";
 import type {
   ArcLayerOptions,
   DeckLayerInput,
@@ -124,11 +125,14 @@ function readDatumField(datum: unknown, field: string): unknown {
   return undefined;
 }
 
-function readNumericField(datum: unknown, field: string): number {
-  const raw = readDatumField(datum, field);
-  const n = typeof raw === "number" ? raw : Number(raw);
-  return Number.isFinite(n) ? n : 0;
+/** A number, or null for a missing one. */
+function readNumber(raw: unknown): number | null {
+  const isMissing = raw === null || raw === undefined || (typeof raw === "string" && !raw.trim());
+  const number = isMissing ? Number.NaN : Number(raw);
+  return Number.isFinite(number) ? number : null;
 }
+
+const readNumericField = (datum: unknown, field: string): number | null => readNumber(readDatumField(datum, field));
 
 function buildValueColorAccessor<T>(
   data: readonly T[],
@@ -139,6 +143,7 @@ function buildValueColorAccessor<T>(
   let max = Number.NEGATIVE_INFINITY;
   for (const item of data) {
     const v = readNumericField(item, field);
+    if (v === null) continue;
     if (v < min) min = v;
     if (v > max) max = v;
   }
@@ -147,7 +152,9 @@ function buildValueColorAccessor<T>(
   return (d: T): RgbaColor => {
     if (ramp.length === 0) return DEFAULT_FALLBACK_RGBA;
     if (span === 0) return ramp[Math.floor(lastIdx / 2)];
-    const t = Math.max(0, Math.min(1, (readNumericField(d, field) - min) / span));
+    const value = readNumericField(d, field);
+    if (value === null) return DEFAULT_FALLBACK_RGBA;
+    const t = Math.max(0, Math.min(1, (value - min) / span));
     return ramp[Math.min(lastIdx, Math.round(t * lastIdx))];
   };
 }
@@ -165,12 +172,21 @@ function buildLayer(
 /** Build a deck.gl `ArcLayer` descriptor or instance for 3D origin-destination flows. */
 export function arcLayer<T = Record<string, unknown>>(options: ArcLayerOptions<T>): DeckLayerInput {
   const ramp = paletteToRgba(options.palette ?? "ink-vermilion", undefined, options.alpha ?? 220);
-  const colorByValue = options.valueField ? buildValueColorAccessor(options.data, options.valueField, ramp) : null;
+  const { valueField, getSourcePosition, getTargetPosition } = options;
+  const data = completeRows(
+    options.data,
+    options,
+    (row) =>
+      isPosition(getSourcePosition(row)) &&
+      isPosition(getTargetPosition(row)) &&
+      (!valueField || readNumericField(row, valueField) !== null),
+  );
+  const colorByValue = valueField ? buildValueColorAccessor(data, valueField, ramp) : null;
   const props: Record<string, unknown> = {
     id: options.id ?? "honua-arc-layer",
-    data: options.data,
-    getSourcePosition: options.getSourcePosition,
-    getTargetPosition: options.getTargetPosition,
+    data,
+    getSourcePosition,
+    getTargetPosition,
     getSourceColor: colorByValue ?? ramp[0] ?? DEFAULT_FALLBACK_RGBA,
     getTargetColor: colorByValue ?? ramp[ramp.length - 1] ?? DEFAULT_FALLBACK_RGBA,
     getWidth: typeof options.width === "function" ? options.width : () => options.width ?? 2,
@@ -186,10 +202,11 @@ export function arcLayer<T = Record<string, unknown>>(options: ArcLayerOptions<T
 export function tripsLayer<T = Record<string, unknown>>(options: TripsLayerOptions<T>): DeckLayerInput {
   const ramp = paletteToRgba(options.palette ?? "cyan-glow", undefined, options.alpha ?? 235);
   const color = ramp[ramp.length - 1] ?? DEFAULT_FALLBACK_RGBA;
+  const { getPath } = options;
   const props: Record<string, unknown> = {
     id: options.id ?? "honua-trips-layer",
-    data: options.data,
-    getPath: options.getPath,
+    data: completeRows(options.data, options, (row) => getPath(row)?.length > 0),
+    getPath,
     getTimestamps: options.getTimestamps,
     currentTime: options.currentTime,
     trailLength: options.trailLength ?? 180,
@@ -203,6 +220,9 @@ export function tripsLayer<T = Record<string, unknown>>(options: TripsLayerOptio
   return buildLayer("TripsLayer", props, options);
 }
 
+const hasCellAndValue = (row: unknown, cell: unknown, valueField: string): boolean =>
+  cell !== "" && cell !== null && cell !== undefined && readNumericField(row, valueField) !== null;
+
 /** Build a deck.gl `H3HexagonLayer` descriptor or instance for H3 spatial index cells. */
 export function h3Layer<T = Record<string, unknown>>(options: H3LayerOptions<T>): DeckLayerInput {
   const ramp = paletteToRgba(options.palette ?? "marine-phosphor", undefined, options.alpha ?? 215);
@@ -210,11 +230,12 @@ export function h3Layer<T = Record<string, unknown>>(options: H3LayerOptions<T>)
     options.getHexagon ??
     ((d: T) => String(readDatumField(d, "h3") ?? readDatumField(d, "hexagon") ?? readDatumField(d, "index") ?? ""));
   const extruded = options.extruded ?? false;
+  const data = completeRows(options.data, options, (row) => hasCellAndValue(row, getHexagon(row), options.valueField));
   const props: Record<string, unknown> = {
     id: options.id ?? "honua-h3-layer",
-    data: options.data,
+    data,
     getHexagon,
-    getFillColor: buildValueColorAccessor(options.data, options.valueField, ramp),
+    getFillColor: buildValueColorAccessor(data, options.valueField, ramp),
     filled: true,
     wireframe: false,
     extruded,
@@ -232,9 +253,10 @@ export function quadbinLayer<T = Record<string, unknown>>(options: QuadbinLayerO
   const getQuadbin =
     options.getQuadbin ?? ((d: T) => String(readDatumField(d, "quadbin") ?? readDatumField(d, "index") ?? ""));
   const extruded = options.extruded ?? false;
+  const data = completeRows(options.data, options, (row) => hasCellAndValue(row, getQuadbin(row), options.valueField));
   const props: Record<string, unknown> = {
     id: options.id ?? "honua-quadbin-layer",
-    data: options.data,
+    data,
     getQuadbin,
     getPolygon: (d: T) => {
       const [w, s, e, n] = quadbinToBBox(getQuadbin(d));
@@ -246,7 +268,7 @@ export function quadbinLayer<T = Record<string, unknown>>(options: QuadbinLayerO
         [w, s],
       ];
     },
-    getFillColor: buildValueColorAccessor(options.data, options.valueField, ramp),
+    getFillColor: buildValueColorAccessor(data, options.valueField, ramp),
     filled: true,
     extruded,
     elevationScale: options.elevationScale ?? 1,
@@ -257,23 +279,23 @@ export function quadbinLayer<T = Record<string, unknown>>(options: QuadbinLayerO
   return buildLayer("QuadbinLayer", props, options);
 }
 
-function defaultGetPosition(datum: unknown): readonly number[] {
-  if (!datum || typeof datum !== "object") return [0, 0];
+function defaultGetPosition(datum: unknown): readonly number[] | null {
+  if (!datum || typeof datum !== "object") return null;
   const rec = datum as Record<string, unknown>;
   if (Array.isArray(rec.position)) return rec.position as readonly number[];
   const geom = rec.geometry as { type?: string; coordinates?: unknown } | undefined;
   if (geom?.type === "Point" && Array.isArray(geom.coordinates)) return geom.coordinates as readonly number[];
-  const lng = Number(rec.lng ?? rec.lon ?? rec.longitude ?? 0);
-  const lat = Number(rec.lat ?? rec.latitude ?? 0);
-  return [Number.isFinite(lng) ? lng : 0, Number.isFinite(lat) ? lat : 0];
+  const [lng, lat] = [readNumber(rec.lng ?? rec.lon ?? rec.longitude), readNumber(rec.lat ?? rec.latitude)];
+  return lng === null || lat === null ? null : [lng, lat];
 }
 
 /** Build a deck.gl `HexagonLayer` descriptor or instance for GPU point-cloud hexagon aggregation. */
 export function hexbinLayer<T = Record<string, unknown>>(options: HexbinLayerOptions<T>): DeckLayerInput {
+  const getPosition = options.getPosition ?? defaultGetPosition;
   const props: Record<string, unknown> = {
     id: options.id ?? "honua-hexbin-layer",
-    data: options.data,
-    getPosition: options.getPosition ?? (defaultGetPosition as (d: T) => readonly number[]),
+    data: completeRows(options.data, options, (row) => isPosition(getPosition(row))),
+    getPosition,
     radius: options.radius ?? 500,
     colorRange: paletteToRgba(options.palette ?? "parchment-ochre", undefined, options.alpha ?? 220),
     extruded: options.extruded ?? true,

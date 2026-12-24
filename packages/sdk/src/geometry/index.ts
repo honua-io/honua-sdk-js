@@ -46,9 +46,9 @@ export {
 export async function buffer(geometry: Geometry, radiusMeters: number, steps = 48): Promise<Polygon | MultiPolygon> {
   const options = { radiusMeters, steps };
   if (geometry?.type === "Point") return bufferWithTurf(undefined, geometry, options).geometry;
+  const { loadLibrary } = await import("../optional-peer.js");
   const library = await loadLibrary<TurfModuleLike & { readonly default?: TurfModuleLike }>("@turf/turf", {
     protocol: "geometry",
-  const { loadLibrary } = await import("../optional-peer.js");
   });
   return bufferWithTurf(library.default ?? library, geometry, options).geometry;
 }
@@ -99,9 +99,9 @@ export async function reprojectPoint(
   toCrs = "EPSG:4326",
 ): Promise<[number, number]> {
   if (fromCrs === toCrs) return [point[0], point[1]];
+  const { loadLibrary } = await import("../optional-peer.js");
   const library = await loadLibrary<Reproject & { readonly default?: Reproject }>("proj4", {
     protocol: "geometry",
-  const { loadLibrary } = await import("../optional-peer.js");
     id: `${fromCrs} to ${toCrs}`,
   });
   const proj4 = library.default ?? library;
@@ -115,13 +115,15 @@ export function bboxFromCenterZoom(center: readonly [number, number], zoom: numb
   return [center[0] - lngDeg / 2, center[1] - latDeg / 2, center[0] + lngDeg / 2, center[1] + latDeg / 2];
 }
 
+/** Where the straight line between two positions crosses a longitude. */
+function crossing([startLng, startLat]: Position, [endLng, endLat]: Position, lng: number): Position {
+  const width = endLng - startLng;
+  return Math.abs(width) < 1e-12 ? [lng, startLat] : [lng, startLat + ((lng - startLng) / width) * (endLat - startLat)];
+}
+
 function clipRingByHalfPlane(ring: readonly Position[], splitLng: number, side: "left" | "right"): Position[] {
   if (ring.length < 3) return [];
   const inside = (p: Position) => (side === "left" ? p[0] <= splitLng : p[0] >= splitLng);
-  const hit = (a: Position, b: Position): Position => {
-    const dx = b[0] - a[0];
-    return Math.abs(dx) < 1e-12 ? [splitLng, a[1]] : [splitLng, a[1] + ((splitLng - a[0]) / dx) * (b[1] - a[1])];
-  };
   const out: Position[] = [];
   for (let i = 0; i < ring.length; i += 1) {
     const curr = ring[i];
@@ -129,39 +131,76 @@ function clipRingByHalfPlane(ring: readonly Position[], splitLng: number, side: 
     const ci = inside(curr);
     const pi = inside(prev);
     if (ci) {
-      if (!pi) out.push(hit(prev, curr));
+      if (!pi) out.push(crossing(prev, curr, splitLng));
       out.push(curr);
-    } else if (pi) out.push(hit(prev, curr));
+    } else if (pi) out.push(crossing(prev, curr, splitLng));
   }
   if (out.length < 3) return [];
   if (out[0][0] !== out[out.length - 1][0] || out[0][1] !== out[out.length - 1][1]) out.push([out[0][0], out[0][1]]);
   return out;
 }
 
-export function clipFeaturesByLng(features: readonly Feature[], splitLng: number, side: "left" | "right"): Feature[] {
-  const okLng = (x: number) => (side === "left" ? x <= splitLng : x >= splitLng);
-  const clipPoly = (rings: readonly Position[][]) =>
-    rings.map((r) => clipRingByHalfPlane(r, splitLng, side)).filter((r) => r.length >= 4);
-  const out: Feature[] = [];
-  for (const f of features) {
-    const g = f.geometry;
-    if (!g) continue;
-    let clipped: Geometry | null = g;
-    if (g.type === "Point") clipped = okLng(g.coordinates[0]) ? g : null;
-    else if (g.type === "Polygon") {
-      const r = clipPoly(g.coordinates);
-      clipped = r.length ? { type: "Polygon", coordinates: r } : null;
-    } else if (g.type === "MultiPolygon") {
-      const p = g.coordinates.map(clipPoly).filter((x) => x.length > 0);
-      clipped = p.length ? { type: "MultiPolygon", coordinates: p } : null;
-    } else if (g.type === "LineString") {
-      const pts = g.coordinates.filter((p) => okLng(p[0]));
-      clipped = pts.length >= 2 ? { type: "LineString", coordinates: pts } : null;
+type Side = "left" | "right";
+
+/** The parts of a line on one side, cut where the line crosses the split. */
+function clipLine(line: readonly Position[], splitLng: number, side: Side): Position[][] {
+  const isInside = ([lng]: Position) => (side === "left" ? lng <= splitLng : lng >= splitLng);
+  const parts: Position[][] = [];
+  let part: Position[] = [];
+  line.forEach((position, index) => {
+    const previous = line[index - 1];
+    if (previous && isInside(previous) !== isInside(position)) part.push(crossing(previous, position, splitLng));
+    if (isInside(position)) part.push(position);
+    else {
+      parts.push(part);
+      part = [];
     }
-    if (clipped) out.push({ ...f, geometry: clipped });
-  }
-  return out;
+  });
+  // A line that only touches the split has no part there, and one along the split belongs to the left side.
+  const isPart = (one: Position[]) =>
+    one.some(([lng, lat]) => lng !== splitLng || (side === "left" && lat !== one[0][1]));
+  return [...parts, part].filter((one) => one.length > 1 && isPart(one));
 }
+
+function clipGeometry(geometry: Geometry, splitLng: number, side: Side): Geometry | null {
+  const isInside = ([lng]: Position) => (side === "left" ? lng <= splitLng : lng > splitLng);
+  const clipPolygon = (rings: readonly Position[][]) =>
+    rings.map((ring) => clipRingByHalfPlane(ring, splitLng, side)).filter((ring) => ring.length >= 4);
+  switch (geometry.type) {
+    case "Point":
+      return isInside(geometry.coordinates) ? geometry : null;
+    case "MultiPoint": {
+      const coordinates = geometry.coordinates.filter(isInside);
+      return coordinates.length ? { type: "MultiPoint", coordinates } : null;
+    }
+    case "LineString":
+    case "MultiLineString": {
+      const lines = geometry.type === "LineString" ? [geometry.coordinates] : geometry.coordinates;
+      const coordinates = lines.flatMap((line) => clipLine(line, splitLng, side));
+      if (coordinates.length === 1) return { type: "LineString", coordinates: coordinates[0] };
+      return coordinates.length ? { type: "MultiLineString", coordinates } : null;
+    }
+    case "Polygon": {
+      const coordinates = clipPolygon(geometry.coordinates);
+      return coordinates.length ? { type: "Polygon", coordinates } : null;
+    }
+    case "MultiPolygon": {
+      const coordinates = geometry.coordinates.map(clipPolygon).filter((rings) => rings.length > 0);
+      return coordinates.length ? { type: "MultiPolygon", coordinates } : null;
+    }
+    case "GeometryCollection": {
+      const parts = geometry.geometries.flatMap((part) => clipGeometry(part, splitLng, side) ?? []);
+      return parts.length ? { type: "GeometryCollection", geometries: parts } : null;
+    }
+  }
+}
+
+/** The part of every feature on one side of a longitude. */
+export const clipFeaturesByLng = (features: readonly Feature[], splitLng: number, side: Side): Feature[] =>
+  features.flatMap((feature) => {
+    const geometry = feature.geometry && clipGeometry(feature.geometry, splitLng, side);
+    return geometry ? [{ ...feature, geometry }] : [];
+  });
 
 export interface OverlayRect {
   readonly left: number;

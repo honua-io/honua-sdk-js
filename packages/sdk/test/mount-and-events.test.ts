@@ -52,8 +52,8 @@ function createFakeMapLibre() {
     }
     fitBounds() {}
     on(event: string, layerOrFn: any, fn?: any) {
-      const key = typeof layerOrFn === "string" ? `${event}:${layerOrFn}` : event;
-      const cb = typeof layerOrFn === "string" ? fn : layerOrFn;
+      const key = fn ? `${event}:${[layerOrFn].flat()}` : event;
+      const cb = fn ?? layerOrFn;
       let set = handlers.get(key);
       if (!set) {
         set = new Set();
@@ -62,13 +62,15 @@ function createFakeMapLibre() {
       set.add(cb);
     }
     off(event: string, layerOrFn: any, fn?: any) {
-      const key = typeof layerOrFn === "string" ? `${event}:${layerOrFn}` : event;
-      const cb = typeof layerOrFn === "string" ? fn : layerOrFn;
+      const key = fn ? `${event}:${[layerOrFn].flat()}` : event;
+      const cb = fn ?? layerOrFn;
       handlers.get(key)?.delete(cb);
     }
     emitClick(layerId: string, feature: Feature) {
-      for (const fn of handlers.get(`click:${layerId}`) ?? []) {
-        fn({ features: [feature], lngLat: { lng: -156.33, lat: 20.8 } });
+      for (const [key, listeners] of handlers) {
+        const [event, layerIds = ""] = key.split(":");
+        if (event !== "click" || !layerIds.split(",").includes(layerId)) continue;
+        for (const fn of listeners) fn({ features: [feature], lngLat: { lng: -156.33, lat: 20.8 } });
       }
     }
     remove() {

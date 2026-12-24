@@ -473,3 +473,43 @@ it("keeps an extent beyond degrees in one part", () => {
     'WHERE ("x" >= 400 AND "x" <= 500 AND "y" >= 0 AND "y" <= 50)',
   );
 });
+
+it("refuses a page whose geometry column is not WKB", async () => {
+  const { connection } = createMockConnection(() => asArrowTable([{ count: 1, geom: new Uint8Array([9, 9, 9]) }]));
+  const provider = createDuckDbAggregationProvider({ connection, tableName: "assets", geometryColumn: "geom" });
+  await expect(provider.queryPage()).rejects.toThrow('DuckDB column "geom" is not readable WKB');
+});
+
+it("reads the geometry of a WKB column", async () => {
+  const wkb = new DataView(new ArrayBuffer(21));
+  wkb.setUint8(0, 1);
+  wkb.setUint32(1, 1, true);
+  wkb.setFloat64(5, -156.5, true);
+  wkb.setFloat64(13, 20.75, true);
+  const geom = new Uint8Array(wkb.buffer);
+  const { connection } = createMockConnection((sql) =>
+    asArrowTable(sql.startsWith("SELECT COUNT(*)") ? [{ count: 1 }] : [{ id: 1, name: "Harbor", geom }]),
+  );
+  const provider = createDuckDbAggregationProvider({ connection, tableName: "assets", geometryColumn: "geom" });
+  const { features } = await provider.queryPage();
+  expect(features[0].geometry).toEqual({ type: "Point", coordinates: [-156.5, 20.75] });
+  expect(features[0].properties).toEqual({ id: 1, name: "Harbor" });
+});
+
+it("keeps the empty bins of a histogram", async () => {
+  const { connection } = createMockConnection(() =>
+    asArrowTable([
+      { bin_idx: 0, min: 0, max: 10, count: 4n },
+      { bin_idx: 3, min: 30, max: 40, count: 2n },
+    ]),
+  );
+  const provider = createDuckDbAggregationProvider({ connection, tableName: "assets" });
+  const result = await provider.aggregate({ kind: "histogram", field: "depth", bins: 5 });
+  expect(result?.bins).toEqual([
+    { min: 0, max: 10, count: 4 },
+    { min: 10, max: 20, count: 0 },
+    { min: 20, max: 30, count: 0 },
+    { min: 30, max: 40, count: 2 },
+    { min: 40, max: 50, count: 0 },
+  ]);
+});

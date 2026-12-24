@@ -66,6 +66,8 @@ export interface SharedDeckLayerOptions {
   readonly palette?: DeckPaletteInput;
   readonly alpha?: number;
   readonly pickable?: boolean;
+  /** Receives the number of rows left out because they have no value or no position. */
+  readonly onRowsSkipped?: (count: number) => void;
   readonly LayerCtor?: DeckLayerCtor;
   readonly layers?: DeckLayerKit;
   readonly props?: Readonly<Record<string, unknown>>;
