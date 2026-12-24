@@ -114,7 +114,8 @@ interface StoredSamples {
 
 type Refuse = (feature: string) => never;
 
-const isWholeNumberSize = (bits: number) => bits <= 16 || bits === 32;
+const isWholeNumberSize = (bits: number, format: number) =>
+  format === UNSIGNED ? bits <= 16 || bits === 32 : [8, 16, 32].includes(bits);
 
 /** Version 2 of the peer gives the tags as properties, and version 3 through a method. */
 const isVersion2 = ({ fileDirectory }: GeoTiffImageLike) => Boolean(fileDirectory && !fileDirectory.loadValue);
@@ -169,7 +170,7 @@ async function readStoredSamples(image: GeoTiffImageLike, refuse: Refuse): Promi
   if (sizes.some((size) => size !== bits) || formats.some((other) => other !== format))
     refuse("bands of different types");
   if (format < UNSIGNED || format > FLOAT) refuse(`values of sample format ${format}`);
-  if (format !== FLOAT && !isWholeNumberSize(bits)) refuse(`${bits}-bit whole numbers`);
+  if (format !== FLOAT && !isWholeNumberSize(bits, format)) refuse(`${bits}-bit whole numbers`);
   if (format === FLOAT && bits !== 32 && bits !== 64) refuse(`${bits}-bit decimal numbers`);
   if (count > 1 && !areSeparate && bits % 8 !== 0) refuse(`several bands of ${bits}-bit values`);
   const stored = { count, bits, format, areSeparate };
@@ -250,6 +251,8 @@ export async function readLayout(image: GeoTiffImageLike, url: string): Promise<
   if (bands.length < colorCount) refuse(`RGB colours in ${bands.length} bands`);
   if (model === "rgb" && stored.bits < 8) refuse(`${stored.bits}-bit RGB colours`);
   const isDecimal = stored.format === FLOAT;
+  if (alphaSample === undefined && stored.count === 4 && (await readNumber(image, "Compression")) === WEBP)
+    refuse("a fourth band with WebP compression that is not transparency");
   if (isDecimal && alphaSample !== undefined) refuse("a transparency band of decimal numbers");
   const samples = bands.slice(0, colorCount).concat(alphaSample ?? []);
   return {

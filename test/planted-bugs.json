@@ -1396,7 +1396,7 @@
     "replacement": "  return blocks;",
     "test": {
       "file": "packages/sdk/test/raster-corpus.test.ts",
-      "name": "with version 2 of geotiff refuses only the tile of a block that the file leaves out"
+      "name": "with the tags that version 2 of geotiff gives draws the other tiles when the file leaves out every block that is sampled"
     }
   },
   {

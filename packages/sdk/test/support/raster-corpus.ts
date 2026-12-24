@@ -84,7 +84,9 @@ export function storedImage({ side, blockSide = 256, tags, valueAt }: StoredImag
 }
 
 /** Open a file of these images in place of a stored one. */
-export const openImages = (images: readonly ReturnType<typeof storedImage>[]) =>
+export const openImages = (
+  images: readonly (ReturnType<typeof storedImage> & { getSamplesPerPixel?: () => number })[],
+) =>
   openTiles(new ArrayBuffer(0), {
     driver: {
       fromCustomClient: async () => ({

@@ -95,27 +95,6 @@ describe("with version 2 of geotiff", () => {
     await expect((await open(name))(z, x, y)).rejects.toThrow(feature);
   });
 
-  it("refuses three bands with WebP compression, which it reads as four", async () => {
-    const readRasters = vi.fn();
-    const fileDirectory = { Compression: 50001, BitsPerSample: [8, 8, 8], PhotometricInterpretation: 2 };
-    const image = { fileDirectory, getSamplesPerPixel: () => 3, getBoundingBox: () => [0, 0, 1, 1], readRasters };
-    const readTile = await openTiles(new ArrayBuffer(0), {
-      driver: { fromCustomClient: async () => ({ getImage: async () => image }) },
-    });
-    await expect(readTile(0, 0, 0)).rejects.toThrow("WebP");
-    expect(readRasters).not.toHaveBeenCalled();
-  });
-
-  it("draws the tiles whose picture and mask are complete, beside a part that the mask leaves out", async () => {
-    const block = { side: 128, blockSide: 64, valueAt: () => 1 };
-    const readTile = await openImages([
-      storedImage({ ...block, tags: { BitsPerSample: [16], TileByteCounts: [9, 9, 9, 9] } }),
-      storedImage({ ...block, tags: { BitsPerSample: [1], NewSubfileType: 4, TileByteCounts: [0, 9, 9, 9] } }),
-    ]);
-    await expect(readTile(1, 0, 0)).rejects.toThrow(HonuaCapabilityNotSupportedError);
-    expect((await readTile(1, 1, 1))[3]).toBe(255);
-  });
-
   it("refuses only the tile of a block that the file leaves out", async () => {
     const { z, x, y } = FIRST_TILE;
     const readTile = await open(LEFT_OUT_BLOCK);
@@ -128,6 +107,43 @@ describe("with version 2 of geotiff", () => {
     const image = expectedPixels(LEFT_OUT_BLOCK, 0);
     expect(east).toMatchObject({ value: cutTile(image, 1, 0) });
     expect(south).toMatchObject({ value: cutTile(image, 0, 1) });
+  });
+});
+
+describe("with the tags that version 2 of geotiff gives", () => {
+  it.each([
+    ["three bands with WebP compression, which it reads as four", 3],
+    ["a fourth band with WebP compression that is not transparency", 4],
+  ])("refuses %s", async (_, bandCount) => {
+    const tags = { Compression: 50001, BitsPerSample: [8, 8, 8], PhotometricInterpretation: 2 };
+    const image = storedImage({ side: 64, tags, valueAt: () => 1 });
+    const readRasters = vi.spyOn(image, "readRasters");
+    const readTile = await openImages([{ ...image, readRasters, getSamplesPerPixel: () => bandCount }]);
+    await expect(readTile(0, 0, 0)).rejects.toThrow("WebP");
+    expect(readRasters).not.toHaveBeenCalled();
+  });
+
+  it("refuses signed numbers of 12 bits, which it cannot read", async () => {
+    const tags = { BitsPerSample: [12], SampleFormat: [2] };
+    const readTile = await openImages([storedImage({ side: 64, tags, valueAt: () => 1 })]);
+    await expect(readTile(0, 0, 0)).rejects.toThrow("12-bit whole numbers");
+  });
+
+  it("draws the tiles whose picture and mask are complete, beside a part that the mask leaves out", async () => {
+    const block = { side: 128, blockSide: 64, valueAt: () => 1 };
+    const readTile = await openImages([
+      storedImage({ ...block, tags: { BitsPerSample: [16], TileByteCounts: [9, 9, 9, 9] } }),
+      storedImage({ ...block, tags: { BitsPerSample: [1], NewSubfileType: 4, TileByteCounts: [0, 9, 9, 9] } }),
+    ]);
+    await expect(readTile(1, 0, 0)).rejects.toThrow(HonuaCapabilityNotSupportedError);
+    expect((await readTile(1, 1, 1))[3]).toBe(255);
+  });
+
+  it("draws the other tiles when the file leaves out every block that is sampled", async () => {
+    const TileByteCounts = Array.from({ length: 32 * 32 }, (_, i) => (i % 8 === 4 ? 0 : 9));
+    const tags = { BitsPerSample: [16], TileByteCounts };
+    const readTile = await openImages([storedImage({ side: 2048, blockSide: 64, tags, valueAt: () => 1 })]);
+    expect((await readTile(4, 0, 0))[3]).toBe(255);
   });
 });
 
