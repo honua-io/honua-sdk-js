@@ -26,9 +26,14 @@ interface ItemsContext extends QueryContext {
   readonly signal?: AbortSignal;
 }
 
+/** Ask what the server supports. Other queries share the answers, so a cancelled one leaves them and does not stop them. */
+async function supportFor({ extensions, signal }: ItemsContext) {
+  const server = await untilCancelled(extensions(), signal);
+  return (option: OgcExtension) => untilCancelled(server.supports(option), signal);
+}
+
 /** Address one page of items with the core parameters, and with an extension only where the server has it. */
 export async function buildItemsRequest(query: HonuaQuery, ctx: ItemsContext) {
-  const { signal } = ctx;
   const url = operationUrl(ctx.base, "items");
   const pushdown: string[] = [];
   const set = (option: string, value: unknown, parameter = option) => {
@@ -36,9 +41,7 @@ export async function buildItemsRequest(query: HonuaQuery, ctx: ItemsContext) {
     url.searchParams.set(parameter, String(value));
     pushdown.push(option);
   };
-  // Other queries share these answers, so a cancelled query leaves them and does not stop them.
-  const server = await untilCancelled(ctx.extensions(), signal);
-  const supports = (option: OgcExtension) => untilCancelled(server.supports(option), signal);
+  const supports = await supportFor(ctx);
   const requireSupport = async (option: OgcExtension) => {
     if (!(await supports(option))) throw new HonuaCapabilityNotSupportedError(option, ctx.protocol, ctx.id);
   };
