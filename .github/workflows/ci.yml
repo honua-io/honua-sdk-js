@@ -160,7 +160,7 @@ jobs:
           npm run build
           npx playwright install --with-deps --only-shell chromium
 
-      - name: Read, filter, edit and run every skill on the real server
+      - name: Read, filter, edit and run every skill and the quickstart on the real server
         run: npm run test:live
         env:
           SDK_CONFORMANCE_ENVIRONMENT: ${{ steps.server.outputs.environment-path }}

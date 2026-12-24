@@ -53,16 +53,16 @@ Vite finds the worker of the map library by itself. With esbuild, add `maplibre-
 One `<honua-exploration>` owns a single `ExplorationContext` store. Controls discover it automatically via W3C `context-request`, compose keyed filters with `AND`, and sync viewport, selection, and legend state with zero manual `moveend` wiring.
 
 ```html
-<honua-exploration endpoint="https://demo.honua.io" source="maui-parcels/0" layout="canvas" surface="glass" theme="dark" sync-url>
+<honua-exploration endpoint="https://demo.honua.io" source="maui-parcels/1" layout="canvas" surface="glass" theme="dark" sync-url>
   <honua-map
     center="-156.34,20.80"
     zoom="10"
     basemap="paper"
     preset="choropleth"
-    field="assessed_value"
+    field="taxacres"
     palette="ink-vermilion"
     scale-unit="metric"
-    popup-fields="tmk,zone,assessed_value"
+    popup-fields="tmk_txt,zone,taxacres"
   >
     <honua-basemap-switcher position="top-left" compact></honua-basemap-switcher>
     <honua-scale-bar unit="metric"></honua-scale-bar>
@@ -73,10 +73,10 @@ One `<honua-exploration>` owns a single `ExplorationContext` store. Controls dis
   </div>
   <div slot="right">
     <honua-indicator stat="count" follow-extent label="In View"></honua-indicator>
-    <honua-chart group-by="zone" stat="avg" value-field="assessed_value" format="currency" follow-extent cross-filter="true"></honua-chart>
-    <honua-legend title="Assessed Value" interactive follow-extent></honua-legend>
+    <honua-chart group-by="zone" stat="avg" value-field="taxacres" format="decimal" follow-extent cross-filter="true"></honua-chart>
+    <honua-legend title="Acres" interactive follow-extent></honua-legend>
   </div>
-  <honua-feature-inspection title="Parcel {tmk}" fields="zone,assessed_value"></honua-feature-inspection>
+  <honua-feature-inspection title="Parcel {tmk_txt}" fields="zone,taxacres"></honua-feature-inspection>
 </honua-exploration>
 ```
 
@@ -87,9 +87,9 @@ import { createHonua, filter, isHonuaError } from "@honua/sdk";
 
 const honua = createHonua({ baseUrl: "https://demo.honua.io" });
 try {
-  const parcels = honua.layer("maui-parcels", 0);
+  const parcels = honua.layer("maui-parcels", 1);
   const { features, receipt } = await parcels.query({
-    filter: filter.and(filter.gte("assessed_value", 500_000), filter.in("zone", ["R-1", "AG"])),
+    filter: filter.and(filter.gte("taxacres", 5), filter.in("zone", ["2", "3"])),
     limit: 200,
   });
 
@@ -99,8 +99,8 @@ try {
     center: [-156.34, 20.8],
     zoom: 10,
     basemap: "paper",
-    visualization: { kind: "choropleth", field: "assessed_value", palette: "ink-vermilion" },
-    popup: { title: "Parcel {tmk}", fields: ["zone", "assessed_value"] },
+    visualization: { kind: "choropleth", field: "taxacres", palette: "ink-vermilion" },
+    popup: { title: "Parcel {tmk_txt}", fields: ["zone", "taxacres"] },
   });
   console.log(features.length, receipt.durationMs);
   await mounted.dispose();
@@ -168,8 +168,8 @@ A cancelled call always rejects with `HonuaAbortError`.
 ```ts
 import { createHonua } from "@honua/sdk";
 
-await using client = createHonua({ baseUrl: "https://demo.honua.io" });
-const stream = client.layer("maui-parcels", 0).stream();
+await using client = createHonua({ baseUrl: "https://gis.example.org" });
+const stream = client.layer("trucks", 0).stream();
 for await (const { data, cursor } of stream) {
   if (data.kind === "reset") console.log("Changes were missed: read the features again");
   else console.log(data.kind, data.id, cursor);
@@ -194,7 +194,7 @@ import { createHonua } from "@honua/sdk";
 import { queryAll } from "@honua/sdk/query";
 
 await using client = createHonua({ baseUrl: "https://demo.honua.io" });
-const parcels = client.layer("maui-parcels", 0);
+const parcels = client.layer("maui-parcels", 1);
 const { features } = await queryAll(parcels, { offset: 1, limit: 200 }, { signal: AbortSignal.timeout(10_000) });
 console.log(features.length);
 ```

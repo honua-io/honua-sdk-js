@@ -14,7 +14,7 @@ import {
   storedRows,
 } from "../../../sdk/test/live/environment.js";
 import { drawnFeaturePosition, restyleAndFilter } from "./map-actions.js";
-import { type SkillPages, prepareSkillPages } from "./skill-page.js";
+import { type SnippetPages, prepareSkillPages } from "./skill-page.js";
 
 /** Every snippet of every skill runs here, from the packed packages, against the seeded server. */
 const { proxyUrl, apiKey } = environment;
@@ -32,7 +32,7 @@ const PLACEHOLDERS: Record<string, string> = {
 };
 const thousands = (value: number) => value.toLocaleString("en-US");
 
-let pages: SkillPages;
+let pages: SnippetPages;
 let page: Page;
 let problems: string[];
 let refusedAddresses: string[];
