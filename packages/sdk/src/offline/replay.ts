@@ -220,12 +220,6 @@ function createLines() {
       asking = undefined;
     }
   };
-  async function untilEmpty(line: Line): Promise<void> {
-    for (let ended: Promise<void> | undefined; ended !== line.last; ) {
-      ended = line.last;
-      await ended;
-    }
-  }
   return {
     current: () => lines[lines.length - 1],
     isOpening: () => lines.length > 1,
@@ -237,7 +231,11 @@ function createLines() {
       try {
         return await startOpening(request, open);
       } finally {
-        await untilEmpty(line);
+        for (let ended: Promise<void> | undefined; ended !== line.last; ) {
+          ended = line.last;
+          await ended;
+        }
+        // Without a pause after the check, or a replay could join the line that nothing waits for any more.
         lines.pop();
       }
     },

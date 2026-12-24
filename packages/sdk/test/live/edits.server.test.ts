@@ -245,13 +245,12 @@ it.each(FAULTS)("uploads replica edits once when the server $name", async ({ fau
 it("downloads what changed on the server since the replica was made", async () => {
   const { store, replicaId } = await startReplica();
   editOnServer();
-  const stored = await storedRows("replica");
-  const changed = stored.filter(({ attributes }) => attributes.status === "server-edited");
+  const changed = await storedRows("replica", "status = 'server-edited'");
   expect(changed).not.toHaveLength(0);
   const { edits } = await syncReplica(client, SERVICE, { replicaId, store, direction: "download" });
   const received = edits.flatMap(({ addFeatures = [], updateFeatures = [] }) =>
     [addFeatures, updateFeatures].flat(),
-  ) as typeof stored;
+  ) as typeof changed;
   const statuses = new Map(received.map(({ attributes }) => [Number(attributes.objectid), attributes.status]));
   for (const { attributes } of changed) expect(statuses.get(Number(attributes.objectid))).toBe("server-edited");
 });

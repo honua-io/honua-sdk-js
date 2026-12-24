@@ -12,6 +12,7 @@ const ARRAY = {
   compressor: null,
   filters: null,
 };
+const THREE_CHUNKS = { ...ARRAY, shape: [6] };
 const STORE = "https://data.example.org/a.zarr";
 
 /** A store of these files. It answers for the others with `missing`. */
@@ -87,25 +88,38 @@ describe("a chunk that the store leaves out", () => {
   });
 
   it("is null where the storage answers 403 for every missing file", async () => {
-    const { client, requested } = serve({ ".zarray": ARRAY }, 403);
+    const { client, requested } = serve({ ".zarray": THREE_CHUNKS, "0": Uint8Array.of(1) }, 403);
     const store = await openZarrStore(client, STORE);
-    expect([await store.readChunk("", [0]), await store.readChunk("", [1])]).toEqual([null, null]);
+    await store.readChunk("", [0]);
+    expect([await store.readChunk("", [1]), await store.readChunk("", [2])]).toEqual([null, null]);
     expect(requested.filter((address) => address.includes("absent"))).toHaveLength(1);
   });
 
+  it("is an error when only the metadata of the array can be read", async () => {
+    const files = {
+      ".zmetadata": { metadata: { "open/.zarray": ARRAY, "closed/.zarray": ARRAY } },
+      "open/0": Uint8Array.of(1),
+    };
+    const store = await openZarrStore(serve(files, 403).client, STORE);
+    await store.readChunk("open", [0]);
+    await expect(store.readChunk("closed", [0])).rejects.toMatchObject({ status: 403 });
+  });
+
   it("is an error when the storage refuses the chunk alone", async () => {
-    const { client } = serve({ ".zarray": ARRAY, "1": new Response("", { status: 403 }) });
+    const { client } = serve({ ".zarray": ARRAY, "0": Uint8Array.of(1), "1": new Response("", { status: 403 }) });
     const store = await openZarrStore(client, STORE);
+    await store.readChunk("", [0]);
     await expect(store.readChunk("", [1])).rejects.toMatchObject({ status: 403 });
   });
 
   it("is an error once the sign-in has ended", async () => {
-    const files: Record<string, object> = { ".zarray": ARRAY };
+    const files: Record<string, object> = { ".zarray": THREE_CHUNKS, "0": Uint8Array.of(1) };
     const { client, uncached } = serve(files, 403);
     const store = await openZarrStore(client, STORE);
-    expect(await store.readChunk("", [0])).toBeNull();
+    await store.readChunk("", [0]);
+    expect(await store.readChunk("", [1])).toBeNull();
     expect(uncached.at(-1)).toMatch(/\/\.zarray$/);
     files[".zarray"] = new Response("", { status: 403 });
-    await expect(store.readChunk("", [1])).rejects.toMatchObject({ status: 403 });
+    await expect(store.readChunk("", [2])).rejects.toMatchObject({ status: 403 });
   });
 });

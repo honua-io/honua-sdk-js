@@ -42,7 +42,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 
 All runtime peers are optional: install only the formats and renderers your app uses. The SDK loads an installed package when it first needs it, and an application builds without the others. When one is missing, the error names the package to install. To supply a format reader yourself, pass it as `driver`, for example `honua.open(url, { driver })`.
 
-Vite finds the worker of the map library by itself. With esbuild, add `maplibre-gl/dist/maplibre-gl-worker.mjs` as an entry point that keeps this path in the output folder.
+Vite finds the worker of the map library by itself. Its development server does when `maplibre-gl` is installed in the `node_modules` folder of the application. Otherwise call `setWorkerUrl()` of `maplibre-gl` before the first map. With esbuild, add `maplibre-gl/dist/maplibre-gl-worker.mjs` as an entry point that keeps this path in the output folder.
 
 ---
 

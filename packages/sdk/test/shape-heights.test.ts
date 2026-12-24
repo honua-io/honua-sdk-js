@@ -200,6 +200,13 @@ describe("a GeoServices layer with measures", () => {
     expect(saved[0].geometry).toBeUndefined();
   });
 
+  it("leaves it to the server to refuse a row that it does not have", async () => {
+    const { source, saved } = await openMeasured();
+    const missing = { ...edited(RIVER), id: 99, properties: {} };
+    await source.applyEdits({ updates: [missing] }, { rollbackOnFailure: false });
+    expect(saved).toMatchObject([{ attributes: { OBJECTID: 99 }, geometry: { paths: [LINE] } }]);
+  });
+
   it("saves a changed shape that has its measures", async () => {
     const { source, saved, reads } = await openMeasured();
     await source.applyEdits({ updates: [edited(PIPE)] });
@@ -213,4 +220,18 @@ it("saves the shapes of a GeoServices layer without measures as they are", async
   await source.applyEdits({ updates: [edited(RIVER)] });
   expect(saved[0].geometry.paths).toEqual([LINE]);
   expect(reads).toEqual([]);
+});
+
+it("stops a save at once that is cancelled while the layer is described", async () => {
+  const cancelled = new AbortController();
+  const client = createHonua({
+    retries: 0,
+    fetch: () => {
+      queueMicrotask(() => cancelled.abort());
+      return new Promise(() => {});
+    },
+  });
+  const source = await client.open("https://gis.example.org/rest/services/a/FeatureServer/0");
+  const saving = source.applyEdits({ updates: [edited(PIPE), edited(RIVER)] }, { signal: cancelled.signal });
+  await expect(saving).rejects.toMatchObject({ name: "HonuaAbortError" });
 });

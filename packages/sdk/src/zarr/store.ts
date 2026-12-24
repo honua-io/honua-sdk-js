@@ -35,8 +35,9 @@ export interface ZarrStore {
   readonly arrays: Readonly<Record<string, ZarrArrayMetadata>>;
   /**
    * The stored bytes of one chunk, or null when the store leaves the chunk out because every value in it is the
-   * array's `fillValue`. Storage can answer 403 for a missing file. That counts as left out while the store can still be
-   * read, and is an error when the storage answers 404 for another file that it cannot have.
+   * array's `fillValue`. Storage can answer 403 for a missing file. That counts as left out once another chunk of the
+   * array was read, while the store can still be read, and when the storage gives the same answer for a file that it
+   * cannot have. Otherwise it is an error, because the caller may not be allowed to read the array.
    */
   readChunk(
     arrayPath: string,
@@ -266,6 +267,8 @@ export async function openZarrStoreOver(
   const base = storeAddress(url);
   const loaded = await loadStore(transport, base, options);
   const isRefused = createRefusalCheck(transport, base, loaded.file);
+  /** The arrays of which a chunk was read. */
+  const readable = new Set<string>();
 
   return {
     url: base,
@@ -278,20 +281,24 @@ export async function openZarrStoreOver(
       const meta = array ?? loaded.arrays[""];
       const fmt = meta?.format ?? loaded.format;
       const requestOptions = { headers: options.headers, signal: chunkOpts?.signal ?? options.signal };
-      const chunk = fetchChunk(transport, base, {
-        arrayPath: clean,
-        coords,
-        ...requestOptions,
-        format: fmt,
-        dimensionSeparator: meta?.dimensionSeparator ?? (fmt === 3 ? "/" : "."),
-        ...(meta ? { chunkKeyPrefix: meta.chunkKeyPrefix } : {}),
-      });
-      return chunk.catch(async (error: unknown) => {
+      try {
+        const bytes = await fetchChunk(transport, base, {
+          arrayPath: clean,
+          coords,
+          ...requestOptions,
+          format: fmt,
+          dimensionSeparator: meta?.dimensionSeparator ?? (fmt === 3 ? "/" : "."),
+          ...(meta ? { chunkKeyPrefix: meta.chunkKeyPrefix } : {}),
+        });
+        readable.add(clean);
+        return bytes;
+      } catch (error) {
         const mayBeLeftOut = array && hasChunk(array, coords);
         if (mayBeLeftOut && isMissing(error)) return null;
-        if (mayBeLeftOut && hasStatus(error, 403) && !(await isRefused(requestOptions))) return null;
+        const mayBeHidden = mayBeLeftOut && readable.has(clean) && hasStatus(error, 403);
+        if (mayBeHidden && !(await isRefused(requestOptions))) return null;
         throw error;
-      });
+      }
     },
   };
 }

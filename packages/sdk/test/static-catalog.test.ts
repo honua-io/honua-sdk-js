@@ -63,9 +63,10 @@ it.each<[string, BBox, BBox, number]>([
 function openEndless(options: StaticCatalogOptions = {}) {
   let count = 0;
   const client = createHonua({
+    retries: 0,
     fetch: async () => {
       count += 1;
-      if (count > 5_000) throw new Error("The catalog is read without end");
+      if (count > 1_100) throw new Error("The catalog is read without end");
       return Response.json({ type: "Catalog", id: `c${count}`, links: [{ rel: "child", href: `./${count}.json` }] });
     },
   });

@@ -6,8 +6,8 @@ import { expect, it, vi } from "vitest";
 
 /** A replay in memory waits for nothing outside, so one that has not ended after these turns never ends. */
 const TURNS = 1_000;
-async function manyTurns(): Promise<"stuck"> {
-  for (let turn = 0; turn < TURNS; turn += 1) await new Promise((resolve) => setImmediate(resolve));
+async function manyTurns(turns = TURNS): Promise<"stuck"> {
+  for (let turn = 0; turn < turns; turn += 1) await new Promise((resolve) => setImmediate(resolve));
   return "stuck";
 }
 const unlessStuck = <T>(work: Promise<T>): Promise<T | "stuck"> => Promise.race([work, manyTurns()]);
@@ -200,3 +200,33 @@ it("keeps the order of the edits of a row that a nested replay left behind", asy
   ]);
   expect(queue.size()).toBe(0);
 });
+
+it.each(Array.from({ length: 12 }, (_, pauses) => [pauses]))(
+  "sends a batch once when the resolver leaves a replay behind that asks again after %i pauses",
+  async (pauses) => {
+    const { queue, a, b } = await openTwo();
+    queue.enqueue(a.id, { adds: [row(1)] });
+    let [running, most] = [0, 0];
+    const send = a.applyEdits.bind(a);
+    a.applyEdits = async (edits, options) => {
+      running += 1;
+      most = Math.max(most, running);
+      await manyTurns(20);
+      running -= 1;
+      return send(edits, options);
+    };
+    const leftBehind: Promise<unknown>[] = [];
+    await queue.replay(() => {
+      leftBehind.push(
+        (async () => {
+          await queue.replay(b);
+          for (let pause = 0; pause < pauses; pause += 1) await null;
+          await queue.replay(a);
+        })(),
+      );
+      return a;
+    });
+    await Promise.all(leftBehind);
+    expect([most, await a.count(), queue.size()]).toEqual([1, 1, 0]);
+  },
+);

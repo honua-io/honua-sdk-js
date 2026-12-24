@@ -530,3 +530,11 @@ it("looks for a small extent only where it is, in a system that is not in degree
   await createDuckDbAggregationProvider({ ...local, crs: "EPSG:4326" }).queryPage({ extent: [150, 0, 200, 50] });
   expect(queries.join()).toContain('"x" >= -210');
 });
+
+it("reads a row without a shape beside others, also from a column of text", async () => {
+  const shapes = ["null", " ", null, '{"type":"Point","coordinates":[1,2]}'];
+  const { connection } = createMockConnection(() => asArrowTable(shapes.map((geom) => ({ count: 4, geom }))));
+  const provider = createDuckDbAggregationProvider({ connection, tableName: "assets", geometryColumn: "geom" });
+  const { features } = await provider.queryPage();
+  expect(features.map(({ geometry }) => geometry?.type ?? null)).toEqual([null, null, null, "Point"]);
+});

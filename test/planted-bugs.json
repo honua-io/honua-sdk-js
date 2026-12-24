@@ -2662,8 +2662,8 @@
   {
     "name": "A changed shape erases its measures without a word",
     "file": "packages/sdk/src/measured-shapes.ts",
-    "search": "if (!atRisk.has(update)) return update;",
-    "replacement": "if (!atRisk.has(update) || !shapes.has(coordinatesOf(update))) return update;",
+    "search": "if (stored === coordinatesOf(update)) return { ...update, geometry: undefined };",
+    "replacement": "return stored === coordinatesOf(update) ? { ...update, geometry: undefined } : update;",
     "test": {
       "file": "packages/sdk/test/shape-heights.test.ts",
       "name": "a GeoServices layer with measures refuses a changed shape that would erase them, and sends nothing"
@@ -2822,7 +2822,7 @@
   {
     "name": "The measures of a layer are looked up by a field that it lacks",
     "file": "packages/sdk/src/measured-shapes.ts",
-    "search": "(await readObjectIdField()) ?? \"OBJECTID\"",
+    "search": "(await untilCancelled(readObjectIdField(), signal)) ?? \"OBJECTID\"",
     "replacement": "\"OBJECTID\"",
     "test": {
       "file": "packages/sdk/test/shape-heights.test.ts",
@@ -2902,7 +2902,7 @@
   {
     "name": "WKT in a local table gives rows without shapes",
     "file": "packages/sdk/src/duckdb/index.ts",
-    "search": " || (typeof stored === \"string\" && stored.trim() !== \"\")",
+    "search": " || (typeof stored === \"string\" && !NO_SHAPE.has(stored.trim()))",
     "replacement": "",
     "test": {
       "file": "packages/sdk/test/duckdb-virtual-table.test.ts",
@@ -2917,6 +2917,56 @@
     "test": {
       "file": "packages/sdk/test/duckdb-virtual-table.test.ts",
       "name": "looks for a small extent only where it is, in a system that is not in degrees"
+    }
+  },
+  {
+    "name": "A replay joins a line that nothing waits for any more",
+    "file": "packages/sdk/src/offline/replay.ts",
+    "search": "        lines.pop();",
+    "replacement": "        await null;\n        lines.pop();",
+    "test": {
+      "file": "packages/sdk/test/replay-order.test.ts",
+      "name": "sends a batch once when the resolver leaves a replay behind that asks again after 4 pauses"
+    }
+  },
+  {
+    "name": "An array that the caller may not read looks empty",
+    "file": "packages/sdk/src/zarr/store.ts",
+    "search": "mayBeLeftOut && readable.has(clean) &&",
+    "replacement": "mayBeLeftOut &&",
+    "test": {
+      "file": "packages/sdk/test/zarr-store.test.ts",
+      "name": "a chunk that the store leaves out is an error when only the metadata of the array can be read"
+    }
+  },
+  {
+    "name": "One missing row stops the save of a layer with measures",
+    "file": "packages/sdk/src/measured-shapes.ts",
+    "search": "!atRisk.has(update) || stored === undefined",
+    "replacement": "!atRisk.has(update)",
+    "test": {
+      "file": "packages/sdk/test/shape-heights.test.ts",
+      "name": "a GeoServices layer with measures leaves it to the server to refuse a row that it does not have"
+    }
+  },
+  {
+    "name": "A cancelled save waits for the description of its layer",
+    "file": "packages/sdk/src/measured-shapes.ts",
+    "search": "untilCancelled(describe(), signal)",
+    "replacement": "describe()",
+    "test": {
+      "file": "packages/sdk/test/shape-heights.test.ts",
+      "name": "stops a save at once that is cancelled while the layer is described"
+    }
+  },
+  {
+    "name": "A row without a shape stops the page of a local table",
+    "file": "packages/sdk/src/duckdb/index.ts",
+    "search": "new Set([\"\", \"null\"])",
+    "replacement": "new Set([\"\"])",
+    "test": {
+      "file": "packages/sdk/test/duckdb-virtual-table.test.ts",
+      "name": "reads a row without a shape beside others, also from a column of text"
     }
   }
 ]
