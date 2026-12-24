@@ -509,6 +509,33 @@ it("searches a layer that never lists its fields, also when the search is there 
   expect(context.getSnapshot().features).toHaveLength(countNamed("Mill 77"));
 });
 
+it.each(["search", "table"])(
+  "leaves a number that the database computes out of a %s on the server",
+  async (control) => {
+    const { layer, source } = openPointLayer(LARGE);
+    const described = await source.inspect();
+    const fields = [...described.fields, { name: "Shape.STArea()", type: "number" as const }];
+    vi.spyOn(source, "inspect").mockResolvedValue({ ...described, fields });
+    const { context } = show(
+      '<honua-feature-table filterable fields="name,rank,Shape.STArea()"></honua-feature-table>',
+    );
+    await context.attachSource(source);
+    if (control === "search") context.setSearch("7");
+    else {
+      const box = document.querySelector<HTMLInputElement>("honua-feature-table input")!;
+      box.value = "7";
+      box.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    await settle();
+    const total = layer.select(
+      ({ name, rank, amount, OBJECTID }) =>
+        String(name).includes("7") || rank === 7 || (control === "search" && (amount === 7 || OBJECTID === 7)),
+    ).length;
+    await vi.waitFor(() => expect(context.getSnapshot().loadedRows?.rowsTotal).toBe(total));
+    expect(context.getSnapshot().error).toBeNull();
+  },
+);
+
 it("searches a field that has no value in the first rows of a layer that never lists its fields", async () => {
   const { source } = openUndescribedLayer();
   const context = new ExplorationContext();

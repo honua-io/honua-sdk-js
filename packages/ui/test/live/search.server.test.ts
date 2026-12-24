@@ -49,6 +49,7 @@ const SEARCHES: readonly [LayerName, string, number?][] = [
   ["editable", "ōpūnake", 1],
   ["editable", "o'brien \\", 1],
   ["editable", "b2dda408-7670-2a47-3e4a-b72b421d56f0", 1],
+  ["editable", "{b2dda408-7670-2a47-3e4a-b72b421d56f0}", 1],
 ];
 /** Only these transports give the field with parts as text, and no search looks at the parts of an object. */
 const GIVES_PARTS_AS_TEXT: readonly Transport[] = ["geoservices-rest", "grpc"];

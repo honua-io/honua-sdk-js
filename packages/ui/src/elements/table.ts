@@ -1,6 +1,6 @@
 import { escapeHtml, filter } from "@honua/sdk";
 import type { FilterExpr, SourceField } from "@honua/sdk";
-import { inferFields, searchFilter, typedNumber } from "@honua/sdk/cartography";
+import { fieldsOnServer, inferFields, searchFilter, typedNumber } from "@honua/sdk/cartography";
 import type { QueryFeature } from "@honua/sdk/query";
 import { isTruthyAttr } from "../cartography.js";
 import { getFeatureId } from "../context.js";
@@ -338,11 +338,10 @@ export class HonuaFeatureTableElement extends HonuaBaseElement {
       const cols = col ? [col] : this.#getCols(snap);
       const isListed = cols.every((name) => snap.fields.some((field) => field.name === name));
       const known = isListed ? snap.fields : [...snap.fields, ...inferFields(snap.allFeatures)];
-      const expr = buildTableFilterExpr(
-        val,
-        col,
-        cols.map((name) => known.find((field) => field.name === name) ?? { name, type: "unknown" }),
+      const fields = cols.map(
+        (name) => known.find((field) => field.name === name) ?? { name, type: "unknown" as const },
       );
+      const expr = buildTableFilterExpr(val, col, this.cx.readsStatistics ? fieldsOnServer(fields) : fields);
       this.cx.setFilter("table-filter", expr, {
         ...this.ao,
         label: expr ? `${col ? formatLabel(col) : "Table"}: ${val.trim()}` : undefined,

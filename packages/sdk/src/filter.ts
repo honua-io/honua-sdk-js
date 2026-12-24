@@ -59,8 +59,11 @@ export const filter = {
   },
 } as const;
 
+/** Whether a filter for a server can name a field. */
+export const isFilterName = (field: string): boolean => SAFE_FIELD_RE.test(field);
+
 function quoteField(field: string, dialect: "sql" | "cql2"): string {
-  if (!SAFE_FIELD_RE.test(field)) {
+  if (!isFilterName(field)) {
     throw new Error(`Invalid filter field name: "${field}"`);
   }
   return dialect === "sql" ? `"${field}"` : field;

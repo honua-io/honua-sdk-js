@@ -1,5 +1,5 @@
 import { dayText } from "./cell-value.js";
-import { filter } from "./filter.js";
+import { filter, isFilterName } from "./filter.js";
 import type { FilterExpr, SourceField } from "./types.js";
 
 const UUID = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
@@ -7,11 +7,11 @@ export const isUuid = (text: string): boolean => UUID.test(text);
 const NUMBER = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i;
 const YEAR_MONTH_OR_DAY = /^([12]\d{3})(?:-(0[1-9]|1[0-2])(?:-(0[1-9]|[12]\d|3[01]))?)?$/;
 
-/** The value that a typed number has in a filter, or null when it is none. A long whole number stays text, digit by digit. */
+/** The value that a typed number has in a filter, or null when it is none. The digits of a long whole number stay text. */
 export function typedNumber(text: string): number | string | null {
   const value = Number(text);
   if (!NUMBER.test(text) || !Number.isFinite(value)) return null;
-  return Number.isInteger(value) && !Number.isSafeInteger(value) ? text : value;
+  return /^[+-]?\d+$/.test(text) && !Number.isSafeInteger(value) ? text.replace("+", "") : value;
 }
 
 /** The rows whose date is in the year, the month or the day that a text names. */
@@ -33,8 +33,20 @@ function matchField({ name, type }: SourceField, text: string): FilterExpr | nul
     return typeof value === "string" ? filter.in(name, [value]) : value === null ? null : filter.eq(name, value);
   }
   if (type === "boolean") return /^(?:true|false)$/i.test(text) ? filter.eq(name, /^t/i.test(text)) : null;
-  if (type === "guid") return isUuid(text) ? filter.in(name, [text.toLowerCase(), text.toUpperCase()]) : null;
+  if (type === "guid") {
+    const id = text.replace(/^\{(.*)\}$/, "$1");
+    return isUuid(id) ? filter.in(name, [id.toLowerCase(), id.toUpperCase()]) : null;
+  }
   return type === "date" ? inPeriod(name, text) : null;
+}
+
+/**
+ * The fields among which a server can search. A name such as `Shape.STArea()` belongs to a number that the database
+ * computes, and no filter can hold it.
+ */
+export function fieldsOnServer(fields: readonly SourceField[]): readonly SourceField[] {
+  const named = fields.filter(({ name, type }) => type === "string" || isFilterName(name));
+  return named.length ? named : fields;
 }
 
 /**

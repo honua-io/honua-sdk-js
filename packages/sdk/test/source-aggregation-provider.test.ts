@@ -605,3 +605,26 @@ it.each(["lists", "does not list"])("searches the named fields of a layer that %
   const answer = await provider.aggregate({ kind: "count", searchText: "7" });
   expect(answer?.value).toBe(expected);
 });
+
+it("searches a named field as text when the layer does not say its type", async () => {
+  const { layer, source } = openPointLayer(300);
+  const described = await source.inspect();
+  const fields = described.fields.map((field) =>
+    field.name === "zone" ? { ...field, type: "unknown" as const } : field,
+  );
+  vi.spyOn(source, "inspect").mockResolvedValue({ ...described, fields });
+  const provider = createSourceAggregationProvider(source, { searchFields: ["name", "zone"] });
+  const answer = await provider.aggregate({ kind: "count", searchText: "zone-2" });
+  expect(answer?.value).toBe(layer.select(({ zone }) => zone === "zone-2").length);
+});
+
+it("reads the first and the last moment from rows with dates as text", async () => {
+  const days = ["2026-01-05T10:00:00Z", null, "2026-01-02T00:00:00Z", "2026-01-28"];
+  const features = days.map((seen, id) => ({ type: "Feature" as const, id, geometry: null, properties: { seen } }));
+  const source = await createHonua().open({ id: "sightings", features });
+  const provider = createSourceAggregationProvider(source);
+  const [first, last] = await Promise.all(
+    (["min", "max"] as const).map((kind) => provider.aggregate({ kind, field: "seen" })),
+  );
+  expect([first?.value, last?.value]).toEqual([Date.UTC(2026, 0, 2), Date.UTC(2026, 0, 28)]);
+});

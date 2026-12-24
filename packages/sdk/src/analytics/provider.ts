@@ -1,7 +1,7 @@
 import type { BBox, Geometry } from "geojson";
 import { aggregateMetric, filterFeaturesBySearch, statisticOfNothing } from "../cartography/format.js";
 import { type GroupSummary, mergeAnswers, summarizeGroups } from "../cartography/stored-values.js";
-import { instantText } from "../cell-value.js";
+import { instantText, isInstantText } from "../cell-value.js";
 import { HonuaCapabilityNotSupportedError, isHonuaError } from "../errors.js";
 import { filter } from "../filter.js";
 import { sourceAccess } from "../http.js";
@@ -10,7 +10,7 @@ import { loadOnce, trackPages } from "../page-tracker.js";
 import { dateFieldsOf } from "../protocols-result.js";
 import { sampleFields } from "../query/sample-fields.js";
 import { readRequest } from "../read-request.js";
-import { searchFilter } from "../text-search.js";
+import { fieldsOnServer, searchFilter } from "../text-search.js";
 import type { FilterExpr, HonuaQuery, HonuaSource, QueryFeature, QueryResult, SourceField } from "../types.js";
 
 const DEFAULT_MAX_SAMPLE_ROWS = 10_000;
@@ -139,12 +139,12 @@ async function describeFields(source: HonuaSource<any>): Promise<readonly Source
   return listed.length ? listed : sampleFields(source);
 }
 
-/** The condition of a search in the named fields. One that the source does not have counts as text. */
+/** The condition of a search in the named fields. One whose type is not known counts as text. */
 async function searchIn({ readFields, searchFields: names = [] }: ProviderConfig, text: string) {
   if (!text || !names.length) return null;
   const known = await readFields();
-  const typed = names.map((name) => known.find((field) => field.name === name) ?? ({ name, type: "string" } as const));
-  return searchFilter(text, typed);
+  const typeOf = (wanted: string) => known.find(({ name, type }) => name === wanted && type !== "unknown")?.type;
+  return searchFilter(text, fieldsOnServer(names.map((name) => ({ name, type: typeOf(name) ?? "string" }))));
 }
 
 async function buildStatsUrl(source: HonuaSource<any>, request: AggReq, config: ProviderConfig): Promise<string> {
@@ -337,9 +337,18 @@ async function executeAggregate<P extends Props>(
   if (request.kind === "groupBy") return computeGroupBy(features, request);
   if (request.kind === "histogram") return computeHistogram(features, request);
   if (request.kind === "timeseries") return computeTimeseries(features, request);
-  const value = aggregateMetric(features, request.kind, request.field);
+  const value = aggregateMetric(features.map(withMoment(request)), request.kind, request.field);
   return { value, count: features.length, totalCount: features.length };
 }
+
+/** The first and the last moment are in milliseconds, as a server gives them. */
+const withMoment =
+  ({ kind, field = "" }: AggReq) =>
+  (feature: QueryFeature<Props>): QueryFeature<Props> => {
+    const value = feature.properties?.[field];
+    const isMoment = (kind === "min" || kind === "max") && isInstantText(value);
+    return isMoment ? { ...feature, properties: { [field]: Date.parse(value) } } : feature;
+  };
 
 function projectRecord<P extends Props>(item: QueryFeature<P>, fields?: readonly string[]): QueryFeature<P> {
   if (!fields?.length) return item;

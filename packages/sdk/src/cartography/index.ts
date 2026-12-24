@@ -95,7 +95,7 @@ export {
   parseCsvList,
 } from "./format.js";
 export { inferFields } from "../infer-fields.js";
-export { searchFilter, typedNumber } from "../text-search.js";
+export { fieldsOnServer, searchFilter, typedNumber } from "../text-search.js";
 export type { MetricFormatOptions } from "./format.js";
 export {
   buildTocSections,

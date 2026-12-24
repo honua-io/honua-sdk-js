@@ -1,7 +1,7 @@
 import { HonuaCapabilityNotSupportedError, filter, isHonuaError } from "@honua/sdk";
 import type { FilterExpr, HonuaSource, SourceField, SourceMetadata } from "@honua/sdk";
 import { type SourceAggregationResult, createSourceAggregationProvider } from "@honua/sdk/analytics";
-import { searchFilter } from "@honua/sdk/cartography";
+import { fieldsOnServer, searchFilter } from "@honua/sdk/cartography";
 import {
   type LoadMode,
   type LoadedFeatures,
@@ -204,7 +204,7 @@ export class LayerFeed {
   }
 
   #searchedBy(text: string): FilterExpr | null {
-    const condition = searchFilter(text, this.#fields);
+    const condition = searchFilter(text, fieldsOnServer(this.#fields));
     if (condition && !this.#fields.length) throw this.#unsampled ?? new Error("This Layer has no fields to search");
     return condition;
   }

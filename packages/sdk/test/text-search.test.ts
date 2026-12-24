@@ -30,6 +30,7 @@ it.each([
   ["2024", filter.or(nameHas("2024"), filter.eq("rank", 2024), observedFrom("2024-01-01", "2025-01-01"))],
   ["2024-13", nameHas("2024-13")],
   ["2024-02-31", nameHas("2024-02-31")],
+  [`{${ID}}`, filter.or(nameHas(`{${ID}}`), filter.in("key", [ID, ID.toUpperCase()]))],
   [ID.toUpperCase(), filter.or(nameHas(ID.toUpperCase()), filter.in("key", [ID, ID.toUpperCase()]))],
 ])("searches every field for %s with a condition that fits its type", (text, expected) => {
   expect(searchFilter(text, FIELDS)).toEqual(expected);
@@ -38,16 +39,9 @@ it.each([
 it("keeps every digit of a long whole number", () => {
   const long = "9007199254740993";
   expect(searchFilter(long, FIELDS)).toEqual(filter.or(nameHas(long), filter.in("rank", [long])));
-  expect(["-9007199254740993", "9007199254740991", "0.5", "1e3", "x", "", "0x10", "1e999"].map(typedNumber)).toEqual([
-    "-9007199254740993",
-    9007199254740991,
-    0.5,
-    1000,
-    null,
-    null,
-    null,
-    null,
-  ]);
+  expect(["-9007199254740993", "+9007199254740993"].map(typedNumber)).toEqual(["-9007199254740993", long]);
+  expect(["9007199254740991", "0.5", "1e3", "1e20"].map(typedNumber)).toEqual([9007199254740991, 0.5, 1000, 1e20]);
+  expect(["x", "", "0x10", "1e999"].map(typedNumber)).toEqual([null, null, null, null]);
 });
 
 it("takes a field with some whole numbers that are too long for a number for a number field", () => {

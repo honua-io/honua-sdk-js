@@ -2232,8 +2232,8 @@
   {
     "name": "A search in the named fields of a provider asks for a part of a number",
     "file": "packages/sdk/src/analytics/provider.ts",
-    "search": "known.find((field) => field.name === name) ?? ",
-    "replacement": "",
+    "search": "type: typeOf(name) ?? \"string\"",
+    "replacement": "type: \"string\" as const",
     "test": {
       "file": "packages/sdk/test/source-aggregation-provider.test.ts",
       "name": "searches the named fields of a layer that lists them by type"
@@ -2402,7 +2402,7 @@
   {
     "name": "A search rounds a long whole number",
     "file": "packages/sdk/src/text-search.ts",
-    "search": "!Number.isSafeInteger(value) ? text : value",
+    "search": "!Number.isSafeInteger(value) ? text.replace(\"+\", \"\") : value",
     "replacement": "!Number.isSafeInteger(value) ? value : value",
     "test": {
       "file": "packages/sdk/test/text-search.test.ts",
@@ -2447,6 +2447,46 @@
     "test": {
       "file": "packages/sdk/test/wfs-filters.test.ts",
       "name": "in the filter language of the standard"
+    }
+  },
+  {
+    "name": "A search on the server names a number that the database computes",
+    "file": "packages/ui/src/layer-feed.ts",
+    "search": "searchFilter(text, fieldsOnServer(this.#fields))",
+    "replacement": "searchFilter(text, this.#fields)",
+    "test": {
+      "file": "packages/ui/test/load-state.test.ts",
+      "name": "leaves a number that the database computes out of a search on the server"
+    }
+  },
+  {
+    "name": "A table filter on the server names a number that the database computes",
+    "file": "packages/ui/src/elements/table.ts",
+    "search": "this.cx.readsStatistics ? fieldsOnServer(fields) : fields",
+    "replacement": "fields",
+    "test": {
+      "file": "packages/ui/test/load-state.test.ts",
+      "name": "leaves a number that the database computes out of a table on the server"
+    }
+  },
+  {
+    "name": "A provider leaves a named field of an unknown type out of a search",
+    "file": "packages/sdk/src/analytics/provider.ts",
+    "search": "name === wanted && type !== \"unknown\")?.type",
+    "replacement": "name === wanted && type)?.type",
+    "test": {
+      "file": "packages/sdk/test/source-aggregation-provider.test.ts",
+      "name": "searches a named field as text when the layer does not say its type"
+    }
+  },
+  {
+    "name": "A layer with dates as text has no first and last moment",
+    "file": "packages/sdk/src/analytics/provider.ts",
+    "search": "features.map(withMoment(request))",
+    "replacement": "features",
+    "test": {
+      "file": "packages/sdk/test/source-aggregation-provider.test.ts",
+      "name": "reads the first and the last moment from rows with dates as text"
     }
   }
 ]
