@@ -117,7 +117,7 @@ export class ExplorationContext implements Disposable {
   readonly #aggregation: AggregationStore;
 
   #sourceId: string | null;
-  /** The address of the source, or a source without one. Sources on two servers can have the same id. */
+  /** Tells apart the data of sources with the same id: an address, or the data itself. Null when it is not known. */
   #data: unknown = null;
   #fields: SourceField[] = [];
   #areFieldsListed = false;
@@ -287,11 +287,13 @@ export class ExplorationContext implements Disposable {
   }
 
   /** Another source can have features with the same ids, so nothing that is known of a feature stays. */
-  #startSource(sourceId: string): void {
+  #startSource(sourceId: string | null, data: unknown = null): void {
     this.#propertyCache.clear();
-    // A selection from a link comes before the first source.
-    if (this.#sourceId !== null) this.#selectedFeature = this.#selectedFeatureId = this.#state.hoveredFeature = null;
+    // A selection from a link comes before any rows.
+    if (this.#sourceId !== null || this.#allFeatures.length)
+      this.#selectedFeature = this.#selectedFeatureId = this.#state.hoveredFeature = null;
     this.#sourceId = sourceId;
+    this.#data = data;
   }
 
   #showLoading({ colorField, baseFilter }: AttachSourceOptions, source?: HonuaSource<any>): void {
@@ -299,9 +301,10 @@ export class ExplorationContext implements Disposable {
     this.#hasData = false;
     if (source) {
       const data = source.url ?? source;
-      if (this.#sourceId !== source.id || this.#data !== data) {
-        this.#forgetRows();
-        this.#startSource(source.id);
+      if (this.#sourceId !== source.id || (this.#data && this.#data !== data)) {
+        this.#layers = withoutPrimaryLayer(this.#layers, this.#sourceId);
+        this.#startSource(source.id, data);
+        this.#allFeatures = [];
       }
       this.#data = data;
       if (colorField) this.#colorField = colorField;
@@ -383,11 +386,13 @@ export class ExplorationContext implements Disposable {
     },
   ): void {
     if (this.#disposed) return;
+    const sourceId = options?.sourceId;
+    if (sourceId === undefined ? this.#followed.isActive : sourceId !== this.#sourceId)
+      this.#startSource(sourceId ?? this.#sourceId, sourceId === undefined ? features : null);
     if (this.#followed.isActive) {
       this.#followed.leave();
       this.#useOwnProvider();
     }
-    if (options?.sourceId !== undefined && options.sourceId !== this.#sourceId) this.#startSource(options.sourceId);
     if (options?.capabilities) this.#capabilities = { ...this.#capabilities, ...options.capabilities };
     if (options?.colorField !== undefined && options.colorField !== this.#colorField) {
       this.#colorField = options.colorField;
