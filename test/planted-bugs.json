@@ -681,9 +681,9 @@
   },
   {
     "name": "A scatter chart shows both values in the format of one field",
-    "file": "packages/ui/src/elements/chart.ts",
-    "search": "this.#formatOf(snap, c.xf)",
-    "replacement": "this.#formatOf(snap, c.yf)",
+    "file": "packages/ui/src/elements/chart-plots.ts",
+    "search": "const [xFormat, yFormat] = fields.map(host.formatOf);",
+    "replacement": "const [xFormat, yFormat] = [fields[0], fields[0]].map(host.formatOf);",
     "test": {
       "file": "packages/ui/test/field-formats.test.ts",
       "name": "shows each value of a scatter chart in the format of its own field"

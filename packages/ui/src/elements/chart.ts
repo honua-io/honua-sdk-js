@@ -1,14 +1,11 @@
-import { escapeHtml, filter } from "@honua/sdk";
+import { type FilterExpr, escapeHtml, filter } from "@honua/sdk";
 import {
   type NumericBinsModel,
   type ScatterPointItem,
   buildNumericBinsModel,
-  buildScatterModel,
   storedValueFilter,
 } from "@honua/sdk/cartography";
 import type { WidgetAggregationQuery, WidgetAggregationResult } from "../context-aggregation.js";
-import { storedIdOf } from "../context-aggregation.js";
-import { getFeatureId } from "../context.js";
 import {
   UNREADABLE,
   btnHtml,
@@ -24,10 +21,28 @@ import {
 } from "../format.js";
 import type { ChartGroupDatum, ExplorationSnapshot, MetricStat, ReadingStatus } from "../types.js";
 import { HONUA_COUPLING_ATTRIBUTES, HonuaBaseElement } from "./base.js";
+import type { PlotHost } from "./chart-plots.js";
 
-type TsModule = typeof import("./chart-timeseries.js");
-let tsMod: TsModule | null = null;
-let tsLoad: Promise<TsModule> | null = null;
+/** Use a module now when it is there, or draw again once it is loaded. */
+function onDemand<T>(load: () => Promise<T>) {
+  let loaded: T | null = null;
+  let loading: Promise<T> | null = null;
+  return (use: (module: T) => void, redraw: () => void): void => {
+    if (loaded) {
+      use(loaded);
+      return;
+    }
+    loading ??= load();
+    void loading.then((module) => {
+      loaded = module;
+      redraw();
+    });
+  };
+}
+
+const loadTimeseries = onDemand(() => import("./chart-timeseries.js"));
+type PlotsModule = typeof import("./chart-plots.js");
+const loadPlots = onDemand(() => import("./chart-plots.js"));
 
 interface Cfg {
   readonly m: string;
@@ -205,85 +220,49 @@ export class HonuaChartElement extends HonuaBaseElement {
     this.#bindReset(c.ow);
   }
 
-  #bindScatterEvents(pts: readonly ScatterPointItem[]): void {
-    for (const type of ["click", "keydown"] as const) {
-      this.on(
-        "[data-scatter-idx]",
-        (el, ev) => {
-          if (type === "keydown") {
-            const k = (ev as KeyboardEvent).key;
-            if (k !== "Enter" && k !== " ") return;
-            ev.preventDefault();
-          }
-          const pt = pts[Number(el.getAttribute("data-scatter-idx"))];
-          if (!pt || !this.cx || !this.canPublish("selection")) return;
-          this.cx.selectFeature(pt.feature, { ...this.ao, openDrawer: true });
-          this.cx.dispatchInteraction({
-            type: "chart.selected",
-            from: this.actorId,
-            feature: { ...pt.feature, properties: pt.feature.properties ?? {} },
-            featureId: pt.id,
-          });
-        },
-        type,
-      );
-    }
+  /** Draw with a part of the chart that is loaded when a page first shows such a plot. */
+  #withPlots(draw: (plots: PlotsModule, host: PlotHost) => void, c: Cfg, formatOf: PlotHost["formatOf"]): void {
+    const host: PlotHost = {
+      el: this,
+      label: c.l,
+      formatOf,
+      paint: (body, action) => this.#paint(c, body, action),
+      on: this.on.bind(this),
+    };
+    loadPlots((plots) => draw(plots, host), this.#redraw);
   }
+
+  readonly #redraw = (): void => {
+    if (this.isConnected && this.cx) this.render(this.cx.getSnapshot());
+  };
 
   #rScat(snap: ExplorationSnapshot, c: Cfg): void {
-    const cf =
-      snap.colorField ?? (snap.visualization && "field" in snap.visualization ? snap.visualization.field : null);
-    const sm = buildScatterModel(this.vis(snap), [c.xf, c.yf], {
-      colorField: cf,
-      categoryColors: snap.categoryColors,
-      getId: getFeatureId,
-    });
-    const pts: readonly ScatterPointItem[] = sm?.points ?? [];
-    const [xFormat, yFormat] = [this.#formatOf(snap, c.xf), this.#formatOf(snap, c.yf)];
-    const tk = (n: number) => escapeHtml(formatTick(n));
-    const body = !sm
-      ? emptyHtml(`No numeric pairs for ${escapeHtml(formatLabel(c.xf))} & ${escapeHtml(formatLabel(c.yf))}.`)
-      : `<svg class="honua-scatter" viewBox="0 0 240 128" role="img" aria-label="${escapeHtml(c.l)}"><path class="honua-scatter-ax" d="M36 8V104H230" fill="none"/><text class="honua-scatter-tick" x="32" y="15" text-anchor="end">${tk(sm.maxY)}</text><text class="honua-scatter-tick" x="32" y="104" text-anchor="end">${tk(sm.minY)}</text><text class="honua-scatter-tick" x="36" y="117">${tk(sm.minX)}</text><text class="honua-scatter-tick" x="133" y="117" text-anchor="middle">${tk((sm.minX + sm.maxX) / 2)}</text><text class="honua-scatter-tick" x="230" y="117" text-anchor="end">${tk(sm.maxX)}</text>${pts
-          .map((p, i) => {
-            const sel = snap.selectedFeatureId === p.id;
-            const id = storedIdOf(p.feature);
-            const tip = escapeHtml(`${id && `${id}: `}${this.#fm(p.x, xFormat)}, ${this.#fm(p.y, yFormat)}`);
-            return `<circle class="honua-scatter-pt${sel ? " is-selected" : ""}" data-scatter-idx="${i}" data-feature-id="${escapeHtml(p.id)}" cx="${p.cx}" cy="${p.cy}" r="${sel ? 5 : 3.5}" fill="${escapeHtml(p.color)}" tabindex="0" role="button" aria-label="${tip}"><title>${tip}</title></circle>`;
-          })
-          .join("")}</svg>`;
-    this.#paint(c, body, metaHtml(`${pts.length} pts`));
-    this.#bindScatterEvents(pts);
-  }
-
-  #applyRange({ min, max }: NumericBinsModel, c: Cfg): void {
-    const [lo, hi] = this.#thumbValues().sort((a, b) => a - b);
-    const expr = lo <= min && hi >= max ? null : filter.and(filter.gte(c.nf, lo), filter.lte(c.nf, hi));
-    const label = `${formatLabel(c.nf)}: ${this.#fm(lo, c.f)}–${this.#fm(hi, c.f)}`;
-    this.cx?.setFilter(c.ow, expr, { ...this.ao, label });
-  }
-
-  #thumbValues(): number[] {
-    return [...this.querySelectorAll<HTMLInputElement>("[data-range-thumb]")].map(({ value }) => Number(value));
-  }
-
-  #rRng(bm: NumericBinsModel, c: Cfg, act: string): void {
-    const fl = escapeHtml(formatLabel(c.nf));
-    const thumbs = this.#thumbValues();
-    // Each thumb keeps its place when the user has dragged one past the other.
-    const isShown = Math.min(...thumbs) === bm.curLo && Math.max(...thumbs) === bm.curHi;
-    const [first, second] = isShown ? thumbs : [bm.curLo, bm.curHi];
-    const thumb = (end: string, name: string, value: number) =>
-      `<input type="range" class="honua-range-in" data-range-thumb="${end}" min="${bm.min}" max="${bm.max}" step="${bm.sliderStep}" value="${value}" aria-label="${name} ${fl}"${c.xo ? "" : " disabled"}/>`;
-    const bars = bm.items.map(
-      ({ mid, pct }) =>
-        `<span class="honua-range-bar${mid >= bm.curLo && mid <= bm.curHi ? " is-in" : ""}" style="height:${pct}%"></span>`,
-    );
-    this.#paint(
+    const pick = ({ feature, id }: ScatterPointItem) => {
+      if (!this.cx || !this.canPublish("selection")) return;
+      this.cx.selectFeature(feature, { ...this.ao, openDrawer: true });
+      this.cx.dispatchInteraction({
+        type: "chart.selected",
+        from: this.actorId,
+        feature: { ...feature, properties: feature.properties ?? {} },
+        featureId: id,
+      });
+    };
+    const plot = { snap, rows: this.vis(snap), fields: [c.xf, c.yf] as const, pick };
+    this.#withPlots(
+      ({ renderScatter }, host) => renderScatter(host, plot),
       c,
-      `<div class="honua-range-wrap"><div class="honua-range-hist" aria-hidden="true">${bars.join("")}</div><div class="honua-range-sliders"><span class="honua-range-track"><span class="honua-range-fill" style="left:${bm.loPct.toFixed(1)}%;width:${Math.max(0, bm.hiPct - bm.loPct).toFixed(1)}%"></span></span>${thumb("min", "Minimum", first)}${thumb("max", "Maximum", second)}</div><div class="honua-range-readout"><span data-range-lo>${escapeHtml(this.#fm(bm.curLo, c.f))}</span><span>–</span><span data-range-hi>${escapeHtml(this.#fm(bm.curHi, c.f))}</span></div></div>`,
-      act,
+      (field) => this.#formatOf(snap, field),
     );
-    this.on("[data-range-thumb]", () => this.#applyRange(bm, c), "input");
+  }
+
+  #rRng(model: NumericBinsModel, c: Cfg, action: string): void {
+    const choose = (expr: FilterExpr | null, label: string) => this.cx?.setFilter(c.ow, expr, { ...this.ao, label });
+    const plot = { model, field: c.nf, isEnabled: c.xo, action, choose };
+    this.#withPlots(
+      ({ renderRange }, host) => renderRange(host, plot),
+      c,
+      () => c.f,
+    );
   }
 
   #showBins(
@@ -339,8 +318,8 @@ export class HonuaChartElement extends HonuaBaseElement {
   }
 
   #rTs(snap: ExplorationSnapshot, c: Cfg, answer: WidgetAggregationResult | null): void {
-    const run = (mod: TsModule) =>
-      mod.renderTimeseriesChart(c, [
+    loadTimeseries(({ renderTimeseriesChart }) => {
+      renderTimeseriesChart(c, [
         this,
         this.cx,
         snap,
@@ -352,15 +331,7 @@ export class HonuaChartElement extends HonuaBaseElement {
         answer,
         (selector, handler, type) => this.on(selector, handler, type),
       ]);
-    if (tsMod) {
-      run(tsMod);
-      return;
-    }
-    tsLoad ??= import("./chart-timeseries.js");
-    void tsLoad.then((mod) => {
-      tsMod = mod;
-      if (this.isConnected && this.cx) this.render(this.cx.getSnapshot());
-    });
+    }, this.#redraw);
   }
 
   #scopeOpts(c: Cfg) {

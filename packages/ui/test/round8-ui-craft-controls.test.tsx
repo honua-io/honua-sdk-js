@@ -259,6 +259,10 @@ it("renders scatter and range charts while preserving range <input> nodes during
   const exp = document.querySelector<HonuaExplorationElement>("honua-exploration")!;
   const sc = document.querySelector<HTMLElement>("#sc")!;
   const rg = document.querySelector<HTMLElement>("#rg")!;
+  await vi.waitFor(() => {
+    expect(sc.querySelector("[data-scatter-idx]")).not.toBeNull();
+    expect(rg.querySelector("[data-range-thumb]")).not.toBeNull();
+  });
 
   sc.querySelectorAll<SVGCircleElement>("circle[data-scatter-idx]")[2].dispatchEvent(
     new MouseEvent("click", { bubbles: true }),
