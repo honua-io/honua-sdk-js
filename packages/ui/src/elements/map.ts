@@ -238,7 +238,7 @@ export class HonuaMapElement extends HonuaBaseElement {
     safePad: (base?: number) => this.#safePad(base),
     noCk: () => this.#noCk(),
     isDrw: () => this.#dTl !== "off" && !this.#dCl,
-    dGeom: () => this.#dGeom(),
+    dGeom: (): Polygon | LineString | null => this.#dGeom(),
     dPt: () => this.#dPt,
     uStat: (s: ExplorationSnapshot) => this.#uStat(s),
     posPop: (f: QueryFeature) => this.#posPop(f),

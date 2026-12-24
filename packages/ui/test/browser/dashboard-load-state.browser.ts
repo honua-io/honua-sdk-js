@@ -1,4 +1,4 @@
-import type { Route } from "@playwright/test";
+import type { Page, Route } from "@playwright/test";
 import { expect, it } from "vitest";
 import { pointLayer } from "../../../sdk/test/support/point-layer.js";
 import {
@@ -140,4 +140,31 @@ it("loads the data again when the dashboard is taken off the page and put back",
   expect(layer.requests.length).toBeGreaterThan(before);
   expect(await numberIn(page, "count")).toBe(SMALL);
   expect((await snapshotOf(page)).features).toHaveLength(SMALL);
+});
+
+const boxesOfSearch = (page: Page) =>
+  page.evaluate(() => {
+    const boxOf = (selector: string) => {
+      const { left, right, top, bottom } = document.querySelector(selector)!.getBoundingClientRect();
+      return { left, right, top, bottom };
+    };
+    return { field: boxOf("honua-search input"), notice: boxOf("honua-search .honua-search-meta") };
+  });
+
+it.each([
+  ["top", "div"],
+  ["left", "aside"],
+])("keeps the notice of a partial layer clear of the search field in the %s panel of a canvas", async (slot, tag) => {
+  const { page } = opened;
+  await serveLayer(page, pointLayer(LARGE));
+  await openDashboard(page, `<${tag} slot="${slot}" class="honua-panel"><honua-search></honua-search></${tag}>`);
+  await page.evaluate(() => dashboard.setAttribute("layout", "canvas"));
+  expect(await textOf(page, "honua-search")).toContain("Partial");
+  const { field, notice } = await boxesOfSearch(page);
+  const areApart =
+    notice.top >= field.bottom ||
+    notice.bottom <= field.top ||
+    notice.left >= field.right ||
+    notice.right <= field.left;
+  expect(areApart, JSON.stringify({ field, notice })).toBe(true);
 });

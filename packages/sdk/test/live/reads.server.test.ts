@@ -13,6 +13,7 @@ const TRANSPORTS = ["geoservices-rest", "ogc-features", "odata", "grpc", "wfs", 
 const points = expected.layers.points_50k;
 const { group3, group3InView } = expected.queries;
 const UNSUPPORTED = { code: "honua.capability.unsupported" };
+const SELECT_BY_SHAPE: readonly Transport[] = ["geoservices-rest", "ogc-features", "odata", "grpc"];
 const GROUP_3 = filter.eq("category", "group-3");
 /** STAC serves ten rows a page, so it reads a small layer. */
 const layerToReadIn = (transport: Transport) => (transport === "stac" ? "edge" : "points_50k");
@@ -136,6 +137,20 @@ each("selects rows in a view exactly or says that it cannot", [], async (transpo
 });
 
 const RELATED: readonly Transport[] = ["geoservices-rest", "grpc"];
+it.each(TRANSPORTS)(
+  "selects the rows that a shape intersects over %s, or says before that it cannot",
+  async (transport) => {
+    const source = await open(transport);
+    const { capabilities } = await source.inspect();
+    const selection = queryAll(source, { filter: GROUP_3, intersects: bboxToGeometry(group3InView.bbox) });
+    expect(capabilities.spatialFilter).toBe(SELECT_BY_SHAPE.includes(transport));
+    if (!capabilities.spatialFilter) return expect(selection).rejects.toMatchObject(UNSUPPORTED);
+    const { features } = await selection;
+    expect(features).toHaveLength(group3InView.count);
+    expect(idsHash(features)).toBe(group3InView.idsSha256);
+  },
+);
+
 it.each(RELATED)("selects the rows within a shape over %s", async (transport) => {
   const within = bboxToGeometry(group3InView.bbox);
   const { features } = await queryAll(await open(transport), { filter: GROUP_3, within });

@@ -871,7 +871,7 @@
   },
   {
     "name": "The opposite of a comparison selects rows without a value",
-    "file": "packages/sdk/src/filter.ts",
+    "file": "packages/sdk/src/sql-answer.ts",
     "search": "(answer === null ? null : !answer)",
     "replacement": "!answer",
     "test": {
@@ -1027,6 +1027,76 @@
     "test": {
       "file": "packages/ui/test/load-state.test.ts",
       "name": "rows in meters that are shown before there is a map, in the system EPSG:32604 are shown again when the last map leaves: all"
+    }
+  },
+  {
+    "name": "A server that leaves its spatial functions out of its declaration is never asked for them",
+    "file": "packages/sdk/src/ogc-extensions.ts",
+    "search": "isSpatial(option) && (await declares(\"filter\")) && spatial[option]()",
+    "replacement": "false",
+    "test": {
+      "file": "packages/sdk/test/ogc-standard-server.test.ts",
+      "name": "a server that filters by CQL2 and does not list its spatial functions is asked once whether it has them, and then selects by a shape"
+    }
+  },
+  {
+    "name": "A failure of the server counts as a missing spatial function",
+    "file": "packages/sdk/src/ogc-extensions.ts",
+    "search": "UNREADABLE_FILTER.has(error.status ?? 0)",
+    "replacement": "error.status",
+    "test": {
+      "file": "packages/sdk/test/ogc-standard-server.test.ts",
+      "name": "a server that filters by CQL2 and does not list its spatial functions asks again after a failure that says nothing about the functions"
+    }
+  },
+  {
+    "name": "inspect() claims a spatial filter that a query then refuses",
+    "file": "packages/sdk/src/remote-inspection.ts",
+    "search": "await untilCancelled(hasSpatialFilter(source), signal)",
+    "replacement": "capabilities.spatialFilter",
+    "test": {
+      "file": "packages/sdk/test/ogc-standard-server.test.ts",
+      "name": "a server that filters by CQL2 and does not list its spatial functions says that it has no intersects when the server answers 400, and inspect() agrees"
+    }
+  },
+  {
+    "name": "A missing value differs from any text in a where clause",
+    "file": "packages/sdk/src/where-clause.ts",
+    "search": "left == null || right == null ? null : ",
+    "replacement": "",
+    "test": {
+      "file": "packages/sdk/test/filter.test.ts",
+      "name": "selects the same rows with missing values for the text NOT note = 'note 1'"
+    }
+  },
+  {
+    "name": "The table adds rows to the total of the layer",
+    "file": "packages/ui/src/elements/table-virtual.ts",
+    "search": "const total = Math.max(0, page.totalCount);",
+    "replacement": "const total = Math.max(0, page.totalCount) + 100_000;",
+    "test": {
+      "file": "packages/ui/test/browser/dashboard-totals.browser.ts",
+      "name": "pages the table through the whole layer"
+    }
+  },
+  {
+    "name": "A dashboard keeps a list of fields that could not be read",
+    "file": "packages/ui/src/layer-feed.ts",
+    "search": "if (!metadata.fields.length) this.#described = null;",
+    "replacement": "",
+    "test": {
+      "file": "packages/ui/test/load-state.test.ts",
+      "name": "searches the text fields after a temporary failure to read only the list of fields"
+    }
+  },
+  {
+    "name": "The notice of a partial layer covers the search field",
+    "file": "packages/ui/src/theme.ts",
+    "search": ".honua-search-meta[data-partial]{position:static;padding:3px 9px}",
+    "replacement": "",
+    "test": {
+      "file": "packages/ui/test/browser/dashboard-load-state.browser.ts",
+      "name": "keeps the notice of a partial layer clear of the search field in the top panel of a canvas"
     }
   }
 ]

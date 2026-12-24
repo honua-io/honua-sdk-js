@@ -26,6 +26,31 @@ it("asks a layer for its description once, also when it has none to give", async
   expect(inspect).toHaveBeenCalledTimes(1);
 });
 
+/** Answer about the layer with a failure, or without fields as when only that list could not be read. */
+const TEMPORARY_FAILURES: [string, (source: HonuaSource) => void][] = [
+  ["the description", (source) => vi.spyOn(source, "inspect").mockRejectedValueOnce(new HonuaNetworkError("offline"))],
+  [
+    "only the list of fields",
+    (source) => {
+      const inspect = source.inspect.bind(source);
+      const unlisted = async () => ({ ...(await inspect()), fields: [] });
+      vi.spyOn(source, "inspect").mockImplementationOnce(unlisted);
+    },
+  ],
+];
+it.each(TEMPORARY_FAILURES)("searches the text fields after a temporary failure to read %s", async (_name, fail) => {
+  const { source } = openPointLayer(LARGE);
+  fail(source);
+  const context = new ExplorationContext();
+  await context.attachSource(source);
+  context.setSearch("Mill 77");
+  await settle();
+  const { error, features } = context.getSnapshot();
+  expect(error).toBeNull();
+  expect(features.map(({ properties }) => properties?.name)).toContain("Mill 77");
+  expect(source.inspect).toHaveBeenCalledTimes(2);
+});
+
 it("offers to read a page of the table again after a failure", async () => {
   let isOffline = true;
   show("<honua-feature-table></honua-feature-table>", {

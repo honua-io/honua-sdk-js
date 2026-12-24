@@ -72,10 +72,35 @@ it("says how much of the layer is loaded wherever rows are listed or leave the p
   expect(exported.loadedRows).toMatchObject({ rowsLoaded: 1_000, rowsTotal: LARGE });
 });
 
+/** How many rows the table says there are, and the place of each row that it holds beside the row itself. */
+const tableRows = () =>
+  opened.page.evaluate(() => {
+    const table = document.querySelector("honua-feature-table")!;
+    const [, total] = table.querySelector(".honua-panel-meta")!.textContent!.split(" of ");
+    const rows = [...table.querySelectorAll<HTMLElement>("tr[data-row-id]")];
+    return { total, rows: rows.map(({ dataset }) => [Number(dataset.rowIndex), Number(dataset.rowId)]) };
+  });
+const scrollToLastRow = () =>
+  trafficSettles(opened.page, () =>
+    opened.page.evaluate(() => {
+      const host = document.querySelector("honua-feature-table .honua-table-wrap")!;
+      host.scrollTop = host.scrollHeight;
+    }),
+  );
+
 it("pages the table through the whole layer", async () => {
-  await serveLayer(opened.page, pointLayer(LARGE));
+  const layer = pointLayer(LARGE);
+  await serveLayer(opened.page, layer);
   await openDashboard(opened.page, WIDGETS);
-  expect(await textOf(opened.page, "honua-feature-table")).toMatch(/50,?250/);
+  const first = await tableRows();
+  expect(first.total).toBe("50,250");
+  expect(first.rows[0]).toEqual([0, 1]);
+  await scrollToLastRow();
+  const last = await tableRows();
+  expect(last.rows.at(-1)).toEqual([LARGE - 1, LARGE]);
+  expect(last.rows.every(([index, id]) => id === index + 1)).toBe(true);
+  await trafficSettles(opened.page, () => setRank(opened.page, 3));
+  expect((await tableRows()).total).toBe(layer.select(({ rank }) => rank === 3).length.toLocaleString("en-US"));
 });
 
 it("loads every row of a layer within the limit, and calls nothing partial", async () => {

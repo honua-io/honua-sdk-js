@@ -270,6 +270,29 @@ it.each([
   expect(idsInMemory(expr)).toEqual(idsInDatabase(compileFilter(expr)));
 });
 
+it.each([
+  "note <> 'note 1'",
+  "NOT note = 'note 1'",
+  "NOT (note = 'note 1' AND id > 5)",
+  "NOT (note = 'note 1' OR id > 5)",
+  "NOT NOT note = 'note 1'",
+  "NOT note > 'note 3'",
+  "note NOT IN ('note 1')",
+  "note NOT IN ('note 1', NULL)",
+  "note IN ('note 1', NULL)",
+  "note NOT LIKE 'note 1%'",
+  "note NOT BETWEEN 'note 1' AND 'note 3'",
+  "area NOT BETWEEN NULL AND 10",
+  "NOT note IS NULL",
+  "NOT note IS NOT NULL",
+  "NOT note = NULL",
+])("selects the same rows with missing values for the text %s", async (where) => {
+  await using client = createHonua();
+  const features = ROWS.map((properties) => ({ type: "Feature" as const, geometry: null, properties }));
+  const { features: selected } = await (await client.open({ features })).query({ where });
+  expect(selected.map(({ properties }) => properties.id)).toEqual(idsInDatabase(where));
+});
+
 it("tells upper from lower case in LIKE and not in ILIKE", async () => {
   await using client = createHonua();
   const names = ["Road", "road", "ROAD"];

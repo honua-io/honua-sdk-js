@@ -121,6 +121,7 @@ export interface SourceField {
 export interface SourceCapabilities {
   readonly query: boolean;
   readonly filter: boolean;
+  /** Whether `intersects` can select rows. */
   readonly spatialFilter: boolean;
   readonly pagination: boolean;
   readonly count: boolean;

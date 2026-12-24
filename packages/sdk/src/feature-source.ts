@@ -289,7 +289,10 @@ function remoteContext(url: string, transport: HttpTransport, options: RemoteOpt
     isStatic: isStaticFile(protocol, base),
     ...reader,
     readObjectIdField: async () => options.objectIdField ?? (await describe()).objectIdField,
-    conformance: loadOnce(async () => (await import("./ogc-items.js")).readConformance(base, reader.getJson)),
+    extensions: loadOnce(async () => {
+      const { ogcExtensions } = await import("./ogc-extensions.js");
+      return ogcExtensions({ base, getJson: reader.getJson, geometryProperty: options.geometryProperty });
+    }),
     capabilities,
     get caps() {
       return capabilities.caps;

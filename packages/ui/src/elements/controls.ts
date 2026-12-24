@@ -552,7 +552,10 @@ export class HonuaSearchElement extends HonuaBaseElement {
       this.#in.disabled = !ok;
       if (this.#in.value !== snapshot.searchText && !g) this.#in.value = snapshot.searchText;
     }
-    if (this.#mt) this.#mt.textContent = this.#describeMatches(snapshot);
+    if (this.#mt) {
+      this.#mt.textContent = this.#describeMatches(snapshot);
+      this.#mt.toggleAttribute("data-partial", Boolean(snapshot.loadedRows?.partialReason));
+    }
   }
 }
 
