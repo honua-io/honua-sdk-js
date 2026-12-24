@@ -49,15 +49,16 @@ const SEARCHES: readonly [LayerName, string, number?][] = [
   ["editable", "o'brien \\", 1],
   ["editable", "b2dda408-7670-2a47-3e4a-b72b421d56f0", 1],
 ];
-/** The collection does not list its field with parts among the ones to filter by, so no search looks at it. */
-const isListed = (transport: Transport, text: string) => transport !== "ogc-features" || text !== "tags";
+/** Only these transports give the field with parts as text, and no search looks at the parts of an object. */
+const GIVES_PARTS_AS_TEXT: readonly Transport[] = ["geoservices-rest", "grpc"];
+const isSearched = (transport: Transport, text: string) => text !== "tags" || GIVES_PARTS_AS_TEXT.includes(transport);
 it.each(SEARCHES.flatMap((search) => TRANSPORTS.map((transport) => [transport, ...search] as const)))(
   "finds the same rows in the browser and on the server over %s in %s for %s",
   async (transport, layer, text, count) => {
     const inBrowser = await foundBy(transport, layer, { text, load: "all" });
     const onServer = await foundBy(transport, layer, { text, load: "page" });
     expect(onServer).toEqual(inBrowser);
-    if (!isListed(transport, text)) expect(inBrowser).toEqual([]);
+    if (!isSearched(transport, text)) expect(inBrowser).toEqual([]);
     else if (count === undefined) expect(inBrowser.length).toBeGreaterThan(0);
     else expect(inBrowser).toHaveLength(count);
   },
