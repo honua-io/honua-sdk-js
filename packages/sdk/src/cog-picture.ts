@@ -189,23 +189,16 @@ function spread(length: number, count: number): number[] {
   return Array.from({ length: taken }, (_, i) => Math.floor(((i + 0.5) * length) / taken));
 }
 
-/**
- * The windows that stand for an image: all of a small one, and blocks from every part of a large one. A block is loaded
- * as a whole, also for a part of it.
- */
-function sampleWindows(level: PictureLevel): PixelWindow[] {
+/** Blocks from every part of an image. A block is loaded as a whole, also for a part of it. */
+function sampleBlocks(level: PictureLevel): PixelWindow[] {
   const { image } = level;
   const width = widthOf(image);
   const height = heightOf(image);
-  if (!width || !height) return [];
   const isUnreadable = findUnreadable(level);
-  const isSmall = width * height <= MAX_SAMPLED_PIXELS;
-  if (isSmall && !isUnreadable([0, 0, width, height])) return [[0, 0, width, height]];
   const blockWidth = image.getTileWidth?.() || BLOCK_SIDE;
   const blockHeight = image.getTileHeight?.() || BLOCK_SIDE;
-  const [across, down] = [Math.ceil(width / blockWidth), Math.ceil(height / blockHeight)];
-  const columns = spread(across, isSmall ? across : Math.sqrt(MAX_SAMPLED_BLOCKS));
-  const rows = spread(down, isSmall ? down : Math.floor(MAX_SAMPLED_BLOCKS / columns.length));
+  const columns = spread(Math.ceil(width / blockWidth), Math.sqrt(MAX_SAMPLED_BLOCKS));
+  const rows = spread(Math.ceil(height / blockHeight), Math.floor(MAX_SAMPLED_BLOCKS / columns.length));
   const blocks = rows.flatMap((row) =>
     columns.map((column): PixelWindow => {
       const west = column * blockWidth;
@@ -222,24 +215,11 @@ interface SampleOptions {
   readonly url: string;
 }
 
-/**
- * The range of the stored values, from the same pixels whichever tile asks for it. The pixels of a very small copy are
- * averages of so many others that the extremes are gone.
- */
-export async function sampleDomain(picture: CogPicture, options: SampleOptions): Promise<ValueDomain | undefined> {
-  const { base, levels } = picture;
-  const smallest = levels.filter(({ image }) => widthOf(image) * heightOf(image) >= MIN_SAMPLED_PIXELS).pop() ?? base;
-  const domain = await domainOfLevel(smallest, options);
-  return domain ?? (smallest === base ? undefined : domainOfLevel(base, options));
-}
-
-/** A damaged block takes its own tiles away, and not those of the whole image. */
-async function domainOfLevel(level: PictureLevel, { pool, nodata, url }: SampleOptions) {
+/** The range of all windows that can be read. It fails when none can. */
+async function domainOfWindows(level: PictureLevel, windows: PixelWindow[], { pool, nodata, url }: SampleOptions) {
   const shared = pool === undefined ? {} : { pool };
   const sampled = await Promise.allSettled(
-    sampleWindows(level).map(async (window) =>
-      domainOf(await readPixels(level, { window, ...shared }, url), level.layout, nodata),
-    ),
+    windows.map(async (window) => domainOf(await readPixels(level, { window, ...shared }, url), level.layout, nodata)),
   );
   const domains = sampled.flatMap((sample) => (sample.status === "fulfilled" && sample.value ? [sample.value] : []));
   if (domains.length === 0) {
@@ -249,4 +229,25 @@ async function domainOfLevel(level: PictureLevel, { pool, nodata, url }: SampleO
   }
   const domain: ValueDomain = [Math.min(...domains.map(([min]) => min)), Math.max(...domains.map(([, max]) => max))];
   return domain;
+}
+
+/** A small image is read at once. A part of it that cannot be read takes its own tiles away, and not all of them. */
+async function domainOfLevel(level: PictureLevel, options: SampleOptions): Promise<ValueDomain | undefined> {
+  const [width, height] = [widthOf(level.image), heightOf(level.image)];
+  if (!width || !height) return undefined;
+  if (width * height > MAX_SAMPLED_PIXELS) return domainOfWindows(level, sampleBlocks(level), options);
+  const whole = domainOfWindows(level, [[0, 0, width, height]], options);
+  return whole.catch(() => domainOfWindows(level, sampleBlocks(level), options));
+}
+
+/**
+ * The range of the stored values, from the same pixels whichever tile asks for it. The pixels of a very small copy are
+ * averages of so many others that the extremes are gone.
+ */
+export async function sampleDomain(picture: CogPicture, options: SampleOptions): Promise<ValueDomain | undefined> {
+  const { base, levels } = picture;
+  const smallest = levels.filter(({ image }) => widthOf(image) * heightOf(image) >= MIN_SAMPLED_PIXELS).pop() ?? base;
+  if (smallest === base) return domainOfLevel(base, options);
+  const domain = await domainOfLevel(smallest, options).catch(() => undefined);
+  return domain ?? domainOfLevel(base, options);
 }

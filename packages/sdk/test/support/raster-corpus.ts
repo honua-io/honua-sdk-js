@@ -48,20 +48,22 @@ export async function openTiles(file: ArrayBuffer, options: CogProtocolOptions =
 interface StoredImage {
   readonly side: number;
   readonly blockSide?: number;
+  /** The place, from 0, of a block that cannot be read, though the tags do not say so. */
+  readonly damagedBlock?: number;
   readonly tags: Readonly<Record<string, unknown>>;
   /** The value of a column. 9 is no data. */
   readonly valueAt: (column: number) => number;
 }
 
-/** An image of one band as version 2 of the TIFF reader gives it. It cannot read the blocks of no bytes. */
-export function storedImage({ side, blockSide = 256, tags, valueAt }: StoredImage) {
-  const blocks = (tags.TileByteCounts as number[] | undefined) ?? [];
+/** An image of one band as version 2 of the TIFF reader gives it. It cannot read blocks of no bytes. */
+export function storedImage({ side, blockSide = 256, damagedBlock, tags, valueAt }: StoredImage) {
+  const sizes = tags.TileByteCounts as number[] | undefined;
   const across = side / blockSide;
-  const isLeftOut = ([west, north, east, south]: number[]) =>
-    blocks.some((size, i) => {
-      const [column, row] = [i % across, Math.floor(i / across)];
-      const [left, top] = [column * blockSide, row * blockSide];
-      return size === 0 && left < east && top < south && left + blockSide > west && top + blockSide > north;
+  const isUnreadable = ([west, north, east, south]: number[]) =>
+    Array.from({ length: across * across }, (_, i) => i).some((i) => {
+      const [left, top] = [(i % across) * blockSide, Math.floor(i / across) * blockSide];
+      const isBroken = i === damagedBlock || sizes?.[i] === 0;
+      return isBroken && left < east && top < south && left + blockSide > west && top + blockSide > north;
     });
   return {
     fileDirectory: tags,
@@ -76,7 +78,7 @@ export function storedImage({ side, blockSide = 256, tags, valueAt }: StoredImag
       width = window[2] - window[0],
       height = window[3] - window[1],
     }: { window?: number[]; width?: number; height?: number }) => {
-      if (isLeftOut(window)) throw new TypeError("The block has no bytes");
+      if (isUnreadable(window)) throw new TypeError("The block cannot be read");
       const step = (window[2] - window[0]) / width;
       return [Uint8Array.from({ length: width * height }, (_, i) => valueAt(window[0] + (i % width) * step))];
     },

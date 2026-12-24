@@ -216,6 +216,24 @@ it("draws the other tiles of an image with a damaged block", async () => {
   expect(east - west).toBeGreaterThan(100);
 });
 
+it("draws the other tiles of a small image with a damaged block", async () => {
+  const damaged = { side: 128, blockSide: 64, damagedBlock: 0, tags: { BitsPerSample: [16] } };
+  const readTile = await openImages([storedImage({ ...damaged, valueAt: (column) => (column < 64 ? 1 : 0) })]);
+  await expect(readTile(1, 0, 0)).rejects.toThrow("cannot be read");
+  expect((await readTile(1, 0, 1))[0]).toBe(255);
+  expect((await readTile(1, 1, 1))[0]).toBe(0);
+});
+
+it("draws an image whose copy cannot be read", async () => {
+  const tags = { BitsPerSample: [16] };
+  const readTile = await openImages([
+    storedImage({ side: 1024, tags, valueAt: (column) => (column < 512 ? 1 : 0) }),
+    storedImage({ side: 256, damagedBlock: 0, tags: { ...tags, NewSubfileType: 1 }, valueAt: () => 1 }),
+  ]);
+  expect((await readTile(4, 1, 1))[0]).toBe(255);
+  expect((await readTile(4, 12, 1))[0]).toBe(0);
+});
+
 it("loads an image of one block once for its range and once for a tile", async () => {
   const image = {
     getWidth: () => 2048,
