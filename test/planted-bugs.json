@@ -1126,7 +1126,7 @@
     "replacement": "return;",
     "test": {
       "file": "packages/sdk/test/reply-limits.test.ts",
-      "name": "is not read to its end, and not asked for again"
+      "name": "reads a reply up to the limit, and any reply without one"
     }
   },
   {
