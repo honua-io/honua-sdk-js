@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.4.0](https://github.com/honua-io/honua-sdk-js/compare/create-honua-app-v0.3.0...create-honua-app-v0.4.0) (2026-12-24)
+
+
+### ⚠ BREAKING CHANGES
+
+* v1 SDK & UI redesign, Cartographic Craft, compile-gated Skills, and remove @honua/mcp (ADR-0081) ([#3039](https://github.com/honua-io/honua-sdk-js/issues/3039)) (#3038)
+
+### Features
+
+* v1 SDK & UI redesign, Cartographic Craft, compile-gated Skills, and remove @honua/mcp (ADR-0081) ([#3039](https://github.com/honua-io/honua-sdk-js/issues/3039)) ([#3038](https://github.com/honua-io/honua-sdk-js/issues/3038)) ([43915e2](https://github.com/honua-io/honua-sdk-js/commit/43915e2d85afdd37ff60a61d181dcaa61b0241a5))
+
+
+### Bug Fixes
+
+* **scaffold,playgrounds:** certify starter and playground pin on SDK 0.7.0 ([#3021](https://github.com/honua-io/honua-sdk-js/issues/3021)) ([1cd8212](https://github.com/honua-io/honua-sdk-js/commit/1cd8212b5d457b1f15f6ce3c06b6bf4b4ca02934))
+
 ## [0.3.0](https://github.com/honua-io/honua-sdk-js/compare/create-honua-app-v0.2.7...create-honua-app-v0.3.0) (2026-12-03)
 
 
