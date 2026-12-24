@@ -250,12 +250,23 @@ it("selects the same rows in memory and in a database for generated nested filte
   expect(partialSelections.length).toBeGreaterThan(GENERATED_FILTERS / 4);
 });
 
-// A database leaves out a row whose value is missing, and the filter in memory keeps it.
-it.fails.each([
+it.each([
   ["neq", filter.neq("note", "note 1")],
   ["not", filter.not(filter.eq("note", "note 1"))],
   ["not in", filter.not(filter.in("note", ["note 1"]))],
-])("selects the same rows with missing values for %s (#3182)", (_name, expr) => {
+  ["not in a list with a missing value", filter.not(filter.in("note", ["note 1", null]))],
+  ["in a list with a missing value", filter.in("note", ["note 1", null])],
+  ["not in an empty list", filter.not(filter.in("note", []))],
+  ["not like", filter.not(filter.like("note", "note 1%"))],
+  ["not between", filter.not(filter.between("note", "note 1", "note 3"))],
+  ["not greater", filter.not(filter.gt("note", "note 3"))],
+  ["not greater than a missing value", filter.not({ op: "gt", field: "note", value: null })],
+  ["not null", filter.not(filter.isNull("note"))],
+  ["not neq null", filter.not(filter.neq("note", null))],
+  ["not of all", filter.not(filter.and(filter.eq("note", "note 1"), filter.gt("id", 5)))],
+  ["not of any", filter.not(filter.or(filter.eq("note", "note 1"), filter.gt("id", 5)))],
+  ["not twice", filter.not(filter.not(filter.eq("note", "note 1")))],
+])("selects the same rows with missing values for %s", (_name, expr) => {
   expect(idsInMemory(expr)).toEqual(idsInDatabase(compileFilter(expr)));
 });
 

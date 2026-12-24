@@ -54,6 +54,25 @@ async function findDepths(root: string, url: string, where: FilterExpr) {
   return (await provider.queryPage({ where })).totalCount;
 }
 
+/** The times that the engine gives as rows and as groups, and how many rows have the last group. */
+async function readTimes(root: string, url: string) {
+  const { connection } = await openTable(root, url);
+  await connection.query(
+    "CREATE TABLE visits AS SELECT CAST(t AS TIME) AS opened FROM (VALUES ('08:30:00'), ('23:59:59.0625'), ('00:00:00'), (NULL)) v(t)",
+  );
+  const provider = createDuckDbAggregationProvider({ connection, tableName: "visits" });
+  const { features } = await provider.queryPage({ limit: 10 });
+  const { groups = [] } = (await provider.aggregate({ kind: "groupBy", field: "opened" })) ?? {};
+  const found = [];
+  for (const { storedValues } of groups)
+    found.push((await provider.queryPage({ where: storedValueFilter("opened", storedValues) })).totalCount);
+  return {
+    rows: features.map(({ properties }) => properties?.opened),
+    groups: groups.flatMap(({ storedValues }) => storedValues),
+    found,
+  };
+}
+
 /** The rows that the engine gives a widget for each case. */
 async function readVisitCases(root: string, url: string) {
   const { provider, querySql } = await openTable(root, url);
@@ -126,6 +145,7 @@ const imports = {
   openTable,
   readMissedGroups,
   readVisitCases,
+  readTimes,
   registerCogProtocol,
 };
 

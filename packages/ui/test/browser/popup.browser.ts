@@ -1,4 +1,4 @@
-import type { MountOptions } from "@honua/sdk";
+import type { MountOptions, MountedMap } from "@honua/sdk";
 import type { HonuaMapElement } from "@honua/ui";
 import type { Map as MapLibreMap } from "maplibre-gl";
 import { expect, it } from "vitest";
@@ -18,6 +18,11 @@ const VALUES = {
 const MARKUP_NAME = "<u>name</u>";
 const opened = openPageForEachTest();
 
+declare global {
+  /** The map of the page that a test looks at. */
+  var mounted: MountedMap;
+}
+
 /** Mount a map with the place in its middle. */
 const mountPlace = (options: Partial<MountOptions>, properties: Record<string, string>) =>
   opened.page.evaluate(
@@ -27,8 +32,9 @@ const mountPlace = (options: Partial<MountOptions>, properties: Record<string, s
       const features = [{ type: "Feature" as const, id: 1, geometry, properties: values }];
       const client = honua.createHonua();
       const source = await client.open({ type: "memory", id: "places", features });
-      const { map } = await client.mount("#map", { source, center: [...place], zoom: 6, ...mountOptions });
-      await (map as unknown as MapLibreMap).once("idle");
+      const mounted = await client.mount("#map", { source, center: [...place], zoom: 6, ...mountOptions });
+      Object.assign(globalThis, { mounted });
+      await (mounted.map as unknown as MapLibreMap).once("idle");
     },
     [MAP_SIZE, PLACE, options, properties] as const,
   );
@@ -73,6 +79,40 @@ it("shows field names, values and the title of a mounted map's popup as plain te
   const popup = await readPopup(".honua-popup");
   expect(popup).toMatchObject({ ...AS_TEXT, names: Object.keys(properties), values: Object.values(properties) });
   expect(popup.text).toContain(`${VALUES.image} ${VALUES.closing}`);
+});
+
+it("keeps the popup of a mounted map open while its feature is clicked, and closes it beside the feature", async () => {
+  await mountPlace({ popup: { title: "{name}" } }, { name: "Harbor" });
+  const canvas = opened.page.locator("#map canvas");
+  const popups = opened.page.locator(".honua-popup-title");
+  for (let click = 1; click <= 4; click += 1) {
+    await canvas.click(middleOfMap);
+    expect(await popups.allTextContents(), `after click ${click}`).toEqual(["Harbor"]);
+  }
+  await canvas.click({ position: { x: 40, y: 40 } });
+  expect(await popups.count()).toBe(0);
+});
+
+it("shows one popup when features of two sources are clicked in turn", async () => {
+  await mountPlace({ popup: { title: "{name}" } }, { name: "Harbor" });
+  await opened.page.evaluate(async () => {
+    const geometry = { type: "Point" as const, coordinates: [12, 50] };
+    const features = [{ type: "Feature" as const, id: 1, geometry, properties: { name: "Mill" } }];
+    const source = await honua.createHonua().open({ type: "memory", id: "mills", features });
+    await mounted.addLayer(source, { popup: { title: "{name}" } });
+    await (mounted.map as unknown as MapLibreMap).once("idle");
+  });
+  const pixelsPerDegree = (512 * 2 ** 6) / 360;
+  const besideMiddle = { position: { x: 400 + 2 * pixelsPerDegree, y: 250 } };
+  const popups = opened.page.locator(".honua-popup-title");
+  for (const [place, name] of [
+    [middleOfMap, "Harbor"],
+    [besideMiddle, "Mill"],
+    [middleOfMap, "Harbor"],
+  ] as const) {
+    await opened.page.locator("#map canvas").click(place);
+    expect(await popups.allTextContents()).toEqual([name]);
+  }
 });
 
 it("shows values as plain text in a popup template and in a tooltip", async () => {

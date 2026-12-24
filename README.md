@@ -53,16 +53,16 @@ Vite finds the worker of the map library by itself. With esbuild, add `maplibre-
 One `<honua-exploration>` owns a single `ExplorationContext` store. Controls discover it automatically via W3C `context-request`, compose keyed filters with `AND`, and sync viewport, selection, and legend state with zero manual `moveend` wiring.
 
 ```html
-<honua-exploration endpoint="https://demo.honua.io" source="maui-parcels/0" layout="canvas" surface="glass" theme="dark" sync-url>
+<honua-exploration endpoint="https://demo.honua.io" source="maui-parcels/1" layout="canvas" surface="glass" theme="dark" sync-url>
   <honua-map
     center="-156.34,20.80"
     zoom="10"
     basemap="paper"
     preset="choropleth"
-    field="assessed_value"
+    field="taxacres"
     palette="ink-vermilion"
     scale-unit="metric"
-    popup-fields="tmk,zone,assessed_value"
+    popup-fields="tmk_txt,zone,taxacres"
   >
     <honua-basemap-switcher position="top-left" compact></honua-basemap-switcher>
     <honua-scale-bar unit="metric"></honua-scale-bar>
@@ -73,10 +73,10 @@ One `<honua-exploration>` owns a single `ExplorationContext` store. Controls dis
   </div>
   <div slot="right">
     <honua-indicator stat="count" follow-extent label="In View"></honua-indicator>
-    <honua-chart group-by="zone" stat="avg" value-field="assessed_value" format="currency" follow-extent cross-filter="true"></honua-chart>
-    <honua-legend title="Assessed Value" interactive follow-extent></honua-legend>
+    <honua-chart group-by="zone" stat="avg" value-field="taxacres" format="decimal" follow-extent cross-filter="true"></honua-chart>
+    <honua-legend title="Acres" interactive follow-extent></honua-legend>
   </div>
-  <honua-feature-inspection title="Parcel {tmk}" fields="zone,assessed_value"></honua-feature-inspection>
+  <honua-feature-inspection title="Parcel {tmk_txt}" fields="zone,taxacres"></honua-feature-inspection>
 </honua-exploration>
 ```
 
@@ -87,9 +87,9 @@ import { createHonua, filter, isHonuaError } from "@honua/sdk";
 
 const honua = createHonua({ baseUrl: "https://demo.honua.io" });
 try {
-  const parcels = honua.layer("maui-parcels", 0);
+  const parcels = honua.layer("maui-parcels", 1);
   const { features, receipt } = await parcels.query({
-    filter: filter.and(filter.gte("assessed_value", 500_000), filter.in("zone", ["R-1", "AG"])),
+    filter: filter.and(filter.gte("taxacres", 5), filter.in("zone", ["2", "3"])),
     limit: 200,
   });
 
@@ -99,8 +99,8 @@ try {
     center: [-156.34, 20.8],
     zoom: 10,
     basemap: "paper",
-    visualization: { kind: "choropleth", field: "assessed_value", palette: "ink-vermilion" },
-    popup: { title: "Parcel {tmk}", fields: ["zone", "assessed_value"] },
+    visualization: { kind: "choropleth", field: "taxacres", palette: "ink-vermilion" },
+    popup: { title: "Parcel {tmk_txt}", fields: ["zone", "taxacres"] },
   });
   console.log(features.length, receipt.durationMs);
   await mounted.dispose();
@@ -117,7 +117,7 @@ Register `honua.on("map.ready", handler)` before mounting. The client receives e
 
 - `honua.layer("parks", 0)`, `await honua.open({ service: "parks", layer: 0 })`, and `<honua-exploration endpoint="https://demo.honua.io" source="parks/0">` now resolve to `/rest/services/parks/FeatureServer/0`. Use the service layer index here. Storage IDs belong to the catalog and may differ. The `honua` protocol is gone, and an address that names no layer, collection or data file is an error.
 - Default source IDs include the service name, e.g. `parks:0`. Reconcile any queued edits whose IDs are still `0` against their original services before replaying. If an old queue belongs to one verified service, open that source with `{ id: "0" }` until the queue is empty. A resolver returning a different ID cannot replay the batch. Give sources explicit, unique IDs when mixing servers.
-- Use `const { capabilities } = await source.inspect()` before enabling editing. A GeoServices layer advertising only query support is read-only. OData and gRPC-Web sources reject `applyEdits` locally. Open the corresponding writable FeatureServer layer to submit edits using its object IDs.
+- Use `const { capabilities } = await source.inspect()` before enabling editing. A GeoServices layer advertising only query support is read-only. OData and gRPC-Web sources reject `applyEdits` locally. Open the corresponding writable FeatureServer layer to submit edits using its object IDs. `capabilities.stream` is true only when the server says that it sends changes.
 - Honua’s `/odata/Features` requires a `LayerId` filter. Use the storage ID, for example `await source.query({ filter: filter.eq("LayerId", 37) })`. Import `filter` from `@honua/sdk`. OData `inspect()` reports adapter capabilities and an empty field list without fetching rows.
 - OData rows with `LayerId` and `ObjectId` get the composite feature ID `LayerId:ObjectId`. Preserve both columns when projecting fields. The stock geometry column is `Geometry`. Integer identifiers outside JavaScript’s safe range are preserved as strings.
 - `createHonua({ baseUrl, transport: "grpc-web" }).layer("parks", 0)` uses the binary `QueryFeatures` RPC for queries, counts, and extents. It supports filters, spatial predicates, projections, sorting, offsets, limits and an output `crs`. Time filters and edits are unsupported. Use `@honua/sdk/grpc-web` for low-level binary framing.
@@ -168,8 +168,8 @@ A cancelled call always rejects with `HonuaAbortError`.
 ```ts
 import { createHonua } from "@honua/sdk";
 
-await using client = createHonua({ baseUrl: "https://demo.honua.io" });
-const stream = client.layer("maui-parcels", 0).stream();
+await using client = createHonua({ baseUrl: "https://gis.example.org" });
+const stream = client.layer("trucks", 0).stream();
 for await (const { data, cursor } of stream) {
   if (data.kind === "reset") console.log("Changes were missed: read the features again");
   else console.log(data.kind, data.id, cursor);
@@ -194,7 +194,7 @@ import { createHonua } from "@honua/sdk";
 import { queryAll } from "@honua/sdk/query";
 
 await using client = createHonua({ baseUrl: "https://demo.honua.io" });
-const parcels = client.layer("maui-parcels", 0);
+const parcels = client.layer("maui-parcels", 1);
 const { features } = await queryAll(parcels, { offset: 1, limit: 200 }, { signal: AbortSignal.timeout(10_000) });
 console.log(features.length);
 ```

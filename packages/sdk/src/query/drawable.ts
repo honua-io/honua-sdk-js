@@ -14,7 +14,7 @@ type DescribedSource = Pick<HonuaSource<any>, "id" | "protocol" | "inspect" | "q
 
 /** Where the rows of a source are, also when the area that was read has none of them. */
 async function areaOf(source: DescribedSource, { features }: Rows, signal?: AbortSignal): Promise<BBox | null> {
-  const described = await source.inspect({ signal }).catch(() => null);
+  const described = await source.inspect({ signal, stream: false }).catch(() => null);
   if (described?.bbox) return described.bbox;
   const known = features.length ? features : (await source.query({ limit: 1 }, { signal })).features;
   return computeFeaturesBBox(known);

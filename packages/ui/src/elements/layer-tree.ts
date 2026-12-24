@@ -1,5 +1,6 @@
 import { escapeHtml } from "@honua/sdk";
 import { ICONS } from "../format.js";
+import { OWN_HTML } from "../paint.js";
 import type { LayerEntry } from "../types.js";
 
 export interface LayerAction {
@@ -101,7 +102,7 @@ export function mountLayerActions({ list, layers, cb, sl }: LayerActionsOpts): M
     const bar = row.querySelector(".honua-toc-actions");
     if (!l || !bar) continue;
     const res = cb?.(l);
-    const wrap = (h: string) => `<span class="honua-toc-custom-actions">${h}</span>`;
+    const wrap = (h: string) => `<span class="honua-toc-custom-actions" ${OWN_HTML}="${escapeHtml(h)}">${h}</span>`;
     const html =
       (sl ? wrap(sl) : "") +
       (typeof res === "string" && res

@@ -361,7 +361,7 @@ it("returns clean empty results across all aggregation kinds and queryPage", asy
   const zero = { count: 0, totalCount: 0 };
   const emptyPage = (limit: number) => ({ features: [], totalCount: 0, offset: 0, limit });
   expect(await provider.aggregate({ kind: "count" })).toEqual({ value: 0, ...zero });
-  expect(await provider.aggregate({ kind: "min", field: "value" })).toEqual({ value: 0, ...zero });
+  expect(await provider.aggregate({ kind: "min", field: "value" })).toEqual({ value: null, ...zero });
   expect(await provider.aggregate({ kind: "groupBy", field: "zone" })).toEqual({ groups: [], ...zero });
   expect(await provider.aggregate({ kind: "histogram", field: "value" })).toEqual({ bins: [], ...zero });
   expect(await provider.aggregate({ kind: "timeseries", field: "recordedAt" })).toEqual({ points: [], ...zero });
@@ -513,5 +513,84 @@ describe("the area of server statistics", () => {
     const { source } = createSpySource({ fetch });
     await createSourceAggregationProvider(source).aggregate({ kind: "sum", field: "value", ...area });
     expect(new URL(String(fetch.mock.calls[0][0])).searchParams.get("geometryType")).toBe(geometryType);
+  });
+});
+
+const NOTHING = { count: 0, totalCount: 0 };
+
+it.each([
+  ["min", null],
+  ["max", null],
+  ["avg", null],
+  ["sum", 0],
+] as const)("answers %s over no rows with %s", async (kind, value) => {
+  const replies = [{ features: [] }, { features: [{ attributes: { stat_value: null, stat_count: 0 } }] }];
+  for (const reply of replies) {
+    const { source } = createSpySource({ fetch: async () => makeJsonResponse(reply) });
+    expect(await createSourceAggregationProvider(source).aggregate({ kind, field: "value" })).toEqual({
+      value,
+      ...NOTHING,
+    });
+  }
+  const { source } = createSpySource({ protocol: "geojson", features: [] });
+  expect(await createSourceAggregationProvider(source).aggregate({ kind, field: "value" })).toEqual({
+    value,
+    ...NOTHING,
+  });
+});
+
+it("puts a group without any value to compare last", async () => {
+  const rows = [
+    { zone: "Empty", value: null },
+    { zone: "Below zero", value: -5 },
+  ].map((properties, id) => ({ type: "Feature" as const, id, geometry: null, properties }));
+  await using client = createHonua();
+  const provider = createSourceAggregationProvider(await client.open({ features: rows }));
+  const result = await provider.aggregate({ kind: "groupBy", field: "zone", stat: "max", valueField: "value" });
+  expect(result?.groups?.map(({ category, value }) => [category, value])).toEqual([
+    ["Below zero", -5],
+    ["Empty", null],
+  ]);
+});
+
+const partOfUnknown = (zone: string | null, stat_value: number | null, valueCount: number) => ({
+  attributes: { zone, stat_value, stat_count: 10, stat_value_count: valueCount },
+});
+
+it.each([
+  ["avg", 13, partOfUnknown(null, 40, 1), partOfUnknown("", 10, 9)],
+  ["avg", 10, partOfUnknown(null, null, 0), partOfUnknown("", 10, 10)],
+  ["avg", null, partOfUnknown(null, null, 0), partOfUnknown("", null, 0)],
+  ["min", 5, partOfUnknown(null, null, 0), partOfUnknown("", 5, 1)],
+  ["max", -5, partOfUnknown(null, -5, 1), partOfUnknown("", null, 0)],
+  ["sum", 5, partOfUnknown(null, null, 0), partOfUnknown("", 5, 1)],
+] as const)(
+  "puts the %s of the rows without a group together from their values only, as %s",
+  async (stat, value, ...parts) => {
+    const { source } = createSpySource({ fetch: async () => makeJsonResponse({ features: parts }) });
+    const provider = createSourceAggregationProvider(source);
+    const result = await provider.aggregate({ kind: "groupBy", field: "zone", stat, valueField: "value" });
+    expect(result?.groups).toEqual([{ category: "Unknown", storedValues: [null, ""], value, count: 20 }]);
+  },
+);
+
+it("asks the server how many values an average has", async () => {
+  const urls: URL[] = [];
+  const { source } = createSpySource({
+    fetch: async (input) => {
+      urls.push(new URL(String(input)));
+      return makeJsonResponse({ features: [partOfUnknown(null, 40, 1)] });
+    },
+  });
+  await createSourceAggregationProvider(source).aggregate({
+    kind: "groupBy",
+    field: "zone",
+    stat: "avg",
+    valueField: "value",
+  });
+  expect(JSON.parse(urls[0].searchParams.get("outStatistics") ?? "[]")).toContainEqual({
+    statisticType: "count",
+    onStatisticField: "value",
+    outStatisticFieldName: "stat_value_count",
   });
 });

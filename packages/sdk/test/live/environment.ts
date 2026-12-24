@@ -96,6 +96,12 @@ export async function storedIds(layer: LayerName): Promise<readonly number[]> {
   return (await queryServer(layer, { returnIdsOnly: "true" })).objectIds;
 }
 
+export async function storedSum(layer: LayerName, field: string, where = "1=1"): Promise<number> {
+  const total = { statisticType: "sum", onStatisticField: field, outStatisticFieldName: "total" };
+  const { features } = await queryServer(layer, { where, outStatistics: JSON.stringify([total]), orderByFields: "" });
+  return Number(features[0].attributes.total);
+}
+
 export async function storedCount(layer: LayerName, where = "1=1"): Promise<number> {
   return (await queryServer(layer, { where, returnCountOnly: "true" })).count;
 }

@@ -1,112 +1,218 @@
 import { escapeHtml } from "@honua/sdk";
 import type { VisualizationPreset } from "@honua/sdk";
-import { clampLayerOpacity } from "@honua/sdk/cartography";
+import {
+  clampLayerOpacity,
+  fitPresetToRows,
+  resolveFeatureCategoryMap,
+  resolveFeatureFillColor,
+  resolveFeatureSymbolRadius,
+} from "@honua/sdk/cartography";
 import type { QueryFeature } from "@honua/sdk/query";
-import type { Geometry } from "geojson";
+import type { BBox, Geometry } from "geojson";
+import { resolveBasemapPalette } from "../cartography.js";
 import { getFeatureId } from "../context.js";
 import type { ExplorationSnapshot, LayerEntry } from "../types.js";
+import type { MapGlHost } from "./map.js";
 
-export type SvgGeomRenderer = (
-  g: Geometry | null | undefined,
-  spec: { readonly r: number; readonly pt: string; readonly poly?: string },
-) => string;
+const [WIDTH, HEIGHT, PADDING] = [800, 520, 28];
 
-export type SvgStyleBuilder = (f: string, s: string, ex?: string) => string;
+type Shape = Geometry | null | undefined;
+type Look = { readonly r: number; readonly pt: string; readonly poly?: string };
+type DrawShape = (shape: Shape, look: Look) => string;
 
-export interface SvgPrimaryRenderContext {
-  readonly dark: boolean;
+const fixed = (value: number) => value.toFixed(1);
+
+/** The attributes of a shape, from `color|opacity` and `color|width`. */
+const paintOf = (fill: string, stroke: string, extra = ""): string => {
+  const [fillColor, fillOpacity] = fill.split("|");
+  const [strokeColor, strokeWidth] = stroke.split("|");
+  return `${extra} fill="${fillColor}" fill-opacity="${fillOpacity}" stroke="${strokeColor}" stroke-width="${strokeWidth}"`;
+};
+
+/** Where a place is in the picture, and which place a point of the picture shows. */
+function projectionOf(bbox: BBox) {
+  const scale = Math.min(
+    (WIDTH - PADDING * 2) / Math.max(0.001, bbox[2] - bbox[0]),
+    (HEIGHT - PADDING * 2) / Math.max(0.001, bbox[3] - bbox[1]),
+  );
+  const [midX, midY] = [(bbox[0] + bbox[2]) / 2, (bbox[1] + bbox[3]) / 2];
+  return {
+    toPicture: (x: number, y: number): [number, number] => [
+      WIDTH / 2 + (x - midX) * scale,
+      HEIGHT / 2 - (y - midY) * scale,
+    ],
+    toPlace: (x: number, y: number): [number, number] => [
+      midX + (x - WIDTH / 2) / scale,
+      midY - (y - HEIGHT / 2) / scale,
+    ],
+  };
+}
+
+function drawShapesAt(toPicture: (x: number, y: number) => [number, number]): DrawShape {
+  const line = (positions: readonly number[][]) =>
+    positions.map(([x, y], i) => `${i ? "L" : "M"}${toPicture(x, y).map(fixed).join(",")}`).join(" ");
+  const rings = (polygon: readonly number[][][]) => polygon.map((ring) => `${line(ring)} Z`).join(" ");
+  const pathOf = (shape: Geometry): string => {
+    if (shape.type === "Polygon") return rings(shape.coordinates);
+    if (shape.type === "MultiPolygon") return shape.coordinates.map(rings).join(" ");
+    return shape.type === "LineString" ? line(shape.coordinates) : "";
+  };
+  return (shape, look) => {
+    if (!shape) return "";
+    if (shape.type === "Point") {
+      const [x, y] = toPicture(shape.coordinates[0], shape.coordinates[1]);
+      return `<circle cx="${fixed(x)}" cy="${fixed(y)}" r="${fixed(look.r)}" ${look.pt}/>`;
+    }
+    const path = pathOf(shape);
+    return path ? `<path d="${path}" ${look.poly ?? look.pt}/>` : "";
+  };
+}
+
+interface Picture {
+  readonly host: MapGlHost;
+  readonly snapshot: ExplorationSnapshot;
+  readonly swipe: ExplorationSnapshot["swipe"];
+  readonly palette: ReturnType<typeof resolveBasemapPalette>;
   readonly viz: VisualizationPreset | null;
-  readonly followFilters: boolean;
-  readonly dimGhosts: boolean;
-  readonly ghosts: readonly QueryFeature[];
-  readonly featureColor: (f: QueryFeature) => string;
-  readonly featureRadius: (f: QueryFeature) => number;
-  readonly renderGeom: SvgGeomRenderer;
-  readonly st: SvgStyleBuilder;
+  readonly draw: DrawShape;
 }
 
-export interface SvgOverlayRenderContext {
-  readonly sw: ExplorationSnapshot["swipe"];
-  readonly land: string;
-  readonly stroke: string;
-  readonly renderGeom: SvgGeomRenderer;
-  readonly st: SvgStyleBuilder;
+const isSwiped = ({ swipe }: Picture, id?: string): boolean =>
+  Boolean(swipe && id && (id === swipe.beforeLayerId || id === swipe.afterLayerId));
+
+function groupTag(picture: Picture, layer?: Pick<LayerEntry, "id" | "opacity">): string {
+  const opacity = clampLayerOpacity(layer?.opacity ?? 1);
+  const side = layer?.id === picture.swipe?.beforeLayerId ? "before" : "after";
+  const name = layer ? ` data-honua-layer="${escapeHtml(layer.id)}"` : "";
+  const faded = opacity < 1 ? ` opacity="${opacity}"` : "";
+  return `${name}${faded}${isSwiped(picture, layer?.id) ? ` clip-path="url(#honua-clip-${side})"` : ""}`;
 }
 
-function renderSvgFeature(
-  f: QueryFeature,
-  opts: { readonly selectedId: string | null; readonly ctx: SvgPrimaryRenderContext },
-): string {
-  const { ctx } = opts;
-  const fid = getFeatureId(f);
-  const col = escapeHtml(ctx.featureColor(f));
-  const sel = opts.selectedId === fid;
-  const isH = ctx.viz?.kind === "heatmap";
-  const r = isH ? 22 : ctx.viz?.kind === "proportional-symbol" ? ctx.featureRadius(f) : sel ? 8 : 6;
-  const idA = `data-feature-id="${escapeHtml(fid)}" style="cursor:pointer"`;
-  return ctx.renderGeom(f.geometry, {
-    r,
-    pt: ctx.st(`${isH ? "#e69f00" : col}|${isH ? ".28" : ".94"}`, `#fff|${sel ? "2.4" : "1.6"}`, idA),
-    poly: ctx.st(`${col}|${sel ? ".92" : ".78"}`, `${sel ? "var(--honua-ink)" : "#fff"}|${sel ? "2.5" : "1.1"}`, idA),
+/** The colors and sizes that the rows of the primary layer have on a map with WebGL as well. */
+function rowStyles({ host, snapshot, viz, palette }: Picture) {
+  const { allFeatures, features, categoryColors } = snapshot;
+  const colorField = host.ga("color-field") ?? snapshot.colorField;
+  const catMap = resolveFeatureCategoryMap(allFeatures, features, { viz, fallbackField: colorField, categoryColors });
+  const { cx } = host;
+  const getCategoryColor = cx ? (category: string) => cx.getCategoryColor(category) : undefined;
+  const theme = palette.dark ? "dark" : "light";
+  const options = { viz, theme, colorField, catMap, getCategoryColor } as const;
+  return {
+    colorOf: (row: QueryFeature) => resolveFeatureFillColor(row, allFeatures, options),
+    radiusOf: (row: QueryFeature) => resolveFeatureSymbolRadius(row, allFeatures, viz),
+  };
+}
+
+function drawRow(picture: Picture, row: QueryFeature, styles: ReturnType<typeof rowStyles>): string {
+  const { viz, snapshot, draw } = picture;
+  const id = getFeatureId(row);
+  const color = escapeHtml(styles.colorOf(row));
+  const isSelected = snapshot.selectedFeatureId === id;
+  const isHeat = viz?.kind === "heatmap";
+  const size = viz?.kind === "proportional-symbol" ? styles.radiusOf(row) : isSelected ? 8 : 6;
+  const target = `data-feature-id="${escapeHtml(id)}" style="cursor:pointer"`;
+  return draw(row.geometry, {
+    r: isHeat ? 22 : size,
+    pt: paintOf(isHeat ? "#e69f00|.28" : `${color}|.94`, `#fff|${isSelected ? "2.4" : "1.6"}`, target),
+    poly: paintOf(`${color}|${isSelected ? ".92" : ".78"}`, isSelected ? "var(--honua-ink)|2.5" : "#fff|1.1", target),
   });
 }
 
-export function renderSvgPrimaryGroup(
-  snapshot: ExplorationSnapshot,
-  ctx: SvgPrimaryRenderContext,
-  pLayer?: Pick<LayerEntry, "id" | "visible" | "opacity">,
-): string[] {
-  const sw = snapshot.swipe?.active ? snapshot.swipe : null;
-  const isSw = Boolean(sw && pLayer && (pLayer.id === sw.beforeLayerId || pLayer.id === sw.afterLayerId));
-  if (pLayer && !pLayer.visible && !isSw) return [];
-  const pOp = clampLayerOpacity(pLayer?.opacity ?? 1);
-  const clip =
-    isSw && sw && pLayer ? ` clip-path="url(#honua-clip-${pLayer.id === sw.beforeLayerId ? "before" : "after"})"` : "";
-  const lAttr = pLayer ? ` data-honua-layer="${escapeHtml(pLayer.id)}"` : "";
-  const out = [`<g data-honua-primary-group="1"${lAttr}${pOp < 1 ? ` opacity="${pOp}"` : ""}${clip}>`];
-  if (ctx.dimGhosts) {
-    const gs = ctx.dark ? "#475569" : "#94a3b8";
-    for (let i = 0; i < ctx.ghosts.length; i += 1) {
-      const gAttr = `data-ghost="true" data-ghost-id="${escapeHtml(getFeatureId(ctx.ghosts[i]))}" fill="${gs}" fill-opacity="0.16" stroke="${gs}" stroke-opacity="0.32"`;
-      const el = ctx.renderGeom(ctx.ghosts[i].geometry, { r: 4.5, pt: gAttr });
-      if (el) out.push(el);
-    }
-  }
-  const feats = ctx.followFilters ? snapshot.features : snapshot.allFeatures;
-  const fOpts = { selectedId: snapshot.selectedFeatureId, ctx };
-  for (let i = 0; i < feats.length; i += 1) {
-    const el = renderSvgFeature(feats[i], fOpts);
-    if (el) out.push(el);
-  }
-  out.push("</g>");
-  return out;
+function drawPrimaryLayer(picture: Picture, layer?: LayerEntry): string {
+  if (layer && !layer.visible && !isSwiped(picture, layer.id)) return "";
+  const { host, snapshot, viz, palette, draw } = picture;
+  const gray = palette.dark ? "#475569" : "#94a3b8";
+  const ghosts = host.glBridge.ghosts(snapshot, viz).map((ghost) =>
+    draw(ghost.geometry, {
+      r: 4.5,
+      pt: `data-ghost="true" data-ghost-id="${escapeHtml(getFeatureId(ghost))}" fill="${gray}" fill-opacity="0.16" stroke="${gray}" stroke-opacity="0.32"`,
+    }),
+  );
+  const styles = rowStyles(picture);
+  const rows = (host.followsSlice("filters") ? snapshot.features : snapshot.allFeatures).map((row) =>
+    drawRow(picture, row, styles),
+  );
+  return `<g data-honua-primary-group="1"${groupTag(picture, layer)}>${[...ghosts, ...rows].join("")}</g>`;
 }
 
-export function renderSvgOverlayGroup(layer: LayerEntry, ctx: SvgOverlayRenderContext): string[] {
-  const isSw = Boolean(ctx.sw && (layer.id === ctx.sw.beforeLayerId || layer.id === ctx.sw.afterLayerId));
-  if ((!layer.visible && !isSw) || !layer.features) return [];
-  const [isZ, isO] = [layer.kind === "zone", layer.kind === "overlay"];
-  const col = escapeHtml(layer.color ?? (isZ ? "#f2555a" : isO ? "#0ea5e9" : ctx.land));
-  const op = clampLayerOpacity(layer.opacity ?? 1);
-  const clip =
-    isSw && ctx.sw ? ` clip-path="url(#honua-clip-${layer.id === ctx.sw.beforeLayerId ? "before" : "after"})"` : "";
-  const out = [`<g data-honua-layer="${escapeHtml(layer.id)}"${op < 1 ? ` opacity="${op}"` : ""}${clip}>`];
-  for (let fi = 0; fi < layer.features.length; fi += 1) {
-    const f = layer.features[fi];
-    const ia = layer.interactive
-      ? `data-layer-id="${escapeHtml(layer.id)}" data-layer-index="${fi}" style="cursor:pointer"`
+const POINT_COLORS: Readonly<Record<string, string>> = { zone: "#f2555a" };
+const AREA_COLORS: Readonly<Record<string, string>> = { zone: "#f2555a", overlay: "#0ea5e9" };
+const AREA_OPACITY: Readonly<Record<string, string>> = { zone: ".18", overlay: ".28" };
+
+function drawOverlay(picture: Picture, layer: LayerEntry): string {
+  if ((!layer.visible && !isSwiped(picture, layer.id)) || !layer.features) return "";
+  const { id, kind, features, interactive } = layer;
+  const area = escapeHtml(layer.color ?? AREA_COLORS[kind ?? ""] ?? picture.palette.land);
+  const point = escapeHtml(layer.color ?? POINT_COLORS[kind ?? ""] ?? "#f59e0b");
+  const border = kind === "context" ? `${escapeHtml(picture.palette.stroke)}|1.2` : `${area}|2`;
+  const shapes = features.map(({ geometry }, index) => {
+    const target = interactive
+      ? `data-layer-id="${escapeHtml(id)}" data-layer-index="${index}" style="cursor:pointer"`
       : "";
-    const el = ctx.renderGeom(f.geometry, {
+    const fill = kind === "overlay" && geometry?.type.includes("Line") ? "none" : area;
+    return picture.draw(geometry, {
       r: 7,
-      pt: ctx.st(`${escapeHtml(layer.color ?? (isZ ? "#f2555a" : "#f59e0b"))}|1`, "#fff|2", ia),
-      poly: ctx.st(
-        `${isO && f.geometry?.type.includes("Line") ? "none" : col}|${isZ ? ".18" : isO ? ".28" : "1"}`,
-        `${layer.kind === "context" ? escapeHtml(ctx.stroke) : col}|${layer.kind === "context" ? "1.2" : "2"}`,
-        ia,
-      ),
+      pt: paintOf(`${point}|1`, "#fff|2", target),
+      poly: paintOf(`${fill}|${AREA_OPACITY[kind ?? ""] ?? "1"}`, border, target),
     });
-    if (el) out.push(el);
+  });
+  return `<g${groupTag(picture, layer)}>${shapes.join("")}</g>`;
+}
+
+function drawSwipeClips({ swipe }: Picture): string {
+  if (!swipe) return "";
+  const split = (WIDTH * swipe.position) / 100;
+  return `<defs><clipPath id="honua-clip-before"><rect width="${fixed(split)}" height="${HEIGHT}"/></clipPath><clipPath id="honua-clip-after"><rect x="${fixed(split)}" width="${fixed(WIDTH - split)}" height="${HEIGHT}"/></clipPath></defs>`;
+}
+
+function drawSketch({ host, draw }: Picture): string {
+  const sketch = host.glBridge.dGeom();
+  const fill = sketch?.type === "Polygon" ? "#0b6e8c|.2" : "none|.2";
+  return draw(sketch, { r: 0, pt: paintOf(fill, "#0b6e8c|2.4", 'data-draw-geom="true" stroke-dasharray="5 3"') });
+}
+
+function drawLayers(picture: Picture): string {
+  const layers = [...picture.snapshot.layers].reverse();
+  const drawn = layers.map((layer) =>
+    layer.kind === "primary" ? drawPrimaryLayer(picture, layer) : drawOverlay(picture, layer),
+  );
+  if (!layers.some(({ kind }) => kind === "primary")) drawn.push(drawPrimaryLayer(picture));
+  return drawn.join("");
+}
+
+/** Do what a click on a shape asks for. */
+function chooseShape(host: MapGlHost, snapshot: ExplorationSnapshot, target: Element | null): void {
+  const overlay = target?.closest<SVGElement>("[data-layer-id]")?.dataset;
+  const feature = snapshot.layers.find(({ id }) => id === overlay?.layerId)?.features?.[Number(overlay?.layerIndex)];
+  if (feature) {
+    host.emit("honua:layer-click", { layerId: overlay?.layerId, feature });
+    return;
   }
-  out.push("</g>");
-  return out;
+  const id = target?.closest<SVGElement>("[data-feature-id]")?.dataset.featureId;
+  const row = id ? host.glBridge.sn()?.features.find((one) => getFeatureId(one) === id) : undefined;
+  if (row) host.glBridge.onSel(row);
+}
+
+/** Draw the map as one picture, for a browser without WebGL. */
+export function drawSvgMap(host: MapGlHost, snapshot: ExplorationSnapshot, bbox: BBox): void {
+  const container = host.glDom.cv;
+  if (!container) return;
+  const { glBridge } = host;
+  const { toPicture, toPlace } = projectionOf(bbox);
+  const palette = resolveBasemapPalette(glBridge.bmK(snapshot));
+  const viz = fitPresetToRows(glBridge.gViz(snapshot), snapshot.allFeatures);
+  const swipe = snapshot.swipe?.active ? snapshot.swipe : null;
+  const picture: Picture = { host, snapshot, swipe, palette, viz, draw: drawShapesAt(toPicture) };
+  const background = `<rect width="${WIDTH}" height="${HEIGHT}" fill="${escapeHtml(palette.bg)}"/>`;
+  const content = `${background}${drawSwipeClips(picture)}${drawLayers(picture)}${drawSketch(picture)}`;
+  container.innerHTML = `<svg viewBox="0 0 ${WIDTH} ${HEIGHT}" width="100%" height="100%" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Interactive map">${content}</svg>`;
+  const svg = container.querySelector("svg")!;
+  svg.ondblclick = (event) => glBridge.onDbl(event);
+  svg.onclick = (event) => {
+    const { left, top, width, height } = svg.getBoundingClientRect();
+    const isDrawing = glBridge.isDrw();
+    const [x, y] = [event.clientX - left, event.clientY - top];
+    if (width > 0 && height > 0) glBridge.onPt(toPlace((x / width) * WIDTH, (y / height) * HEIGHT), [x, y]);
+    if (!isDrawing && !glBridge.noCk()) chooseShape(host, snapshot, event.target as Element | null);
+  };
 }

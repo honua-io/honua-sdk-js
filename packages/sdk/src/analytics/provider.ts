@@ -1,5 +1,5 @@
 import type { BBox, Geometry } from "geojson";
-import { aggregateMetric, filterFeaturesBySearch } from "../cartography/format.js";
+import { aggregateMetric, filterFeaturesBySearch, statisticOfNothing } from "../cartography/format.js";
 import { type GroupSummary, mergeAnswers, summarizeGroups } from "../cartography/stored-values.js";
 import { instantText } from "../cell-value.js";
 import { HonuaCapabilityNotSupportedError, isHonuaError } from "../errors.js";
@@ -16,6 +16,7 @@ const DEFAULT_HISTOGRAM_BINS = 10;
 const DEFAULT_TIMESERIES_BINS = 12;
 const STAT_VALUE = "stat_value";
 const STAT_COUNT = "stat_count";
+const STAT_VALUE_COUNT = "stat_value_count";
 
 export type SourceAggregationStat = "count" | "sum" | "avg" | "min" | "max";
 export type SourceAggregationKind = SourceAggregationStat | "groupBy" | "histogram" | "timeseries";
@@ -39,8 +40,9 @@ export interface SourceAggregationRequest extends FilterScopeRequest {
   readonly excludeOwnerId?: string;
 }
 export interface SourceAggregationResult {
-  readonly value?: number;
-  readonly baseline?: number;
+  /** Null when no row has a value to compute the statistic from. */
+  readonly value?: number | null;
+  readonly baseline?: number | null;
   readonly count?: number;
   readonly totalCount?: number;
   readonly groups?: readonly GroupSummary[];
@@ -48,7 +50,7 @@ export interface SourceAggregationResult {
   readonly points?: readonly {
     readonly time: number;
     readonly label?: string;
-    readonly value: number;
+    readonly value: number | null;
     readonly count: number;
   }[];
 }
@@ -145,29 +147,38 @@ async function buildStatsUrl(source: HonuaSource<any>, request: AggReq, config: 
   const stat = request.kind === "groupBy" ? (request.stat ?? "count") : request.kind;
   const target = request.kind === "groupBy" ? request.valueField : request.field;
   const valDef = { statisticType: stat, onStatisticField: target ?? "*", outStatisticFieldName: STAT_VALUE };
+  const valueCountDef = { ...countDef, onStatisticField: target, outStatisticFieldName: STAT_VALUE_COUNT };
+  const definitions = [valDef, countDef, ...(request.kind === "groupBy" && stat === "avg" ? [valueCountDef] : [])];
   const url = new URL(rows.url);
   for (const [key, value] of Object.entries({
     f: "json",
     returnGeometry: "false",
-    outStatistics: JSON.stringify(stat === "count" || !target ? [countDef] : [valDef, countDef]),
+    outStatistics: JSON.stringify(stat === "count" || !target ? [countDef] : definitions),
     ...(request.kind === "groupBy" && request.field && { groupByFieldsForStatistics: request.field }),
   }))
     url.searchParams.set(key, value);
   return url.toString();
 }
 
+const answerOfNothing = ({ kind }: AggReq): AggRes => ({
+  ...(kind === "groupBy" ? { groups: [] } : { value: statisticOfNothing(kind) }),
+  count: 0,
+  totalCount: 0,
+});
+
 function parseStatsResponse(body: Props, request: AggReq): AggRes | null {
   const rawRows = body.features as readonly unknown[];
-  if (!rawRows.length)
-    return request.kind === "groupBy" ? { groups: [], count: 0, totalCount: 0 } : { value: 0, count: 0, totalCount: 0 };
+  if (!rawRows.length) return answerOfNothing(request);
   const first = readRowAttrs(rawRows[0]);
   if (!first) return null;
   const numOf = (attrs: Props, key?: string) => (key ? (parseNumeric(attrs[key]) ?? 0) : 0);
+  const statisticOf = (attrs: Props, stat: string) =>
+    parseNumeric(attrs[findAttrKey(attrs, STAT_VALUE) ?? ""]) ?? statisticOfNothing(stat);
   if (request.kind !== "groupBy") {
     const [valKey, cntKey] = [findAttrKey(first, STAT_VALUE), findAttrKey(first, STAT_COUNT)];
     if (!valKey && !cntKey) return null;
     const count = numOf(first, cntKey);
-    return { value: numOf(first, valKey), count, totalCount: count };
+    return { value: statisticOf(first, request.kind), count, totalCount: count };
   }
   if (!findAttrKey(first, STAT_COUNT)) return null;
   const stat = request.stat ?? "count";
@@ -179,8 +190,9 @@ function parseStatsResponse(body: Props, request: AggReq): AggRes | null {
       const raw = attrs[findAttrKey(attrs, request.field ?? "") ?? ""];
       const stored = isDate && typeof raw === "number" ? instantText(raw) : raw;
       const count = numOf(attrs, findAttrKey(attrs, STAT_COUNT));
-      const value = stat === "count" ? count : request.valueField ? numOf(attrs, findAttrKey(attrs, STAT_VALUE)) : 0;
-      return { stored, count, value };
+      const value = stat === "count" ? count : statisticOf(attrs, stat);
+      const valueCount = parseNumeric(attrs[findAttrKey(attrs, STAT_VALUE_COUNT) ?? ""]) ?? count;
+      return { stored, count, value, valueCount };
     });
   const groups = mergeAnswers(answers, stat);
   const totalCount = groups.reduce((sum, group) => sum + group.count, 0);
@@ -302,10 +314,7 @@ async function executeAggregate<P extends Props>(
     return { value: total, count: total, totalCount: total };
   }
   if (!search && request.kind !== "histogram" && request.kind !== "timeseries") {
-    if (!request.field)
-      return request.kind === "groupBy"
-        ? { groups: [], count: 0, totalCount: 0 }
-        : { value: 0, count: 0, totalCount: 0 };
+    if (!request.field) return answerOfNothing(request);
     const pushed = await tryServerStatistics(source, request, config);
     if (pushed) return pushed;
   }

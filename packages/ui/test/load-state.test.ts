@@ -359,3 +359,27 @@ describe.each(["EPSG:32604", null])("rows with coordinates in meters, in the sys
     expect(warn).toHaveBeenCalledTimes(1);
   });
 });
+
+it.each([
+  ["all", 5],
+  ["page", 5],
+  ["page", LARGE],
+  ["viewport", LARGE],
+] as const)("shows no date in the time slider when no row has one, loaded as %s of %i rows", async (load, rowCount) => {
+  const dashboard = show('<honua-time-slider field="observed"></honua-time-slider>');
+  await dashboard.context.attachSource(openPointLayer(rowCount, { observed: null }).source, { load });
+  await vi.waitFor(() => expect(textOf("honua-time-slider")).toContain("No temporal data"));
+  await settle();
+  expect(textOf("honua-time-slider")).not.toContain("1970");
+});
+
+it("shows no date in the time slider when no row has one and the server computes no statistics", async () => {
+  const { layer, source } = openPointLayer(5, { observed: null });
+  const { answer } = layer;
+  const refuse = (address: string | URL) =>
+    new URL(address).searchParams.has("outStatistics") ? { error: { code: 400 } } : answer(address);
+  Object.assign(layer, { answer: refuse });
+  const dashboard = show('<honua-time-slider field="observed"></honua-time-slider>');
+  await dashboard.context.attachSource(source, { load: "page" });
+  await vi.waitFor(() => expect(textOf("honua-time-slider")).toContain("No temporal data"));
+});

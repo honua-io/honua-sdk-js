@@ -42,6 +42,7 @@ import {
   upsertBy,
   widgetSlot,
   withId,
+  withSelectedId,
 } from "./context-aggregation.js";
 import { type ContextUiState, type ExplorationContextOptions, initialState } from "./context-state.js";
 import { combineClauses, selectFeatures } from "./filter-clauses.js";
@@ -235,7 +236,8 @@ export class ExplorationContext implements Disposable {
   }
 
   #applyFeatures(features: readonly QueryFeature[], fields: readonly SourceField[] | undefined, label?: string): void {
-    this.#allFeatures = features.map(withId);
+    const rows = withSelectedId(features, this.#allFeatures, this.#selectedFeatureId);
+    this.#allFeatures = rows.map(withId);
     this.#fields = fields?.length ? [...fields] : inferFields(this.#allFeatures);
     this.#hasData = true;
     Object.assign(this.#state, { loading: false, refreshing: false, error: null });
@@ -834,9 +836,10 @@ export class ExplorationContext implements Disposable {
   ): MetricResult {
     const query = { kind: stat, field, stat, ...options };
     const answer = this.aggregateWidget(query);
-    const isUnusable = answer?.value != null && !Number.isFinite(answer.value);
-    const status = isUnusable ? "failed" : this.#statusOf(query, answer?.value);
-    if (answer?.value != null && !isUnusable) return { status, ...metricOfAnswer(stat, answer.value, answer) };
+    const isAnswered = answer?.value === null || Number.isFinite(answer?.value);
+    const isUnusable = answer?.value !== undefined && !isAnswered;
+    const status = isUnusable ? "failed" : this.#statusOf(query, isAnswered ? answer : null);
+    if (answer && isAnswered) return { status, ...metricOfAnswer(stat, answer) };
     if (status !== "ready") return { status, ...UNKNOWN_METRIC };
     return { status, ...metricOfRows(query, this.getVisibleFeatures(options), this.#allFeatures) };
   }

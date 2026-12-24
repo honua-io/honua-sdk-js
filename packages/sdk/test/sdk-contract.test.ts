@@ -126,10 +126,12 @@ it.each([
 });
 
 it("inspected capabilities can narrow and refresh the set of writable actions", async () => {
-  const fetch = vi
-    .fn()
-    .mockResolvedValueOnce(Response.json({ capabilities: "Query" }))
-    .mockResolvedValueOnce(Response.json({ capabilities: "Query, Create" }));
+  const answers = ["Query", "Query, Create"];
+  const edits = vi.fn();
+  const fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (init?.body) edits();
+    return Response.json(String(input).includes("/manifest") ? {} : { capabilities: answers.shift() });
+  };
   await using client = createHonua({ baseUrl, fetch });
   const source = client.layer(parks, index);
   const initial = await source.inspect();
@@ -138,7 +140,8 @@ it("inspected capabilities can narrow and refresh the set of writable actions", 
   expect((await source.inspect({ refresh: true })).capabilities.edit).toBe(true);
   expect(initial.capabilities.edit).toBe(false);
   await expect(source.applyEdits({ deletes: [1] })).rejects.toBeInstanceOf(HonuaCapabilityNotSupportedError);
-  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(answers).toEqual([]);
+  expect(edits).not.toHaveBeenCalled();
 });
 
 it("keeps offline batches tied to the service and requires reconciliation after an incomplete receipt", async () => {

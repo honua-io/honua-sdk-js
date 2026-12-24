@@ -38,7 +38,7 @@ async function serveEmptyBasemap(page: Page): Promise<void> {
 }
 
 /** The page offers what the snippets export as `skills`, and remembers which exports a test used. */
-const pageSource = (modules: readonly string[]) => `
+const skillScript = (modules: readonly string[]) => `
 import { createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { createHonua, filter } from "@honua/sdk";
@@ -77,7 +77,8 @@ declare global {
   var stop: AbortController;
 }
 
-export interface SkillPages {
+export interface SnippetPages {
+  /** The texts whose code the page holds. */
   readonly skills: readonly Skill[];
   open(): Promise<{ page: Page; problems: string[] }>;
   close(): Promise<void>;
@@ -98,13 +99,20 @@ function compileSnippets(directory: string, skills: readonly Skill[]): string[] 
     cwd: directory,
     encoding: "utf8",
   });
-  if (compiled.status !== 0) throw new Error(`The skills do not compile:\n${compiled.stdout}${compiled.stderr}`);
+  if (compiled.status !== 0) throw new Error(`The snippets do not compile:\n${compiled.stdout}${compiled.stderr}`);
   return files;
 }
 
-/** Take the skills from the packed SDK, compile their code against the packed packages and bundle it for a browser. */
-export async function prepareSkillPages(origin: string): Promise<SkillPages> {
-  const directory = mkdtempSync(join(tmpdir(), "honua-skills-"));
+interface SnippetSource {
+  /** Read the texts, given the place of the packed SDK. */
+  readonly read: (sdk: string) => readonly Skill[];
+  /** The script of the page, given the files of its snippets. */
+  readonly script: (files: readonly string[]) => string;
+}
+
+/** Compile the code of texts against the packed packages and bundle it for a browser. */
+export async function prepareSnippetPages(origin: string, { read, script }: SnippetSource): Promise<SnippetPages> {
+  const directory = mkdtempSync(join(tmpdir(), "honua-snippets-"));
   let browser: Browser | undefined;
   const close = async () => {
     await browser?.close();
@@ -113,10 +121,10 @@ export async function prepareSkillPages(origin: string): Promise<SkillPages> {
   try {
     prepareConsumer(directory, ["sdk", "ui"], PEERS);
     execFileSync("npm", ["ci", "--ignore-scripts", "--offline"], { cwd: directory, stdio: "pipe" });
-    const skills: readonly Skill[] = readSkills(join(directory, "node_modules/@honua/sdk/skills"));
+    const skills = read(join(directory, "node_modules/@honua/sdk"));
     const files = compileSnippets(directory, skills);
     const entry = join(directory, "page.js");
-    writeFileSync(entry, pageSource(files));
+    writeFileSync(entry, script(files));
     const outDir = join(directory, "page");
     await bundlePage({ entry, root: directory, outDir });
     browser = await chromium.launch();
@@ -132,3 +140,7 @@ export async function prepareSkillPages(origin: string): Promise<SkillPages> {
     throw error;
   }
 }
+
+/** The skills of the packed SDK. */
+export const prepareSkillPages = (origin: string): Promise<SnippetPages> =>
+  prepareSnippetPages(origin, { read: (sdk) => readSkills(join(sdk, "skills")), script: skillScript });

@@ -99,7 +99,9 @@ export function filterOfRule(
   const stored = CHOSEN_CATEGORY.test(`${value}`) ? payload.storedValues : undefined;
   if (stored && op === "eq") return storedValueFilter(field, stored);
   if (stored && op === "neq") {
-    return filter.and(...stored.map((other) => (other === null ? filter.isNotNull(field) : filter.neq(field, other))));
+    const others = stored.map((other) => (other === null ? filter.isNotNull(field) : filter.neq(field, other)));
+    // No comparison finds a row without a value, and such a row is one of the others.
+    return stored.includes(null) ? filter.and(...others) : filter.or(filter.isNull(field), filter.and(...others));
   }
   return buildFilterFromRule(field, op, stored ? stored[0] : resolveEventExpression(value, payload));
 }

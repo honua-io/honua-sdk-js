@@ -190,7 +190,7 @@ export class LayerFeed {
 
   /** A Layer can be read without its description, for example when only its rows are public. */
   async #describe(): Promise<SourceMetadata | null> {
-    this.#described ??= this.#source.inspect({ signal: this.#signal }).catch(() => null);
+    this.#described ??= this.#source.inspect({ signal: this.#signal, stream: false }).catch(() => null);
     this.#metadata = await this.#described;
     return this.#metadata;
   }
@@ -236,7 +236,7 @@ export class LayerFeed {
       askWhole(question),
       where ? askScope({ kind: "count", signal: this.#signal }) : null,
     ]);
-    return answer && { ...answer, baseline: whole?.value, totalCount: rows ? rows.value : whole?.count };
+    return answer && { ...answer, baseline: whole?.value, totalCount: (rows ?? whole)?.count };
   }
 
   #summarizeUnfiltered(aggregate: Aggregate, question: Question): ReturnType<Aggregate> {
