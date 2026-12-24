@@ -164,3 +164,26 @@ describe("categories", () => {
     expect(drawn.slice(5)).toEqual([others, others, others]);
   });
 });
+
+const YEARS = Array.from({ length: 50 }, (_, index) => ({ year: 1975 + index }));
+
+describe("classes of values that are close together", () => {
+  it("each have as many places on a mounted map", async () => {
+    await mountPlaces(YEARS, { kind: "choropleth", field: "year", classification: "quantile" });
+    const colors = Object.values(await drawnColors("year"));
+    const sizes = [...new Set(colors)].map((color) => colors.filter((one) => one === color).length);
+    expect(sizes).toEqual([10, 10, 10, 10, 10]);
+  });
+
+  it("have names of their own in the legend, with the number of places that the map draws", async () => {
+    const depths = Array.from({ length: 50 }, (_, index) => ({ depth: 1_234_500 + index }));
+    await showDashboard(
+      depths,
+      `<honua-map preset="choropleth" field="depth" style="${MAP_STYLE}"></honua-map><honua-legend interactive></honua-legend>`,
+    );
+    const legend = opened.page.locator("honua-legend .honua-legend-label");
+    const names = await legend.allInnerTexts();
+    expect(new Set(names).size).toBe(new Set(Object.values(await drawnColors("depth"))).size);
+    expect(names.length).toBeGreaterThanOrEqual(4);
+  });
+});

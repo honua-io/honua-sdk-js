@@ -72,6 +72,8 @@ interface LegendBuildCtx {
   readonly scopeFeatures: readonly QueryFeature[];
   readonly opts: LegendModelOptions;
   readonly theme: MapTheme;
+  /** The unit as it follows a number. */
+  readonly unit: string;
   readonly fb: (v: number) => string;
   readonly fs: (f: string) => string;
 }
@@ -97,8 +99,7 @@ function countChoroplethBins(
 
 function makeNoDataItem(
   ctx: LegendBuildCtx,
-  field: string,
-  meta: { readonly fl: string; readonly count: number; readonly explicitColor?: string; readonly expr?: FilterExpr },
+  meta: { readonly fl: string; readonly count: number; readonly explicitColor?: string; readonly expr: FilterExpr },
 ): LegendInteractiveItem {
   const filterLabel = `${meta.fl}: No data`;
   return {
@@ -107,10 +108,16 @@ function makeNoDataItem(
     color: resolveNullColor(meta.explicitColor, ctx.theme),
     count: meta.count,
     active: ctx.opts.activeClause?.label === filterLabel,
-    expr: meta.expr ?? filter.isNull(field),
+    expr: meta.expr,
     filterLabel,
     kind: "nodata",
   };
+}
+
+/** Short numbers for the breaks, or all their digits when short ones would make two breaks look the same. */
+function classTicks(breaks: readonly number[]): (value: number) => string {
+  const isShortEnough = new Set(breaks.map(formatTick)).size === breaks.length;
+  return isShortEnough ? formatTick : (value) => value.toLocaleString("en-US", { maximumFractionDigits: 15 });
 }
 
 function buildChoroplethItems(
@@ -123,14 +130,20 @@ function buildChoroplethItems(
   const sp = samplePalette(pal, br.length + 1);
   const { counts, nulls } = countChoroplethBins(ctx.scopeFeatures, field, { breaks: br, normalizeBy });
   const fl = formatLabel(field);
+  const tick = classTicks(br);
   const items: LegendInteractiveItem[] = (br.length ? counts : []).map((count, i) => {
-    const [lo, hi] = [i ? br[i - 1] : null, i < br.length ? br[i] : null];
-    const [label, expr] =
-      lo === null && hi !== null
-        ? ([`< ${ctx.fb(hi)}`, filter.lt(field, hi)] as const)
-        : lo !== null && hi !== null
-          ? ([`${formatTick(lo)} – ${ctx.fb(hi)}`, filter.and(filter.gte(field, lo), filter.lt(field, hi))] as const)
-          : ([`≥ ${ctx.fb(lo ?? 0)}`, filter.gte(field, lo ?? 0)] as const);
+    const [lo, hi] = [br[i - 1], br[i]] as (number | undefined)[];
+    const label =
+      lo === undefined
+        ? `< ${tick(hi!)}${ctx.unit}`
+        : hi === undefined
+          ? `≥ ${tick(lo)}${ctx.unit}`
+          : `${tick(lo)} – ${tick(hi)}${ctx.unit}`;
+    const bounds = [
+      ...(lo === undefined ? [] : [filter.gte(field, lo)]),
+      ...(hi === undefined ? [] : [filter.lt(field, hi)]),
+    ];
+    const expr = bounds.length === 1 ? bounds[0] : filter.and(...bounds);
     const filterLabel = `${fl}: ${label}`;
     return {
       key: `bin:${i}`,
@@ -142,7 +155,8 @@ function buildChoroplethItems(
       filterLabel,
     };
   });
-  if (nulls) items.push(makeNoDataItem(ctx, field, { fl, count: nulls, explicitColor: viz.nullColor }));
+  const expr = filter.isNull(field);
+  if (nulls) items.push(makeNoDataItem(ctx, { fl, count: nulls, explicitColor: viz.nullColor, expr }));
   const cls = viz.classification && viz.classification !== "manual" ? ` · ${formatLabel(viz.classification)}` : "";
   return { subtitle: `${ctx.fs(field)}${cls}`, items };
 }
@@ -209,7 +223,7 @@ function buildCategoricalItems(ctx: LegendBuildCtx): { subtitle: string; items: 
   if (g.unknown) {
     const { count, storedValues } = g.unknown;
     const explicitColor = cat?.nullColor ?? ext?.nullColor;
-    items.push(makeNoDataItem(ctx, field, { fl, count, explicitColor, expr: storedValueFilter(field, storedValues) }));
+    items.push(makeNoDataItem(ctx, { fl, count, explicitColor, expr: storedValueFilter(field, storedValues) }));
   }
   return { subtitle: ext ? `${ctx.fs(field)} · 3D Extrusion` : ctx.fs(field), items };
 }
@@ -275,6 +289,7 @@ function createLegendBuildCtx(
     scopeFeatures,
     opts,
     theme,
+    unit: uSfx,
     fb: (v) => `${formatTick(v)}${uSfx}`,
     fs: (f) => {
       const l = formatLabel(f);

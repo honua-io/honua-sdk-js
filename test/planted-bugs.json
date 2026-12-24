@@ -1198,5 +1198,25 @@
       "file": "packages/ui/test/browser/map-classes.browser.ts",
       "name": "categories have the same colors in every widget with one color that is in the palette"
     }
+  },
+  {
+    "name": "Class breaks always have three digits",
+    "file": "packages/sdk/src/style.ts",
+    "search": "if (partsAlike && Math.abs(rounded - limit) <= tolerance) return rounded;",
+    "replacement": "if (partsAlike || rounded) return rounded;",
+    "test": {
+      "file": "packages/ui/test/browser/map-classes.browser.ts",
+      "name": "classes of values that are close together each have as many places on a mounted map"
+    }
+  },
+  {
+    "name": "The legend shortens different class breaks to the same number",
+    "file": "packages/sdk/src/cartography/legend-model.ts",
+    "search": "return isShortEnough ? formatTick :",
+    "replacement": "return isShortEnough || breaks.length ? formatTick :",
+    "test": {
+      "file": "packages/ui/test/browser/map-classes.browser.ts",
+      "name": "classes of values that are close together have names of their own in the legend, with the number of places that the map draws"
+    }
   }
 ]
