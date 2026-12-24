@@ -24,19 +24,24 @@ async function whenLoaded(page: Page, shown: ShownSource, action: () => Promise<
 async function mountLayer(page: Page, layer: LayerName, query?: MountOptions["query"]): Promise<MountedSource> {
   const { proxyUrl: baseUrl, apiKey } = environment;
   const source = sourceAddress("geoservices-rest", layer, baseUrl);
-  const mounted = await page.evaluateHandle(
-    ([client, options]) => {
-      document.body.innerHTML = '<div id="map" style="width: 800px; height: 500px"></div>';
-      return honua.createHonua(client).mount("#map", options);
-    },
-    [{ baseUrl, apiKey }, query ? { source, query } : { source }] as const,
-  );
+  const mount = () =>
+    page.evaluateHandle(
+      ([client, options]) => {
+        document.body.innerHTML = '<div id="map" style="width: 800px; height: 500px"></div>';
+        return honua.createHonua(client).mount("#map", options);
+      },
+      [{ baseUrl, apiKey }, query ? { source, query } : { source }] as const,
+    );
+  let mounted!: MountedSource["mounted"];
+  await trafficSettles(page, async () => {
+    mounted = await mount();
+  });
   const shown = {
     mounted,
     map: (await mounted.evaluateHandle(({ map }) => map)) as unknown as JSHandle<MapLibreMap>,
     sourceId: await mounted.evaluate(({ sourceId }) => sourceId),
   };
-  await whenLoaded(page, shown, async () => {});
+  await sourceIsStill(page, shown);
   return shown;
 }
 

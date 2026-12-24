@@ -42,7 +42,7 @@ async function openFile(run: ScenarioRun, layer: LayerName): Promise<HonuaSource
     run.observe({ readerLoaded: true });
     return source;
   } catch (error) {
-    run.problems.push(`load the reader: ${describeError(error)}`);
+    run.problems.push(`first read: ${describeError(error)}`);
     if (!isNotLoaded(error, library)) return source;
     run.observe({ readerLoaded: false });
     return open(run, layer, await loadLibrary());

@@ -159,7 +159,7 @@ describe("@honua/sdk core", () => {
       if (calls === 1) {
         return new Response("busy", { status: 503 });
       }
-      return new Response(JSON.stringify({ type: "FeatureCollection", features: SAMPLE_PARCELS.features }), {
+      return new Response(JSON.stringify({ ...SAMPLE_PARCELS, exceededTransferLimit: false }), {
         status: 200,
         headers: { "content-type": "application/json" },
       });

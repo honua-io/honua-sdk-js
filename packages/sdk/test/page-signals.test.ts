@@ -1,4 +1,4 @@
-import { createHonua } from "@honua/sdk";
+import { HonuaHttpError, createHonua } from "@honua/sdk";
 import { createSourceAggregationProvider } from "@honua/sdk/analytics";
 import { queryODataCollection } from "@honua/sdk/odata";
 import { queryAll } from "@honua/sdk/query";
@@ -107,16 +107,17 @@ it.each(Object.keys(addresses) as Protocol[])(
 );
 
 /** Sends at most `cap` rows of a layer at a time, and `reply` tells what it says about the rest. */
-function layerServer(cap: number, { reply = (_more: boolean) => ({}), counts = true } = {}) {
+function layerServer(cap: number, { reply = (_more: boolean) => ({}), counts = true, countStatus = 200 } = {}) {
   const countRequests: URL[] = [];
   const fetch = async (input: RequestInfo | URL) => {
     const url = new URL(String(input));
     if (url.searchParams.has("returnCountOnly")) {
       countRequests.push(url);
-      if (counts) return Response.json({ count: rows.length });
+      if (counts) return Response.json({ count: rows.length }, { status: countStatus });
     }
     const start = readNumber(url, OFFSETS) || 0;
-    return Response.json({ features: rows.slice(start, start + cap), ...reply(start + cap < rows.length) });
+    const size = Math.min(cap, readNumber(url, LIMITS) ?? cap);
+    return Response.json({ features: rows.slice(start, start + size), ...reply(start + size < rows.length) });
   };
   return { fetch, countRequests };
 }
@@ -137,6 +138,28 @@ it("knows from an offset how many rows remain behind a silent reply", async () =
   await using client = createHonua({ fetch: layerServer(1).fetch });
   const source = await client.open(addresses.geoservices);
   expect((await queryAll(source, { offset: 1 })).features.map(({ id }) => id)).toEqual([2, 3]);
+});
+
+it("collects up to a limit above what a silent layer sends at once", async () => {
+  await using client = createHonua({ fetch: layerServer(1).fetch });
+  const source = await client.open(addresses.geoservices);
+  const idsWithin = async (limit: number) => (await queryAll(source, { limit })).features.map(({ id }) => id);
+  expect(await idsWithin(2)).toEqual([1, 2]);
+  expect(await idsWithin(5)).toEqual([1, 2, 3]);
+});
+
+it("does not count behind a page as long as its limit", async () => {
+  const { fetch, countRequests } = layerServer(2);
+  await using client = createHonua({ fetch });
+  const source = await client.open(addresses.geoservices);
+  expect(await source.query({ limit: 2 })).toMatchObject({ truncated: true, nextOffset: 2 });
+  expect(countRequests).toEqual([]);
+});
+
+it("does not present rows as complete when the server refuses to count them", async () => {
+  await using client = createHonua({ fetch: layerServer(3, { countStatus: 400 }).fetch });
+  const source = await client.open(addresses.geoservices);
+  await expect(queryAll(source)).rejects.toBeInstanceOf(HonuaHttpError);
 });
 
 it.each([

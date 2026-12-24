@@ -171,17 +171,22 @@ function answerFromFile<P extends Record<string, unknown>>(
   return makeQueryResult({ ...meta, crs: answer.crs }, answer);
 }
 
+interface UncheckedPage extends Pick<NamedPage, "payload" | "rows"> {
+  readonly state: PageState;
+}
+
 /**
- * A feature layer can send its first rows without a mark that more match. Undefined when the reply needs no such check,
- * as after a page that had a mark, or when the server does not count.
+ * How many rows match, for a first page that can be a part although nothing in it says so: a feature layer may send
+ * fewer rows than it was asked for. Undefined for every other page, and when the server answers without a count.
  */
 async function countBehind(
-  { payload, rows }: Pick<NamedPage, "payload" | "rows">,
+  { payload, rows, state }: UncheckedPage,
   query: HonuaQuery,
   ctx: PageContext,
 ): Promise<number | undefined> {
-  if (ctx.protocol !== "geoservices" || query.limit !== undefined || !rows.length || isMarked(payload))
-    return undefined;
+  if (ctx.protocol !== "geoservices" || state.countOnly || state.track) return undefined;
+  const isFull = query.limit !== undefined && rows.length >= query.limit;
+  if (isFull || !rows.length || isMarked(payload)) return undefined;
   const [matches] = splitMatches(query, ctx.protocol);
   return (await readPage(matches, ctx, { countOnly: true })).total;
 }
@@ -208,8 +213,7 @@ async function readPage<P extends Record<string, unknown>>(
   const total = reported ?? firstCount(payload.count);
   if (state.countOnly && total !== undefined)
     return { result: makeQueryResult(meta, { features, truncated: false }), total };
-  const matched =
-    reported ?? (state.countOnly || state.track ? undefined : await countBehind({ payload, rows }, query, ctx));
+  const matched = reported ?? (await countBehind({ payload, rows, state }, query, ctx));
   const received = features.length;
   const { delivered = 0 } = state;
   // An OData limit counts the rows of all linked pages together. Elsewhere it is the size of each page.

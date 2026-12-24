@@ -12,8 +12,8 @@
   {
     "name": "A layer that caps its reply without a word counts as read to the end",
     "file": "packages/sdk/src/protocols-pages.ts",
-    "search": "state.countOnly || state.track ? undefined",
-    "replacement": "ctx ? undefined",
+    "search": "if (isFull || !rows.length",
+    "replacement": "if (ctx || !rows.length",
     "test": {
       "file": "packages/sdk/test/page-signals.test.ts",
       "name": "reads every row of a layer that caps its replies and says nothing about it"
