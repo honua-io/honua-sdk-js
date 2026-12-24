@@ -94,10 +94,9 @@ async function openSource({ client, resolveSource }: ReplayRequest, sourceId: st
   return source;
 }
 
-/** The server answered that it did not apply the edits. One that gets too many requests does so before it reads them. */
+/** The server answered that it did not apply the edits, or they were never sent. */
 const wasRefused = (error: unknown) =>
-  isHonuaError(error) &&
-  (error.kind === "rate_limit" || (!isLostReply(error) && (error.status ?? 0) < 500 && error.kind !== "aborted"));
+  isHonuaError(error) && !isLostReply(error) && (error.status ?? 0) < 500 && error.kind !== "aborted";
 
 const isQueued = (records: BatchRecords, { key, batch }: BatchRecord) => records.read(key)?.id === batch.id;
 

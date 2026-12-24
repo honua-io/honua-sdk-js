@@ -771,8 +771,8 @@
   },
   {
     "name": "A batch that the server refused as one too many counts as possibly applied",
-    "file": "packages/sdk/src/offline/replay.ts",
-    "search": "error.kind === \"rate_limit\" || ",
+    "file": "packages/sdk/src/edit-receipts.ts",
+    "search": " && error.kind !== \"rate_limit\"",
     "replacement": "",
     "test": {
       "file": "packages/sdk/test/forgotten-ids.test.ts",
