@@ -65,7 +65,15 @@ export interface HonuaOptions {
   /** Default retry count for transient failures {408, 429, 502, 503, 504} (default: 2). */
   readonly retries?: number;
   readonly headers?: Readonly<Record<string, string>>;
+  /**
+   * Sends the requests in place of the global `fetch`. It has to honour `redirect: "manual"`: a function that follows
+   * a redirect by itself takes the sign-in details along, and the call fails.
+   */
   readonly fetch?: typeof globalThis.fetch;
+  /** Send sign-in details over unencrypted HTTP to a host other than this machine. Off by default. */
+  readonly allowInsecureHttp?: boolean;
+  /** Largest reply that is read, in bytes (default: 64 MiB). Pass `Infinity` for no limit. */
+  readonly maxReplyBytes?: number;
 }
 
 export interface OpenOptions {

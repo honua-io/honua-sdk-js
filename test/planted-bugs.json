@@ -1098,5 +1098,45 @@
       "file": "packages/ui/test/browser/dashboard-load-state.browser.ts",
       "name": "keeps the notice of a partial layer clear of the search field in the top panel of a canvas"
     }
+  },
+  {
+    "name": "Offline data does not say whose it is",
+    "file": "packages/sdk/src/offline/owner.ts",
+    "search": "[storageKey, encodeURIComponent(address), encodeURIComponent(user)].join(\"/\")",
+    "replacement": "storageKey",
+    "test": {
+      "file": "packages/sdk/test/offline-owner.test.ts",
+      "name": "are seen again only by the same user at the same server"
+    }
+  },
+  {
+    "name": "The offline queue takes the layer of another client",
+    "file": "packages/sdk/src/offline/replay.ts",
+    "search": "  requireOwnSource(client, source);\n",
+    "replacement": "",
+    "test": {
+      "file": "packages/sdk/test/offline-owner.test.ts",
+      "name": "are sent only through the client that they were queued for"
+    }
+  },
+  {
+    "name": "A reply is read without a limit",
+    "file": "packages/sdk/src/server-reply.ts",
+    "search": "if (!(bytes > maxReplyBytes)) return;",
+    "replacement": "return;",
+    "test": {
+      "file": "packages/sdk/test/reply-limits.test.ts",
+      "name": "is not read to its end, and not asked for again"
+    }
+  },
+  {
+    "name": "Sign-in details go out over unencrypted HTTP",
+    "file": "packages/sdk/src/http.ts",
+    "search": "if (options.allowInsecureHttp || !isUnencryptedRemote(target)) return;",
+    "replacement": "return;",
+    "test": {
+      "file": "packages/sdk/test/unencrypted-http.test.ts",
+      "name": "is refused before the application is asked for a token"
+    }
   }
 ]

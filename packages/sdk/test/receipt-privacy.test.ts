@@ -1,0 +1,79 @@
+import { type HonuaHttpError, createHonua, redactHeaders, redactUrl } from "@honua/sdk";
+import { expect, it } from "vitest";
+import { redactText } from "../src/redaction.js";
+
+const SECRET = "s3cr3t-value";
+const baseUrl = "https://example.org";
+
+async function failWith(body: unknown): Promise<HonuaHttpError> {
+  const fetch = async () => Response.json(body, { status: 400 });
+  await using client = createHonua({ baseUrl, fetch, headers: { "Tenant-Pass": SECRET } });
+  return client
+    .layer("parks", 0)
+    .query()
+    .then(
+      () => expect.unreachable(),
+      (error) => error,
+    );
+}
+
+it.each(["X-Amz-Security-Token", "X-Goog-Api-Key", "Tenant-Pass", "X-Session", "Set-Cookie", "Authorization"])(
+  "leaves the value of the header %s out",
+  (name) => {
+    expect(redactHeaders({ [name]: SECRET })).toEqual({ [name.toLowerCase()]: "[REDACTED]" });
+  },
+);
+
+it("keeps the headers that describe a request", () => {
+  const headers = { accept: "application/json", "content-type": "text/plain", "x-request-id": "r-1", etag: '"1"' };
+  expect(redactHeaders(headers)).toEqual(headers);
+  expect(redactHeaders({ location: `/tiles?sig=${SECRET}` })).toEqual({ location: "/tiles?sig=%5BREDACTED%5D" });
+});
+
+it.each(["token", "sig", "X-Amz-Signature", "subscription-key", "tenant", "code"])(
+  "leaves the value of the query parameter %s out of an address",
+  (name) => {
+    const redacted = `${name}=%5BREDACTED%5D`;
+    expect(redactUrl(`${baseUrl}/a?f=json&${name}=${SECRET}`)).toBe(`${baseUrl}/a?f=json&${redacted}`);
+    expect(redactUrl(`/a?${name}=${SECRET}`)).toBe(`/a?${redacted}`);
+    expect(redactText(`GET ${baseUrl}/a?${name}=${SECRET} failed`)).toBe(`GET ${baseUrl}/a?${redacted} failed`);
+  },
+);
+
+it("leaves out the user and the fragment of an address, and keeps what was asked for", () => {
+  expect(redactUrl(`https://ana:${SECRET}@example.org/a#access_token=${SECRET}`)).toBe(`${baseUrl}/a`);
+  expect(redactUrl(`/a#access_token=${SECRET}`)).toBe("/a");
+  const asked = `${baseUrl}/a?where=A%3D1&outFields=*&resultOffset=10&$top=5&bbox=1,2,3,4&limit=10`;
+  expect(redactUrl(asked)).toBe(asked);
+});
+
+it("gives a receipt without the credentials that the server repeats", async () => {
+  const details = [`token=${SECRET}`, `{"apiKey":"${SECRET}"}`, `X-Api-Key: ${SECRET}`, `/next?sig=${SECRET}`];
+  const error = await failWith({ error: { code: 400, message: `client_secret=${SECRET} is wrong`, details } });
+  expect(error.serverDetails).toHaveLength(details.length);
+  expect(JSON.stringify([error.message, error.serverDetails, error.receipt])).not.toContain(SECRET);
+  expect(JSON.stringify(error)).not.toContain(SECRET);
+});
+
+it("gives the details of a failure without the values of secret names", async () => {
+  const fieldErrors = [{ code: "range", path: "/limit", field: "limit", message: `password=${SECRET}` }];
+  const serverFeature = { id: 7, properties: { accessToken: SECRET, name: "Pump" }, notes: [`token=${SECRET}`] };
+  const { receipt } = await failWith({ code: "edit.conflict", message: "Stale", fieldErrors, serverFeature });
+  expect(JSON.stringify(receipt)).not.toContain(SECRET);
+  expect(receipt.details).toMatchObject({ serverFeature: { id: 7, properties: { name: "Pump" } } });
+  expect(receipt.fieldErrors).toMatchObject([{ field: "limit" }]);
+});
+
+it.each(["Invalid token: expired", "Unexpected token at 4", "The password is too short", "where=1=1 is not valid"])(
+  "keeps the text %j",
+  async (message) => {
+    expect((await failWith({ error: { code: 400, message } })).message).toBe(message);
+  },
+);
+
+it("keeps the reply for the application, and out of what a logger prints", async () => {
+  const body = { error: { code: 400, message: "Refused", details: [`token=${SECRET}`] } };
+  const error = await failWith(body);
+  expect(error.body).toEqual(body);
+  expect(Object.keys(error)).not.toContain("body");
+});

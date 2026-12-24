@@ -4,7 +4,7 @@ import { HonuaValidationError, assertNotAborted } from "./errors.js";
 import { parseFeatureJson } from "./feature-json.js";
 import { type HttpTransport, operationPath } from "./http.js";
 import { toGsGeom } from "./protocols.js";
-import { failureIn, parseBody } from "./server-reply.js";
+import { type RequestContext, failureIn, parseBody, readReplyText } from "./server-reply.js";
 import type {
   EditItemResult,
   EditOptions,
@@ -107,9 +107,9 @@ interface EditContext {
   readonly transport: HttpTransport;
 }
 
-async function readEditReceipt(response: Response): Promise<string> {
+async function readEditReceipt(response: Response, request: RequestContext): Promise<string> {
   try {
-    return await response.text();
+    return await readReplyText(response, request);
   } catch {
     // The server returned success and may have committed the edit already.
     indeterminateEdit();

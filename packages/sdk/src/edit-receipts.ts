@@ -12,9 +12,12 @@ export function indeterminateEdit(): never {
   throw indeterminateEditError();
 }
 
+/** The request went on to an address that the SDK did not choose, so nobody can tell what became of it. */
+export const REDIRECT_FOLLOWED = "honua.http.redirect_followed";
+
 /** The server may have applied the edits although no answer arrived. */
 export const isLostReply = (error: unknown): boolean =>
-  isHonuaError(error) && error.retryable && error.kind !== "rate_limit";
+  isHonuaError(error) && (error.code === REDIRECT_FOLLOWED || (error.retryable && error.kind !== "rate_limit"));
 
 /** A commit flag alone cannot confirm the disposition of each submitted row. */
 export function verifyReceipt(edits: FeatureEdits, result: EditResult): EditResult {

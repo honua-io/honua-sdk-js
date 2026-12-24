@@ -263,8 +263,8 @@ export class HonuaExplorationElement extends BaseHTMLElement {
   #uBm(basemap?: string): void {
     if (!basemap) return;
     if (isBuiltInBasemap(basemap) || this.#isOffered(basemap))
-      return this.#context.setBasemap(basemap, { actorId: "url-sync" });
-    if (document.readyState === "loading")
+      this.#context.setBasemap(basemap, { actorId: "url-sync" });
+    else if (document.readyState === "loading")
       document.addEventListener("DOMContentLoaded", () => this.isConnected && this.#uBm(basemap), { once: true });
   }
 

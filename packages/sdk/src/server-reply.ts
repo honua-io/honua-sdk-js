@@ -1,6 +1,52 @@
-import type { HonuaError, HonuaHttpErrorOptions } from "./errors.js";
+import { HonuaError, type HonuaHttpErrorOptions } from "./errors.js";
 
-export type RequestContext = Pick<HonuaHttpErrorOptions, "url" | "method" | "headers" | "retryAfterMs">;
+export interface RequestContext extends Pick<HonuaHttpErrorOptions, "url" | "method" | "headers" | "retryAfterMs"> {
+  /** Largest reply that is read. */
+  readonly maxReplyBytes?: number;
+}
+
+/** Refuse a reply, or a part of one, that is larger than the client accepts. */
+export function requireReplySize(
+  bytes: number,
+  { maxReplyBytes = Number.POSITIVE_INFINITY, ...request }: RequestContext,
+) {
+  if (!(bytes > maxReplyBytes)) return;
+  const message = `The reply is larger than ${maxReplyBytes} bytes. Ask for less, or raise \`maxReplyBytes\` of the client`;
+  throw new HonuaError(message, { ...request, code: "honua.reply.too_large" });
+}
+
+export function joinBytes(parts: readonly Uint8Array[]): Uint8Array<ArrayBuffer> {
+  const joined = new Uint8Array(parts.reduce((length, part) => length + part.length, 0));
+  let offset = 0;
+  for (const part of parts) {
+    joined.set(part, offset);
+    offset += part.length;
+  }
+  return joined;
+}
+
+/** Read a whole reply, and stop as soon as it is larger than the client accepts. */
+export async function readReplyBytes(response: Response, request: RequestContext): Promise<ArrayBuffer> {
+  if (!response.body) return response.arrayBuffer();
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    requireReplySize(Number(response.headers.get("content-length")), request);
+    for (let part = await reader.read(); !part.done; part = await reader.read()) {
+      size += part.value.length;
+      requireReplySize(size, request);
+      chunks.push(part.value);
+    }
+  } catch (error) {
+    void reader.cancel().catch(() => {});
+    throw error;
+  }
+  return joinBytes(chunks).buffer;
+}
+
+export const readReplyText = async (response: Response, request: RequestContext): Promise<string> =>
+  new TextDecoder().decode(await readReplyBytes(response, request));
 
 const loadErrorReader = () => import("./server-error.js");
 const PROBLEM_KEYS = new Set(
@@ -60,7 +106,7 @@ export async function readReply<T>(
   request: RequestContext,
   parse: (text: string) => unknown = JSON.parse,
 ): Promise<T> {
-  const text = await response.text();
+  const text = await readReplyText(response, request);
   const body = isExceptionReport(text) ? text : parse(text);
   await rejectFailure(body, request);
   return body as T;
@@ -90,7 +136,7 @@ export async function readData(
   response: Response,
   request: RequestContext,
 ): Promise<{ readonly data: ArrayBuffer; readonly body?: unknown }> {
-  const data = await response.arrayBuffer();
+  const data = await readReplyBytes(response, request);
   if (!isTextual(response)) return { data };
   const body = parseBody(new TextDecoder().decode(data));
   await rejectFailure(body, request);
@@ -104,7 +150,7 @@ export const readBytes = async (response: Response, request: RequestContext): Pr
 /** Read a reply with an error status. */
 export async function readRefusal(response: Response, request: RequestContext): Promise<HonuaError> {
   const { status, statusText } = response;
-  const body = parseBody(await response.text().catch(() => ""));
+  const body = parseBody(await readReplyText(response, request).catch(() => ""));
   return (await loadErrorReader()).serverError({ status, statusText, body }, request);
 }
 

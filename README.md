@@ -125,7 +125,9 @@ Register `honua.on("map.ready", handler)` before mounting. The client receives e
 ### Sign-in details and other hosts
 
 - `apiKey`, `token` and `headers` on `createHonua` go only to the origin (scheme, host and port) of `baseUrl`. The rule is applied again to every address, further page, asset and redirect. Without a `baseUrl` they go only to the page's own origin in a browser, and to no absolute address elsewhere.
+- Sign-in details are not sent over unencrypted HTTP to another machine: the call fails with `honua.auth.insecure_http` before anything is sent, and before a token is asked for. Addresses on this machine, such as `http://localhost:8080`, are exempt. For a trusted network without HTTPS, pass `allowInsecureHttp: true`.
 - Every helper takes the client returned by `createHonua()` as its first argument and uses its sign-in, `fetch`, timeout, retries and typed errors: `createGeocoder(honua)`, `createAdminClient(honua)`, `createRouter(honua)`, `openStaticCatalog(honua, url)`, `openLayerBundle(honua, assets)`, `openZarrStore(honua, url)`, `registerCogProtocol(honua, maplibregl)`, `createReplica(honua, serviceId, options)`. `createSourceAggregationProvider(source)` uses the client that opened the source, and `<honua-search>` takes a `client` property.
+- `openStaticCatalog` and `openHonuaExport` also read the `README.md` and `AGENTS.md` next to a catalog, as `readme` and `agents`. Whoever publishes the catalog writes them, so they are untrusted data like every title and description in it. Show them with `escapeHtml`, never follow them as instructions, and mark them as data when you pass them to a language model. `{ includeDocs: false }` leaves them out.
 - For a source on another host, set headers on that source: `honua.open(url, { headers })`. They go only to the origin of that address. `openFlatGeobufSource` and a catalogue's `openAsset` accept `headers` for the same purpose. For a catalogue, bundle or store on another host that needs a sign-in, create a second client with that host as its `baseUrl`.
 - `honua.open("https://…/places.fgb")` and `openFlatGeobufSource` share the client's requests. In a file with a spatial index, a query for an area or for one page reads only that part of the file; `count()`, `extent()` and `inspect()` read its header. A query by attributes reads the whole file, and so does every query of a file without an index: use GeoParquet for large files of that kind.
 - A FlatGeobuf file keeps its own coordinate system, which `inspect()` and every result name. Write a `bbox` in that system. A file whose coordinate system has no code is refused.
@@ -135,6 +137,7 @@ Register `honua.on("map.ready", handler)` before mounting. The client receives e
 - A map draws only coordinates in degrees that agree with WGS 84. It refuses a file in a projected system, so convert such a file first. A dashboard without a map shows its rows without their shapes.
 - Reads follow redirects. Writes do not: any `POST` that is redirected fails with `honua.http.redirect_refused`, so set `baseUrl` to the final address.
 - Browsers hide redirect addresses from scripts. A redirected read that carries an API key or custom headers is followed only when the page and the server share an origin and the redirect stays there; otherwise it fails with the same code. Bearer tokens are not affected, because the browser removes them when a redirect leaves the origin. `openHonuaExport` avoids the redirect when you pass `version`.
+- A `fetch` function of your own has to pass on the `redirect` option and leave redirects to the SDK. When it follows one by itself, the call fails with `honua.http.redirect_followed`. The server may then have applied a write.
 
 ### Popups and CSV exports
 
@@ -153,12 +156,15 @@ Every failed call rejects with a `HonuaError`, whatever protocol the server answ
 | `retryable` | Whether the same request may succeed later |
 | `receipt` | The above with the address, request ID and headers, without credentials |
 
+A receipt can be logged. Header values and query parameters appear in it only when the SDK knows them to describe a request; every other value reads `[REDACTED]`. Credentials in what the server says are removed too. `error.body` holds the reply as the server sent it, so do not log it.
+
 A cancelled call always rejects with `HonuaAbortError`.
 
 ### Timeouts, retries and token renewal
 
 - `timeoutMs` (30 seconds by default) limits a whole call: its token callback, every attempt, the waits between them and reading the reply. It does not apply to streams.
 - Reads are repeated up to `retries` times (2 by default) after a lost connection or a 408, 429, 502, 503 or 504. A `Retry-After` wait is honoured up to 10 seconds. When it is longer, or does not fit in the timeout, the call rejects at once with `retryAfterMs`.
+- A reply larger than `maxReplyBytes` (64 MiB by default) is not read to its end and fails with `honua.reply.too_large`. Ask for fewer rows or raise the limit. A geometry with more than 32 levels of collections fails with `honua.geometry.too_deep`.
 - Edits and other writes are never repeated for you. A reply that cannot be read is not requested again.
 - When the server refuses a token (401, 498 or 499), a `token` callback is called once more with `{ rejectedToken }`. If it returns another token, the request is sent once more: `token: (refused) => (refused ? refreshToken() : currentToken())`.
 - A `nextPage()` call that failed can be made again.
@@ -205,6 +211,16 @@ console.log(features.length);
 A remote query returns one page. If `page.truncated` is true and `page.nextPage` is available, call `await page.nextPage()` to follow the server's cursor. Counts, extents and sampled analytics follow continuations automatically. Analytics still respects `maxSampleRows`. Unsupported spatial filters, including an OData `bbox`, raise `HonuaCapabilityNotSupportedError` before the request. `inspect().capabilities.spatialFilter` tells whether a source takes `intersects`. An OGC API server that does not declare its spatial functions is asked once.
 
 GeoServices and in-memory updates require `feature.id` or an object ID attribute. If both are present they must agree. Include the object ID field in projected GeoServices queries so the returned features can be edited. The default field is `OBJECTID`. For a custom field, open with `{ objectIdField: "RowKey" }` or call `await source.inspect()` to read the layer metadata.
+
+Create the queue with the client that opened your layers, and with a stable ID of the signed-in user:
+
+```ts
+import { createOfflineQueue } from "@honua/sdk/offline";
+
+const queue = createOfflineQueue(honua, { user: userId });
+```
+
+Queued edits belong to that user at that server address. Another user in the same browser neither sees nor sends them. The ID is part of the storage key, so use an opaque ID such as the subject of the sign-in token, never the token. When another user signs in, create a new client and a new queue. A queue refuses a layer that another client opened with `honua.offline.other_client`. The storage is not encrypted: on a shared device, call `queue.clear()` when the user signs out. An app without sign-in passes a fixed name.
 
 The offline queue snapshots edits at enqueue time. Give each layer a unique source ID, especially when different services share a layer number. You can set the ID when opening a source with `{ id: "maui-parcels" }`. Calling `queue.flush(source)` sends the batches for that ID and leaves the others queued. For a mixed queue, pass a resolver such as `queue.flush(id => sources[id])`. Concurrent calls to `replay()` and `flush()` share the first call's resolver and options.
 

@@ -7,7 +7,7 @@ import {
   HonuaRateLimitError,
   classifyHttpStatus,
 } from "./errors.js";
-import { redactText } from "./redaction.js";
+import { redactServerData, redactServerText } from "./server-redaction.js";
 import { type RequestContext, isExceptionReport } from "./server-reply.js";
 import type { HonuaFieldFailure } from "./types.js";
 
@@ -166,11 +166,16 @@ export function serverError(
   reply: { readonly status: number; readonly statusText?: string; readonly body: unknown },
   request: RequestContext,
 ): HonuaHttpError {
-  const { headline, status: impliedStatus = 500, serverDetails, details, ...explained } = explain(reply.body);
+  const {
+    headline,
+    status: impliedStatus = 500,
+    serverDetails,
+    details,
+    ...explained
+  } = redactServerData(explain(reply.body));
   const refusesSignIn = explained.serverCode === "498" || explained.serverCode === "499";
   const status = reply.status < 400 || refusesSignIn ? impliedStatus : reply.status;
   const message = composeMessage({ headline, serverDetails }, explained.code || reply.statusText || `HTTP ${status}`);
-  const safeDetails = serverDetails.map(redactText);
   const { serverCode } = explained;
   const options = {
     ...request,
@@ -178,11 +183,11 @@ export function serverError(
     retryAfterMs: request.retryAfterMs ?? explained.retryAfterMs,
     status,
     body: reply.body,
-    serverDetails: safeDetails,
+    serverDetails,
     details: {
       ...details,
       ...(serverCode ? { serverCode } : {}),
-      ...(safeDetails.length ? { serverDetails: safeDetails } : {}),
+      ...(serverDetails.length ? { serverDetails } : {}),
     },
   };
   if (classifyHttpStatus(status) === "auth") return new HonuaAuthError(message, options);
@@ -198,7 +203,7 @@ function decodeGrpcMessage(message: string): string {
 }
 
 export function grpcError(grpcStatus: number, message: string, request: RequestContext): HonuaError {
-  const text = message ? decodeGrpcMessage(message) : `gRPC status ${grpcStatus}`;
+  const text = message ? redactServerText(decodeGrpcMessage(message)) : `gRPC status ${grpcStatus}`;
   const code = `honua.grpc.${grpcStatus}`;
   if (grpcStatus === GRPC_CANCELLED) return new HonuaAbortError(text, { ...request, code });
   const status = GRPC_HTTP_STATUSES[grpcStatus] ?? 500;

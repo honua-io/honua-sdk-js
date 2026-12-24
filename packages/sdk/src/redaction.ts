@@ -1,42 +1,24 @@
-/** Canonical 6 sensitive HTTP headers redacted at every error, receipt, and telemetry boundary. */
-export const REDACTED_HEADERS: ReadonlySet<string> = new Set([
-  "authorization",
-  "cookie",
-  "proxy-authorization",
-  "set-cookie",
-  "x-api-key",
-  "x-honua-token",
-]);
-
 export const REDACTED_PLACEHOLDER = "[REDACTED]";
+/** The placeholder as it is written in an address. */
+const REDACTED_PARAMETER = "%5BREDACTED%5D";
 
-const SENSITIVE_QUERY_PARAMS = new Set([
-  "token",
-  "access_token",
-  "refresh_token",
-  "api_key",
-  "apikey",
-  "x-api-key",
-  "key",
-  "sig",
-  "signature",
-  "password",
-  "pwd",
-  "secret",
-  "auth",
-]);
+/** Headers that describe a request or a reply. Any other header may hold a credential. */
+const DESCRIPTIVE_HEADER =
+  /^(?:accept(?:-\w+)?|cache-control|content-(?:crs|encoding|language|length|location|range|type)|date|etag|expires|grpc-(?:message|status)|idempotency-key|if-[\w-]+|last-(?:event-id|modified)|link|location|prefer|range|retry-after|server|traceparent|user-agent|vary|www-authenticate|x-(?:correlation-id|grpc-web|request-id))$/i;
+
+/** Query parameters that say what is asked for. Any other parameter may hold a credential. */
+const DESCRIPTIVE_PARAMETER =
+  /^(?:\$?(?:count|filter|format|orderby|select|skip|top)|bbox|crs|datetime|f|filter-lang|geometry(?:type)?|insr|layers|limit|objectids|offset|orderbyfields|outfields|outsr|outstatistics|properties|request|result(?:offset|recordcount|type)|return(?:countonly|extentonly|geometry|idsonly)|service|sortby|spatialrel|typenames?|version|where)$/i;
 
 const CREDENTIAL_PATTERNS: readonly [RegExp, string][] = [
   [/\b(?:Bearer|Basic|Digest)\s+[A-Za-z0-9._~+/=-]{8,}/gi, "[REDACTED_AUTH]"],
   [/\b[a-z][a-z0-9+.-]{1,31}:\/\/[^\s/@:]{1,128}:[^\s/@]{1,128}@/gi, "[REDACTED_URL_CREDENTIALS]@"],
   [/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,}/g, "[REDACTED_JWT]"],
 ];
+const QUERY_PARAMETER = /([?&;])([^=?&;#\s"'<>]{1,200})=([^&;#\s"'<>]*)/g;
 
-export function isSensitiveHeader(name: string): boolean {
-  const lower = name.trim().toLowerCase();
-  if (REDACTED_HEADERS.has(lower)) return true;
-  return lower.includes("api-key") || lower.includes("apikey") || lower.includes("secret") || lower.includes("token");
-}
+/** Whether a header with this name may hold a credential. Only headers known to describe a message do not. */
+export const mayHoldCredential = (header: string): boolean => !DESCRIPTIVE_HEADER.test(header.trim());
 
 export function redactHeaders(
   headers?: Headers | Readonly<Record<string, string | readonly string[] | undefined>>,
@@ -51,35 +33,33 @@ export function redactHeaders(
           .map(([k, v]) => [k, Array.isArray(v) ? v.join(", ") : String(v)]);
 
   for (const [key, value] of entries) {
-    out[key.toLowerCase()] = isSensitiveHeader(key) ? REDACTED_PLACEHOLDER : redactText(value);
+    out[key.toLowerCase()] = mayHoldCredential(key) ? REDACTED_PLACEHOLDER : redactText(value);
   }
   return out;
 }
 
+/** Remove everything from an address that may hold a credential: the user, the fragment and unknown parameters. */
 export function redactUrl(rawUrl: string): string {
   try {
     const parsed = new URL(rawUrl);
-    if (parsed.username || parsed.password) {
-      parsed.username = "";
-      parsed.password = "";
-    }
-    for (const key of Array.from(parsed.searchParams.keys())) {
-      if (SENSITIVE_QUERY_PARAMS.has(key.toLowerCase())) {
-        parsed.searchParams.set(key, REDACTED_PLACEHOLDER);
-      }
-    }
-    return parsed.toString();
+    parsed.username = "";
+    parsed.password = "";
+    parsed.hash = "";
+    return redactText(parsed.href);
   } catch {
-    return redactText(rawUrl);
+    return redactText(rawUrl.split("#")[0]);
   }
 }
 
+/** Remove credentials from a text, also from the addresses that it quotes. */
 export function redactText(text: string): string {
-  let result = text;
-  for (const [pattern, replacement] of CREDENTIAL_PATTERNS) {
-    result = result.replace(pattern, replacement);
-  }
-  return result;
+  const withoutParameters = text.replace(QUERY_PARAMETER, (setting, separator, name) =>
+    DESCRIPTIVE_PARAMETER.test(name) ? setting : `${separator}${name}=${REDACTED_PARAMETER}`,
+  );
+  return CREDENTIAL_PATTERNS.reduce(
+    (result, [pattern, replacement]) => result.replace(pattern, replacement),
+    withoutParameters,
+  );
 }
 
 const HTML_ESCAPE_MAP: Record<string, string> = {

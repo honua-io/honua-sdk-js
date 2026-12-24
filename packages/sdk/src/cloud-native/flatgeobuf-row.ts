@@ -2,6 +2,7 @@ import type { Geometry, Position } from "geojson";
 import { cellValue, utcText } from "../cell-value.js";
 import { HonuaCapabilityNotSupportedError, HonuaValidationError } from "../errors.js";
 import type { QueryFeature } from "../types.js";
+import { requireGeometryDepth } from "../wkb.js";
 import type { FlatGeobufColumn, FlatGeobufHeader } from "./types.js";
 
 /** The parts of a feature that the library gives access to. */
@@ -51,10 +52,11 @@ function linesOf(shape: StoredGeometry): Position[][] {
 const partsOf = (shape: StoredGeometry): StoredGeometry[] =>
   times(shape.partsLength(), (i) => shape.parts(i)).filter((part) => part !== null);
 
-function readShape(shape: StoredGeometry, declaredType: number): Geometry | null {
+function readShape(shape: StoredGeometry, declaredType: number, depth = 1): Geometry | null {
+  requireGeometryDepth(depth);
   const type = SHAPES[declaredType || shape.type()];
   if (type === "GeometryCollection") {
-    const geometries = partsOf(shape).map((part) => readShape(part, 0));
+    const geometries = partsOf(shape).map((part) => readShape(part, 0, depth + 1));
     return { type, geometries: geometries.filter((geometry) => geometry !== null) };
   }
   if (type === "MultiPolygon") return { type, coordinates: partsOf(shape).map(linesOf) };
