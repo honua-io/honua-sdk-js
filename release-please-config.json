@@ -6,9 +6,6 @@
     ".": {
       "release-type": "node",
       "component": "js-sdk",
-      "exclude-paths": [
-        "packages/create-honua-app"
-      ],
       "tag-separator": "-",
       "include-component-in-tag": true,
       "versioning": "prerelease",
@@ -64,31 +61,38 @@
           "jsonpath": "$.clientVersion"
         },
         {
-          "type": "generic",
-          "path": "packages/ui/src/index.ts"
-        }
-      ],
-      "changelog-sections": [
-        { "type": "feat", "section": "Features" },
-        { "type": "fix", "section": "Bug Fixes" },
-        { "type": "perf", "section": "Performance" },
-        { "type": "deps", "section": "Dependencies" },
-        { "type": "docs", "section": "Documentation" },
-        { "type": "chore", "section": "Miscellaneous", "hidden": true }
-      ]
-    },
-    "packages/create-honua-app": {
-      "release-type": "node",
-      "component": "create-honua-app",
-      "tag-separator": "-",
-      "include-component-in-tag": true,
-      "bump-minor-pre-major": true,
-      "bump-patch-for-minor-pre-major": true,
-      "extra-files": [
+          "type": "json",
+          "path": "packages/create-honua-app/package.json",
+          "jsonpath": "$.version"
+        },
         {
           "type": "json",
-          "path": "/package-lock.json",
+          "path": "package-lock.json",
           "jsonpath": "$.packages['packages/create-honua-app'].version"
+        },
+        {
+          "type": "json",
+          "path": "packages/create-honua-app/templates/vanilla-ts/package.json",
+          "jsonpath": "$.dependencies['@honua/sdk']"
+        },
+        {
+          "type": "json",
+          "path": "packages/create-honua-app/templates/vanilla-ts/package.json",
+          "jsonpath": "$.dependencies['@honua/ui']"
+        },
+        {
+          "type": "json",
+          "path": "packages/create-honua-app/templates/react-ts/package.json",
+          "jsonpath": "$.dependencies['@honua/sdk']"
+        },
+        {
+          "type": "json",
+          "path": "packages/create-honua-app/templates/react-ts/package.json",
+          "jsonpath": "$.dependencies['@honua/ui']"
+        },
+        {
+          "type": "generic",
+          "path": "packages/ui/src/index.ts"
         }
       ],
       "changelog-sections": [

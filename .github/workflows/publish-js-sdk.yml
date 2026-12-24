@@ -38,21 +38,16 @@ jobs:
     if: ${{ !cancelled() && (github.event_name != 'push' || github.actor != 'honua-io-bot[bot]') }}
     runs-on: ubuntu-24.04
     # Real publishes run in the npm-publish environment, whose deployment rules admit the
-    # release tags of the three npm workflows and trunk (this workflow's recovery publish);
-    # dry runs need no environment.
+    # release tags and trunk (the recovery publish). Dry runs need no environment.
     environment: ${{ !(github.event_name == 'workflow_dispatch' && github.event.inputs.dry_run == 'true') && 'npm-publish' || '' }}
     permissions:
       contents: read
-      # Authenticated recovery reads Actions run attempts and jobs. contents:read
-      # does not grant those routes to an installation token.
-      # https://docs.github.com/en/rest/authentication/permissions-required-for-github-apps#repository-permissions-for-actions
-      actions: read
       # Trusted publishing: npm >= 11.5 exchanges the Actions OIDC token for
       # short-lived registry credentials at `npm publish` time (each package's
       # npmjs.com settings name this repo + workflow file as its trusted
       # publisher), and the same token backs the Sigstore provenance
-      # attestation. Without id-token:write every non-dry-run publish fails
-      # (the 0.0.11..0.0.19 outage). No NPM_TOKEN secret is used.
+      # attestation. Without id-token:write every non-dry-run publish fails.
+      # No NPM_TOKEN secret is used.
       id-token: write
     defaults:
       run:
@@ -77,8 +72,37 @@ jobs:
           cache: "npm"
           cache-dependency-path: package-lock.json
 
-      - name: Verify documentation manifest matches publish version
-        run: node scripts/check-docs-release.mjs publish
+      - name: Validate publish ref and version
+        if: env.DRY_RUN != 'true'
+        run: |
+          package_version="$(node -p "JSON.parse(require('fs').readFileSync('package.json', 'utf8')).version")"
+
+          if [[ -n "${EXPECTED_SOURCE_REVISION}" && "${GITHUB_SHA}" != "${EXPECTED_SOURCE_REVISION}" ]]; then
+            echo "source_revision (${EXPECTED_SOURCE_REVISION}) does not match workflow source (${GITHUB_SHA})."
+            exit 1
+          fi
+
+          if [[ -n "${RELEASE_VERSION}" && "${RELEASE_VERSION}" != "${package_version}" ]]; then
+            echo "release_version (${RELEASE_VERSION}) does not match package.json version (${package_version})."
+            exit 1
+          fi
+
+          if [[ "${GITHUB_REF_TYPE}" == "tag" && "${GITHUB_REF_NAME}" == js-sdk-* ]]; then
+            tag_version="${GITHUB_REF_NAME#js-sdk-}"
+            while [[ "$tag_version" == v* ]]; do
+              tag_version="${tag_version#v}"
+            done
+            if [[ "$tag_version" != "$package_version" ]]; then
+              echo "Tag version ($tag_version) does not match package.json version ($package_version)."
+              exit 1
+            fi
+          elif [[ "${ALLOW_BRANCH_PUBLISH}" == "true" && -n "${RELEASE_VERSION}" && -n "${EXPECTED_SOURCE_REVISION}" && "${GITHUB_REF}" == "refs/heads/trunk" ]]; then
+            echo "Running guarded trunk recovery publish for ${package_version} from ${GITHUB_REF_TYPE}/${GITHUB_REF_NAME}."
+          else
+            # A recovery publish from any other branch would ship code no review covered.
+            echo "Non-dry-run publish must run from a js-sdk-* tag, or from trunk with allow_branch_publish, release_version and source_revision for recovery. Current ref: ${GITHUB_REF_TYPE}/${GITHUB_REF_NAME}."
+            exit 1
+          fi
 
       - name: Prepare a hash-pinned npm for trusted publishing
         # Node 22 bundles npm 10; the OIDC credential exchange needs npm >= 11.5.
@@ -117,234 +141,29 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      # scripts/verify-rest-clean-install.mjs (run by the split-package verifier
-      # in "Validate package") launches the lockfile-pinned Playwright Chromium
-      # against the production build; the browser binary is not part of npm ci.
-      # Without this step the js-sdk-v0.1.13 publish run died with
-      # "browserType.launch: Executable doesn't exist" (run 37243774812).
-      - name: Install Playwright Chromium
-        run: npx playwright install --with-deps chromium
-
       - name: Security audit (npm dependencies)
         run: npm audit --omit=dev
 
-      - name: Validate package
-        # After #2945 removed post-merge derived-artifact resealing on trunk
-        # (ci.yml sets HONUA_DERIVED_ARTIFACTS_RELAX=1 on PRs and trunk pushes),
-        # scope the relaxation to Validate package so release tags do not fail
-        # on stale committed corpus/workbench byte pins while keeping every
-        # functional, split-package, browser, and publication prerequisite strict.
-        env:
-          HONUA_DERIVED_ARTIFACTS_RELAX: "1"
+      - name: Validate the workspace
         run: |
-          npm run typecheck
-          npm run check
-          npm run samples:verify
-          # Every package this run is about to publish must be declared by the
-          # release manifest, and every package the repository can publish must
-          # be included in the cut or explicitly excluded (#1337).
-          npm run verify:release-artifacts
-          npm test
-          npm run build:split-packages:prepared
-          npm run verify:split-packages:prepared
-          npm run verify:browser:prepared
-          npm run demo:primitive-matrix
-          npm run demo:examples:typecheck
-          npm run demo:examples:build:prepared
-
-      - name: Validate publish ref and version
-        if: env.DRY_RUN != 'true'
-        run: |
-          package_version="$(node -p "JSON.parse(require('fs').readFileSync('package.json', 'utf8')).version")"
-
-          if [[ -n "${EXPECTED_SOURCE_REVISION}" && "${GITHUB_SHA}" != "${EXPECTED_SOURCE_REVISION}" ]]; then
-            echo "source_revision (${EXPECTED_SOURCE_REVISION}) does not match workflow source (${GITHUB_SHA})."
-            exit 1
-          fi
-
-          if [[ -n "${RELEASE_VERSION}" && "${RELEASE_VERSION}" != "${package_version}" ]]; then
-            echo "release_version (${RELEASE_VERSION}) does not match package.json version (${package_version})."
-            exit 1
-          fi
-
-          if [[ "${GITHUB_REF_TYPE}" == "tag" && "${GITHUB_REF_NAME}" == js-sdk-* ]]; then
-            tag_version="${GITHUB_REF_NAME#js-sdk-}"
-            while [[ "$tag_version" == v* ]]; do
-              tag_version="${tag_version#v}"
-            done
-            if [[ "$tag_version" != "$package_version" ]]; then
-              echo "Tag version ($tag_version) does not match package.json version ($package_version)."
-              exit 1
-            fi
-          elif [[ "${ALLOW_BRANCH_PUBLISH}" == "true" && -n "${RELEASE_VERSION}" && -n "${EXPECTED_SOURCE_REVISION}" && "${GITHUB_REF}" == "refs/heads/trunk" ]]; then
-            echo "Running guarded trunk recovery publish for ${package_version} from ${GITHUB_REF_TYPE}/${GITHUB_REF_NAME}."
-          else
-            # A recovery publish from any other branch would ship code no review covered.
-            echo "Non-dry-run publish must run from a js-sdk-* tag, or from trunk with allow_branch_publish, release_version and source_revision for recovery. Current ref: ${GITHUB_REF_TYPE}/${GITHUB_REF_NAME}."
-            exit 1
-          fi
-
-      - name: Verify publication prerequisites
-        run: |
-          # Tags must satisfy the same source-tree executable policy as PRs;
-          # do not rely only on the scheduled external Scorecard scan.
+          npm run verify
           npm run security:binary-artifacts
-          # Run before generating split/browser artifacts: this verifier forces
-          # a build that cleans dist/. The surface checks below must inspect
-          # the final artifacts that will be packed and published.
-          # verify:packed-sdk installs with --legacy-peer-deps (the SDK's own
-          # dependency tree needs it), so it cannot see a peer range that
-          # excludes the artifact beside it. Install the pinned client pair --
-          # this tarball plus the @honua/mcp-server pin the generated .mcp.json
-          # names -- under DEFAULT peer resolution, the way a customer does.
-          # A cut whose pair only installs with --legacy-peer-deps stops here
-          # rather than reaching the registry (#1529).
-          # Build workspace MCP against prepared split packages before verify:client-pair
-          # cleans root dist/, so a coordinated breaking SDK cut can prove same-tree
-          # default-resolver co-installation when the older published MCP pin excludes it.
-          npm ci --prefix mcp
-          npm run build --prefix mcp
-          npm run verify:client-pair
+          node scripts/check-api.mjs --index "${RUNNER_TEMP}/llms.txt"
+          node scripts/check-hygiene.mjs "${RUNNER_TEMP}/llms.txt"
+          node scripts/test-installed.mjs
 
-      - name: Verify packed SDK migration cohort
-        env:
-          HONUA_MIGRATION_GITHUB_TOKEN: ${{ github.token }}
-        run: npm run verify:migration-cohort:prepared
+      # The steps below test and publish these same files.
+      - name: Pack every package
+        run: node scripts/pack-release.mjs "${RUNNER_TEMP}/packed-release"
 
-      - name: Publish split packages
+      - name: Build an application from each template with the packed packages
+        run: node scripts/test-scaffolder.mjs "${RUNNER_TEMP}/packed-release"
+
+      - name: Publish the packages
         run: |
-          npm run build:split-packages:prepared --silent
-          # Pack immediately. Later checks pack the root package and remove
-          # these directories before the publish calls below.
-          declare -A split_tarball_for=()
-          declare -A split_name_for=()
-          declare -A split_version_for=()
-          split_pack_dir="${RUNNER_TEMP}/split-tarballs"
-          rm -rf "$split_pack_dir"
-          mkdir -p "$split_pack_dir"
-          for package_dir in \
-            "./dist/packages/honua-sdk" \
-            "./dist/packages/honua-sdk-client-compat" \
-            "./dist/packages/honua-react" \
-            "./dist/packages/honua-geometry" \
-            "./dist/packages/honua-app-platform"
-          do
-            filename="$(node "${PINNED_NPM}" pack "$package_dir" --pack-destination "$split_pack_dir" --json | node -e 'let raw=""; process.stdin.on("data", (chunk) => { raw += chunk; }); process.stdin.on("end", () => { const parsed = JSON.parse(raw); const entry = Array.isArray(parsed) ? parsed[0] : parsed; process.stdout.write(entry.filename); });')"
-            split_tarball_for["$package_dir"]="${split_pack_dir}/${filename}"
-            split_name_for["$package_dir"]="$(PACKAGE_DIR="$package_dir" node -p "const fs=require('fs'); const path=require('path'); JSON.parse(fs.readFileSync(path.join(process.env.PACKAGE_DIR, 'package.json'), 'utf8')).name")"
-            split_version_for["$package_dir"]="$(PACKAGE_DIR="$package_dir" node -p "const fs=require('fs'); const path=require('path'); JSON.parse(fs.readFileSync(path.join(process.env.PACKAGE_DIR, 'package.json'), 'utf8')).version")"
-          done
-          # build:split-packages cleans dist/, so (re)build the browser bundle
-          # afterwards. Without this the root package publishes without
-          # dist/browser/*, breaking the ./browser export and every CDN path.
-          npm run verify:browser:prepared --silent
-          node scripts/sample-contract.mjs artifacts
-
-          # Refuse to publish an artifact that does not contain the surface the
-          # README/INSTALL/exports advertise (the failure mode behind the
-          # stale-npm incident): every exports subpath, the browser bundles,
-          # and every split package documented in docs/split-packages.md.
-          npm run verify:publish-surface
-          npm run verify:runtime-tarball
-          # Exercise the exact root tarball through an offline installation,
-          # Node/TypeScript package resolution, and its packaged CLI shim.
-          npm run verify:packed-sdk
-
-          flags=""
-          if [[ "${DRY_RUN}" == "true" ]]; then
-            flags="--dry-run"
-          fi
-
-          resolve_dist_tag() {
-            local version="$1"
-            # Pre-1.0 every release is a prerelease but the newest one must own
-            # `latest` (the 0.0.6-stale-latest incident). Trusted publishing
-            # only authenticates `npm publish` itself — a follow-up
-            # `npm dist-tag add` would have no credentials — so tag latest at
-            # publish time. Post-1.0 prereleases keep their prerelease tag and
-            # deliberately do NOT own latest.
-            if [[ "$version" == 0.* ]]; then
-              echo "latest"
-              return
-            fi
-            if [[ "$version" == *-* ]]; then
-              local prerelease="${version#*-}"
-              echo "${prerelease%%.*}"
-              return
-            fi
-            echo "latest"
-          }
-
-          publish_package() {
-            local package_dir="$1"
-            local package_name
-            local package_version
-            local dist_tag
-            local publish_target="${split_tarball_for[$package_dir]:-$package_dir}"
-            if [[ -n "${split_name_for[$package_dir]:-}" ]]; then
-              package_name="${split_name_for[$package_dir]}"
-              package_version="${split_version_for[$package_dir]}"
-            else
-              package_name="$(PACKAGE_DIR="$package_dir" node -p "const fs=require('fs'); const path=require('path'); JSON.parse(fs.readFileSync(path.join(process.env.PACKAGE_DIR, 'package.json'), 'utf8')).name")"
-              package_version="$(PACKAGE_DIR="$package_dir" node -p "const fs=require('fs'); const path=require('path'); JSON.parse(fs.readFileSync(path.join(process.env.PACKAGE_DIR, 'package.json'), 'utf8')).version")"
-            fi
-            dist_tag="$(resolve_dist_tag "$package_version")"
-
-            if [[ "${DRY_RUN}" != "true" ]] && node "${PINNED_NPM}" view "${package_name}@${package_version}" version >/dev/null 2>&1; then
-              echo "${package_name}@${package_version} is already published; skipping."
-              return
-            fi
-
-            if [[ "${DRY_RUN}" != "true" && -z "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ]]; then
-              echo "Actions OIDC token unavailable (id-token: write missing?); trusted publishing cannot mint credentials for ${package_name}@${package_version}."
-              exit 1
-            fi
-
-            # The hash-verified CLI from the step above, not whatever `npm` the
-            # PATH resolves to at this point.
-            node "${PINNED_NPM}" publish "$publish_target" --access public --tag "$dist_tag" $flags
-            if [[ "${DRY_RUN}" != "true" ]]; then
-              # Keep the exact bytes this run published; attest-published-packages
-              # checks them against the registry before attesting them.
-              cp "$publish_target" "${published_dir}/"
-              printf '%s\t%s\t%s\n' "$package_name" "$package_version" "$(basename "$publish_target")" >> "${published_dir}/published.tsv"
-            fi
-          }
-
-          published_dir="${RUNNER_TEMP}/published-npm"
-          rm -rf "$published_dir"
-          mkdir -p "$published_dir"
-          : > "${published_dir}/published.tsv"
-          # Publish the root package from a tarball too, so the attested subject is
-          # the byte-identical file the registry receives. The root package has no
-          # pack/publish lifecycle scripts, so this packs what `npm publish .` did.
-          root_pack_dir="${RUNNER_TEMP}/root-tarball"
-          rm -rf "$root_pack_dir"
-          mkdir -p "$root_pack_dir"
-          root_filename="$(node "${PINNED_NPM}" pack . --pack-destination "$root_pack_dir" --json | node -e 'let raw=""; process.stdin.on("data", (chunk) => { raw += chunk; }); process.stdin.on("end", () => { const parsed = JSON.parse(raw); const entry = Array.isArray(parsed) ? parsed[0] : parsed; process.stdout.write(entry.filename); });')"
-          split_tarball_for["."]="${root_pack_dir}/${root_filename}"
-
-          # Split tarballs were packed immediately after they were built.
-          publish_package "."
-          publish_package "./dist/packages/honua-sdk"
-          publish_package "./dist/packages/honua-sdk-client-compat"
-          publish_package "./dist/packages/honua-react"
-          publish_package "./dist/packages/honua-geometry"
-          publish_package "./dist/packages/honua-app-platform"
-
-      - name: Upload packed migration cohort receipt and installed lock
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: migration-cohort-packed
-          path: test-results/migration-cohort.json*
-          if-no-files-found: warn
-
-      - name: Publish summary
-        if: ${{ env.DRY_RUN == 'true' }}
-        run: |
-          echo "Dry run complete. Split package tarballs verified:"
-          ls -la "${RUNNER_TEMP}/split-tarballs/"
+          flags=()
+          if [[ "${DRY_RUN}" == "true" ]]; then flags+=(--dry-run); fi
+          node scripts/publish-release.mjs "${RUNNER_TEMP}/packed-release" "${flags[@]}"
 
       # Also on failure: publication is sequential, so packages before a failed
       # one are already on npm, and a rerun skips them as already published.
@@ -354,7 +173,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: published-npm-tarballs
-          path: ${{ runner.temp }}/published-npm/
+          path: ${{ runner.temp }}/packed-release/
           if-no-files-found: error
 
   # Publisher attestations (honua-release post-gate collector): SLSA provenance
@@ -373,12 +192,9 @@ jobs:
       fail-fast: false
       matrix:
         package:
-          - "@honua/sdk-js"
           - "@honua/sdk"
-          - "@honua/sdk-client-compat"
-          - "@honua/react"
-          - "@honua/geometry"
-          - "@honua/app-platform"
+          - "@honua/ui"
+          - "create-honua-app"
     permissions:
       contents: read
       id-token: write
@@ -432,203 +248,3 @@ jobs:
           tarball: ${{ steps.select.outputs.tarball }}
           package-name: ${{ matrix.package }}
           package-version: ${{ steps.select.outputs.version }}
-
-  # Post-publish registry verification (#1337, AC6). A green publish step has
-  # never been evidence that the release reached consumers: 0.0.19 published
-  # while @honua/react 404'd, `latest` pointed at 0.0.6 for weeks, and three
-  # releases produced tags on the wrong commit. This job asks the registry --
-  # not the publisher -- for every artifact the release manifest includes, and
-  # verifies version, dist-tag, tarball integrity, Sigstore provenance, the npm
-  # publish attestation, and that the provenance's source commit is the commit
-  # the release tag names. It fails closed and always emits the receipt
-  # honua-io/honua-sdk-js#39 consumes.
-  verify-published-release:
-    name: Verify published release against the registry
-    timeout-minutes: 55
-    needs: publish-js-packages
-    if: ${{ !cancelled() && needs.publish-js-packages.result == 'success' && !(github.event_name == 'workflow_dispatch' && github.event.inputs.dry_run == 'true') }}
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      # Same Actions read as the packed cohort step: registry mode still
-      # resolves the tag and may recover the publisher run.
-      # https://docs.github.com/en/rest/authentication/permissions-required-for-github-apps#repository-permissions-for-actions
-      actions: read
-    outputs:
-      companion_gap: ${{ steps.verify.outputs.companion_gap }}
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          fetch-depth: 0
-          # @honua/mcp-server and create-honua-app publish from their own
-          # Release Please tags rather than the sealed js-sdk tag, so their
-          # source-commit check resolves those tags locally.
-          fetch-tags: true
-
-      - name: Setup Node
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version: "22.23.3"
-
-      - name: Verify registry versions, integrity, provenance, and source SHA
-        id: verify
-        env:
-          RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || format('js-sdk-v{0}', github.event.inputs.release_version) }}
-          SEALED_COMMIT: ${{ github.sha }}
-          # npm provenance records the ref the publish job actually ran from.
-          # A tag run records refs/tags/js-sdk-v*, but the guarded trunk
-          # recovery publish this workflow supports (allow_branch_publish, which
-          # already pins release_version and source_revision) records
-          # refs/heads/trunk. Pass the real ref so a recovered publish is
-          # verified rather than failed after the packages are already live;
-          # the commit check still pins every artifact to SEALED_COMMIT.
-          PUBLISH_REF: ${{ github.ref }}
-          # Registry metadata, tarballs and attestations propagate separately.
-          # 0.1.14 took about 17 minutes to become visible.
-          REGISTRY_RETRY_MINUTES: "45"
-          # A companion (MCP server, scaffold) publishes from its own tag and
-          # can trail this run. After this long, a companion that is still
-          # missing while every SDK package verifies is reported as a gap.
-          COMPANION_GAP_GRACE_MINUTES: "10"
-        run: |
-          set -euo pipefail
-          # Every integrity/provenance gate has to pass on the same attempt and
-          # the final receipt stays red.
-          deadline=$((SECONDS + REGISTRY_RETRY_MINUTES * 60))
-          gap_grace_deadline=$((SECONDS + COMPANION_GAP_GRACE_MINUTES * 60))
-          delay=15
-          attempt=0
-          while true; do
-            attempt=$((attempt + 1))
-            verifier_exit=0
-            node scripts/verify-published-release.mjs \
-              --tag "${RELEASE_TAG}" \
-              --commit "${SEALED_COMMIT}" \
-              --publish-ref "${PUBLISH_REF}" \
-              --receipt test-results/published-release-verification.v1.json || verifier_exit=$?
-            if (( verifier_exit == 0 )); then
-              exit 0
-            fi
-            if (( verifier_exit == 3 && SECONDS >= gap_grace_deadline )); then
-              echo "companion_gap=true" >> "${GITHUB_OUTPUT}"
-              echo "::warning title=Companion package gap for ${RELEASE_TAG}::Every SDK package verified. A companion package version is tagged but not on the registry; see the receipt and the tracking issue."
-              exit 0
-            fi
-            remaining=$((deadline - SECONDS))
-            if (( remaining <= 0 )); then
-              break
-            fi
-            pause=$((delay < remaining ? delay : remaining))
-            echo "::notice::Registry verification attempt ${attempt} failed; retrying in ${pause}s."
-            sleep "${pause}"
-            delay=$((delay < 120 ? delay * 2 : 120))
-          done
-          echo "::error title=Published release verification failed for ${RELEASE_TAG}::The registry does not agree with the release manifest. See the receipt artifact for the failing checks."
-          exit 1
-
-      - name: Summarize the receipt
-        if: always()
-        run: |
-          set -euo pipefail
-          receipt=test-results/published-release-verification.v1.json
-          if [[ ! -f "$receipt" ]]; then
-            echo "No receipt was written; the verifier did not run." >> "${GITHUB_STEP_SUMMARY}"
-            exit 0
-          fi
-          {
-            echo "## Published release verification"
-            echo
-            RECEIPT="$receipt" node -e '
-              const receipt = JSON.parse(require("fs").readFileSync(process.env.RECEIPT, "utf8"));
-              console.log(`- status: \`${receipt.status}\` (outcome \`${receipt.outcome}\`)`);
-              console.log(`- tag: \`${receipt.sealedTag}\` on \`${receipt.sealedCommit}\``);
-              console.log("");
-              console.log("| package | version | dist-tag | source commit | status |");
-              console.log("| --- | --- | --- | --- | --- |");
-              for (const artifact of receipt.artifacts) {
-                console.log(`| \`${artifact.npmName}\` | ${artifact.version} | ${artifact.distTag} | \`${artifact.sourceRevision ?? "unverified"}\` | ${artifact.status} |`);
-              }
-              for (const gap of receipt.companionGaps ?? []) {
-                console.log("");
-                console.log(`- COMPANION GAP: \`${gap.npmName}@${gap.version}\` is tagged \`${gap.tag}\` but not on the registry`);
-              }
-              for (const failure of receipt.failures) {
-                console.log("");
-                console.log(`- FAILED: ${failure}`);
-              }
-            '
-          } >> "${GITHUB_STEP_SUMMARY}"
-
-      - name: Verify installed published migration dependency cohort
-        env:
-          PUBLISH_REF: ${{ github.ref }}
-          HONUA_MIGRATION_GITHUB_TOKEN: ${{ github.token }}
-        run: node scripts/verify-migration-cohort.mjs --sdk-source registry --sdk-publish-ref "${PUBLISH_REF}"
-
-      - name: Upload migration cohort receipt and installed lock
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: migration-cohort-registry
-          path: test-results/migration-cohort.json*
-          if-no-files-found: warn
-
-      - name: Upload published-release receipt
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: published-release-verification
-          path: test-results/published-release-verification.v1.json
-          if-no-files-found: error
-
-  # One open tracking issue per companion package whose tagged version never
-  # reached the registry. Serialized across runs so two releases cannot both
-  # find no issue and open one each.
-  report-companion-gaps:
-    name: Report companion package gaps
-    needs: verify-published-release
-    if: ${{ !cancelled() && needs.verify-published-release.outputs.companion_gap == 'true' }}
-    runs-on: ubuntu-latest
-    concurrency:
-      group: companion-gap-tracking-issues
-      cancel-in-progress: false
-    permissions:
-      contents: read
-      issues: write
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-
-      - name: Setup Node
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version: "22.23.3"
-
-      - name: Download the published-release receipt
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: published-release-verification
-          path: test-results
-
-      - name: Open or update the tracking issues
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: node scripts/report-companion-gaps.mjs --receipt test-results/published-release-verification.v1.json --run-url "${RUN_URL}"
-
-  dispatch-docs-site:
-    name: Dispatch docs site deployment
-    needs: verify-published-release
-    if: ${{ !cancelled() && needs.verify-published-release.result == 'success' }}
-    runs-on: ubuntu-latest
-    permissions:
-      actions: write
-    steps:
-      - name: Trigger docs-site workflow on trunk
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh workflow run docs-site.yml --repo "${GITHUB_REPOSITORY}" --ref trunk
