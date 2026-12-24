@@ -1,6 +1,7 @@
 import { HonuaCapabilityNotSupportedError, filter, isHonuaError } from "@honua/sdk";
 import type { FilterExpr, HonuaSource, SourceField, SourceMetadata } from "@honua/sdk";
 import { type SourceAggregationResult, createSourceAggregationProvider } from "@honua/sdk/analytics";
+import { fieldsOnServer, searchFilter } from "@honua/sdk/cartography";
 import {
   type LoadMode,
   type LoadedFeatures,
@@ -10,6 +11,7 @@ import {
   type RowScope,
   lonLatExtent,
   requireDrawable,
+  sampleFields,
 } from "@honua/sdk/query";
 import type { BBox, Geometry } from "geojson";
 import type { WidgetAggregationProvider, WidgetAggregationRequest } from "./context-aggregation.js";
@@ -30,6 +32,8 @@ export interface FeedReader {
 
 export interface FedLayer {
   readonly metadata: SourceMetadata | null;
+  /** Empty when the rows are all there is to tell the fields. */
+  readonly fields: readonly SourceField[];
   readonly features: readonly QueryFeature[];
   readonly loadedRows: LoadedRows;
   /** The rows follow as soon as the map has said what it shows. */
@@ -42,14 +46,6 @@ export interface LayerFeedOptions {
   readonly load?: LoadMode;
   readonly label?: string;
   readonly signal?: AbortSignal;
-}
-
-function searchedBy(text: string, fields: readonly SourceField[]): FilterExpr | null {
-  const wanted = text.trim();
-  if (!wanted) return null;
-  const clauses = fields.filter(({ type }) => type === "string").map(({ name }) => filter.like(name, `%${wanted}%`));
-  if (!clauses.length) throw new Error("This Layer has no text fields to search");
-  return filter.or(...clauses);
 }
 
 type Aggregate = ReturnType<typeof createSourceAggregationProvider>["aggregate"];
@@ -79,6 +75,11 @@ export class LayerFeed {
   #completed: { readonly own: WidgetAggregationProvider; readonly provider: WidgetAggregationProvider } | null = null;
   #newestLoad = 0;
   #metadata: SourceMetadata | null = null;
+  /** The fields as some rows show them, for a source that does not list them. */
+  #sampled: readonly SourceField[] = [];
+  /** Why no rows could show the fields. */
+  #unsampled: unknown = null;
+  #sampling: Promise<void> | null = null;
   #described: Promise<SourceMetadata | null> | null = null;
 
   constructor(source: HonuaSource<any>, { load, label, signal }: LayerFeedOptions) {
@@ -92,7 +93,7 @@ export class LayerFeed {
       queryPage: async (request) => {
         const { offset, limit, sortBy, sortDir, fields, extent, spatialFilters = [], signal } = request;
         this.#refuseTwoAreas(spatialFilters.length, extent);
-        const filters = allOf([request.filters, searchedBy(request.searchText ?? "", this.#fields)]);
+        const filters = allOf([request.filters, this.#searchedBy(request.searchText ?? "")]);
         return provider.queryPage({ offset, limit, sortBy, sortDir, fields, extent, spatialFilters, signal, filters });
       },
     };
@@ -137,6 +138,8 @@ export class LayerFeed {
     const isOvertaken = () => load !== this.#newestLoad;
     try {
       const [metadata, mode] = await Promise.all([this.#describe(), this.#loader.settleMode(this.#signal)]);
+      if (mode !== "all") await this.#knowFields();
+      // An older load that asked for its rows now would cancel the request of the newer one.
       if (isOvertaken()) return null;
       const layer = await this.#read(reader, metadata, mode);
       return isOvertaken() ? null : layer;
@@ -154,12 +157,13 @@ export class LayerFeed {
     const scope = readScope();
     if (mode === "viewport" && !scope.visibleArea && this.extent && expectsVisibleArea()) {
       const loadedRows = { rowsLoaded: 0, rowsTotal: null, partialReason: "viewport" } as const;
-      return { metadata, features: [], loadedRows, isWaiting: true, drawingError: null };
+      return { metadata, fields: this.#fields, features: [], loadedRows, isWaiting: true, drawingError: null };
     }
     const loaded = await this.#loader.load(mode === "all" ? {} : this.#toRowScope(scope), this.#signal);
     if (!loaded) return null;
     return {
       metadata,
+      fields: this.#fields,
       loadedRows: loaded.loadedRows,
       isWaiting: false,
       ...(await this.#withoutMisplacedShapes(loaded)),
@@ -188,7 +192,31 @@ export class LayerFeed {
   }
 
   get #fields(): readonly SourceField[] {
-    return this.#metadata?.fields ?? [];
+    return this.#metadata?.fields.length ? this.#metadata.fields : this.#sampled;
+  }
+
+  async #knowFields(): Promise<void> {
+    if (this.#fields.length) return;
+    this.#sampling ??= this.#sampleFields().finally(() => {
+      this.#sampling = null;
+    });
+    await this.#sampling;
+  }
+
+  /** The rows can be readable all the same, so a failure only counts for a search. */
+  async #sampleFields(): Promise<void> {
+    this.#unsampled = null;
+    try {
+      this.#sampled = await sampleFields(this.#source, this.#signal);
+    } catch (error) {
+      this.#unsampled = error;
+    }
+  }
+
+  #searchedBy(text: string): FilterExpr | null {
+    const condition = searchFilter(text, fieldsOnServer(this.#fields));
+    if (condition && !this.#fields.length) throw this.#unsampled ?? new Error("This Layer has no fields to search");
+    return condition;
   }
 
   /** A Layer can be read without its description, for example when only its rows are public. */
@@ -214,7 +242,7 @@ export class LayerFeed {
   #toRowScope({ filter: expr, geometries, searchText, visibleArea }: FeedScope): RowScope {
     try {
       this.#refuseTwoAreas(geometries.length, null);
-      const search = searchedBy(searchText, this.#fields);
+      const search = this.#searchedBy(searchText);
       return { filter: allOf([expr, search]), intersects: geometries[0] ?? null, visibleArea };
     } catch (error) {
       this.#loader.cancel();
@@ -239,7 +267,7 @@ export class LayerFeed {
     const { kind, field, valueField, stat, where, extent, spatialFilters = [], searchText = "" } = request;
     const signal = request.signal ? AbortSignal.any([request.signal, this.#signal]) : this.#signal;
     this.#refuseTwoAreas(spatialFilters.length, extent);
-    const expr = allOf([request.filter, searchedBy(searchText, this.#fields)]);
+    const expr = allOf([request.filter, this.#searchedBy(searchText)]);
     const isNarrowed = Boolean(expr || extent || spatialFilters.length);
     const askWhole = (question: Question) => this.#summarizeUnfiltered(aggregate, question);
     const askScope = (question: Question) =>

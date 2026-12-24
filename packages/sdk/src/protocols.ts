@@ -180,12 +180,13 @@ export function toGsGeom(g: Geometry, id: string): [string, Record<string, unkno
 
 export function mapFieldType(raw?: string): SourceField["type"] {
   if (raw) {
-    if (/^(number|boolean|date|string)$/.test(raw)) return raw as SourceField["type"];
+    if (/^(number|boolean|date|guid|string)$/.test(raw)) return raw as SourceField["type"];
     if (raw.startsWith("esriFieldType")) {
       const s = raw.slice(13);
-      if (/^(OID|(Small)?Integer|Single|Double)$/.test(s)) return "number";
-      if (/^(String|GUID|GlobalID)$/.test(s)) return "string";
-      if (s === "Date") return "date";
+      if (/^(OID|(Small|Big)?Integer|Single|Double)$/.test(s)) return "number";
+      if (s === "String") return "string";
+      if (/^(GUID|GlobalID)$/.test(s)) return "guid";
+      if (/^(Date|DateOnly|TimestampOffset)$/.test(s)) return "date";
     }
   }
   return "unknown";

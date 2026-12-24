@@ -34,10 +34,15 @@ export interface AlertMessage {
   readonly acknowledgedAt?: string;
 }
 
-export interface ViewportState {
-  readonly bbox: BBox;
+export interface MapView {
   readonly zoom: number;
   readonly center: readonly [number, number];
+  readonly pitch?: number;
+  readonly bearing?: number;
+}
+
+export interface ViewportState extends MapView {
+  readonly bbox: BBox;
 }
 
 export interface CameraState {

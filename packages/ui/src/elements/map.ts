@@ -37,7 +37,7 @@ import {
   partialText,
 } from "../format.js";
 import { parseDeclarativeActionString } from "../interactions.js";
-import type { CameraState, ExplorationSnapshot, LayerEntry } from "../types.js";
+import type { CameraState, ExplorationSnapshot, LayerEntry, MapView } from "../types.js";
 import { HONUA_COUPLING_ATTRIBUTES, HonuaBaseElement, themeBasemap } from "./base.js";
 
 export type MapLibreLike = MountedMap["map"] & {
@@ -58,6 +58,11 @@ export type MapEventPayload = {
   readonly sourceId?: string;
   preventDefault?(): void;
 };
+
+const CLOSEST_ZOOM = 22;
+/** The zoom with which `bboxFromCenterZoom` gives a box of this height. */
+const zoomOfDrawnBox = ([, south, , north]: BBox): number =>
+  Math.min(CLOSEST_ZOOM, Math.max(0, Math.log2(180 / (north - south))));
 
 type GlSlice = "camera" | "filters" | "visualization" | "selection" | "extent" | "basemap" | "swipe";
 
@@ -552,7 +557,7 @@ export class HonuaMapElement extends HonuaBaseElement {
     if (bbox) {
       this.#svgBox = bbox;
       this.#svgZ = 1;
-      if (this.canPublish("extent")) this.cx?.setExtent(bbox, this.actorId);
+      this.#publishDrawnArea(bbox);
     }
   }
 
@@ -983,17 +988,8 @@ export class HonuaMapElement extends HonuaBaseElement {
     if (!this.ls) return;
     this.#rSvg(this.ls);
     const b = this.#sBox(this.ls);
-    if (this.canPublish("extent")) this.cx?.setExtent(b, this.actorId);
-    if (this.hasExplicitPublish("camera")) {
-      this.cx?.setCamera(
-        {
-          center: [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2],
-          zoom: (this.gn("zoom") ?? 10) + Math.log2(this.#svgZ),
-          duration: 0,
-        },
-        this.ao,
-      );
-    }
+    const view = this.#publishDrawnArea(b);
+    if (this.hasExplicitPublish("camera")) this.cx?.setCamera({ ...view, duration: 0 }, this.ao);
   }
 
   #fitD(): void {
@@ -1003,7 +999,14 @@ export class HonuaMapElement extends HonuaBaseElement {
     this.#svgBox = null;
     this.#svgZ = 1;
     this.#rSvg(snap);
-    if (this.canPublish("extent")) this.cx?.setExtent(this.#sBox(snap), this.actorId);
+    this.#publishDrawnArea(this.#sBox(snap));
+  }
+
+  #publishDrawnArea(box: BBox): MapView {
+    const zoom = zoomOfDrawnBox(box);
+    const view: MapView = { center: [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2], zoom };
+    if (this.canPublish("extent")) this.cx?.setExtent(box, this.actorId, view);
+    return view;
   }
 }
 

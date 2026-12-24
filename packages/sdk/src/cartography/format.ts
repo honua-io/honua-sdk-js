@@ -1,5 +1,8 @@
 import { cellValue } from "../cell-value.js";
+import { evaluateFilter } from "../filter.js";
+import { inferFields } from "../infer-fields.js";
 import { escapeHtml } from "../redaction.js";
+import { searchFilter } from "../text-search.js";
 import type { QueryFeature, SourceField } from "../types.js";
 
 const ACRONYMS = new Set(["id", "crs", "utc", "gps", "ais", "pct"]);
@@ -89,21 +92,6 @@ export function parseCsvList(attr: string | null): string[] {
     : [];
 }
 
-export function inferFields(features: readonly QueryFeature[]): SourceField[] {
-  const fieldsByName = new Map<string, SourceField["type"]>();
-  for (const feature of features.slice(0, 64)) {
-    for (const [key, value] of Object.entries(feature.properties ?? {})) {
-      if (fieldsByName.has(key) || value === null || value === undefined) continue;
-      const valueType = typeof value;
-      fieldsByName.set(
-        key,
-        valueType === "number" || valueType === "boolean" || valueType === "string" ? valueType : "json",
-      );
-    }
-  }
-  return [...fieldsByName.entries()].map(([name, type]) => ({ name, type }));
-}
-
 function csvCell(value: unknown): string {
   const cell = cellValue(value) ?? "";
   const text = typeof cell === "object" ? JSON.stringify(cell) : String(cell);
@@ -120,20 +108,14 @@ export function exportFeaturesCsv(features: readonly QueryFeature[], columns: re
   ].join("\n");
 }
 
+/** The rows that a text typed by a user finds, which are the rows that a server finds with `searchFilter`. */
 export function filterFeaturesBySearch<F extends QueryFeature>(
   features: readonly F[],
   searchText: string,
-  getFeatureId: (feature: F) => string,
-): F[] {
-  const query = searchText.trim().toLowerCase();
-  if (!query) return [...features];
-  return features.filter(
-    (feature) =>
-      getFeatureId(feature).toLowerCase().includes(query) ||
-      Object.values(feature.properties ?? {}).some(
-        (value) => value != null && String(value).toLowerCase().includes(query),
-      ),
-  );
+  fields: readonly SourceField[] = inferFields(features),
+): readonly F[] {
+  const condition = searchFilter(searchText, fields);
+  return condition ? features.filter((feature) => evaluateFilter(feature, condition)) : features;
 }
 
 export type Statistic = "count" | "sum" | "avg" | "min" | "max";

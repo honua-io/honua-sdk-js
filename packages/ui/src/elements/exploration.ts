@@ -15,7 +15,7 @@ import { type ExplorationContext, createExplorationContext, getFeatureId } from 
 import { ICONS, btnHtml, renderPartialPill } from "../format.js";
 import { paintHtml } from "../paint.js";
 import { ensureHonuaTheme } from "../theme.js";
-import type { ExplorationSnapshot, InteractionRule, RegisteredSourceInput } from "../types.js";
+import type { CameraState, ExplorationSnapshot, InteractionRule, RegisteredSourceInput } from "../types.js";
 import { BaseHTMLElement } from "./base.js";
 import { parseBasemapPresets } from "./basemap-switcher.js";
 
@@ -202,14 +202,11 @@ export class HonuaExplorationElement extends BaseHTMLElement {
     const params = new URLSearchParams();
     if (snap.hasChosenBasemap) params.set("basemap", snap.basemap);
     if (snap.searchText) params.set("search", snap.searchText);
-    const ctr = snap.camera?.center ?? snap.viewport?.center;
-    const z = snap.camera?.zoom ?? snap.viewport?.zoom;
-    if (ctr && z !== undefined) {
-      const parts = [ctr[0].toFixed(4), ctr[1].toFixed(4), z.toFixed(2)];
-      if (snap.camera?.pitch || snap.camera?.bearing) {
-        parts.push((snap.camera.pitch ?? 0).toFixed(0));
-        if (snap.camera.bearing) parts.push(snap.camera.bearing.toFixed(0));
-      }
+    const { center, zoom, pitch = 0, bearing = 0 }: CameraState = snap.viewport ?? snap.camera ?? {};
+    if (center && zoom !== undefined) {
+      const parts = [center[0].toFixed(4), center[1].toFixed(4), zoom.toFixed(2)];
+      const angles = [pitch, bearing].map(Math.round);
+      if (angles.some(Boolean)) parts.push(...angles.map((angle) => `${angle}`));
       params.set("cam", parts.join(","));
     }
     const flt = Object.values(snap.filterClauses)

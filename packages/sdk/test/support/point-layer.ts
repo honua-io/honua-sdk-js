@@ -18,6 +18,9 @@ const NAMES = ["Harbor", "Mill", "Orchard"];
 /** Rows without a condition, some with an empty text, and one condition with the name that the widgets give them. */
 const CONDITIONS = ["good", null, "", "Unknown", "good"];
 
+/** The only row with a remark, after the first rows that anyone reads. */
+const REMARKED_ROW = 200;
+
 const rowAt = (index: number): Row => ({
   attributes: {
     OBJECTID: index + 1,
@@ -28,23 +31,58 @@ const rowAt = (index: number): Row => ({
     surveyed: index % 3 === 0,
     condition: CONDITIONS[index % CONDITIONS.length],
     observed: Date.UTC(2026, 0, 1 + (index % 30)),
+    remark: index === REMARKED_ROW ? "Repaired" : null,
+    opened: `2026-02-${String((index % 28) + 1).padStart(2, "0")}`,
   },
   geometry: { x: -150 + (index % COLUMNS), y: -40 + Math.floor(index / COLUMNS) * 0.4 },
 });
 
 const LITERAL = `(?:'[^']*'|-?[\\d.]+|TRUE|FALSE|NULL)`;
-const COMPARISON = new RegExp(`"?(\\w+)"? (=|<=|>=|LIKE|IS|IN) (\\((?:${LITERAL}(?:, ?)?)+\\)|${LITERAL})`, "g");
+const COMPARISON = new RegExp(
+  `"?(\\w+)"? (=|<=|>=|<|>|LIKE|IS NOT|IS|IN) (\\((?:${LITERAL}(?:, ?)?)+\\)|${LITERAL})`,
+  "g",
+);
 const RANGE = new RegExp(`("?\\w+"?) BETWEEN (${LITERAL}) AND (${LITERAL})`, "g");
+const FOLDED_LIKE = /LOWER\("(\w+)"\) LIKE LOWER\('%((?:[^']|'')*)%'\)/g;
+const FOLDED_POSITION = /POSITION\(LOWER\('((?:[^']|'')*)'\) IN LOWER\("(\w+)"\)\) > 0/g;
+const DAY = /^\d{4}-\d\d-\d\d$/;
+/** What a database answers when a text function or a comparison gets a column of another type. */
+const REFUSED = { error: { code: 500, message: "Internal Server Error", details: ["Query execution failed"] } };
+class RefusedByDatabase extends Error {}
 const WORDS: Readonly<Record<string, boolean | null>> = { TRUE: true, FALSE: false, NULL: null };
 function readLiteral(text: string) {
   if (text in WORDS) return WORDS[text];
   return text.startsWith("'") ? text.slice(1, -1) : Number(text);
 }
 
+function requireText(field: string, value: unknown): string {
+  if (value !== null && (typeof value !== "string" || DAY.test(value))) throw new RefusedByDatabase(field);
+  return value ?? "";
+}
+
+function compare(value: string | number, operator: string, wanted: string | number): boolean {
+  if (DAY.test(String(value)) && !DAY.test(String(wanted))) throw new RefusedByDatabase(String(wanted));
+  const bound = typeof value === "number" && typeof wanted === "string" ? Date.parse(wanted) : wanted;
+  switch (operator) {
+    case "<":
+      return value < bound;
+    case ">":
+      return value > bound;
+    case "<=":
+      return value <= bound;
+    default:
+      return value >= bound;
+  }
+}
+
 /** The `AND` and `OR` combinations of comparisons that these tests send. */
 function matches(where: string, attributes: Attributes): boolean {
   if (where === "1=1") return true;
+  const contains = (field: string, text: string) =>
+    String(requireText(field, attributes[field]).toLowerCase().includes(text.replaceAll("''", "'").toLowerCase()));
   const outcome = where
+    .replace(FOLDED_LIKE, (_match, field, text) => contains(field, text))
+    .replace(FOLDED_POSITION, (_match, text, field) => contains(field, text))
     .replace(RANGE, "($1 >= $2 AND $1 <= $3)")
     .replace(COMPARISON, (_match, ...comparison: string[]) => {
       const [field, operator, literal] = comparison;
@@ -53,9 +91,10 @@ function matches(where: string, attributes: Attributes): boolean {
         return String((literal.match(new RegExp(LITERAL, "g")) ?? []).some((one) => value === readLiteral(one)));
       }
       const wanted = readLiteral(literal) as string;
-      if (operator === "LIKE") return String(String(value).includes(String(wanted).replaceAll("%", "")));
+      if (operator === "IS NOT") return String(value !== wanted);
+      if (operator === "LIKE") return String(requireText(field, value).includes(String(wanted).replaceAll("%", "")));
       if (operator === "=" || operator === "IS") return String(value === wanted);
-      return String(operator === "<=" ? value <= wanted : value >= wanted);
+      return String(compare(value, operator, wanted));
     });
   let reduced = outcome;
   for (let previous = ""; previous !== reduced; ) {
@@ -69,13 +108,17 @@ function matches(where: string, attributes: Attributes): boolean {
   return reduced === "true";
 }
 
-function summarize(rows: readonly Row[], { statisticType, onStatisticField }: Statistic): number | null {
+function summarize(rows: readonly Row[], { statisticType, onStatisticField }: Statistic): string | number | null {
   if (statisticType === "count" && onStatisticField === "*") return rows.length;
-  const values = rows
-    .map(({ attributes }) => attributes[onStatisticField])
-    .flatMap((v) => (v === null ? [] : Number(v)));
-  if (statisticType === "count") return values.length;
-  if (!values.length) return null;
+  const filled = rows.map(({ attributes }) => attributes[onStatisticField]).filter((value) => value !== null);
+  if (statisticType === "count") return filled.length;
+  if (!filled.length) return null;
+  if (DAY.test(String(filled[0])))
+    return filled
+      .map(String)
+      .sort()
+      .at(statisticType === "min" ? 0 : -1)!;
+  const values = filled.map(Number);
   const sum = values.reduce((total, value) => total + value, 0);
   if (statisticType === "sum") return sum;
   if (statisticType === "avg") return sum / values.length;
@@ -108,6 +151,8 @@ function describeLayer(rows: readonly Row[]) {
     { name: "surveyed", type: "esriFieldTypeBoolean" },
     { name: "condition", type: "esriFieldTypeString" },
     { name: "observed", type: "esriFieldTypeDate" },
+    { name: "remark", type: "esriFieldTypeString" },
+    { name: "opened", type: "esriFieldTypeDateOnly" },
   ];
   return { name: "Places", objectIdField: "OBJECTID", capabilities: "Query", extent, fields };
 }
@@ -154,14 +199,22 @@ export function pointLayer(rowCount: number, same: Attributes = {}): PointLayer 
     geometry,
   }));
   const requests: URL[] = [];
-  const answer = (address: string | URL): unknown => {
-    const url = new URL(address);
-    requests.push(url);
-    if (!url.pathname.endsWith("/query")) return describeLayer(rows);
+  const answerQuery = (url: URL): unknown => {
     const selected = selectRows(rows, url.searchParams);
     if (url.searchParams.get("returnCountOnly") === "true") return { count: selected.length };
     const summarizes = url.searchParams.has("outStatistics");
     return summarizes ? summarizeGroups(selected, url.searchParams) : readPage(selected, url.searchParams);
+  };
+  const answer = (address: string | URL): unknown => {
+    const url = new URL(address);
+    requests.push(url);
+    if (!url.pathname.endsWith("/query")) return describeLayer(rows);
+    try {
+      return answerQuery(url);
+    } catch (error) {
+      if (error instanceof RefusedByDatabase) return REFUSED;
+      throw error;
+    }
   };
   return { rows, requests, answer, select: (test) => rows.filter(({ attributes }) => test(attributes)) };
 }

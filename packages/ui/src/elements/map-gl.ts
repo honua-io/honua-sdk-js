@@ -5,8 +5,7 @@ import {
   resolveMutedBasemapPalette,
 } from "@honua/sdk/cartography";
 import { computeFeaturesBBox } from "@honua/sdk/geometry";
-import type { BBox } from "geojson";
-import type { CameraState, ExplorationSnapshot } from "../types.js";
+import type { CameraState, ExplorationSnapshot, MapView } from "../types.js";
 import { MapGlLayerManager } from "./map-gl-layers.js";
 import type { CustomLayerFn, MapEventPayload, MapGlHost, MapLibreLike } from "./map.js";
 
@@ -124,7 +123,9 @@ export class MapGlController {
       host.startExtCam = false;
       if (instant) host.extCam = false;
     }
-    if (!instant) {
+    // A flight ends with an event of its own, and an instant move already sent it.
+    if (instant) this.#scheduleExtent();
+    else {
       const finish = () => {
         this.#extCameraTimer = null;
         host.extCam = false;
@@ -238,7 +239,7 @@ export class MapGlController {
     const bounds = host.ml.getBounds?.();
     const [southWest, northEast] = [bounds?.getSouthWest?.(), bounds?.getNorthEast?.()];
     if (southWest && northEast) {
-      host.cx.setExtent([southWest.lng, southWest.lat, northEast.lng, northEast.lat] as BBox, host.actorId);
+      host.cx.setExtent([southWest.lng, southWest.lat, northEast.lng, northEast.lat], host.actorId, this.#view());
     }
   }
 
@@ -250,15 +251,25 @@ export class MapGlController {
     }, 110);
   }
 
+  #view(): MapView | null {
+    const map = this.#host.ml;
+    const [center, zoom] = [map?.getCenter?.(), map?.getZoom?.()];
+    if (!center || zoom === undefined) return null;
+    return {
+      center: [center.lng, center.lat],
+      zoom,
+      pitch: map?.getPitch?.() ?? 0,
+      bearing: map?.getBearing?.() ?? 0,
+    };
+  }
+
   publishCamera(): void {
     const host = this.#host;
     const map = host.ml;
     if (!map || !host.cx || !host.hasExplicitPublish("camera") || host.extCam) return;
-    const [center, zoom] = [map.getCenter?.(), map.getZoom?.()];
-    if (!center || zoom === undefined) return;
-    const coords: [number, number] = [center.lng, center.lat];
-    const cam = { center: coords, zoom, pitch: map.getPitch?.() ?? 0, bearing: map.getBearing?.() ?? 0, duration: 0 };
-    host.cx.setCamera(cam, host.ao);
+    const view = this.#view();
+    if (!view) return;
+    host.cx.setCamera({ ...view, duration: 0 }, host.ao);
     const seq = host.cx.getSnapshot().camera?.seq;
     if (seq !== undefined) host.lCs = seq;
   }

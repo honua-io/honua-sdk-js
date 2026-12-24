@@ -107,6 +107,20 @@ const COMPILED: readonly CompiledText[] = [
     odata: "zone ne null",
   },
   {
+    name: "containsText",
+    expr: filter.containsText("zone", "r-1"),
+    sql: `LOWER("zone") LIKE LOWER('%r-1%')`,
+    cql2: "CASEI(zone) LIKE CASEI('%r-1%')",
+    odata: "contains(tolower(zone),tolower('r-1'))",
+  },
+  {
+    name: "the signs of LIKE",
+    expr: filter.containsText("zone", "50%_\\'"),
+    sql: `POSITION(LOWER('50%_\\''') IN LOWER("zone")) > 0`,
+    cql2: "CASEI(zone) LIKE CASEI('%50\\%\\_\\\\''%')",
+    odata: "contains(tolower(zone),tolower('50%_\\'''))",
+  },
+  {
     name: "quotes in a value",
     expr: filter.eq("owner", "O'Brien's ''"),
     sql: `"owner" = 'O''Brien''s '''''`,
@@ -265,6 +279,8 @@ it.each([
   ["in a list with a missing value", filter.in("note", ["note 1", null])],
   ["not in an empty list", filter.not(filter.in("note", []))],
   ["not like", filter.not(filter.like("note", "note 1%"))],
+  ["containsText", filter.containsText("note", "NOTE 1")],
+  ["not containsText", filter.not(filter.containsText("note", "NOTE 1"))],
   ["not between", filter.not(filter.between("note", "note 1", "note 3"))],
   ["not greater", filter.not(filter.gt("note", "note 3"))],
   ["not greater than a missing value", filter.not({ op: "gt", field: "note", value: null })],
@@ -322,4 +338,20 @@ it("tells upper from lower case in LIKE and not in ILIKE", async () => {
   expect(await matching({ where: "name LIKE 'r%'" })).toEqual(["road"]);
   expect(await matching({ where: "name NOT LIKE 'R%'" })).toEqual(["road"]);
   expect(await matching({ where: "name ILIKE 'r%'" })).toEqual(names);
+});
+
+it.each([
+  ["moments >= '2026-01-05' AND moments < '2026-01-06'", [2]],
+  ["moments = '2026-01-05T12:00:00Z'", [2]],
+  ["moments <> '2026-01-05T14:00:00+02:00'", [1, 3]],
+])("compares moments in milliseconds with the days and instants in %s", async (where, ids) => {
+  await using client = createHonua();
+  const moments = [Date.UTC(2026, 0, 4), Date.UTC(2026, 0, 5, 12), Date.UTC(2026, 0, 6)];
+  const features = moments.map((moment, index) => ({
+    type: "Feature" as const,
+    geometry: null,
+    properties: { id: index + 1, moments: moment },
+  }));
+  const { features: selected } = await (await client.open({ features })).query({ where });
+  expect(selected.map(({ properties }) => properties.id)).toEqual(ids);
 });
