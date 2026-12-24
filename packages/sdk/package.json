@@ -106,13 +106,14 @@
     "bin",
     "skills",
     "llms.txt",
-    "README.md"
+    "README.md",
+    "LICENSE"
   ],
   "scripts": {
     "build": "tsc -b",
     "typecheck": "tsc --noEmit",
-    "prepack": "node ../../scripts/shared-package-files.mjs add skills llms.txt",
-    "postpack": "node ../../scripts/shared-package-files.mjs remove skills llms.txt"
+    "prepack": "node ../../scripts/shared-package-files.mjs add LICENSE skills llms.txt",
+    "postpack": "node ../../scripts/shared-package-files.mjs remove LICENSE skills llms.txt"
   },
   "dependencies": {
     "@bufbuild/protobuf": "^2.17.0",

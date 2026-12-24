@@ -2,6 +2,7 @@ import type { BBox, Geometry } from "geojson";
 import { boxesAround, flatBBox } from "../bbox-geometry.js";
 import { HonuaCapabilityNotSupportedError, HonuaValidationError } from "../errors.js";
 import { COMPARISON_SIGNS } from "../filter.js";
+import { isLonLat } from "../query/degrees.js";
 import type { FilterExpr, FilterValue } from "../types.js";
 
 export type DuckDbSourceFormat = "parquet" | "geoparquet" | "csv" | "geojson" | "json";
@@ -13,6 +14,11 @@ export interface DuckDbGeometryConfig {
   readonly latField?: string;
   readonly geometryColumn?: string;
   readonly searchFields?: readonly string[];
+  /**
+   * The coordinate system of the rows, such as "EPSG:32604". Without it they are taken for longitude and latitude, where
+   * an extent goes on at the other side of 180°.
+   */
+  readonly crs?: string | number;
 }
 export interface DuckDbWhereInput {
   readonly filter?: FilterExpr | null;
@@ -174,7 +180,7 @@ function compileExtentPredicate(extent: BBox, geomConfig?: DuckDbGeometryConfig,
   if (!flatBBox(extent).every((side) => Number.isFinite(side))) {
     throw new HonuaValidationError("Extent bbox coordinates must be finite numbers");
   }
-  const { geometryColumn, lngField, latField } = geomConfig ?? {};
+  const { geometryColumn, lngField, latField, crs } = geomConfig ?? {};
   const compileBox = ([minX, minY, maxX, maxY]: readonly number[]): string => {
     if (geometryColumn) {
       return `ST_Intersects_Extent(${quoteIdent(geometryColumn)}, ST_MakeEnvelope(${minX}, ${minY}, ${maxX}, ${maxY}))`;
@@ -186,7 +192,8 @@ function compileExtentPredicate(extent: BBox, geomConfig?: DuckDbGeometryConfig,
     const [lng, lat] = [quoteIdent(lngField), quoteIdent(latField)];
     return `(${lng} >= ${minX} AND ${lng} <= ${maxX} AND ${lat} >= ${minY} AND ${lat} <= ${maxY})`;
   };
-  const boxes = boxesAround(extent).map(compileBox);
+  const isInDegrees = crs === undefined || isLonLat(crs);
+  const boxes = (isInDegrees ? boxesAround(extent) : [flatBBox(extent)]).map(compileBox);
   return boxes.length > 1 ? `(${boxes.join(" OR ")})` : boxes[0];
 }
 

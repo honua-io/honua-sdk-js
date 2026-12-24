@@ -2368,5 +2368,85 @@
       "file": "packages/sdk/test/zarr-store.test.ts",
       "name": "a chunk that the store leaves out is an error once the sign-in has ended"
     }
+  },
+  {
+    "name": "The SDK is published without its license",
+    "file": "packages/sdk/package.json",
+    "search": "\"README.md\",\n    \"LICENSE\"",
+    "replacement": "\"README.md\"",
+    "test": {
+      "file": "packages/sdk/test/release-tooling.test.ts",
+      "name": "ships the license with every package"
+    }
+  },
+  {
+    "name": "The UI package is published without its license",
+    "file": "packages/ui/package.json",
+    "search": "\"llms.txt\",\n    \"LICENSE\"",
+    "replacement": "\"llms.txt\"",
+    "test": {
+      "file": "packages/sdk/test/release-tooling.test.ts",
+      "name": "ships the license with every package"
+    }
+  },
+  {
+    "name": "A tarball without a license passes",
+    "file": "scripts/lib/release-packages.mjs",
+    "search": "if (!files.some(({ path }) => path === LICENSE))",
+    "replacement": "if (!files.length)",
+    "test": {
+      "file": "packages/sdk/test/release-tooling.test.ts",
+      "name": "refuses a package or a tarball without its license"
+    }
+  },
+  {
+    "name": "The checks before a push leave out the public API",
+    "file": "package.json",
+    "search": "node scripts/check-api.mjs && ",
+    "replacement": "",
+    "test": {
+      "file": "packages/sdk/test/release-tooling.test.ts",
+      "name": "checks the public API with everything else before a push"
+    }
+  },
+  {
+    "name": "The map worker is not found on a development server",
+    "file": "packages/sdk/src/map-worker.ts",
+    "search": "modules !== path ?",
+    "replacement": "modules === path ?",
+    "test": {
+      "file": "packages/sdk/test/map-worker.test.ts",
+      "name": "finds the worker of a development server where the map library is installed: http://localhost:5173/node_modules/@honua/sdk/dist/maplibre-gl/dist/maplibre-gl-worker.mjs"
+    }
+  },
+  {
+    "name": "A cancelled OGC query waits for what the server supports",
+    "file": "packages/sdk/src/ogc-items.ts",
+    "search": "untilCancelled(server.supports(option), signal)",
+    "replacement": "server.supports(option)",
+    "test": {
+      "file": "packages/sdk/test/ogc-standard-server.test.ts",
+      "name": "stops at once when a query is cancelled that waits for what the server supports, and leaves the others"
+    }
+  },
+  {
+    "name": "WKT in a local table gives rows without shapes",
+    "file": "packages/sdk/src/duckdb/index.ts",
+    "search": " || (typeof stored === \"string\" && stored.trim() !== \"\")",
+    "replacement": "",
+    "test": {
+      "file": "packages/sdk/test/duckdb-virtual-table.test.ts",
+      "name": "refuses a page whose geometry column holds WKT"
+    }
+  },
+  {
+    "name": "An extent in a local system is taken for degrees",
+    "file": "packages/sdk/src/duckdb/sql.ts",
+    "search": "crs === undefined || isLonLat(crs)",
+    "replacement": "true || crs",
+    "test": {
+      "file": "packages/sdk/test/duckdb-virtual-table.test.ts",
+      "name": "looks for a small extent only where it is, in a system that is not in degrees"
+    }
   }
 ]

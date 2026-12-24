@@ -1,7 +1,7 @@
 import { HonuaCapabilityNotSupportedError, createHonua, filter } from "@honua/sdk";
 import { queryAll } from "@honua/sdk/query";
 import type { Polygon } from "geojson";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { COLLECTION, FILTER_CLASSES, ROADS, strictOgcServer } from "./support/ogc-server.js";
 
 const IDS = ROADS.map(({ id }) => id);
@@ -180,4 +180,33 @@ it("orders the rows and starts at an offset where the server can", async () => {
   const { receipt } = await source.query({ orderBy, offset: 1, limit: 1, fields: ["name"] });
   expect(decodeURIComponent(itemRequests()[0].search)).toBe("?limit=1&offset=1&sortby=-lanes,name&properties=name");
   expect(receipt.pushdown).toEqual(["limit", "offset", "orderBy", "fields"]);
+});
+
+it("stops at once when a query is cancelled that waits for what the server supports, and leaves the others", async () => {
+  const server = strictOgcServer({ classes: FILTER_CLASSES, extensions: ["filter", "filter-lang"] });
+  let answer = () => {};
+  const answered = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  const isAsked = vi.fn();
+  const client = createHonua({
+    retries: 0,
+    fetch: async (input, init) => {
+      if (!String(input).includes("/conformance")) return server.fetch(input, init);
+      isAsked();
+      await answered;
+      return server.fetch(input, init);
+    },
+  });
+  const source = await client.open(COLLECTION);
+  const cancelled = new AbortController();
+  const query = { filter: filter.eq("name", "Beretania") };
+  const stopped = source.query(query, { signal: cancelled.signal }).catch((error: Error) => error.name);
+  const kept = source.query(query);
+  await vi.waitFor(() => expect(isAsked).toHaveBeenCalled());
+  cancelled.abort();
+  const turns = new Promise((resolve) => setTimeout(resolve, 0, "still waits"));
+  expect(await Promise.race([stopped, turns])).toBe("HonuaAbortError");
+  answer();
+  expect((await kept).features).not.toHaveLength(0);
 });

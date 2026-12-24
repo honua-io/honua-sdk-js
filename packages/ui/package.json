@@ -30,13 +30,14 @@
   },
   "files": [
     "dist",
-    "llms.txt"
+    "llms.txt",
+    "LICENSE"
   ],
   "scripts": {
     "build": "tsc -b",
     "typecheck": "tsc --noEmit",
-    "prepack": "node ../../scripts/shared-package-files.mjs add llms.txt",
-    "postpack": "node ../../scripts/shared-package-files.mjs remove llms.txt"
+    "prepack": "node ../../scripts/shared-package-files.mjs add LICENSE llms.txt",
+    "postpack": "node ../../scripts/shared-package-files.mjs remove LICENSE llms.txt"
   },
   "dependencies": {
     "@honua/sdk": "1.0.0-alpha.0"

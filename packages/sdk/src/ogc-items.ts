@@ -3,6 +3,7 @@ import { HonuaCapabilityNotSupportedError } from "./errors.js";
 import { operationUrl } from "./http.js";
 import { type OgcExtension, SPATIAL_FUNCTIONS } from "./ogc-extensions.js";
 import { type QueryContext, buildWhereClause } from "./protocols.js";
+import { untilCancelled } from "./server-description.js";
 import type { HonuaQuery } from "./types.js";
 import { toWkt } from "./wkt.js";
 
@@ -21,8 +22,13 @@ function conditions(query: HonuaQuery, geometryProperty = "geometry"): Partial<R
 
 const instant = (value: string | Date): string => (value instanceof Date ? value.toISOString() : value);
 
+interface ItemsContext extends QueryContext {
+  readonly signal?: AbortSignal;
+}
+
 /** Address one page of items with the core parameters, and with an extension only where the server has it. */
-export async function buildItemsRequest(query: HonuaQuery, ctx: QueryContext) {
+export async function buildItemsRequest(query: HonuaQuery, ctx: ItemsContext) {
+  const { signal } = ctx;
   const url = operationUrl(ctx.base, "items");
   const pushdown: string[] = [];
   const set = (option: string, value: unknown, parameter = option) => {
@@ -30,7 +36,9 @@ export async function buildItemsRequest(query: HonuaQuery, ctx: QueryContext) {
     url.searchParams.set(parameter, String(value));
     pushdown.push(option);
   };
-  const { supports } = await ctx.extensions();
+  // Other queries share these answers, so a cancelled query leaves them and does not stop them.
+  const server = await untilCancelled(ctx.extensions(), signal);
+  const supports = (option: OgcExtension) => untilCancelled(server.supports(option), signal);
   const requireSupport = async (option: OgcExtension) => {
     if (!(await supports(option))) throw new HonuaCapabilityNotSupportedError(option, ctx.protocol, ctx.id);
   };

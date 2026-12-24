@@ -1,11 +1,11 @@
 import { execFileSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Browser, chromium } from "@playwright/test";
 import { build } from "esbuild";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { bundlePage } from "../../../../scripts/lib/page-bundle.mjs";
+import { bundlePage, serveForDevelopment } from "../../../../scripts/lib/page-bundle.mjs";
 import { prepareConsumer } from "../../../../scripts/prepare-consumer.mjs";
 import { type FileServer, startFileServer } from "./file-server.js";
 import { FIXTURES, PLACES } from "./places.js";
@@ -70,25 +70,30 @@ afterAll(async () => {
   rmSync(directory, { recursive: true, force: true });
 });
 
-async function readFile(application: string, name: string) {
+async function readFile(address: string, name: string) {
   const page = await browser.newPage();
   try {
-    await page.goto(`${server.origin}/pages/${application}/index.html`);
+    await page.goto(address);
     await page.waitForFunction(() => "readFile" in globalThis);
-    return await page.evaluate(([folder, file]) => readFile(folder, file), [`${server.origin}/files`, name] as const);
+    return await page.evaluate(([folder, file]) => readFile(folder, file), [
+      new URL("/files", address).href,
+      name,
+    ] as const);
   } finally {
     await page.close();
   }
 }
 
 describe.each(bundlers)("an application bundled with %s", (bundler) => {
+  const addressOf = (application: string) => `${server.origin}/pages/${bundler}/${application}/index.html`;
+
   it.each([
     ["places-wkb.parquet", PLACES.length],
     ["places.fgb", 3],
     ["places.pmtiles", 3],
     ["quarters.tif", [255, 255, 255, 255]],
   ])("shows %s with the installed libraries", async (name, content) => {
-    expect(await readFile(`${bundler}/with`, name)).toEqual(content);
+    expect(await readFile(addressOf("with"), name)).toEqual(content);
   });
 
   it.each([
@@ -97,6 +102,18 @@ describe.each(bundlers)("an application bundled with %s", (bundler) => {
     ["places.pmtiles", "pmtiles"],
     ["quarters.tif", "geotiff"],
   ])("names the library to install for %s", async (name, library) => {
-    expect(await readFile(`${bundler}/without`, name)).toContain(`npm install ${library}`);
+    expect(await readFile(addressOf("without"), name)).toContain(`npm install ${library}`);
   });
+});
+
+it("draws a map on a development server, which has the worker of the map library at another address", async () => {
+  const root = join(directory, "with");
+  writeFileSync(join(root, "index.html"), pageHtml("page.ts").replace(/.*page\.css.*\n/, ""));
+  cpSync(FIXTURES, join(root, "files"), { recursive: true });
+  const development = await serveForDevelopment(root);
+  try {
+    expect(await readFile(`${development.origin}/index.html`, "places.pmtiles")).toEqual(3);
+  } finally {
+    await development.close();
+  }
 });

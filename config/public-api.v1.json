@@ -364,7 +364,7 @@
     "DuckDbAggregationResult": "f8a90c56b3685dd6a6c8a52011153c4d6c739d160ff6eeefa1347b204d6df766",
     "DuckDbConnectionLike": "ce14a26c8f06d69dd9ae6fc0989e4deb1bd3c2ae2d3d9a4418598fc6af951481",
     "DuckDbFieldLike": "358f23723d2ad06e827160da1dc0cc79f0b1ed1c083fdb2bbaa92e692fc88d57",
-    "DuckDbGeometryConfig": "807cd176486d2be78f48f51da16107080cf033d2c896999f4153b1dc0e76c322",
+    "DuckDbGeometryConfig": "a7660b37b4beec4bde54e7658f49d9163f35dd5a4029a4a1059e737c63222ddf",
     "DuckDbHistogramBin": "f278ac06543e09b4a96fe867daa984a7362b62291905e099d41494dbb62ac7b3",
     "DuckDbMetricStat": "43b6bc0214cf44c8bb8fc01c039f88ddf98bcdbb4f17258d8c61e9310cdc228b",
     "DuckDbPageRequest": "adfc727b76a501170e2132cc2cfadaaf1b3099551c954b73fc3ab3ba773c499a",

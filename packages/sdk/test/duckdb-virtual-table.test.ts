@@ -513,3 +513,20 @@ it("keeps the empty bins of a histogram", async () => {
     { min: 40, max: 50, count: 0 },
   ]);
 });
+
+it("refuses a page whose geometry column holds WKT", async () => {
+  const { connection } = createMockConnection(() => asArrowTable([{ count: 1, geom: "POINT (-156.5 20.8)" }]));
+  const provider = createDuckDbAggregationProvider({ connection, tableName: "assets", geometryColumn: "geom" });
+  await expect(provider.queryPage()).rejects.toThrow('DuckDB column "geom" is not readable GeoJSON');
+});
+
+it("looks for a small extent only where it is, in a system that is not in degrees", async () => {
+  const { connection, queries } = createMockConnection(() => asArrowTable([]));
+  const local = { connection, tableName: "assets", lngField: "x", latField: "y" };
+  await createDuckDbAggregationProvider({ ...local, crs: "EPSG:32604" }).queryPage({ extent: [150, 0, 200, 50] });
+  expect(queries.join()).toContain('"x" >= 150 AND "x" <= 200');
+  expect(queries.join()).not.toContain('"x" >= -210');
+  queries.length = 0;
+  await createDuckDbAggregationProvider({ ...local, crs: "EPSG:4326" }).queryPage({ extent: [150, 0, 200, 50] });
+  expect(queries.join()).toContain('"x" >= -210');
+});

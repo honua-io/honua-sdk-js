@@ -309,9 +309,11 @@ function extractFeatureGeometry(row: Record<string, unknown>, config: DuckDbFeat
     const stored = row[config.geometryColumn];
     const parsed = parseGeometryValue(stored);
     if (parsed) return parsed;
-    if (stored instanceof Uint8Array && !(config.lngField && config.latField)) {
+    const isUnreadable = stored instanceof Uint8Array || (typeof stored === "string" && stored.trim() !== "");
+    if (isUnreadable && !(config.lngField && config.latField)) {
+      const format = typeof stored === "string" ? "GeoJSON" : "WKB";
       const advice = "Store it as WKB or GeoJSON, or configure lngField and latField";
-      throw new HonuaValidationError(`DuckDB column "${config.geometryColumn}" is not readable WKB. ${advice}`);
+      throw new HonuaValidationError(`DuckDB column "${config.geometryColumn}" is not readable ${format}. ${advice}`);
     }
   }
   if (config.lngField && config.latField) {
@@ -440,6 +442,7 @@ export function createDuckDbAggregationProvider(options: DuckDbAggregationProvid
     latField: options.latField,
     geometryColumn: options.geometryColumn,
     searchFields: options.searchFields,
+    crs: options.crs,
     idField: options.idField,
   };
 

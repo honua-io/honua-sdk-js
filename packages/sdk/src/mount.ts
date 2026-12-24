@@ -7,6 +7,7 @@ import { HonuaAbortError, HonuaCapabilityNotSupportedError, HonuaValidationError
 import { type HonuaEventBus, createChildBus } from "./events.js";
 import { computeFeaturesBBox, hasGeometry } from "./filter.js";
 import { type HttpTransport, sourceAccess } from "./http.js";
+import { workerAddress } from "./map-worker.js";
 import { layerInteractions } from "./mount-interactions.js";
 import { MountedRows } from "./mounted-rows.js";
 import { loadLibrary } from "./optional-peer.js";
@@ -39,7 +40,8 @@ function ensureMapLibreWorkerUrl(maplibre: {
   if (typeof maplibre.setWorkerUrl !== "function") return;
   if (typeof maplibre.getWorkerUrl === "function" && maplibre.getWorkerUrl()) return;
   try {
-    const workerUrl = new URL("maplibre-gl/dist/maplibre-gl-worker.mjs", import.meta.url).href;
+    // Bundlers look for this very expression.
+    const workerUrl = workerAddress(new URL("maplibre-gl/dist/maplibre-gl-worker.mjs", import.meta.url).href);
     if (workerUrl && /^(?:https?:|blob:|data:|\/)/.test(workerUrl)) {
       maplibre.setWorkerUrl(workerUrl);
     }
