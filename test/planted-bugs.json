@@ -1280,6 +1280,26 @@
     }
   },
   {
+    "name": "The window of a time slider hides the rows between two ticks",
+    "file": "packages/ui/src/elements/time-slider.ts",
+    "search": "filter.and(filter.gte(field, start), filter.lt(field, end))",
+    "replacement": "filter.eq(field, start)",
+    "test": {
+      "file": "packages/ui/test/browser/widget-filters.browser.ts",
+      "name": "shows every row in one window of a time slider with a step"
+    }
+  },
+  {
+    "name": "A time slider leaves out its last value when the steps pass it",
+    "file": "packages/ui/src/elements/time-slider.ts",
+    "search": "...(max > min ? [max] : [])",
+    "replacement": "...(max < min ? [max] : [])",
+    "test": {
+      "file": "packages/ui/test/browser/widget-filters.browser.ts",
+      "name": "shows every row in one window of a time slider with a step"
+    }
+  },
+  {
     "name": "A picture whose code cannot be loaded fails without a word",
     "file": "packages/ui/src/elements/controls.ts",
     "search": "          this.cx.notify({ severity: \"warning\",",
