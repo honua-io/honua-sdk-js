@@ -10,8 +10,10 @@ import {
   TILE_SIDE,
   drawLevel,
   expectedPixels,
+  openImages,
   openTiles,
   readCorpusFile,
+  storedImage,
 } from "./support/raster-corpus.js";
 
 const drawn = CORPUS.filter(({ refused }) => !refused).flatMap(({ levels = [], ...file }: CorpusFile) =>
@@ -105,38 +107,11 @@ describe("with version 2 of geotiff", () => {
   });
 
   it("draws the tiles whose picture and mask are complete, beside a part that the mask leaves out", async () => {
-    const image = {
-      getWidth: () => 128,
-      getHeight: () => 128,
-      getTileWidth: () => 64,
-      getTileHeight: () => 64,
-      getBoundingBox: () => tileToMercatorBBox(0, 0, 0),
-      readRasters: async ({
-        window: [west, north, east, south] = [0, 0, 128, 128],
-        width = east - west,
-        height = south - north,
-      }) => {
-        if (west < 64 && north < 64) throw new TypeError("no block");
-        return [new Uint16Array(width * height).fill(1)];
-      },
-    };
-    const sizes = [0, 9, 9, 9];
-    const images = [
-      {
-        ...image,
-        fileDirectory: { BitsPerSample: [16], TileByteCounts: [9, 9, 9, 9] },
-        readRasters: async (request: { window?: number[] }) => {
-          const [west, north, east, south] = request.window!;
-          return [new Uint16Array((east - west) * (south - north)).fill(1)];
-        },
-      },
-      { ...image, fileDirectory: { BitsPerSample: [1], NewSubfileType: 4, TileByteCounts: sizes } },
-    ];
-    const readTile = await openTiles(new ArrayBuffer(0), {
-      driver: {
-        fromCustomClient: async () => ({ getImage: async (i = 0) => images[i], getImageCount: async () => 2 }),
-      },
-    });
+    const block = { side: 128, blockSide: 64, valueAt: () => 1 };
+    const readTile = await openImages([
+      storedImage({ ...block, tags: { BitsPerSample: [16], TileByteCounts: [9, 9, 9, 9] } }),
+      storedImage({ ...block, tags: { BitsPerSample: [1], NewSubfileType: 4, TileByteCounts: [0, 9, 9, 9] } }),
+    ]);
     await expect(readTile(1, 0, 0)).rejects.toThrow(HonuaCapabilityNotSupportedError);
     expect((await readTile(1, 1, 1))[3]).toBe(255);
   });
@@ -216,6 +191,15 @@ it("samples a large image without overviews in a few blocks, and not as a whole"
   expect(east - west).toBeGreaterThan(100);
 });
 
+it("draws the other tiles of an image with a damaged block", async () => {
+  const { reads, readGrey } = await openLargeImage((column) => {
+    if (reads.length === 1) throw new TypeError("damaged");
+    return column;
+  });
+  const [west, east] = [await readGrey(40, 0), await readGrey(200, 0)];
+  expect(east - west).toBeGreaterThan(100);
+});
+
 it("loads an image of one block once for its range and once for a tile", async () => {
   const image = {
     getWidth: () => 2048,
@@ -232,45 +216,24 @@ it("loads an image of one block once for its range and once for a tile", async (
   expect(image.readRasters).toHaveBeenCalledTimes(2);
 });
 
-/** Draw the one pixel at the west of an image whose copies are 512 and 256 pixels wide. Its range is 0 to 1. */
-async function drawBesideCopies(copies: { bits: number; value: number }[]) {
-  const describeImage = (side: number, bits: number, valueAt: (column: number) => number, subfile: number) => ({
-    fileDirectory: { BitsPerSample: [bits], NewSubfileType: subfile, TileByteCounts: [1, 1, 1, 1] },
-    getWidth: () => side,
-    getHeight: () => side,
-    getBoundingBox: () => tileToMercatorBBox(0, 0, 0),
-    getGDALNoData: () => 9,
-    readRasters: async ({
-      window: [west, north, east, south] = [0, 0, side, side],
-      width = east - west,
-      height = south - north,
-    }) => [
-      Uint8Array.from({ length: width * height }, (_, i) => valueAt(west + ((i % width) * (east - west)) / width)),
-    ],
-  });
-  const images = [
-    describeImage(1024, 8, (column) => (column < 512 ? 1 : 0), 0),
-    ...copies.map(({ bits, value }, i) => describeImage(512 >> i, bits, () => value, 1)),
-  ];
-  const readTile = await openTiles(new ArrayBuffer(0), {
-    driver: {
-      fromCustomClient: async () => ({
-        getImage: async (i = 0) => images[i],
-        getImageCount: async () => images.length,
-      }),
-    },
-  });
-  return readTile;
+/** Open an image of 1 in its west and 0 in its east, with copies of 512 and 256 pixels that hold one value each. */
+function openBesideCopies(copies: { bits: number; value: number }[]) {
+  return openImages([
+    storedImage({ side: 1024, tags: { BitsPerSample: [8] }, valueAt: (column) => (column < 512 ? 1 : 0) }),
+    ...copies.map(({ bits, value }, i) =>
+      storedImage({ side: 512 >> i, tags: { BitsPerSample: [bits], NewSubfileType: 1 }, valueAt: () => value }),
+    ),
+  ]);
 }
 
 it("does not take the range of the values from a copy without data", async () => {
-  const readTile = await drawBesideCopies([{ bits: 8, value: 9 }]);
+  const readTile = await openBesideCopies([{ bits: 8, value: 9 }]);
   const tiles = [await readTile(4, 12, 1), await readTile(4, 1, 1)];
   expect(tiles.map(([grey]) => grey)).toEqual([0, 255]);
 });
 
 it("does not draw from a copy that stores another type of value", async () => {
-  const readTile = await drawBesideCopies([
+  const readTile = await openBesideCopies([
     { bits: 16, value: 200 },
     { bits: 16, value: 100 },
   ]);

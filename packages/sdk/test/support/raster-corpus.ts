@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
 import { createHonua } from "@honua/sdk";
-import { type CogProtocolOptions, registerCogProtocol } from "@honua/sdk/cog";
+import { type CogProtocolOptions, registerCogProtocol, tileToMercatorBBox } from "@honua/sdk/cog";
 import { createMapLibrary, rangeServer } from "./map-library.js";
 
 const FOLDER = join(import.meta.dirname, "../fixtures/rasters");
@@ -44,6 +44,55 @@ export async function openTiles(file: ArrayBuffer, options: CogProtocolOptions =
   return async (z: number, x: number, y: number) =>
     (await library.readTile(`cog://${address}/${z}/${x}/${y}`)).data as Uint8Array;
 }
+
+interface StoredImage {
+  readonly side: number;
+  readonly blockSide?: number;
+  readonly tags: Readonly<Record<string, unknown>>;
+  /** The value of a column. 9 is no data. */
+  readonly valueAt: (column: number) => number;
+}
+
+/** An image of one band as version 2 of the TIFF reader gives it. It cannot read the blocks of no bytes. */
+export function storedImage({ side, blockSide = 256, tags, valueAt }: StoredImage) {
+  const blocks = (tags.TileByteCounts as number[] | undefined) ?? [];
+  const across = side / blockSide;
+  const isLeftOut = ([west, north, east, south]: number[]) =>
+    blocks.some((size, i) => {
+      const [column, row] = [i % across, Math.floor(i / across)];
+      const [left, top] = [column * blockSide, row * blockSide];
+      return size === 0 && left < east && top < south && left + blockSide > west && top + blockSide > north;
+    });
+  return {
+    fileDirectory: tags,
+    getWidth: () => side,
+    getHeight: () => side,
+    getTileWidth: () => blockSide,
+    getTileHeight: () => blockSide,
+    getBoundingBox: () => tileToMercatorBBox(0, 0, 0),
+    getGDALNoData: () => 9,
+    readRasters: async ({
+      window = [0, 0, side, side],
+      width = window[2] - window[0],
+      height = window[3] - window[1],
+    }: { window?: number[]; width?: number; height?: number }) => {
+      if (isLeftOut(window)) throw new TypeError("The block has no bytes");
+      const step = (window[2] - window[0]) / width;
+      return [Uint8Array.from({ length: width * height }, (_, i) => valueAt(window[0] + (i % width) * step))];
+    },
+  };
+}
+
+/** Open a file of these images in place of a stored one. */
+export const openImages = (images: readonly ReturnType<typeof storedImage>[]) =>
+  openTiles(new ArrayBuffer(0), {
+    driver: {
+      fromCustomClient: async () => ({
+        getImage: async (i = 0) => images[i],
+        getImageCount: async () => images.length,
+      }),
+    },
+  });
 
 /** Draw every tile of a level at the same time, and join them into one image. */
 export async function drawLevel(readTile: Awaited<ReturnType<typeof openTiles>>, level: number) {

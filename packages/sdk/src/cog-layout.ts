@@ -140,12 +140,15 @@ async function checkByteOrder(image: GeoTiffImageLike, { bits }: StoredSamples, 
   if (sizes.includes(0)) refuse("big-endian values with parts that the file leaves out");
 }
 
-/** The peer reads these from the wrong place, in the wrong order, or without the pixels that the file leaves out. */
+/**
+ * The peer reads these from the wrong place, in the wrong order, or without the pixels that the file leaves out. With
+ * LERC it does so for some blocks of a file only.
+ */
 async function checkEncoding(image: GeoTiffImageLike, stored: StoredSamples, refuse: Refuse): Promise<void> {
-  const { bits, count, format, areSeparate } = stored;
+  const { bits, count, areSeparate } = stored;
   const compression = await readNumber(image, "Compression");
   if (((await readNumber(image, "FillOrder")) ?? 1) !== 1) refuse("values in reversed bit order (FillOrder 2)");
-  if (compression === LERC && format === FLOAT) refuse("decimal values with LERC compression");
+  if (compression === LERC) refuse("LERC compression");
   if (compression === OLD_JPEG) refuse("the JPEG compression of TIFF 6.0 (compression 6)");
   if (compression === JPEG && bits !== 8) refuse(`${bits}-bit values with JPEG compression`);
   if (compression === WEBP && count === 3 && !areSeparate && isVersion2(image))
@@ -247,8 +250,6 @@ export async function readLayout(image: GeoTiffImageLike, url: string): Promise<
   if (bands.length < colorCount) refuse(`RGB colours in ${bands.length} bands`);
   if (model === "rgb" && stored.bits < 8) refuse(`${stored.bits}-bit RGB colours`);
   const isDecimal = stored.format === FLOAT;
-  if (alphaSample !== undefined && (await readNumber(image, "Compression")) === LERC)
-    refuse("a transparency band with LERC compression");
   if (isDecimal && alphaSample !== undefined) refuse("a transparency band of decimal numbers");
   const samples = bands.slice(0, colorCount).concat(alphaSample ?? []);
   return {

@@ -57,7 +57,6 @@
     {"name": "heights-big-endian-predictor", "refused": "big-endian"},
     {"name": "heights-64-bit-predictor", "refused": "predictor 2"},
     {"name": "heights-lerc", "refused": "LERC"},
-    {"name": "grey-alpha-lerc", "refused": "LERC"},
     {"name": "grey-1-bit-reversed", "refused": "FillOrder"}
   ]
 }

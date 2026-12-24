@@ -153,6 +153,7 @@ def start_with_lowest_bit(path):
 
 @dataclass
 class Recipe:
+    creation: dict
     interpretation: Callable = None
     refused: str = None
     tolerance: int = 0
@@ -169,9 +170,9 @@ class Recipe:
 RECIPE_FIELDS = {field.name for field in fields(Recipe)}
 
 
-def write_image(path, bands, recipe, creation):
+def write_image(path, bands, recipe):
     with rasterio.open(path, "w", driver="GTiff", width=SIDE, height=SIDE, count=len(bands), dtype=bands.dtype,
-                       crs="EPSG:3857", transform=TRANSFORM, **creation) as image:
+                       crs="EPSG:3857", transform=TRANSFORM, **recipe.creation) as image:
         image.write(bands)
         if recipe.colors:
             image.write_colormap(1, recipe.colors)
@@ -197,10 +198,10 @@ def add_page(path, bands):
         image.write(bands)
 
 
-def write_file(path, bands, recipe, creation):
+def write_file(path, bands, recipe):
     with TemporaryDirectory() as folder, rasterio.Env(GDAL_TIFF_INTERNAL_MASK=True):
         first = path if recipe.layout == "GTiff" else Path(folder) / "source.tif"
-        write_image(first, bands, recipe, creation)
+        write_image(first, bands, recipe)
         if recipe.has_overview:
             add_overview(first)
         if recipe.has_averaged_copies:
@@ -210,7 +211,7 @@ def write_file(path, bands, recipe, creation):
         if recipe.has_second_overview:
             add_overview(f"GTIFF_DIR:3:{first}")
         if recipe.layout == "COG":
-            copy(first, path, driver="COG", BLOCKSIZE=128, COMPRESS=creation["compress"],
+            copy(first, path, driver="COG", BLOCKSIZE=128, COMPRESS=recipe.creation["compress"],
                  OVERVIEWS="FORCE_USE_EXISTING")
     Path(f"{path}.aux.xml").unlink(missing_ok=True)
     if recipe.rewrite:
@@ -219,13 +220,13 @@ def write_file(path, bands, recipe, creation):
 
 def write(name, bands, **options):
     """Write one file. The options are fields of its recipe, or creation options of the reference writer."""
-    recipe = Recipe(**{key: value for key, value in options.items() if key in RECIPE_FIELDS})
     creation = {"tiled": True, "blockxsize": 64, "blockysize": 64, "compress": "DEFLATE"}
     creation |= {key: value for key, value in options.items() if key not in RECIPE_FIELDS}
     if creation["compress"] == "DEFLATE" and bands.dtype.kind in "iu" and "nbits" not in creation:
         creation.setdefault("predictor", 2)
+    recipe = Recipe(creation, **{key: value for key, value in options.items() if key in RECIPE_FIELDS})
     path = HERE / f"{name}.tif"
-    write_file(path, bands if bands.ndim == 3 else bands[None], recipe, creation)
+    write_file(path, bands if bands.ndim == 3 else bands[None], recipe)
     if recipe.refused:
         corpus.append({"name": name, "refused": recipe.refused})
         return
@@ -321,7 +322,6 @@ write("grey-big-endian-predictor", WIDE, endianness="BIG", refused="big-endian")
 write("heights-big-endian-predictor", HEIGHTS, endianness="BIG", predictor=3, refused="big-endian")
 write("heights-64-bit-predictor", HEIGHTS.astype("float64"), predictor=2, refused="predictor 2")
 write("heights-lerc", np.where(INSIDE, 5, np.nan).astype("float32"), compress="LERC", refused="LERC")
-write("grey-alpha-lerc", with_alpha(GREY, INSIDE * 255).astype("uint8"), alpha="YES", compress="LERC", refused="LERC")
 write("grey-1-bit-reversed", INSIDE.astype("uint8"), nbits=1, compress="NONE",
       rewrite=start_with_lowest_bit, refused="FillOrder")
 

@@ -233,15 +233,20 @@ export async function sampleDomain(picture: CogPicture, options: SampleOptions):
   return domain ?? (smallest === base ? undefined : domainOfLevel(base, options));
 }
 
+/** A damaged block takes its own tiles away, and not those of the whole image. */
 async function domainOfLevel(level: PictureLevel, { pool, nodata, url }: SampleOptions) {
   const shared = pool === undefined ? {} : { pool };
-  const sampled = await Promise.all(
+  const sampled = await Promise.allSettled(
     sampleWindows(level).map(async (window) =>
       domainOf(await readPixels(level, { window, ...shared }, url), level.layout, nodata),
     ),
   );
-  const domains = sampled.filter((domain) => domain !== undefined);
-  if (domains.length === 0) return undefined;
+  const domains = sampled.flatMap((sample) => (sample.status === "fulfilled" && sample.value ? [sample.value] : []));
+  if (domains.length === 0) {
+    const failure = sampled.find((sample) => sample.status === "rejected");
+    if (failure) throw failure.reason;
+    return undefined;
+  }
   const domain: ValueDomain = [Math.min(...domains.map(([min]) => min)), Math.max(...domains.map(([, max]) => max))];
   return domain;
 }

@@ -1372,7 +1372,7 @@
   {
     "name": "An image whose missing pixels cannot be read is drawn with a value in their place",
     "file": "packages/sdk/src/cog-layout.ts",
-    "search": "if (compression === LERC && format === FLOAT)",
+    "search": "if (compression === LERC)",
     "replacement": "if (false)",
     "test": {
       "file": "packages/sdk/test/raster-corpus.test.ts",
@@ -1447,16 +1447,6 @@
     "test": {
       "file": "packages/sdk/test/raster-corpus.test.ts",
       "name": "draws every pixel as the file stores it: 'image of heights-nan-left-out-block'"
-    }
-  },
-  {
-    "name": "The transparency that a compression stores apart from the bands is not noticed",
-    "file": "packages/sdk/src/cog-layout.ts",
-    "search": "if (alphaSample !== undefined && (await readNumber(image, \"Compression\")) === LERC)",
-    "replacement": "if (false)",
-    "test": {
-      "file": "packages/sdk/test/raster-corpus.test.ts",
-      "name": "refuses to draw 'grey-alpha-lerc', and names what it cannot draw"
     }
   },
   {
