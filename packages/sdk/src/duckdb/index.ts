@@ -203,6 +203,7 @@ function cellReaderOf({ type }: DuckDbFieldLike): CellReader {
   if (typeId === ARROW_TIME) return readTime(unit * DIGITS_PER_UNIT);
   if (typeId === ARROW_TIMESTAMP) return readMilliseconds(instantText);
   if (typeId === ARROW_DECIMAL) return readDecimal(scale);
+  if (!children.length) return cellValue;
   if (typeId === ARROW_LIST || typeId === ARROW_FIXED_SIZE_LIST) return readList(cellReaderOf(children[0]));
   if (typeId === ARROW_MAP) return readMap(children[0].type.children ?? []);
   if (typeId !== ARROW_STRUCT) return cellValue;

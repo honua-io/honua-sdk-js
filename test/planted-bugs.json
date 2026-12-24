@@ -832,7 +832,7 @@
   {
     "name": "Forgotten temporary ids fill the storage",
     "file": "packages/sdk/src/offline/queue-records.ts",
-    "search": "for (const { key } of earlier.slice(MAX_FORGOTTEN_IDS - added.size)) store.remove(key);",
+    "search": "for (const { key } of earlier.slice(Math.max(0, MAX_FORGOTTEN_IDS - added.size))) store.remove(key);",
     "replacement": "",
     "test": {
       "file": "packages/sdk/test/forgotten-ids.test.ts",

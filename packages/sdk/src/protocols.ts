@@ -1,6 +1,5 @@
 import type { Geometry } from "geojson";
-import { flatBBox } from "./bbox-geometry.js";
-import { bboxToGeometry } from "./bbox-geometry.js";
+import { bboxToGeometry, flatBBox } from "./bbox-geometry.js";
 import { requestedEpsg } from "./crs.js";
 import { HonuaCapabilityNotSupportedError } from "./errors.js";
 import { compileFilter } from "./filter.js";

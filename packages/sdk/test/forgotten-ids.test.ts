@@ -107,3 +107,12 @@ it("keeps a limited number of forgotten ids, the latest ones", () => {
   const isForgotten = (round: number) => queue.followCreates(LAYER, { deletes: [`well-${round}`] }).hasForgottenId;
   expect([rounds - 1, rounds - 500, rounds - 501].map(isForgotten)).toEqual([true, true, false]);
 });
+
+it.each(["clear", "remove"] as const)("forgets every id of a large batch after %s", (discard) => {
+  const { queue } = setUp();
+  const adds = Array.from({ length: 600 }, (_, n) => ({ ...well, id: `well-${n}` }));
+  const { id } = queue.enqueue(LAYER, { adds });
+  queue[discard](discard === "remove" ? id : LAYER);
+  const known = adds.filter((add) => !queue.followCreates(LAYER, { deletes: [add.id] }).hasForgottenId);
+  expect(known).toEqual([]);
+});

@@ -109,8 +109,8 @@ const isUnapplied = ({ key, batch }: BatchRecord, { beingSent }: BatchRecords): 
 export function clearQueue(records: BatchRecords, sourceId?: string): void {
   const queued = records.list(sourceId);
   for (const { key } of queued) records.remove(key);
-  records.assignedIds.forgetUnapplied(queued.filter((record) => isUnapplied(record, records)));
-  records.assignedIds.clear(sourceId);
+  const unapplied = queued.filter((record) => isUnapplied(record, records));
+  records.assignedIds.clear(unapplied, sourceId);
 }
 
 /** Remove one batch, and forget the features that only this batch would have created. */

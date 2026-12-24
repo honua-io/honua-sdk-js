@@ -64,3 +64,11 @@ it("reads a map with any key, and leaves out keys that are unsafe as names", asy
   });
   expect(Object.keys(row.by_name as object)).toEqual(["b"]);
 });
+
+it("keeps the cells of a nested column whose schema does not say what is inside", async () => {
+  const fields = [12, 13, 16, 17].map((typeId) => ({ name: `type${typeId}`, type: { typeId } }));
+  const cells = Object.fromEntries(fields.map(({ name }) => [name, "as it came"]));
+  const connection = { query: async () => ({ toArray: () => [cells], schema: { fields } }) };
+  const table = createDuckDbVirtualTable({ connection, tableName: "prices", url: "https://files.test/prices.parquet" });
+  expect({ ...(await table.querySql("SELECT 1"))[0] }).toEqual(cells);
+});

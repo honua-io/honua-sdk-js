@@ -65,3 +65,9 @@ describe("an addition with an id that is taken", () => {
     expect(await source.count()).toBe(stored.length);
   });
 });
+
+it("changes a row of a large source at once", { timeout: 2_000 }, async () => {
+  const source = await openRows(Array.from({ length: 50_000 }, (_, id) => id));
+  for (let round = 0; round < 500; round += 1) await source.applyEdits({ updates: [{ id: 1, properties: { round } }] });
+  expect((await source.query({ limit: 2 })).features[1].properties).toEqual({ round: 499 });
+});
