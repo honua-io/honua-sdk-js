@@ -142,11 +142,11 @@
   {
     "name": "A header with an API key is written into error receipts",
     "file": "packages/sdk/src/redaction.ts",
-    "search": "  if (REDACTED_HEADERS.has(lower)) return true;",
-    "replacement": "  if (lower === \"x-api-key\") return false;\n  if (REDACTED_HEADERS.has(lower)) return true;",
+    "search": "mayHoldCredential(key) ? REDACTED_PLACEHOLDER : redactText(value)",
+    "replacement": "redactText(value)",
     "test": {
       "file": "packages/sdk/test/sdk-core.test.ts",
-      "name": "@honua/sdk core redacts all 6 canonical sensitive headers and URL credentials in failure receipts"
+      "name": "@honua/sdk core redacts sensitive headers and URL credentials in failure receipts"
     }
   },
   {
@@ -771,8 +771,8 @@
   },
   {
     "name": "A batch that the server refused as one too many counts as possibly applied",
-    "file": "packages/sdk/src/offline/replay.ts",
-    "search": "error.kind === \"rate_limit\" || ",
+    "file": "packages/sdk/src/edit-receipts.ts",
+    "search": " && error.kind !== \"rate_limit\"",
     "replacement": "",
     "test": {
       "file": "packages/sdk/test/forgotten-ids.test.ts",
@@ -1097,6 +1097,46 @@
     "test": {
       "file": "packages/ui/test/browser/dashboard-load-state.browser.ts",
       "name": "keeps the notice of a partial layer clear of the search field in the top panel of a canvas"
+    }
+  },
+  {
+    "name": "Offline data does not say whose it is",
+    "file": "packages/sdk/src/offline/owner.ts",
+    "search": "[storageKey, encodeURIComponent(address), encodeURIComponent(user)].join(\"/\")",
+    "replacement": "storageKey",
+    "test": {
+      "file": "packages/sdk/test/offline-owner.test.ts",
+      "name": "edits that wait in the browser are seen again only by the same user at the same server"
+    }
+  },
+  {
+    "name": "The offline queue takes the layer of another client",
+    "file": "packages/sdk/src/offline/replay.ts",
+    "search": "  requireOwnSource(client, source);\n",
+    "replacement": "",
+    "test": {
+      "file": "packages/sdk/test/offline-owner.test.ts",
+      "name": "queued edits are sent only through the client that they were queued for"
+    }
+  },
+  {
+    "name": "A reply is read without a limit",
+    "file": "packages/sdk/src/server-reply.ts",
+    "search": "if (!(bytes > maxReplyBytes)) return;",
+    "replacement": "return;",
+    "test": {
+      "file": "packages/sdk/test/reply-limits.test.ts",
+      "name": "reads a reply up to the limit, and any reply without one"
+    }
+  },
+  {
+    "name": "Sign-in details go out over unencrypted HTTP",
+    "file": "packages/sdk/src/http.ts",
+    "search": "if (!isUnencryptedRemote(target) || !Object.keys(headers).some(mayHoldCredential)) return;",
+    "replacement": "return;",
+    "test": {
+      "file": "packages/sdk/test/unencrypted-http.test.ts",
+      "name": "unencrypted HTTP to another host is refused before the application is asked for a token"
     }
   },
   {

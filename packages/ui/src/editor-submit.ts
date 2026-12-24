@@ -68,19 +68,20 @@ interface Destination {
 }
 
 const INDETERMINATE_EDIT = "honua.edit.indeterminate";
+const REDIRECT_FOLLOWED = "honua.http.redirect_followed";
 const OFFLINE_ERROR_RE = /offline|network|failed to fetch|econnrefused/i;
 const RESULT_ROWS = { create: "adds", update: "updates", delete: "deletes" } as const;
 const isOffline = () => typeof navigator !== "undefined" && navigator.onLine === false;
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 function isConnectionError(error: unknown): boolean {
-  if (isHonuaError(error)) return error.retryable;
+  if (isHonuaError(error)) return error.retryable || error.code === REDIRECT_FOLLOWED;
   return isOffline() || OFFLINE_ERROR_RE.test(messageOf(error));
 }
 
 function wasRefused(error: unknown): boolean {
   if (!isHonuaError(error) || error.code === INDETERMINATE_EDIT) return false;
-  return !error.retryable && (error.status ?? 0) < 500 && error.kind !== "aborted";
+  return !isConnectionError(error) && (error.status ?? 0) < 500 && error.kind !== "aborted";
 }
 
 function enqueue(attempt: EditAttempt, { source, queue }: Destination): Pick<SubmittedEdit, "batch" | "error"> {

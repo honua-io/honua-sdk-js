@@ -1,5 +1,7 @@
+import type { HonuaClient } from "../types.js";
+import { type OfflineDataOptions, ownedStorageKey, withStoreClient } from "./owner.js";
 import type { ReplicaLayerGeneration, ReplicaSyncModel } from "./replica-response.js";
-import { HonuaOfflineStorageError, type OfflineStorageLike, createRecordStore } from "./storage.js";
+import { HonuaOfflineStorageError, createRecordStore } from "./storage.js";
 
 export type ReplicaSyncDirection = "download" | "upload" | "bidirectional";
 
@@ -48,11 +50,7 @@ export interface ReplicaStore {
   clear(serviceId?: string): void;
 }
 
-export interface ReplicaStoreOptions {
-  readonly storageKey?: string;
-  /** Defaults to `localStorage`. Pass `null` to keep checkpoints in memory only. */
-  readonly storage?: OfflineStorageLike | null;
-}
+export type ReplicaStoreOptions = OfflineDataOptions;
 
 function parseCheckpoint(value: string): ReplicaCheckpoint {
   try {
@@ -64,9 +62,10 @@ function parseCheckpoint(value: string): ReplicaCheckpoint {
   throw new HonuaOfflineStorageError("Stored replica checkpoint is unreadable");
 }
 
-/** Persistent local checkpoint store for disconnected replica synchronization. */
-export function createReplicaStore(options: ReplicaStoreOptions = {}): ReplicaStore {
-  const records = createRecordStore(options.storageKey ?? "honua:replicas", options.storage);
+/** Persistent local checkpoint store for disconnected replica synchronization. Only `client` can use its replicas. */
+export function createReplicaStore(client: HonuaClient, options: ReplicaStoreOptions): ReplicaStore {
+  const storageKey = ownedStorageKey(client, options?.user, options?.storageKey ?? "honua:replicas");
+  const records = createRecordStore(storageKey, options.storage);
   const keyOf = (replicaId: string) => `${records.prefix}${encodeURIComponent(replicaId)}`;
   const read = (key: string) => {
     const value = records.read(key);
@@ -77,7 +76,7 @@ export function createReplicaStore(options: ReplicaStoreOptions = {}): ReplicaSt
       .keys()
       .flatMap((key) => read(key) ?? [])
       .filter((checkpoint) => !serviceId || checkpoint.serviceId === serviceId);
-  return {
+  const store: ReplicaStore = {
     get: (replicaId) => read(keyOf(replicaId)),
     list,
     save(checkpoint) {
@@ -95,4 +94,5 @@ export function createReplicaStore(options: ReplicaStoreOptions = {}): ReplicaSt
       for (const key of keys) records.remove(key);
     },
   };
+  return withStoreClient(store, client);
 }

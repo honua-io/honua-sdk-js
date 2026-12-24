@@ -26,7 +26,7 @@ import { loadOnce } from "./page-tracker.js";
 import { everyMatch } from "./query/page-bounds.js";
 import { type ReadRequest, readRequest } from "./read-request.js";
 import type { InspectedSource } from "./remote-inspection.js";
-import { type RequestContext, isExceptionReport, readReply, rejectFailure } from "./server-reply.js";
+import { type RequestContext, isExceptionReport, readReply, readReplyText, rejectFailure } from "./server-reply.js";
 import { DEFAULT_CAPS, remoteCapabilities, requireCap } from "./source-capabilities.js";
 
 const isStr = (v: unknown): v is string => typeof v === "string";
@@ -231,7 +231,7 @@ const isStaticFile = (protocol: SourceProtocol, url: string): boolean =>
 
 /** Read a GeoJSON file, whose extra members may have any name, or the failure a server sent instead. */
 async function readFile(response: Response, request: RequestContext): Promise<Record<string, unknown>> {
-  const text = await response.text();
+  const text = await readReplyText(response, request);
   if (isExceptionReport(text)) await rejectFailure(text, request);
   const file = parseFeatureJson(text);
   if (file?.type !== "FeatureCollection") await rejectFailure(file, request);

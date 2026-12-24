@@ -2,6 +2,7 @@ import { HonuaValidationError } from "../errors.js";
 import { clientTransport, trimTrailingSlashes } from "../http.js";
 import { moreRowsRemain } from "../page-signals.js";
 import type { HonuaClient } from "../types.js";
+import { requireOwnStore } from "./owner.js";
 import {
   type ReplicaLayerGeneration,
   type ReplicaLayerSnapshot,
@@ -115,6 +116,7 @@ export async function createReplica(
   if (!replicaName) throw new HonuaValidationError("replicaName must be a non-empty string");
   const layers = [...options.layers];
   validateLayerIds(layers);
+  requireOwnStore(client, options.store);
 
   const syncModel = options.syncModel ?? "perReplica";
   const body = await postReplicaJson<Record<string, unknown>>(
@@ -248,6 +250,7 @@ export async function syncReplica(
 ): Promise<SyncReplicaResult> {
   const replicaId = options.replicaId.trim();
   if (!replicaId) throw new HonuaValidationError("replicaId must be a non-empty string");
+  requireOwnStore(client, options.store);
   const exchange = () =>
     exchangeEdits(client, replicaPath(serviceId, "/synchronizeReplica", options.restBasePath), options);
   const { existing, direction, body } = await (options.direction === "download"
@@ -268,6 +271,7 @@ export async function unregisterReplica(
   const options: UnregisterReplicaOptions = typeof replicaOrOptions === "string" ? {} : replicaOrOptions;
   const cleanId = (typeof replicaOrOptions === "string" ? replicaOrOptions : replicaOrOptions.replicaId).trim();
   if (!cleanId) throw new HonuaValidationError("replicaId must be a non-empty string");
+  requireOwnStore(client, options.store);
 
   const body = await postReplicaJson<Record<string, unknown>>(
     client,
