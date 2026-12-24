@@ -93,53 +93,63 @@ interface PositionSum {
   y: number;
 }
 
-function addPosition(sum: PositionSum, weight: number, [x, y]: readonly number[]): void {
-  sum.weight += weight;
-  sum.x += weight * x;
-  sum.y += weight * y;
-}
+const weighted = (weight: number, [x, y]: readonly number[]): PositionSum => ({ weight, x: weight * x, y: weight * y });
 
-function addSegments(sum: PositionSum, line: readonly Position[]): void {
-  line.slice(1).forEach((end, index) => {
-    const start = line[index];
-    const middle = [(start[0] + end[0]) / 2, (start[1] + end[1]) / 2];
-    addPosition(sum, Math.hypot(end[0] - start[0], end[1] - start[1]), middle);
-  });
-}
+const NOTHING: PositionSum = { weight: 0, x: 0, y: 0 };
 
-/** Add the area that a ring encloses. That of a hole counts as negative. */
-function addRingArea(sum: PositionSum, ring: readonly Position[], isHole: boolean): void {
+const addedUp = (sums: readonly PositionSum[]): PositionSum =>
+  sums.reduce(
+    (total, { weight, x, y }) => ({ weight: total.weight + weight, x: total.x + x, y: total.y + y }),
+    NOTHING,
+  );
+
+const segmentsOf = (line: readonly Position[]): PositionSum =>
+  addedUp(
+    line.slice(1).map((end, index) => {
+      const start = line[index];
+      const middle = [(start[0] + end[0]) / 2, (start[1] + end[1]) / 2];
+      return weighted(Math.hypot(end[0] - start[0], end[1] - start[1]), middle);
+    }),
+  );
+
+/** The area that a ring encloses, whichever way its corners turn. */
+function enclosedBy(ring: readonly Position[]): PositionSum {
   // Measured from the first corner, because the products of long coordinates lose digits.
   const [originX, originY] = ring[0] ?? [0, 0];
-  const triangles: PositionSum = { weight: 0, x: 0, y: 0 };
-  ring.slice(1).forEach(([endX, endY], index) => {
+  const triangles = ring.slice(1).map(([endX, endY], index) => {
     const [ax, ay, bx, by] = [ring[index][0] - originX, ring[index][1] - originY, endX - originX, endY - originY];
-    addPosition(triangles, (ax * by - bx * ay) / 2, [(ax + bx) / 3, (ay + by) / 3]);
+    return weighted((ax * by - bx * ay) / 2, [(ax + bx) / 3, (ay + by) / 3]);
   });
-  const { weight, x, y } = triangles;
-  if (weight)
-    addPosition(sum, isHole ? -Math.abs(weight) : Math.abs(weight), [originX + x / weight, originY + y / weight]);
+  const { weight, x, y } = addedUp(triangles);
+  return weight ? weighted(Math.abs(weight), [originX + x / weight, originY + y / weight]) : NOTHING;
 }
 
-/** Sums for the corners, the lines and the areas of a geometry, in this order. */
-type SumsByDimension = readonly [PositionSum, PositionSum, PositionSum];
+const leftOut = ({ weight, x, y }: PositionSum): PositionSum => ({ weight: -weight, x: -x, y: -y });
 
-function addGeometry(sums: SumsByDimension, geometry: Geometry): void {
-  const addLine = (line: readonly Position[]) => {
-    for (const position of line) addPosition(sums[0], 1, position);
-    addSegments(sums[1], line);
+const areaOf = ([outline, ...holes]: readonly Position[][]): PositionSum =>
+  addedUp([enclosedBy(outline ?? []), ...holes.map((hole) => leftOut(enclosedBy(hole)))]);
+
+/** The points, lines and polygons that a geometry consists of. */
+interface Shapes {
+  readonly points: readonly Position[];
+  readonly lines: readonly Position[][];
+  readonly polygons: readonly Position[][][];
+}
+
+function shapesOf(geometry: Geometry): Shapes {
+  const none: Shapes = { points: [], lines: [], polygons: [] };
+  if (geometry.type === "Point") return { ...none, points: [geometry.coordinates] };
+  if (geometry.type === "MultiPoint") return { ...none, points: geometry.coordinates };
+  if (geometry.type === "LineString") return { ...none, lines: [geometry.coordinates] };
+  if (geometry.type === "MultiLineString") return { ...none, lines: geometry.coordinates };
+  if (geometry.type === "Polygon") return { ...none, polygons: [geometry.coordinates] };
+  if (geometry.type === "MultiPolygon") return { ...none, polygons: geometry.coordinates };
+  const parts = geometry.geometries.map(shapesOf);
+  return {
+    points: parts.flatMap(({ points }) => points),
+    lines: parts.flatMap(({ lines }) => lines),
+    polygons: parts.flatMap(({ polygons }) => polygons),
   };
-  const addPolygon = (rings: readonly Position[][]) => {
-    rings.slice(0, 1).forEach(addLine);
-    rings.forEach((ring, index) => addRingArea(sums[2], ring, index > 0));
-  };
-  if (geometry.type === "GeometryCollection") for (const part of geometry.geometries) addGeometry(sums, part);
-  else if (geometry.type === "Point") addPosition(sums[0], 1, geometry.coordinates);
-  else if (geometry.type === "MultiPoint") for (const point of geometry.coordinates) addPosition(sums[0], 1, point);
-  else if (geometry.type === "LineString") addLine(geometry.coordinates);
-  else if (geometry.type === "MultiLineString") geometry.coordinates.forEach(addLine);
-  else if (geometry.type === "Polygon") addPolygon(geometry.coordinates);
-  else geometry.coordinates.forEach(addPolygon);
 }
 
 /**
@@ -148,9 +158,11 @@ function addGeometry(sums: SumsByDimension, geometry: Geometry): void {
  */
 export function computeGeometryCentroid(geometry: Geometry | null | undefined): [number, number] | null {
   if (!geometry) return null;
-  const sumOf = (): PositionSum => ({ weight: 0, x: 0, y: 0 });
-  const sums: SumsByDimension = [sumOf(), sumOf(), sumOf()];
-  addGeometry(sums, geometry);
-  const sum = [...sums].reverse().find(({ weight }) => weight > 0);
+  const { points, lines, polygons } = shapesOf(geometry);
+  const outlines = [...lines, ...polygons.flatMap((rings) => rings.slice(0, 1))];
+  const areas = addedUp(polygons.map(areaOf));
+  const segments = addedUp(outlines.map(segmentsOf));
+  const corners = addedUp([...points, ...outlines.flat()].map((position) => weighted(1, position)));
+  const sum = [areas, segments, corners].find(({ weight }) => weight > 0);
   return sum ? [sum.x / sum.weight, sum.y / sum.weight] : null;
 }

@@ -1532,8 +1532,8 @@
   {
     "name": "The hole of an area counts as a part of it",
     "file": "packages/sdk/src/geometry/points.ts",
-    "search": "addRingArea(sums[2], ring, index > 0)",
-    "replacement": "addRingArea(sums[2], ring, index < 0)",
+    "search": "leftOut(enclosedBy(hole))",
+    "replacement": "leftOut(leftOut(enclosedBy(hole)))",
     "test": {
       "file": "packages/sdk/test/centroid.test.ts",
       "name": "the centroid of a square with a hole is its middle"
@@ -1542,11 +1542,21 @@
   {
     "name": "The center of an area follows its corners",
     "file": "packages/sdk/src/geometry/points.ts",
-    "search": "[...sums].reverse().find(",
-    "replacement": "[...sums].find(",
+    "search": "[areas, segments, corners].find(",
+    "replacement": "[corners, segments, areas].find(",
     "test": {
       "file": "packages/sdk/test/centroid.test.ts",
       "name": "the centroid decides which feature is nearest"
+    }
+  },
+  {
+    "name": "A ring without area moves the center of the others",
+    "file": "packages/sdk/src/geometry/points.ts",
+    "search": " : NOTHING;",
+    "replacement": " : { weight, x, y };",
+    "test": {
+      "file": "packages/sdk/test/centroid.test.ts",
+      "name": "the centroid of a square beside a ring without area is its middle"
     }
   },
   {
@@ -1676,7 +1686,7 @@
     "replacement": "snap ? readable : null",
     "test": {
       "file": "packages/ui/test/browser/widget-filters.browser.ts",
-      "name": "starts a story with the rows of a code in a layer that is not loaded whole and describes its fields: true"
+      "name": "starts a story with the rows of a code in a layer that is not loaded whole and has described field types"
     }
   },
   {

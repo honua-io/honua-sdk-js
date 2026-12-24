@@ -25,6 +25,14 @@ const HOLE: Position[] = [
   [9, 2],
   [6, 2],
 ];
+/** A ring that crosses itself, so its two halves cancel each other out. */
+const BOW_TIE: Position[] = [
+  [20, 0],
+  [30, 10],
+  [30, 0],
+  [20, 10],
+  [20, 0],
+];
 const FAR_SQUARE = SQUARE.map(([x, y]) => [x / 10 + 100, y / 10]);
 
 it.each<[string, Geometry, Position]>([
@@ -41,6 +49,7 @@ it.each<[string, Geometry, Position]>([
     { type: "MultiPolygon", coordinates: [[SQUARE], [FAR_SQUARE]] },
     [(100 * 5 + 100.5) / 101, (100 * 5 + 0.5) / 101],
   ],
+  ["a square beside a ring without area", { type: "MultiPolygon", coordinates: [[SQUARE], [BOW_TIE]] }, [5, 5]],
   [
     "a line with many corners at its start",
     {

@@ -97,47 +97,50 @@ it("filters a table by a comparison with the code that the user types", async ()
   await expect.poll(() => page.locator("honua-feature-table tbody tr").allInnerTexts()).toEqual(["00123"]);
 });
 
-/** Show a story step for a layer that is not loaded whole and has the zones 100 to 149. Its server refuses a number. */
-async function showStoryOfLargeLayer(filter: string, describesFields: boolean, firstArea?: BBox): Promise<void> {
-  await opened.page.evaluate(
-    async ([wantedFilter, isDescribed, area]) => {
-      const features = Array.from({ length: 12_000 }, (_, id) => ({
-        type: "Feature" as const,
-        id,
-        geometry: { type: "Point" as const, coordinates: [0, 0] },
-        properties: { zone: String(100 + (id % 50)) },
-      }));
-      const rows = await honua.createHonua().open({ id: "places", features });
-      const query: typeof rows.query = async (wanted, options) => {
-        globalThis.queryCount += 1;
-        if (/:\d/.test(JSON.stringify(wanted?.filter ?? null))) throw new Error("zone is a text");
-        return rows.query(wanted, options);
-      };
-      const inspect: typeof rows.inspect = async (options) => {
-        const described = await rows.inspect(options);
-        return isDescribed ? described : { ...described, fields: [] };
-      };
-      globalThis.queryCount = 0;
-      honua.registerHonuaSource("places", { ...rows, query, inspect });
-      document.body.innerHTML = `<honua-exploration source="places"><honua-story mode="manual">
-        <honua-story-step title="One" filter="${wantedFilter}"></honua-story-step></honua-story></honua-exploration>`;
-      if (area) document.querySelector<HonuaExplorationElement>("honua-exploration")!.context.setExtent(area);
-    },
-    [filter, describesFields, firstArea] as const,
-  );
+interface LargeLayerStory {
+  readonly filter: string;
+  readonly fieldTypes: "described" | "unknown";
+  readonly firstArea?: BBox;
 }
 
-it.each([true, false])(
-  "starts a story with the rows of a code in a layer that is not loaded whole and describes its fields: %s",
-  async (describesFields) => {
-    await showStoryOfLargeLayer("zone=123", describesFields);
+/** Show a story step for a layer that is not loaded whole and has the zones 100 to 149. Its server refuses a number. */
+async function showStoryOfLargeLayer(story: LargeLayerStory): Promise<void> {
+  await opened.page.evaluate(async ({ filter, fieldTypes, firstArea }) => {
+    const features = Array.from({ length: 12_000 }, (_, id) => ({
+      type: "Feature" as const,
+      id,
+      geometry: { type: "Point" as const, coordinates: [0, 0] },
+      properties: { zone: String(100 + (id % 50)) },
+    }));
+    const rows = await honua.createHonua().open({ id: "places", features });
+    const query: typeof rows.query = async (wanted, options) => {
+      globalThis.queryCount += 1;
+      if (/:\d/.test(JSON.stringify(wanted?.filter ?? null))) throw new Error("zone is a text");
+      return rows.query(wanted, options);
+    };
+    const inspect: typeof rows.inspect = async (options) => {
+      const described = await rows.inspect(options);
+      return fieldTypes === "described" ? described : { ...described, fields: [] };
+    };
+    globalThis.queryCount = 0;
+    honua.registerHonuaSource("places", { ...rows, query, inspect });
+    document.body.innerHTML = `<honua-exploration source="places"><honua-story mode="manual">
+        <honua-story-step title="One" filter="${filter}"></honua-story-step></honua-story></honua-exploration>`;
+    if (firstArea) document.querySelector<HonuaExplorationElement>("honua-exploration")!.context.setExtent(firstArea);
+  }, story);
+}
+
+it.each(["described", "unknown"] as const)(
+  "starts a story with the rows of a code in a layer that is not loaded whole and has %s field types",
+  async (fieldTypes) => {
+    await showStoryOfLargeLayer({ filter: "zone=123", fieldTypes });
     const zones = async () => [...new Set(await selectedValues("zone"))];
     await expect.poll(zones).toEqual(["123"]);
   },
 );
 
 it("reads a large layer a few times when the filter of a story matches nothing", async () => {
-  await showStoryOfLargeLayer("zone=999", false);
+  await showStoryOfLargeLayer({ filter: "zone=999", fieldTypes: "unknown" });
   await expect.poll(() => opened.page.evaluate(() => queryCount)).toBeGreaterThan(1);
   await opened.page.waitForTimeout(500);
   expect(await opened.page.evaluate(() => queryCount)).toBeLessThan(5);
@@ -145,7 +148,7 @@ it("reads a large layer a few times when the filter of a story matches nothing",
 });
 
 it("keeps the filter of a story when the first area on the map has no rows", async () => {
-  await showStoryOfLargeLayer("zone=123", true, [10, 10, 11, 11]);
+  await showStoryOfLargeLayer({ filter: "zone=123", fieldTypes: "described", firstArea: [10, 10, 11, 11] });
   const storyFilter = () =>
     opened.page
       .locator("honua-exploration")
