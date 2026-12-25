@@ -45,21 +45,7 @@ describe("OGC case-insensitive search conformance check", () => {
       name: "HonuaCapabilityNotSupportedError",
     });
   });
-});
 
-describe("DuckDB searchFields typing", () => {
-  it("uses searchFieldTypes so numeric and date searchFields compile typed predicates", () => {
-    const { dataSql } = buildPageSql(
-      "parks",
-      { searchText: "42", limit: 10 },
-      { searchFields: ["name", "rank"], searchFieldTypes: { name: "string", rank: "number" } },
-    );
-    expect(dataSql).toContain('"rank" = 42');
-    expect(dataSql).not.toContain('CAST("rank" AS VARCHAR)');
-  });
-});
-
-describe("date search performance", () => {
   it("allows containsText when the server declares case-insensitive-comparison", async () => {
     const baseUrl = "https://ogc.example";
     const client = createHonua({
@@ -82,7 +68,21 @@ describe("date search performance", () => {
       features: [],
     });
   });
+});
 
+describe("DuckDB searchFields typing", () => {
+  it("uses searchFieldTypes so numeric and date searchFields compile typed predicates", () => {
+    const { dataSql } = buildPageSql(
+      "parks",
+      { searchText: "42", limit: 10 },
+      { searchFields: ["name", "rank"], searchFieldTypes: { name: "string", rank: "number" } },
+    );
+    expect(dataSql).toContain('"rank" = 42');
+    expect(dataSql).not.toContain('CAST("rank" AS VARCHAR)');
+  });
+});
+
+describe("date search performance", () => {
   it("matches a year over 10,000 rows with 3 date fields accurately", () => {
     const rows = Array.from({ length: 10_000 }, (_, i) => ({
       type: "Feature" as const,
