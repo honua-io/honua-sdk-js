@@ -4,31 +4,69 @@ import type { HonuaEventBus } from "./events.js";
 import { escapeHtml } from "./redaction.js";
 import type { HonuaMapLike, MountOptions, PopupConfig } from "./types.js";
 
-function interpolateTemplate(template: string, feature: Feature): string {
+function lookupProperty(feature: Feature, key: string): unknown {
   const props = (feature.properties ?? {}) as Record<string, unknown>;
-  return template.replace(/\{([A-Za-z0-9_.-]+)\}/g, (_match, key: string) => {
-    const raw = key === "id" && !Object.hasOwn(props, "id") ? feature.id : props[key];
-    return escapeHtml(raw ?? "");
-  });
+  if (Object.hasOwn(props, key)) return props[key];
+  const lower = key.toLowerCase();
+  const match = Object.keys(props).find((name) => name.toLowerCase() === lower);
+  if (match !== undefined) return props[match];
+  return lower === "id" ? feature.id : undefined;
 }
 
-function renderPopupHtml(popup: string | PopupConfig | ((feature: Feature) => string), feature: Feature): string {
-  if (typeof popup === "function") {
-    return popup(feature);
+function interpolateTemplate(template: string, feature: Feature): string {
+  const parts: string[] = [];
+  let cursor = 0;
+  for (const match of template.matchAll(/\{([A-Za-z0-9_.-]+)\}/g)) {
+    const index = match.index ?? 0;
+    if (index > cursor) parts.push(escapeHtml(template.slice(cursor, index)));
+    const raw = lookupProperty(feature, match[1]);
+    parts.push(escapeHtml(raw ?? ""));
+    cursor = index + match[0].length;
   }
-  if (typeof popup === "string") {
-    return `<div class="honua-popup">${interpolateTemplate(popup, feature)}</div>`;
+  if (cursor < template.length) parts.push(escapeHtml(template.slice(cursor)));
+  return parts.join("");
+}
+
+function popupEntries(
+  popup: PopupConfig | "auto",
+  props: Record<string, unknown>,
+): readonly { readonly label: string; readonly key: string }[] {
+  if (popup !== "auto" && popup.fieldInfos?.length) {
+    return popup.fieldInfos
+      .filter((info) => info.visible !== false)
+      .map((info) => ({ label: info.label || info.fieldName, key: info.fieldName }));
   }
-  const title = interpolateTemplate(popup.title, feature);
+  const fields = popup !== "auto" && popup.fields ? popup.fields : Object.keys(props);
+  return fields.map((field) => ({ label: field, key: field }));
+}
+
+function renderPopupRows(popup: PopupConfig | "auto", feature: Feature): string {
   const props = (feature.properties ?? {}) as Record<string, unknown>;
-  const fields = popup.fields ?? Object.keys(props);
-  const rows = fields
-    .map((field) => {
-      const val = props[field];
-      return `<div class="honua-popup-row"><dt>${escapeHtml(field)}</dt><dd>${escapeHtml(val ?? "")}</dd></div>`;
+  return popupEntries(popup, props)
+    .map(({ label, key }) => {
+      const val = lookupProperty(feature, key);
+      return `<div class="honua-popup-row"><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(val ?? "")}</dd></div>`;
     })
     .join("");
-  return `<div class="honua-popup"><strong class="honua-popup-title">${title}</strong>${rows ? `<dl class="honua-popup-fields">${rows}</dl>` : ""}</div>`;
+}
+
+function renderPopupHtml(
+  popup: "auto" | string | PopupConfig | ((feature: Feature) => string),
+  feature: Feature,
+): string {
+  if (typeof popup === "function") return popup(feature);
+  if (typeof popup === "string" && popup !== "auto") {
+    return `<div class="honua-popup">${interpolateTemplate(popup, feature)}</div>`;
+  }
+  const titleText = popup === "auto" || !popup.title ? "" : interpolateTemplate(popup.title, feature);
+  const title = titleText ? `<strong class="honua-popup-title">${titleText}</strong>` : "";
+  const description =
+    popup !== "auto" && popup.descriptionTemplate
+      ? `<div class="honua-popup-description">${interpolateTemplate(popup.descriptionTemplate, feature)}</div>`
+      : "";
+  const rows = renderPopupRows(popup, feature);
+  const fields = rows ? `<dl class="honua-popup-fields">${rows}</dl>` : "";
+  return `<div class="honua-popup">${title}${description}${fields}</div>`;
 }
 
 function renderTooltipHtml(tooltip: string | ((feature: Feature) => string), feature: Feature): string {

@@ -559,12 +559,23 @@ export type VisualizationPreset =
     };
 
 export interface PopupConfig {
-  readonly title: string;
+  readonly title?: string;
   readonly fields?: readonly string[];
+  readonly fieldInfos?: readonly {
+    readonly fieldName: string;
+    readonly label?: string;
+    readonly visible?: boolean;
+  }[];
+  readonly descriptionTemplate?: string;
 }
 
 export interface MountOptions {
-  readonly source: string | SourceLocator | HonuaSource<any>;
+  /** Data source to mount. Omit when mounting a pre-built server `styleUrl`. */
+  readonly source?: string | SourceLocator | HonuaSource<any>;
+  /** Pre-built MapLibre style URL (for example a server layer preview style). */
+  readonly styleUrl?: string;
+  /** Optional `[minLng, minLat, maxLng, maxLat]` extent used to frame the mounted map. */
+  readonly bounds?: BBox;
   readonly center?: readonly [number, number];
   readonly zoom?: number;
   readonly basemap?: "light" | "daylight" | "dark" | "terrain" | "satellite" | "paper" | "none" | string;
@@ -572,8 +583,19 @@ export interface MountOptions {
   readonly visualization?: VisualizationPreset;
   readonly limit?: number;
   readonly query?: HonuaQuery;
-  readonly popup?: string | PopupConfig | ((feature: Feature) => string);
+  readonly popup?: "auto" | string | PopupConfig | ((feature: Feature) => string);
   readonly tooltip?: string | ((feature: Feature) => string);
+  /** Request hook passed to the MapLibre constructor for auth headers or proxy URL rewriting. */
+  readonly transformRequest?: (
+    url: string,
+    resourceType?: string,
+  ) => {
+    readonly url: string;
+    readonly headers?: Readonly<Record<string, string>>;
+    readonly credentials?: RequestCredentials;
+  };
+  /** Hook invoked with the resolved MapLibre library before creating the map instance. */
+  readonly beforeMapCreate?: (maplibre: unknown) => void;
   /**
    * How much of the Layer to load. By default a Layer of up to 10,000 rows is loaded whole, and a larger one by its
    * visible area.

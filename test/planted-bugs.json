@@ -602,8 +602,8 @@
   {
     "name": "A popup template writes a value as markup",
     "file": "packages/sdk/src/mount-interactions.ts",
-    "search": "return escapeHtml(raw ?? \"\");",
-    "replacement": "return String(raw ?? \"\");",
+    "search": "parts.push(escapeHtml(raw ?? \"\"));",
+    "replacement": "parts.push(String(raw ?? \"\"));",
     "test": {
       "file": "packages/ui/test/browser/popup.browser.ts",
       "name": "shows values as plain text in a popup template and in a tooltip"
