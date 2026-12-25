@@ -226,16 +226,20 @@ interface UnfinishedReplay {
   hasStarted: boolean;
 }
 
-/** The lines in which replays wait. The last one is that of the resolver at work, or the only one. */
+/** Whether a resolver runs inside the replay of the given one, and so has to end before it. */
+const hasOuterResolver = (opening: readonly RequestedReplay[], { resolveSource }: RequestedReplay): boolean =>
+  opening.slice(0, -1).some((outer) => outer.resolveSource === resolveSource);
+
+/**
+ * The lines in which replays wait. The last one is that of the resolver at work, or the only one.
+ * `opening` tracks the replays whose resolvers open a source now.
+ * A line pops without a pause after checking `line.last`, so no replay can join a line nothing waits for.
+ */
 function createLines() {
   const lines: Line[] = [{ last: Promise.resolve() }];
-  /** The replays whose resolvers open a source now. Each one runs in a replay that the one before it can wait for. */
   const opening: RequestedReplay[] = [];
   let isAsking = false;
-  /** Whether a resolver runs inside the replay of the given one, and so has to end before it. */
-  const isOuter = ({ resolveSource }: RequestedReplay) =>
-    opening.slice(0, -1).some((outer) => outer.resolveSource === resolveSource);
-
+  const isOuter = (request: RequestedReplay) => hasOuterResolver(opening, request);
   const startOpening = <T>(open: () => Promise<T> | T) => {
     isAsking = true;
     try {
@@ -247,10 +251,8 @@ function createLines() {
   return {
     current: () => lines[lines.length - 1],
     isOpening: () => lines.length > 1,
-    /** Whether a resolver asks, before its first await, for a replay that goes on only after that resolver. */
     isAskedFromWithin: (request: RequestedReplay) =>
       isAsking && (isOuter(request) || opening.some((other) => isSameRequest(other, request))),
-    /** Whether the replay goes on only after a resolver that another replay runs, and that may be the caller. */
     waitsForAnother: isOuter,
     async whileOpening<T>(request: RequestedReplay, open: () => Promise<T> | T): Promise<T> {
       const line: Line = { last: Promise.resolve() };
@@ -263,7 +265,6 @@ function createLines() {
           ended = line.last;
           await ended;
         }
-        // Without a pause after the check, or a replay could join the line that nothing waits for any more.
         lines.pop();
         opening.pop();
       }
