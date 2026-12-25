@@ -29,29 +29,43 @@ const CQL2_FILTER_CONFORMANCE = [
 ];
 const CQL2_CASEI_CONFORMANCE = "http://www.opengis.net/spec/cql2/1.0/conf/case-insensitive-comparison";
 
-async function openOgcWithConformance(conformsTo: readonly string[]) {
+async function openOgcWithConformance(conformsTo: readonly string[], rejectsCasei = false) {
+  const probed: string[] = [];
   const client = createHonua({
-    fetch: async (input) =>
-      String(input).endsWith("/conformance")
-        ? Response.json({ conformsTo })
-        : Response.json({ type: "FeatureCollection", features: [] }),
+    fetch: async (input) => {
+      const url = String(input);
+      if (url.endsWith("/conformance")) return Response.json({ conformsTo });
+      if (url.includes("limit=1") && url.includes("CASEI")) {
+        probed.push(url);
+        if (rejectsCasei) return new Response("CASEI unsupported", { status: 400 });
+      }
+      return Response.json({ type: "FeatureCollection", features: [] });
+    },
   });
-  return client.open("https://ogc.example/ogc/features/collections/parks/items", { protocol: "ogc" });
+  const source = await client.open("https://ogc.example/ogc/features/collections/parks/items", { protocol: "ogc" });
+  return { source, probed };
 }
 
 describe("OGC case-insensitive search conformance check", () => {
-  it("refuses containsText when the server declares CQL2 without case-insensitive-comparison", async () => {
-    const source = await openOgcWithConformance(CQL2_FILTER_CONFORMANCE);
+  it("refuses containsText when a CQL2 server rejects CASEI without declaring it", async () => {
+    const { source, probed } = await openOgcWithConformance(CQL2_FILTER_CONFORMANCE, true);
     await expect(source.query({ filter: filter.containsText("name", "park") })).rejects.toMatchObject({
       name: "HonuaCapabilityNotSupportedError",
     });
+    expect(probed).toHaveLength(1);
   });
 
-  it("allows containsText when the server declares case-insensitive-comparison", async () => {
-    const source = await openOgcWithConformance([...CQL2_FILTER_CONFORMANCE, CQL2_CASEI_CONFORMANCE]);
-    await expect(source.query({ filter: filter.containsText("name", "park") })).resolves.toMatchObject({
+  it("allows containsText when the server declares case-insensitive-comparison or answers CASEI", async () => {
+    const declared = await openOgcWithConformance([...CQL2_FILTER_CONFORMANCE, CQL2_CASEI_CONFORMANCE], true);
+    await expect(declared.source.query({ filter: filter.containsText("name", "park") })).resolves.toMatchObject({
       features: [],
     });
+    expect(declared.probed).toHaveLength(0);
+    const probed = await openOgcWithConformance(CQL2_FILTER_CONFORMANCE, false);
+    await expect(probed.source.query({ filter: filter.containsText("name", "park") })).resolves.toMatchObject({
+      features: [],
+    });
+    expect(probed.probed).toHaveLength(1);
   });
 });
 
