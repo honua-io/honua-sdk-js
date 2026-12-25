@@ -1,5 +1,6 @@
 // Publish the packages that pack-release.mjs packed. With --dry-run, npm does everything but the upload.
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
@@ -29,15 +30,29 @@ function requireKnownPackages(names) {
   console.log(`::warning::${problem}`);
 }
 
+/** Whether the registry serves the exact tarball bytes packed by this run. */
+function matchesRegistryIntegrity(spec, filePath) {
+  const registryIntegrity = runNpm(["view", spec, "dist.integrity"], { stdio: "pipe" }).trim();
+  const localIntegrity = `sha512-${createHash("sha512").update(readFileSync(filePath)).digest("base64")}`;
+  return registryIntegrity !== "" && registryIntegrity === localIntegrity;
+}
+
 function publish({ name, version, filename }) {
-  if (isInRegistry(`${name}@${version}`)) {
-    console.log(`${name}@${version} is already published`);
+  const spec = `${name}@${version}`;
+  const filePath = join(folder, filename);
+  if (isInRegistry(spec)) {
+    if (!isDryRun && matchesRegistryIntegrity(spec, filePath)) {
+      appendFileSync(published, `${[name, version, filename].join("\t")}\n`);
+      console.log(`${spec} is already published with matching integrity; recording for attestation`);
+    } else {
+      console.log(`${spec} is already published`);
+    }
     return;
   }
   const options = ["--access", "public", "--tag", distTag(version), ...(isDryRun ? ["--dry-run"] : [])];
-  runNpm(["publish", join(folder, filename), ...options], { stdio: "inherit" });
+  runNpm(["publish", filePath, ...options], { stdio: "inherit" });
   if (!isDryRun) appendFileSync(published, `${[name, version, filename].join("\t")}\n`);
-  console.log(`${isDryRun ? "Checked" : "Published"} ${name}@${version} for the tag ${distTag(version)}`);
+  console.log(`${isDryRun ? "Checked" : "Published"} ${spec} for the tag ${distTag(version)}`);
 }
 
 if (!isDryRun && !process.env.ACTIONS_ID_TOKEN_REQUEST_URL) {

@@ -72,6 +72,7 @@ it.each<[string, HonuaOptions]>([
   [`Tenant-Pass: ${SECRET} is wrong`, TENANT_SIGN_IN],
   [`The token ${SECRET} is not valid`, { token: SECRET }],
   [`Authorization: ApiKey ${SECRET}`, {}],
+  ["Authorization: ApiKey onlylowercase", {}],
   [`Ocp-Apim-Subscription-Key: ${SECRET}`, {}],
   [`apiKey: ${SECRET}`, {}],
   [`sig=${SECRET} is wrong`, {}],
@@ -80,6 +81,16 @@ it.each<[string, HonuaOptions]>([
   const error = await failWith({ code: "auth.refused", message, details }, signIn);
   expect(JSON.stringify([error.message, error.receipt])).not.toContain(SECRET);
   expect(error.message).toContain("[REDACTED]");
+});
+
+it.each([
+  "Authorization: missing credentials",
+  "Authorization: missing credentials.",
+  "Authorization: required parameter",
+  "Authorization: invalid credentials",
+])("keeps ordinary words in the message %j", async (message) => {
+  const error = await failWith({ code: "auth.refused", message }, {});
+  expect(error.message).toBe(message);
 });
 
 it("removes credentials from the reason of a refused row and of an ended stream", async () => {
