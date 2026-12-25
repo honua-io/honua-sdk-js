@@ -21,6 +21,8 @@ export interface EnqueueOptions {
   readonly idempotencyKey?: string;
   /** That attempt got no answer, so the server may have applied it. */
   readonly mayBeApplied?: boolean;
+  /** ISO time of that attempt. Defaults to now. After 23 hours the batch is not sent any more. */
+  readonly firstSentAt?: string;
 }
 
 export interface OfflineEditQueue {
@@ -70,10 +72,11 @@ export function createOfflineQueue(client: HonuaClient, options: OfflineQueueOpt
     enqueue<P extends Record<string, unknown>>(
       sourceId: string,
       edits: FeatureEdits<P>,
-      { idempotencyKey = createIdempotencyKey(), mayBeApplied }: EnqueueOptions = {},
+      { idempotencyKey = createIdempotencyKey(), mayBeApplied, firstSentAt }: EnqueueOptions = {},
     ) {
       const createdAt = new Date().toISOString();
-      const batch = { id: idempotencyKey, sourceId, edits, createdAt, ...(mayBeApplied && { mayBeApplied }) };
+      const attempt = mayBeApplied && { mayBeApplied, firstSentAt: firstSentAt ?? createdAt };
+      const batch = { id: idempotencyKey, sourceId, edits, createdAt, ...attempt };
       const followed = followEarlierCreates(batch as QueuedEditBatch, records);
       releaseReusedIds(followed, records);
       return records.append(followed) as QueuedEditBatch<P>;
@@ -110,7 +113,10 @@ export type {
   CreateReplicaOptions,
   CreateReplicaResult,
   PendingReplicaUpload,
+  ReplicaAddResult,
   ReplicaCheckpoint,
+  ReplicaLayerAddResults,
+  ReplicaLayerChanges,
   ReplicaLayerEdits,
   ReplicaLayerGeneration,
   ReplicaLayerSnapshot,

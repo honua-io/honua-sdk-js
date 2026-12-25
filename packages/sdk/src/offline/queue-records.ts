@@ -11,8 +11,10 @@ export interface QueuedEditBatch<P extends Record<string, unknown> = Record<stri
   readonly createdAt: string;
   /** Check the server state and remove this batch manually before replaying any outstanding rows. */
   readonly needsReconciliation?: boolean;
-  /** An attempt to apply this batch got no answer, so the server may hold its changes. */
+  /** It is being sent, or an attempt got no answer, so the server may hold its changes. */
   readonly mayBeApplied?: boolean;
+  /** ISO time of the first attempt that may be applied. The server recognises a repeat for 24 hours from then. */
+  readonly firstSentAt?: string;
 }
 
 /** Stored data that is not an edit batch. It is kept as it was found until `remove(id)`. */
@@ -44,6 +46,13 @@ function randomHex(): string {
 }
 
 export const createIdempotencyKey = (): string => `edit-${randomHex()}`;
+
+/** One hour less than the 24 hours of the server, for slow requests and clocks that differ. */
+const KEY_REUSE_MS = 23 * 60 * 60 * 1000;
+
+/** Whether the server may no longer recognise the key of an upload. A time that cannot be read counts as too old. */
+export const mayBeForgotten = (firstSentAt?: string): boolean =>
+  !(Math.abs(Date.now() - Date.parse(firstSentAt ?? "")) < KEY_REUSE_MS);
 
 function parseBatch(value: string): QueuedEditBatch | undefined {
   try {
@@ -150,8 +159,6 @@ export function createBatchRecords(storageKey: string, storage?: OfflineStorageL
   return {
     shared: store.shared,
     assignedIds: createAssignedIdRecords(store),
-    /** Keys of the batches that wait for an answer of the server. */
-    beingSent: new Set<string>(),
     keys: () => store.keys(),
     read,
     list,

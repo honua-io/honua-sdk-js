@@ -4,13 +4,16 @@ import { moreRowsRemain } from "../page-signals.js";
 import type { HonuaClient } from "../types.js";
 import { requireOwnStore } from "./owner.js";
 import {
+  type ReplicaLayerAddResults,
+  type ReplicaLayerChanges,
   type ReplicaLayerGeneration,
   type ReplicaLayerSnapshot,
   type ReplicaSyncModel,
   initialLayers,
   lowestGeneration,
   optionalRecords,
-  readEdits,
+  readAddResults,
+  readChanges,
   replicaGenerations,
   validateLayerIds,
 } from "./replica-response.js";
@@ -27,7 +30,14 @@ export type {
   ReplicaStoreOptions,
   ReplicaSyncDirection,
 } from "./replica-store.js";
-export type { ReplicaLayerGeneration, ReplicaLayerSnapshot, ReplicaSyncModel } from "./replica-response.js";
+export type {
+  ReplicaAddResult,
+  ReplicaLayerAddResults,
+  ReplicaLayerChanges,
+  ReplicaLayerGeneration,
+  ReplicaLayerSnapshot,
+  ReplicaSyncModel,
+} from "./replica-response.js";
 
 export interface CreateReplicaResult extends ReplicaCheckpoint {
   readonly initialLayers: readonly ReplicaLayerSnapshot[];
@@ -68,7 +78,12 @@ export interface SyncReplicaResult {
   readonly replicaId: string;
   readonly serverGen: number;
   readonly direction: ReplicaSyncDirection;
-  readonly edits: readonly Record<string, unknown>[];
+  /** Downloaded changes. */
+  readonly edits: readonly ReplicaLayerChanges[];
+  /** The IDs of the uploaded `adds`. A replica does not download its own uploads, so no later sync names them. */
+  readonly addResults: readonly ReplicaLayerAddResults[];
+  /** Key that the upload was sent with. Absent when the server recognises a repeat by its content. */
+  readonly idempotencyKey?: string;
   readonly conflicts: readonly Record<string, unknown>[];
   readonly syncedAt: string;
 }
@@ -210,11 +225,12 @@ function readSyncReply(
   body: Record<string, unknown>,
   direction: ReplicaSyncDirection,
   existing?: ReplicaCheckpoint | null,
-): Omit<SyncReplicaResult, "replicaId" | "direction"> {
+): Omit<SyncReplicaResult, "replicaId" | "direction" | "idempotencyKey"> {
   const model = existing?.syncModel ?? (body.layerServerGens != null ? "perLayer" : "perReplica");
   return {
     ...replicaGenerations(body, model, existing?.layers ?? []),
-    edits: direction === "upload" ? optionalRecords(body.edits, "edits") : readEdits(body.edits),
+    edits: direction === "upload" ? [] : readChanges(body.edits),
+    addResults: readAddResults(body.editResults),
     conflicts: optionalRecords(body.conflicts, "conflicts"),
     exceededTransferLimit: moreRowsRemain(body),
     fullResyncRequired: body.fullResyncRequired === true,
@@ -225,21 +241,22 @@ function readSyncReply(
 async function exchangeEdits(client: HonuaClient, path: string, options: SyncReplicaOptions) {
   const replicaId = options.replicaId.trim();
   const existing = options.store?.get(replicaId);
-  const upload = resolveUpload(options, existing);
-  const direction = upload.pending?.direction ?? options.direction ?? "bidirectional";
-  const body = await upload.confirm(() =>
+  const { upload, headers, payload, confirm } = resolveUpload(options, existing);
+  const direction = upload?.direction ?? options.direction ?? "bidirectional";
+  const send = () =>
     postReplicaJson<Record<string, unknown>>(client, path, {
       payload: {
         replicaID: replicaId,
         syncDirection: direction,
         ...heldGenerations(options, existing),
-        ...upload.payload,
+        ...payload,
       },
       signal: options.signal,
-      headers: upload.headers,
-    }),
-  );
-  return { existing, direction, body };
+      headers,
+    });
+  const reply = await confirm(send, (body) => readSyncReply(body, direction, existing));
+  const { idempotencyKey } = upload ?? {};
+  return { existing, result: { replicaId, direction, ...(idempotencyKey && { idempotencyKey }), ...reply } };
 }
 
 /** Exchange delta edits with Honua Server (`POST .../FeatureServer/synchronizeReplica`) and advance the checkpoint cursor. */
@@ -253,12 +270,11 @@ export async function syncReplica(
   requireOwnStore(client, options.store);
   const exchange = () =>
     exchangeEdits(client, replicaPath(serviceId, "/synchronizeReplica", options.restBasePath), options);
-  const { existing, direction, body } = await (options.direction === "download"
+  const { existing, result } = await (options.direction === "download"
     ? exchange()
     : withUploadLock(replicaId, exchange));
-  const result = { replicaId, direction, ...readSyncReply(body, direction, existing) };
   // An upload can echo a newer server generation even if a previous download failed locally.
-  if (direction === "upload") return result;
+  if (result.direction === "upload") return result;
   return saveDownload(result, options, syncedCheckpoint(serviceId, existing, result));
 }
 

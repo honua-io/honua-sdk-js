@@ -30,10 +30,10 @@ class LocalRows {
   }
 
   apply({ edits }: Pick<SyncReplicaResult, "edits">): void {
-    for (const { addFeatures, updateFeatures, deleteIds } of edits) {
-      this.put(addFeatures as readonly unknown[]);
-      this.put(updateFeatures as readonly unknown[]);
-      for (const id of (deleteIds as readonly unknown[] | undefined) ?? []) this.#rows.delete(String(id));
+    for (const { adds, updates, deletes } of edits) {
+      this.put(adds);
+      this.put(updates);
+      for (const id of deletes) this.#rows.delete(String(id));
     }
   }
 

@@ -772,7 +772,7 @@
   {
     "name": "Removing a batch keeps the temporary ids that it would have created",
     "file": "packages/sdk/src/offline/assigned-ids.ts",
-    "search": "  if (!isUnapplied(record, records)) return;",
+    "search": "  if (!isUnapplied(record)) return;",
     "replacement": "  return;",
     "test": {
       "file": "packages/sdk/test/forgotten-ids.test.ts",
@@ -2682,8 +2682,8 @@
   {
     "name": "A batch is sent again after a nested replay left its outcome unknown",
     "file": "packages/sdk/src/offline/replay.ts",
-    "search": "  if (!batch) return;\n  if (batch.needsReconciliation) indeterminateEdit();",
-    "replacement": "  if (!batch) return;",
+    "search": "  const record = { key, batch };\n  requireKnownOutcome(record, records);",
+    "replacement": "  const record = { key, batch };",
     "test": {
       "file": "packages/sdk/test/replay-order.test.ts",
       "name": "does not send a batch whose outcome a nested replay left unknown"
@@ -2732,7 +2732,7 @@
   {
     "name": "A resolver that waits for its own replay hangs",
     "file": "packages/sdk/src/offline/replay.ts",
-    "search": "if (lines.isAskedBy(request)) return Promise.resolve([]);",
+    "search": "if (lines.isAskedFromWithin(request)) return Promise.resolve([]);",
     "replacement": "",
     "test": {
       "file": "packages/sdk/test/replay-order.test.ts",
@@ -2750,10 +2750,10 @@
     }
   },
   {
-    "name": "A later edit of a row overtakes the one that a nested replay left behind",
+    "name": "Rows that the server refused in a nested replay are not sent again",
     "file": "packages/sdk/src/offline/replay.ts",
-    "search": "  if (!batch) return;\n  if (batch.needs",
-    "replacement": "  if (batch?.id !== found.batch.id) return;\n  if (batch.needs",
+    "search": "  if (!batch) return;\n  const record",
+    "replacement": "  if (batch?.id !== found.batch.id) return;\n  const record",
     "test": {
       "file": "packages/sdk/test/replay-order.test.ts",
       "name": "keeps the order of the edits of a row that a nested replay left behind"
@@ -2972,7 +2972,7 @@
   {
     "name": "A server is asked for a box beyond 180 degrees",
     "file": "packages/sdk/src/query/on-globe.ts",
-    "search": "if (!reachesOver180(bbox)) return bbox;",
+    "search": "if (Math.max(Math.abs(west), Math.abs(east)) <= 180) return bbox;",
     "replacement": "if (bbox.length) return bbox;",
     "test": {
       "file": "packages/sdk/test/antimeridian.test.ts",
@@ -3102,8 +3102,8 @@
   {
     "name": "A refused page after the last full one is an error",
     "file": "packages/sdk/src/protocols-pages.ts",
-    "search": "if (isPastTheEnd(error, earlier)) return { result };",
-    "replacement": "",
+    "search": "if (earlier.state.link || (await linksToMoreRows(earlier))) return { result };",
+    "replacement": "if (earlier.state.link) return { result };",
     "test": {
       "file": "packages/sdk/test/page-signals.test.ts",
       "name": "ends after the last full page of an ogc server that refuses an offset, in pages of 3"
@@ -3277,6 +3277,186 @@
     "test": {
       "file": "packages/ui/test/shared-links.test.ts",
       "name": "the filters of a shared link leave the base filter and the pinned filters of the application unchanged"
+    }
+  },
+  {
+    "name": "A replica upload without a store goes out under a key that nobody learns",
+    "file": "packages/sdk/src/offline/replica-upload.ts",
+    "search": "const upload = pending ?? chosen;",
+    "replacement": "const upload = pending ?? (chosen && storable(chosen));",
+    "test": {
+      "file": "packages/sdk/test/replica-uploads.test.ts",
+      "name": "sends an upload that nobody can repeat by its key without one, so that the server recognises it"
+    }
+  },
+  {
+    "name": "A stored replica upload is sent again after the server forgot its key",
+    "file": "packages/sdk/src/offline/replica-upload.ts",
+    "search": "if (!mayBeForgotten(stored.firstSentAt)) return stored;",
+    "replacement": "if (stored) return stored;",
+    "test": {
+      "file": "packages/sdk/test/replica-uploads.test.ts",
+      "name": "an upload that had no answer is not sent again once the server may have forgotten its key, also after a reload"
+    }
+  },
+  {
+    "name": "A replica upload that is turned away loses the time of its first attempt",
+    "file": "packages/sdk/src/offline/replica-upload.ts",
+    "search": "if (isFirstAttempt && wasTurnedAway(error))",
+    "replacement": "if (wasTurnedAway(error))",
+    "test": {
+      "file": "packages/sdk/test/replica-uploads.test.ts",
+      "name": "an upload that had no answer keeps its age when a later attempt is turned away"
+    }
+  },
+  {
+    "name": "A replica upload is forgotten before its reply was read",
+    "file": "packages/sdk/src/offline/replica-upload.ts",
+    "search": "        const reply = read(body);\n        keep(undefined);",
+    "replacement": "        keep(undefined);\n        const reply = read(body);",
+    "test": {
+      "file": "packages/sdk/test/replica-uploads.test.ts",
+      "name": "keeps an upload whose reply cannot be read, and gets its ids with the next sync"
+    }
+  },
+  {
+    "name": "A replica upload does not ask for the ids of its adds",
+    "file": "packages/sdk/src/offline/replica-upload.ts",
+    "search": ", returnIdsForAdds: true }",
+    "replacement": " }",
+    "test": {
+      "file": "packages/sdk/test/replica-uploads.test.ts",
+      "name": "returns the key of an upload and the ids that the server gave to its adds"
+    }
+  },
+  {
+    "name": "A queued batch is sent again after the server forgot its key",
+    "file": "packages/sdk/src/offline/replay.ts",
+    "search": "if (!batch.mayBeApplied || !mayBeForgotten(batch.firstSentAt ?? batch.createdAt)) return;",
+    "replacement": "if (batch.id) return;",
+    "test": {
+      "file": "packages/sdk/test/offline-resend.test.ts",
+      "name": "does not send an unanswered batch again once the server may have forgotten its key, also after a reload"
+    }
+  },
+  {
+    "name": "A page that closes during a replay leaves no trace of it",
+    "file": "packages/sdk/src/offline/replay.ts",
+    "search": "  records.replace(key, { ...batch, mayBeApplied: true, firstSentAt });\n",
+    "replacement": "",
+    "test": {
+      "file": "packages/sdk/test/offline-resend.test.ts",
+      "name": "knows that a batch was sent when the page closed before the answer"
+    }
+  },
+  {
+    "name": "A batch that was never sent counts as possibly applied",
+    "file": "packages/sdk/src/edit-receipts.ts",
+    "search": "(UNSENT.has(error) || (!isLostReply(error)",
+    "replacement": "((!isLostReply(error)",
+    "test": {
+      "file": "packages/sdk/test/shape-heights.test.ts",
+      "name": "does not count a batch as sent when the read of the stored shapes failed"
+    }
+  },
+  {
+    "name": "Replica changes under their standard names are lost",
+    "file": "packages/sdk/src/offline/replica-response.ts",
+    "search": "(layer.features as ResponseBody | null | undefined)?.[standardName] ?? layer[ownName]",
+    "replacement": "layer[ownName]",
+    "test": {
+      "file": "packages/sdk/test/replica-downloads.test.ts",
+      "name": "delivers each change once and in one form when the reply uses the standard names"
+    }
+  },
+  {
+    "name": "A replica reply in an unknown form counts as no change",
+    "file": "packages/sdk/src/offline/replica-response.ts",
+    "search": "if (!adds && !updates && !deletes) throw",
+    "replacement": "if (!row) throw",
+    "test": {
+      "file": "packages/sdk/test/replica-downloads.test.ts",
+      "name": "does not take a reply with a layer in no known form and a full resync for a download"
+    }
+  },
+  {
+    "name": "The generation of a replica is read under one name only",
+    "file": "packages/sdk/src/offline/replica-response.ts",
+    "search": "body.serverGen ?? body.replicaServerGen",
+    "replacement": "body.serverGen",
+    "test": {
+      "file": "packages/sdk/test/replica-downloads.test.ts",
+      "name": "reads the generation of a new replica under its standard name"
+    }
+  },
+  {
+    "name": "Two resolvers that ask at once for the replay of each other fail",
+    "file": "packages/sdk/src/offline/replay.ts",
+    "search": "isAsking && opening.includes(resolveSource)",
+    "replacement": "isAsking && opening.at(-1) === resolveSource",
+    "test": {
+      "file": "packages/sdk/test/replay-order.test.ts",
+      "name": "two resolvers that wait for the replay of each other finishes when both ask at once"
+    }
+  },
+  {
+    "name": "Two resolvers that wait for the replay of each other hang",
+    "file": "packages/sdk/src/offline/replay.ts",
+    "search": "    if (lines.waitsForAnother(request)) return Promise.reject(circularWait());\n",
+    "replacement": "",
+    "test": {
+      "file": "packages/sdk/test/replay-order.test.ts",
+      "name": "two resolvers that wait for the replay of each other fails with an SDK error when they ask after an await of their own"
+    }
+  },
+  {
+    "name": "A stored shape without a row id is not found, and its measures are erased",
+    "file": "packages/sdk/src/measured-shapes.ts",
+    "search": "String(rowId(feature, field))",
+    "replacement": "String(feature.id)",
+    "test": {
+      "file": "packages/sdk/test/shape-heights.test.ts",
+      "name": "a GeoServices layer with measures finds the stored shape of a row whose id is among its attributes only"
+    }
+  },
+  {
+    "name": "A shape is saved without its measures when the layer does not describe itself",
+    "file": "packages/sdk/src/measured-shapes.ts",
+    "search": "if (!isRefusal(cause)) throw cause;",
+    "replacement": "if (cause) return undefined;",
+    "test": {
+      "file": "packages/sdk/test/shape-heights.test.ts",
+      "name": "a GeoServices layer that refuses to describe itself does not save a shape without measures, and says why"
+    }
+  },
+  {
+    "name": "A refused offset counts as the end although rows may remain",
+    "file": "packages/sdk/src/protocols-pages.ts",
+    "search": "if (earlier.state.link || (await linksToMoreRows(earlier))) return { result };",
+    "replacement": "if (earlier) return { result };",
+    "test": {
+      "file": "packages/sdk/test/page-signals.test.ts",
+      "name": "does not report an ogc layer as complete after 3 rows without a word that it is"
+    }
+  },
+  {
+    "name": "A box of many worlds goes to the server as it is",
+    "file": "packages/sdk/src/query/on-globe.ts",
+    "search": "if (Math.max(Math.abs(west), Math.abs(east)) <= 180) return bbox;",
+    "replacement": "if (!reachesOver180(bbox)) return bbox;",
+    "test": {
+      "file": "packages/sdk/test/antimeridian.test.ts",
+      "name": "a request over geoservices names longitudes that every server takes for a box that is many worlds wide"
+    }
+  },
+  {
+    "name": "The editor queues an unanswered edit without the time of its first attempt",
+    "file": "packages/ui/src/editor-submit.ts",
+    "search": "{ idempotencyKey, mayBeApplied, firstSentAt }) };",
+    "replacement": "{ idempotencyKey, mayBeApplied }) };",
+    "test": {
+      "file": "packages/ui/test/editor-save.test.ts",
+      "name": "queues an unanswered change with the time at which it was first sent"
     }
   }
 ]

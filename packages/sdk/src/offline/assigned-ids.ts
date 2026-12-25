@@ -103,21 +103,19 @@ const changedIds = ({ updates = [], deletes = [] }: FeatureEdits): string[] => [
   ...deletes.map(String),
 ];
 
-const isUnapplied = ({ key, batch }: BatchRecord, { beingSent }: BatchRecords): boolean =>
-  !batch.mayBeApplied && !batch.needsReconciliation && !beingSent.has(key);
+const isUnapplied = ({ batch }: BatchRecord): boolean => !batch.mayBeApplied && !batch.needsReconciliation;
 
 export function clearQueue(records: BatchRecords, sourceId?: string): void {
   const queued = records.list(sourceId);
   for (const { key } of queued) records.remove(key);
-  const unapplied = queued.filter((record) => isUnapplied(record, records));
-  records.assignedIds.clear(unapplied, sourceId);
+  records.assignedIds.clear(queued.filter(isUnapplied), sourceId);
 }
 
 /** Remove one batch, and forget the features that only this batch would have created. */
 export function removeBatch(record: BatchRecord, records: BatchRecords): void {
   const { key, batch } = record;
   records.remove(key);
-  if (!isUnapplied(record, records)) return;
+  if (!isUnapplied(record)) return;
   const others = records.list(batch.sourceId).flatMap((other) => other.batch.edits.adds ?? []);
   const createdElsewhere = new Set(others.map(({ id }) => String(id)));
   const adds = batch.edits.adds?.filter(({ id }) => !createdElsewhere.has(String(id)));
