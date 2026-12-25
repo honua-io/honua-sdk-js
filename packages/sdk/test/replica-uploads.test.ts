@@ -298,21 +298,21 @@ it("keeps an upload whose reply cannot be read, and gets its ids with the next s
   expect(server.requests[1].key).toBe(server.requests[0].key);
 });
 
+const HOUR = 3_600_000;
+const START = Date.parse("2026-01-01T00:00:00.000Z");
+const wait = (hours: number) => vi.setSystemTime(START + hours * HOUR);
+
+async function unanswered(failures: Failure[] = ["lost reply"]) {
+  vi.useFakeTimers({ toFake: ["Date"], now: START });
+  const server = replicaServer(failures);
+  const client = createHonua({ baseUrl, fetch: server.fetch });
+  const { storage, store } = openStore(client);
+  const send = (target = store) => syncReplica(client, "Demo", { ...upload, store: target, edits });
+  await expect(send()).rejects.toThrow();
+  return { server, client, storage, store, send };
+}
+
 describe("an upload that had no answer", () => {
-  const HOUR = 3_600_000;
-  const START = Date.parse("2026-01-01T00:00:00.000Z");
-  const wait = (hours: number) => vi.setSystemTime(START + hours * HOUR);
-
-  async function unanswered(failures: Failure[] = ["lost reply"]) {
-    vi.useFakeTimers({ toFake: ["Date"], now: START });
-    const server = replicaServer(failures);
-    const client = createHonua({ baseUrl, fetch: server.fetch });
-    const { storage, store } = openStore(client);
-    const send = (target = store) => syncReplica(client, "Demo", { ...upload, store: target, edits });
-    await expect(send()).rejects.toThrow();
-    return { server, client, storage, store, send };
-  }
-
   it("is not sent again once the server may have forgotten its key, also after a reload", async () => {
     const { server, client, storage, send } = await unanswered(["lost reply", "lost reply"]);
     wait(22);
@@ -333,8 +333,10 @@ describe("an upload that had no answer", () => {
     await syncReplica(client, "Demo", { ...upload, store: reloaded, edits: otherEdits });
     expect(server.applied).toEqual([...edits, ...otherEdits]);
   });
+});
 
-  it("is not sent again when nothing tells how old it is", async () => {
+describe("the age of an upload that had no answer", () => {
+  it("counts as too old when nothing tells it", async () => {
     const { server, store, send } = await unanswered();
     const { pendingUpload, ...rest } = store.get(replicaId)!;
     store.save({ ...rest, pendingUpload: { ...pendingUpload!, firstSentAt: undefined } });
@@ -342,7 +344,7 @@ describe("an upload that had no answer", () => {
     expect(server.requests).toHaveLength(1);
   });
 
-  it.each([401, 429])("starts to age only when the server took it, and not at a %i before", async (status) => {
+  it.each([401, 429])("starts when the server took it, and not at a %i before", async (status) => {
     const { server, send } = await unanswered([() => new Response("", { status }), "lost reply"]);
     wait(48);
     await expect(send()).rejects.toMatchObject({ kind: "network" });
@@ -351,12 +353,25 @@ describe("an upload that had no answer", () => {
     expect(server.applied).toEqual(edits);
   });
 
-  it("keeps its age when a later attempt is turned away", async () => {
+  it("stays when a later attempt is turned away", async () => {
     const { server, send } = await unanswered(["lost reply", () => new Response("", { status: 401 })]);
     wait(2);
     await expect(send()).rejects.toMatchObject({ status: 401 });
     wait(24);
     await expect(send()).rejects.toMatchObject({ code: "honua.replica.upload_outcome_unknown" });
     expect(server.requests).toHaveLength(2);
+  });
+
+  it.each([
+    [0.4, 22, "sent"],
+    [5, 1, "honua.replica.upload_outcome_unknown"],
+  ])("allows for a clock that was %d hours fast at first", async (fast, hours, outcome) => {
+    const { send } = await unanswered();
+    wait(hours - fast);
+    const isSent = await send().then(
+      () => "sent",
+      (error: { code?: string }) => error.code,
+    );
+    expect(isSent).toBe(outcome);
   });
 });

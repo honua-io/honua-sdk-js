@@ -195,7 +195,9 @@ describe("a GeoServices layer with measures", () => {
     await expect(source.applyEdits({ updates: [moved] })).rejects.toThrow(/measures \(M\).*erase/);
     expect(saved).toEqual([]);
   });
+});
 
+describe("the row IDs of a GeoServices layer with measures", () => {
   it("finds the stored shape by the object ID field of the layer, also before a first query", async () => {
     const { source, saved, reads } = await openMeasured({ hasM: true, objectIdField: "FID" });
     await source.applyEdits({ updates: [{ ...edited(RIVER), properties: { FID: 1 } }] });
@@ -257,23 +259,23 @@ it.each([
   expect(await Promise.race([outcome, turns])).toBe("HonuaAbortError");
 });
 
-describe("a GeoServices layer that refuses to describe itself", () => {
-  async function openPrivate(status: number) {
-    const saved: string[] = [];
-    const client = createHonua({
-      retries: 0,
-      fetch: async (input, init) => {
-        if (!String(input).includes("/applyEdits")) return new Response("", { status });
-        saved.push(String(init?.body));
-        return Response.json({ updateResults: [{ objectId: 1, success: true }] });
-      },
-    });
-    const source = await client.open("https://gis.example.org/rest/services/a/FeatureServer/0", {
-      objectIdField: "OBJECTID",
-    });
-    return { source, saved };
-  }
+async function openPrivate(status: number) {
+  const saved: string[] = [];
+  const client = createHonua({
+    retries: 0,
+    fetch: async (input, init) => {
+      if (!String(input).includes("/applyEdits")) return new Response("", { status });
+      saved.push(String(init?.body));
+      return Response.json({ updateResults: [{ objectId: 1, success: true }] });
+    },
+  });
+  const source = await client.open("https://gis.example.org/rest/services/a/FeatureServer/0", {
+    objectIdField: "OBJECTID",
+  });
+  return { source, saved };
+}
 
+describe("a GeoServices layer that refuses to describe itself", () => {
   it("does not save a shape without measures, and says why", async () => {
     const { source, saved } = await openPrivate(403);
     const saving = source.applyEdits({ updates: [edited(RIVER)] });
@@ -293,9 +295,9 @@ describe("a GeoServices layer that refuses to describe itself", () => {
     expect(saved).toHaveLength(2);
   });
 
-  it("keeps the error of a server that is out of order", async () => {
-    const { source } = await openPrivate(503);
-    await expect(source.applyEdits({ updates: [edited(RIVER)] })).rejects.toMatchObject({ status: 503 });
+  it.each([401, 503])("keeps the error of a server that can answer later, such as %i", async (status) => {
+    const { source } = await openPrivate(status);
+    await expect(source.applyEdits({ updates: [edited(RIVER)] })).rejects.toMatchObject({ status });
   });
 });
 

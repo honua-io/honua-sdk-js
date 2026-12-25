@@ -229,9 +229,12 @@ interface UnfinishedReplay {
 /** The lines in which replays wait. The last one is that of the resolver at work, or the only one. */
 function createLines() {
   const lines: Line[] = [{ last: Promise.resolve() }];
-  /** The resolvers that open a source now. Each one runs in a replay that the one before it can wait for. */
-  const opening: OfflineSourceResolver[] = [];
+  /** The replays whose resolvers open a source now. Each one runs in a replay that the one before it can wait for. */
+  const opening: RequestedReplay[] = [];
   let isAsking = false;
+  /** Whether a resolver runs inside the replay of the given one, and so has to end before it. */
+  const isOuter = ({ resolveSource }: RequestedReplay) =>
+    opening.slice(0, -1).some((outer) => outer.resolveSource === resolveSource);
 
   const startOpening = <T>(open: () => Promise<T> | T) => {
     isAsking = true;
@@ -245,13 +248,14 @@ function createLines() {
     current: () => lines[lines.length - 1],
     isOpening: () => lines.length > 1,
     /** Whether a resolver asks, before its first await, for a replay that goes on only after that resolver. */
-    isAskedFromWithin: ({ resolveSource }: RequestedReplay) => isAsking && opening.includes(resolveSource),
+    isAskedFromWithin: (request: RequestedReplay) =>
+      isAsking && (isOuter(request) || opening.some((other) => isSameRequest(other, request))),
     /** Whether the replay goes on only after a resolver that another replay runs, and that may be the caller. */
-    waitsForAnother: ({ resolveSource }: RequestedReplay) => opening.slice(0, -1).includes(resolveSource),
-    async whileOpening<T>({ resolveSource }: RequestedReplay, open: () => Promise<T> | T): Promise<T> {
+    waitsForAnother: isOuter,
+    async whileOpening<T>(request: RequestedReplay, open: () => Promise<T> | T): Promise<T> {
       const line: Line = { last: Promise.resolve() };
       lines.push(line);
-      opening.push(resolveSource);
+      opening.push(request);
       try {
         return await startOpening(open);
       } finally {

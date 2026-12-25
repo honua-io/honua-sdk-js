@@ -111,7 +111,10 @@ const incompleteReply = (reason: string): HonuaValidationError =>
 /** The changes of one kind, or undefined when the layer says nothing about them. */
 function changesOf(layer: ResponseBody, kind: keyof typeof CHANGE_LISTS): any[] | undefined {
   const [ownName, standardName] = CHANGE_LISTS[kind];
-  const rows = (layer.features as ResponseBody | null | undefined)?.[standardName] ?? layer[ownName];
+  const own = layer[ownName];
+  const rows = (layer.features as ResponseBody | null | undefined)?.[standardName] ?? own;
+  if (Array.isArray(rows) && Array.isArray(own) && rows.length !== own.length)
+    throw incompleteReply(`layer ${layer.id} has two lists of ${kind} that differ`);
   const announced = firstCount(layer[kind]);
   if (!Array.isArray(rows) && announced === undefined) return undefined;
   const changes = Array.isArray(rows) ? rows : [];

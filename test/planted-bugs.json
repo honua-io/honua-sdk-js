@@ -2766,7 +2766,7 @@
     "replacement": "\"OBJECTID\"",
     "test": {
       "file": "packages/sdk/test/shape-heights.test.ts",
-      "name": "a GeoServices layer with measures finds the stored shape by the object ID field of the layer, also before a first query"
+      "name": "the row IDs of a GeoServices layer with measures finds the stored shape by the object ID field of the layer, also before a first query"
     }
   },
   {
@@ -2886,7 +2886,7 @@
     "replacement": "!atRisk.has(update)",
     "test": {
       "file": "packages/sdk/test/shape-heights.test.ts",
-      "name": "a GeoServices layer with measures leaves it to the server to refuse a row that it does not have"
+      "name": "the row IDs of a GeoServices layer with measures leaves it to the server to refuse a row that it does not have"
     }
   },
   {
@@ -3306,7 +3306,7 @@
     "replacement": "if (wasTurnedAway(error))",
     "test": {
       "file": "packages/sdk/test/replica-uploads.test.ts",
-      "name": "an upload that had no answer keeps its age when a later attempt is turned away"
+      "name": "the age of an upload that had no answer stays when a later attempt is turned away"
     }
   },
   {
@@ -3362,8 +3362,8 @@
   {
     "name": "Replica changes under their standard names are lost",
     "file": "packages/sdk/src/offline/replica-response.ts",
-    "search": "(layer.features as ResponseBody | null | undefined)?.[standardName] ?? layer[ownName]",
-    "replacement": "layer[ownName]",
+    "search": "(layer.features as ResponseBody | null | undefined)?.[standardName] ?? own",
+    "replacement": "own",
     "test": {
       "file": "packages/sdk/test/replica-downloads.test.ts",
       "name": "delivers each change once and in one form when the reply uses the standard names"
@@ -3392,8 +3392,8 @@
   {
     "name": "Two resolvers that ask at once for the replay of each other fail",
     "file": "packages/sdk/src/offline/replay.ts",
-    "search": "isAsking && opening.includes(resolveSource)",
-    "replacement": "isAsking && opening.at(-1) === resolveSource",
+    "search": "isAsking && (isOuter(request) || ",
+    "replacement": "isAsking && (",
     "test": {
       "file": "packages/sdk/test/replay-order.test.ts",
       "name": "two resolvers that wait for the replay of each other finishes when both ask at once"
@@ -3416,13 +3416,13 @@
     "replacement": "String(feature.id)",
     "test": {
       "file": "packages/sdk/test/shape-heights.test.ts",
-      "name": "a GeoServices layer with measures finds the stored shape of a row whose id is among its attributes only"
+      "name": "the row IDs of a GeoServices layer with measures finds the stored shape of a row whose id is among its attributes only"
     }
   },
   {
     "name": "A shape is saved without its measures when the layer does not describe itself",
     "file": "packages/sdk/src/measured-shapes.ts",
-    "search": "if (!isRefusal(cause)) throw cause;",
+    "search": "if (!isRefusal(cause) || isTokenRefusal((cause as HonuaError).status)) throw cause;",
     "replacement": "if (cause) return undefined;",
     "test": {
       "file": "packages/sdk/test/shape-heights.test.ts",
@@ -3457,6 +3457,66 @@
     "test": {
       "file": "packages/ui/test/editor-save.test.ts",
       "name": "queues an unanswered change with the time at which it was first sent"
+    }
+  },
+  {
+    "name": "A full storage keeps a queued batch from being sent",
+    "file": "packages/sdk/src/offline/queue-records.ts",
+    "search": ".padEnd(JSON.stringify({ ...batch, ...marks }).length)",
+    "replacement": "",
+    "test": {
+      "file": "packages/sdk/test/offline-resend.test.ts",
+      "name": "sends a batch from a storage that has no room left"
+    }
+  },
+  {
+    "name": "An attempt that a fast clock dated ahead counts as young",
+    "file": "packages/sdk/src/offline/queue-records.ts",
+    "search": "age > -CLOCK_DRIFT_MS && age < KEY_REUSE_MS",
+    "replacement": "age < KEY_REUSE_MS",
+    "test": {
+      "file": "packages/sdk/test/replica-uploads.test.ts",
+      "name": "the age of an upload that had no answer allows for a clock that was 5 hours fast at first"
+    }
+  },
+  {
+    "name": "An expired sign-in looks like a layer that refuses its description",
+    "file": "packages/sdk/src/measured-shapes.ts",
+    "search": "if (!isRefusal(cause) || isTokenRefusal((cause as HonuaError).status)) throw cause;",
+    "replacement": "if (!isRefusal(cause)) throw cause;",
+    "test": {
+      "file": "packages/sdk/test/shape-heights.test.ts",
+      "name": "a GeoServices layer that refuses to describe itself keeps the error of a server that can answer later, such as 401"
+    }
+  },
+  {
+    "name": "A box for a file in projected coordinates is refused",
+    "file": "packages/sdk/src/protocols-pages.ts",
+    "search": "ctx.isStatic ? query : onGlobe(query)",
+    "replacement": "onGlobe(query)",
+    "test": {
+      "file": "packages/sdk/test/antimeridian.test.ts",
+      "name": "searches a file opened as geojson in its own coordinates"
+    }
+  },
+  {
+    "name": "A replay with other options that a resolver waits for does not run",
+    "file": "packages/sdk/src/offline/replay.ts",
+    "search": "opening.some((other) => isSameRequest(other, request))",
+    "replacement": "opening.length > 0",
+    "test": {
+      "file": "packages/sdk/test/replay-order.test.ts",
+      "name": "runs a replay with other options that a resolver asks for"
+    }
+  },
+  {
+    "name": "Two lists of the same changes that differ are taken as one",
+    "file": "packages/sdk/src/offline/replica-response.ts",
+    "search": "Array.isArray(rows) && Array.isArray(own) && rows.length !== own.length",
+    "replacement": "rows === null",
+    "test": {
+      "file": "packages/sdk/test/replica-downloads.test.ts",
+      "name": "does not deliver a reply that lacks announced changes or advance past it ({\"features\":{\"adds\":[]},\"addFeatures\":[{}]})"
     }
   }
 ]

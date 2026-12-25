@@ -242,6 +242,7 @@ it.each([
   { updates: "1" },
   { deletes: 3, deleteIds: [1, 2] },
   { adds: 2, features: { adds: [{ attributes: { OBJECTID: 1 } }], updates: [], deleteIds: [] } },
+  { features: { adds: [] }, addFeatures: [{}] },
   { objectIds: { adds: [1] } },
   {},
 ])("does not deliver a reply that lacks announced changes or advance past it (%j)", async (changed) => {

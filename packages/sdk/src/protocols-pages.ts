@@ -299,16 +299,19 @@ async function readPage<P extends Record<string, unknown>>(
   return { result: { ...result, nextPage }, total };
 }
 
+/** A file is searched in memory and in its own coordinate system, which need not have degrees. */
+const asSent = (query: HonuaQuery, ctx: PageContext): HonuaQuery => (ctx.isStatic ? query : onGlobe(query));
+
 export async function readQuery<P extends Record<string, unknown>>(query: HonuaQuery, ctx: PageContext) {
   requirePageBounds(query);
   return readPartPages<P>(
-    splitLongList(onGlobe(query), ctx.protocol),
+    splitLongList(asSent(query, ctx), ctx.protocol),
     async (part) => (await readPage<P>(part, ctx)).result,
   );
 }
 
 export const readCount = (query: HonuaQuery, ctx: PageContext): Promise<number> =>
-  sumParts(splitMatches(onGlobe(query), ctx.protocol), (part) => countRows(part, ctx));
+  sumParts(splitMatches(asSent(query, ctx), ctx.protocol), (part) => countRows(part, ctx));
 
 async function countRows(query: HonuaQuery, ctx: PageContext): Promise<number> {
   const { result, total } = await readPage(query, ctx, { countOnly: true });
@@ -354,7 +357,7 @@ async function extentOfRows(query: HonuaQuery, ctx: PageContext): Promise<Matchi
 }
 
 export async function readExtent(query: HonuaQuery, ctx: PageContext): Promise<MatchingExtent | null> {
-  const [matches] = splitMatches(onGlobe(query), ctx.protocol);
+  const [matches] = splitMatches(asSent(query, ctx), ctx.protocol);
   const answer = ctx.protocol === "geoservices" ? await askExtent(matches, ctx) : undefined;
   return answer === undefined ? extentOfRows(query, ctx) : answer;
 }

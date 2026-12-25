@@ -47,12 +47,22 @@ function randomHex(): string {
 
 export const createIdempotencyKey = (): string => `edit-${randomHex()}`;
 
-/** One hour less than the 24 hours of the server, for slow requests and clocks that differ. */
-const KEY_REUSE_MS = 23 * 60 * 60 * 1000;
+const HOUR_MS = 60 * 60 * 1000;
+/** Half an hour of the server's 24 is left for slow requests, and half an hour for a clock that was fast at first. */
+const KEY_REUSE_MS = 23 * HOUR_MS;
+const CLOCK_DRIFT_MS = HOUR_MS / 2;
 
-/** Whether the server may no longer recognise the key of an upload. A time that cannot be read counts as too old. */
-export const mayBeForgotten = (firstSentAt?: string): boolean =>
-  !(Math.abs(Date.now() - Date.parse(firstSentAt ?? "")) < KEY_REUSE_MS);
+/** Whether the server may have dropped the key of an upload. A time that lies ahead or cannot be read is too old. */
+export function mayBeForgotten(firstSentAt?: string): boolean {
+  const age = Date.now() - Date.parse(firstSentAt ?? "");
+  return !(age > -CLOCK_DRIFT_MS && age < KEY_REUSE_MS);
+}
+
+/** With room for the marks that a replay adds, so that a full storage does not keep a batch from being sent. */
+function serializeBatch(batch: QueuedEditBatch): string {
+  const marks = { needsReconciliation: true, mayBeApplied: true, firstSentAt: new Date().toISOString() };
+  return JSON.stringify(batch).padEnd(JSON.stringify({ ...batch, ...marks }).length);
+}
 
 function parseBatch(value: string): QueuedEditBatch | undefined {
   try {
@@ -163,11 +173,11 @@ export function createBatchRecords(storageKey: string, storage?: OfflineStorageL
     read,
     list,
     append(batch: QueuedEditBatch): QueuedEditBatch {
-      const value = JSON.stringify(batch);
+      const value = serializeBatch(batch);
       store.write(nextKey(), value);
       return JSON.parse(value);
     },
-    replace: (key: string, batch: QueuedEditBatch) => store.write(key, JSON.stringify(batch)),
+    replace: (key: string, batch: QueuedEditBatch) => store.write(key, serializeBatch(batch)),
     remove: store.remove,
     unreadable: (): UnreadableQueueEntry[] =>
       [storageKey, ...store.keys()].flatMap((id) => {

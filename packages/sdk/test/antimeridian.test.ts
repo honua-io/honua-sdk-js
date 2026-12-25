@@ -122,6 +122,22 @@ it("refuses a box that is not in degrees, where a server reads only degrees", as
   expect(fetch).not.toHaveBeenCalled();
 });
 
+it.each(["geojson", "stac"] as const)("searches a file opened as %s in its own coordinates", async (protocol) => {
+  const crs = { type: "name", properties: { name: "EPSG:3857" } };
+  const features = [1000, 9000].map((x, id) => ({
+    type: "Feature",
+    id,
+    geometry: { type: "Point", coordinates: [x, x] },
+    properties: {},
+  }));
+  const fetch = async () => Response.json({ type: "FeatureCollection", crs, features });
+  const source = await createHonua({ fetch }).open("https://maps.example/wells.json", { protocol });
+  const bbox: BBox = [0, 0, 2000, 2000];
+  expect((await source.query({ bbox })).features).toMatchObject([{ id: 0 }]);
+  expect(await source.count({ bbox })).toBe(1);
+  expect(await source.extent?.({ bbox })).toMatchObject([1000, 1000, 1000, 1000]);
+});
+
 it("cuts a drawn area at 180 degrees for a server", async () => {
   const [request] = await requestsFor("geoservices", { intersects: areaOf(170, 190) });
   const { rings } = JSON.parse(new URL(request).searchParams.get("geometry")!);

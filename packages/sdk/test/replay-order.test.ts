@@ -269,3 +269,17 @@ describe("two resolvers that wait for the replay of each other", () => {
     expect([await a.count(), await b.count(), queue.size()]).toEqual([1, 1, 0]);
   });
 });
+
+it("runs a replay with other options that a resolver asks for", async () => {
+  const { queue, a } = await openTwo();
+  queue.enqueue(a.id, { adds: [row(1)] });
+  const applyEdits = vi.spyOn(a, "applyEdits");
+  let nested: unknown;
+  const resolver = async () => {
+    nested ??= await queue.replay(resolver, { rollbackOnFailure: false });
+    return a;
+  };
+  await unlessStuck(queue.replay(resolver));
+  expect(nested).toHaveLength(1);
+  expect(applyEdits.mock.calls.map(([, options]) => options?.rollbackOnFailure)).toEqual([false]);
+});

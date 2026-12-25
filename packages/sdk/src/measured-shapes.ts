@@ -1,4 +1,4 @@
-import { HonuaValidationError } from "./errors.js";
+import { type HonuaError, HonuaValidationError, isTokenRefusal } from "./errors.js";
 import { heightAndMeasure } from "./geometry-dimension.js";
 import type { LayerDescription } from "./layer-description.js";
 import { queryAll } from "./query/collect.js";
@@ -27,7 +27,7 @@ async function hasMeasures({ id, describe, signal }: MeasuredLayer): Promise<boo
   try {
     return (await untilCancelled(describe(), signal)).hasMeasures;
   } catch (cause) {
-    if (!isRefusal(cause)) throw cause;
+    if (!isRefusal(cause) || isTokenRefusal((cause as HonuaError).status)) throw cause;
     throw new HonuaValidationError(
       `Source "${id}" refuses to describe its layer, so it is not known whether this shape would erase measures (M). Give every position a height and a measure, or leave the geometry out`,
       { code: "honua.edit.measures_unknown", cause },

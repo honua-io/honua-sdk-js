@@ -15,6 +15,9 @@ afterEach(() => void vi.useRealTimers());
 
 type Answer = "lost" | "applied" | "rolled back" | number;
 
+const resultsOf = (init?: RequestInit) =>
+  new URLSearchParams(String(init?.body)).has("deletes") ? "deleteResults" : "addResults";
+
 async function openLayer(answers: Answer[]) {
   const keys: (string | null)[] = [];
   const client = createHonua({
@@ -24,7 +27,7 @@ async function openLayer(answers: Answer[]) {
       const answer = answers.shift();
       if (answer === "lost") throw new TypeError("connection reset");
       if (typeof answer === "number") return new Response("", { status: answer });
-      return Response.json({ addResults: [{ objectId: 7, success: answer === "applied" }] });
+      return Response.json({ [resultsOf(init)]: [{ objectId: 7, success: answer === "applied" }] });
     },
   });
   const source = await client.open(URL_OF_LAYER, { objectIdField: "OBJECTID" });
@@ -82,6 +85,22 @@ it.each<Answer>([401, "rolled back"])("starts again with a new age after the ans
   expect(load().list()[0]).not.toHaveProperty("mayBeApplied");
   expect(load().list()[0]).not.toHaveProperty("firstSentAt");
   later(48);
+  await load().replay(source);
+  expect([keys.length, load().size()]).toEqual([2, 0]);
+});
+
+it("sends a batch from a storage that has no room left", async () => {
+  const { client, source, keys } = await openLayer(["lost", "applied"]);
+  const storage = webStorage();
+  const load = () => createOfflineQueue(client, { user: "ana", storage });
+  load().enqueue(source.id, { deletes: [7] });
+  const setItem = storage.setItem;
+  storage.setItem = (key, value) => {
+    if (value.length > (storage.getItem(key) ?? "").length) throw new DOMException("Full", "QuotaExceededError");
+    setItem(key, value);
+  };
+  await expect(load().replay(source)).rejects.toMatchObject({ kind: "network" });
+  expect(load().list()).toMatchObject([{ mayBeApplied: true }]);
   await load().replay(source);
   expect([keys.length, load().size()]).toEqual([2, 0]);
 });
