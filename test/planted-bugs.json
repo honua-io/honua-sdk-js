@@ -1171,9 +1171,9 @@
   },
   {
     "name": "The property that carries an id is shown in the popup",
-    "file": "packages/sdk/src/drawn-feature.ts",
-    "search": "  return Object.assign(drawn, { id, properties });",
-    "replacement": "  return Object.assign(drawn, { id, properties: { ...properties, [DRAWN_ID]: id } });",
+    "file": "packages/sdk/src/mount-interactions.ts",
+    "search": "return originalOf?.(drawn) ?? fromDrawnFeature(drawn);",
+    "replacement": "void fromDrawnFeature; return drawn;",
     "test": {
       "file": "packages/ui/test/browser/feature-ids.browser.ts",
       "name": "shows and reports only the properties that the row has"
@@ -1241,9 +1241,9 @@
   },
   {
     "name": "A dashboard gives a color that the page chose to a second category",
-    "file": "packages/ui/src/context.ts",
-    "search": "unusedColors(colors, Object.values(known))[0]",
-    "replacement": "unusedColors(colors, [])[Object.keys(known).length]",
+    "file": "packages/sdk/src/cartography/color.ts",
+    "search": "const unused = unusedColors(palette, givenColors);",
+    "replacement": "const unused = unusedColors(palette, []);",
     "test": {
       "file": "packages/ui/test/browser/map-classes.browser.ts",
       "name": "categories have the same colors in every widget with one color that is in the palette"
