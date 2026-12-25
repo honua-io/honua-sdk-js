@@ -23,47 +23,32 @@ describe("server search field names", () => {
   });
 });
 
+const CQL2_FILTER_CONFORMANCE = [
+  "http://www.opengis.net/spec/ogcapi-features-3/1.0/conf/features-filter",
+  "http://www.opengis.net/spec/cql2/1.0/conf/cql2-text",
+];
+const CQL2_CASEI_CONFORMANCE = "http://www.opengis.net/spec/cql2/1.0/conf/case-insensitive-comparison";
+
+async function openOgcWithConformance(conformsTo: readonly string[]) {
+  const client = createHonua({
+    fetch: async (input) =>
+      String(input).endsWith("/conformance")
+        ? Response.json({ conformsTo })
+        : Response.json({ type: "FeatureCollection", features: [] }),
+  });
+  return client.open("https://ogc.example/ogc/features/collections/parks/items", { protocol: "ogc" });
+}
+
 describe("OGC case-insensitive search conformance check", () => {
   it("refuses containsText when the server declares CQL2 without case-insensitive-comparison", async () => {
-    const baseUrl = "https://ogc.example";
-    const client = createHonua({
-      fetch: async (input) => {
-        const url = String(input);
-        if (url.endsWith("/conformance")) {
-          return Response.json({
-            conformsTo: [
-              "http://www.opengis.net/spec/ogcapi-features-3/1.0/conf/features-filter",
-              "http://www.opengis.net/spec/cql2/1.0/conf/cql2-text",
-            ],
-          });
-        }
-        return Response.json({ type: "FeatureCollection", features: [] });
-      },
-    });
-    const source = await client.open(`${baseUrl}/ogc/features/collections/parks/items`, { protocol: "ogc" });
+    const source = await openOgcWithConformance(CQL2_FILTER_CONFORMANCE);
     await expect(source.query({ filter: filter.containsText("name", "park") })).rejects.toMatchObject({
       name: "HonuaCapabilityNotSupportedError",
     });
   });
 
   it("allows containsText when the server declares case-insensitive-comparison", async () => {
-    const baseUrl = "https://ogc.example";
-    const client = createHonua({
-      fetch: async (input) => {
-        const url = String(input);
-        if (url.endsWith("/conformance")) {
-          return Response.json({
-            conformsTo: [
-              "http://www.opengis.net/spec/ogcapi-features-3/1.0/conf/features-filter",
-              "http://www.opengis.net/spec/cql2/1.0/conf/cql2-text",
-              "http://www.opengis.net/spec/cql2/1.0/conf/case-insensitive-comparison",
-            ],
-          });
-        }
-        return Response.json({ type: "FeatureCollection", features: [] });
-      },
-    });
-    const source = await client.open(`${baseUrl}/ogc/features/collections/parks/items`, { protocol: "ogc" });
+    const source = await openOgcWithConformance([...CQL2_FILTER_CONFORMANCE, CQL2_CASEI_CONFORMANCE]);
     await expect(source.query({ filter: filter.containsText("name", "park") })).resolves.toMatchObject({
       features: [],
     });
