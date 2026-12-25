@@ -1,5 +1,11 @@
 import { foldIntoCreates } from "./edit-batches.js";
-import { indeterminateEdit, indeterminateEditError, isLostReply, verifyReceipt } from "./edit-receipts.js";
+import {
+  beforeSending,
+  indeterminateEdit,
+  indeterminateEditError,
+  isLostReply,
+  verifyReceipt,
+} from "./edit-receipts.js";
 import { HonuaValidationError, assertNotAborted } from "./errors.js";
 import { parseFeatureJson } from "./feature-json.js";
 import { heightAndMeasure } from "./geometry-dimension.js";
@@ -200,7 +206,10 @@ async function postBatch(edits: FeatureEdits, editOpts: EditOptions, ctx: EditCo
   headers["Content-Type"] ??= "application/x-www-form-urlencoded";
   headers.Accept ??= "application/json";
 
-  const updates = protocol === "geoservices" ? await keepMeasures(edits.updates, { ...ctx, signal }) : edits.updates;
+  const updates =
+    protocol === "geoservices"
+      ? await beforeSending(() => keepMeasures(edits.updates, { ...ctx, signal }))
+      : edits.updates;
   const url = operationPath(base, "applyEdits");
   const reply = await sendEdits(transport, {
     url,

@@ -19,6 +19,23 @@ export const REDIRECT_FOLLOWED = "honua.http.redirect_followed";
 export const isLostReply = (error: unknown): boolean =>
   isHonuaError(error) && (error.code === REDIRECT_FOLLOWED || (error.retryable && error.kind !== "rate_limit"));
 
+/** Failures of what an edit needs before its request, such as a read of the stored shapes. */
+const UNSENT = new WeakSet<object>();
+
+export async function beforeSending<T>(prepare: () => Promise<T>): Promise<T> {
+  try {
+    return await prepare();
+  } catch (error) {
+    if (isHonuaError(error)) UNSENT.add(error);
+    throw error;
+  }
+}
+
+/** The server answered that it did not apply the edits, or they were never sent. */
+export const wasNotApplied = (error: unknown): boolean =>
+  isHonuaError(error) &&
+  (UNSENT.has(error) || (!isLostReply(error) && (error.status ?? 0) < 500 && error.kind !== "aborted"));
+
 /** A commit flag alone cannot confirm the disposition of each submitted row. */
 export function verifyReceipt(edits: FeatureEdits, result: EditResult): EditResult {
   if (typeof result?.committed !== "boolean") indeterminateEdit();

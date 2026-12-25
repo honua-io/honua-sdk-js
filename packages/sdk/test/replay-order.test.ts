@@ -2,7 +2,7 @@ import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
 import { HonuaAbortError, HonuaValidationError, createHonua } from "@honua/sdk";
 import { createOfflineQueue } from "@honua/sdk/offline";
-import { expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 /** A replay in memory waits for nothing outside, so one that has not ended after these turns never ends. */
 const TURNS = 1_000;
@@ -230,3 +230,42 @@ it.each(Array.from({ length: 12 }, (_, pauses) => [pauses]))(
     expect([most, await a.count(), queue.size()]).toEqual([1, 1, 0]);
   },
 );
+
+describe("two resolvers that wait for the replay of each other", () => {
+  async function replayBoth(beforeAsking: () => unknown, options: () => object = () => ({})) {
+    const { queue, a, b } = await openTwo();
+    for (const { id } of [a, b]) queue.enqueue(id, { adds: [row(1)] });
+    const resolvers = [a, b].map((own, index) => async (id: string) => {
+      if (id !== own.id) return id === a.id ? a : b;
+      const pause = beforeAsking();
+      if (pause) await pause;
+      await queue.replay(resolvers[1 - index], options());
+      return own;
+    });
+    const replay = queue.replay(resolvers[0]).then(
+      () => "finished",
+      (error) => error.code,
+    );
+    return { outcome: await unlessStuck(replay), queue, a, b };
+  }
+
+  it("finishes when both ask at once", async () => {
+    const { outcome, queue, a, b } = await replayBoth(() => undefined);
+    expect(outcome).toBe("finished");
+    expect([await a.count(), await b.count(), queue.size()]).toEqual([1, 1, 0]);
+  });
+
+  it("finishes when each call has options of its own", async () => {
+    const { outcome } = await replayBoth(
+      () => undefined,
+      () => ({ signal: new AbortController().signal }),
+    );
+    expect(outcome).toBe("finished");
+  });
+
+  it("fails with an SDK error when they ask after an await of their own", async () => {
+    const { outcome, queue, a, b } = await replayBoth(() => Promise.resolve());
+    expect(outcome).toBe("honua.offline.circular_replay");
+    expect([await a.count(), await b.count(), queue.size()]).toEqual([1, 1, 0]);
+  });
+});

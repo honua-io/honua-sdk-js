@@ -197,6 +197,12 @@ const isSameRequest = (a: RequestedReplay, b: RequestedReplay): boolean =>
   a.options.signal === b.options.signal &&
   (a.options.rollbackOnFailure ?? true) === (b.options.rollbackOnFailure ?? true);
 
+const circularWait = () =>
+  new HonuaValidationError(
+    "This replay waits for the resolver of another replay. A resolver that waited for it would never end. Replay again when that one has finished.",
+    { code: "honua.offline.circular_replay" },
+  );
+
 /** Replays that run one after another. */
 interface Line {
   last: Promise<void>;
@@ -212,26 +218,31 @@ interface UnfinishedReplay {
 /** The lines in which replays wait. The last one is that of the resolver at work, or the only one. */
 function createLines() {
   const lines: Line[] = [{ last: Promise.resolve() }];
-  let asking: RequestedReplay | undefined;
+  /** The resolvers that open a source now. Each one runs in a replay that the one before it can wait for. */
+  const opening: OfflineSourceResolver[] = [];
+  let isAsking = false;
 
-  const startOpening = <T>(request: RequestedReplay, open: () => Promise<T> | T) => {
-    asking = request;
+  const startOpening = <T>(open: () => Promise<T> | T) => {
+    isAsking = true;
     try {
       return open();
     } finally {
-      asking = undefined;
+      isAsking = false;
     }
   };
   return {
     current: () => lines[lines.length - 1],
     isOpening: () => lines.length > 1,
-    /** Whether the resolver of this request is what asks, before its first await. */
-    isAskedBy: (request: RequestedReplay) => !!asking && isSameRequest(asking, request),
-    async whileOpening<T>(request: RequestedReplay, open: () => Promise<T> | T): Promise<T> {
+    /** Whether a resolver asks, before its first await, for a replay that goes on only after that resolver. */
+    isAskedFromWithin: ({ resolveSource }: RequestedReplay) => isAsking && opening.includes(resolveSource),
+    /** Whether the replay goes on only after a resolver that another replay runs, and that may be the caller. */
+    waitsForAnother: ({ resolveSource }: RequestedReplay) => opening.slice(0, -1).includes(resolveSource),
+    async whileOpening<T>({ resolveSource }: RequestedReplay, open: () => Promise<T> | T): Promise<T> {
       const line: Line = { last: Promise.resolve() };
       lines.push(line);
+      opening.push(resolveSource);
       try {
-        return await startOpening(request, open);
+        return await startOpening(open);
       } finally {
         for (let ended: Promise<void> | undefined; ended !== line.last; ) {
           ended = line.last;
@@ -239,6 +250,7 @@ function createLines() {
         }
         // Without a pause after the check, or a replay could join the line that nothing waits for any more.
         lines.pop();
+        opening.pop();
       }
     },
   };
@@ -248,6 +260,7 @@ function createLines() {
  * Replays with other sources or options run one after another. A repeated call shares the replay under way. A resolver
  * may wait for another replay: while it opens its source, its own replay sends nothing and lets that one run. After an
  * await of its own it must not wait for the same replay again, because that call cannot be told from one by the page.
+ * While two resolvers are at work, one inside the other, a call for the replay of the outer one is refused.
  */
 export function createReplay(queue: ReplayedQueue): Replay {
   const unfinished: UnfinishedReplay[] = [];
@@ -257,7 +270,8 @@ export function createReplay(queue: ReplayedQueue): Replay {
   return (resolveSource, options = {}) => {
     const request = { ...queue, resolveSource, options };
     // A resolver that waited for its own replay would never end. That replay goes on after the resolver.
-    if (lines.isAskedBy(request)) return Promise.resolve([]);
+    if (lines.isAskedFromWithin(request)) return Promise.resolve([]);
+    if (lines.waitsForAnother(request)) return Promise.reject(circularWait());
     const line = lines.current();
     // One that waits in an earlier line starts only after the resolver at work, which may be the caller.
     const isShared = (other: UnfinishedReplay) => other.line === line || other.hasStarted;

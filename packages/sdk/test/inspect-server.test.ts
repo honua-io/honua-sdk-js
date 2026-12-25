@@ -68,21 +68,23 @@ it("asks again after a failure that can pass", async () => {
 it.each(["http", "grpc-web"] as const)(
   "ends a cancelled call that others still wait for, over %s",
   async (transport) => {
-    const manifest = Promise.withResolvers<Response>();
-    const { fetch, requests } = serverWith({ ...DESCRIBED, [MANIFEST]: () => manifest.promise });
+    const [manifest, isAsked] = [Promise.withResolvers<Response>(), Promise.withResolvers<void>()];
+    const askManifest = () => {
+      isAsked.resolve();
+      return manifest.promise;
+    };
+    const { fetch } = serverWith({ ...DESCRIBED, [MANIFEST]: askManifest });
     await using client = createHonua({ baseUrl: ROOT, fetch, transport });
     const caller = new AbortController();
-    let ending: unknown;
-    client
+    const cancelled = client
       .layer("parks", 0)
       .inspect({ signal: caller.signal })
-      .catch((error) => {
-        ending = error;
-      });
+      .catch((error) => error);
     const other = client.layer("parks", 0).inspect();
-    await vi.waitFor(() => expect(requests).toContain(MANIFEST));
+    await isAsked.promise;
     caller.abort();
-    await vi.waitFor(() => expect(ending).toBeInstanceOf(HonuaAbortError));
+    const turns = new Promise((resolve) => setTimeout(resolve, 0, "still waits"));
+    expect(await Promise.race([cancelled, turns])).toBeInstanceOf(HonuaAbortError);
     manifest.resolve(Response.json(manifestWith({ available: true })));
     expect((await other).capabilities.stream).toBe(true);
   },
