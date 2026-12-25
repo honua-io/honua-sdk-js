@@ -3,7 +3,7 @@ import { createSourceAggregationProvider } from "@honua/sdk/analytics";
 import { clipFeaturesByLng } from "@honua/sdk/geometry";
 import { spatialJoinLocal } from "@honua/sdk/spatial";
 import type { BBox, Feature, Geometry, Polygon, Position } from "geojson";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 const placeAt = (id: string, coordinates: Position): Feature => ({
   type: "Feature",
@@ -104,10 +104,38 @@ describe.each<SourceProtocol>(["geoservices", "ogc", "odata", "wfs"])("a request
     ["passes -180 degrees", [-190, -20, -170, -10], [170, -20, -170, -10]],
     ["ends at 180 degrees", [-190, -20, -180, -10], [170, -20, 180, -10]],
     ["is wider than the world", [-200, -20, 170, -10], [-180, -20, 180, -10]],
+    ["is many worlds wide", [-1700, -20, 1700, -10], [-180, -20, 180, -10]],
+    ["lies some turns to the east", [890, -20, 910, -10], [170, -20, -170, -10]],
+    ["lies some turns to the west", [-910, -20, -890, -10], [170, -20, -170, -10]],
   ])("names longitudes that every server takes for a box that %s", async (_name, bbox, sent) => {
     const requests = await requestsFor(protocol, { bbox });
     expect(requests).toEqual(await requestsFor(protocol, { bbox: sent }));
   });
+});
+
+it("refuses a box that is not in degrees, where a server reads only degrees", async () => {
+  const fetch = vi.fn(async () => Response.json({}));
+  const source = await createHonua({ fetch }).open("https://maps.example/rest/services/a/FeatureServer/0");
+  const bbox: BBox = [-17_600_000, 2_000_000, -17_100_000, 2_500_000];
+  for (const read of [source.query({ bbox }), source.count({ bbox })])
+    await expect(read).rejects.toThrow("degrees of longitude and latitude");
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it.each(["geojson", "stac"] as const)("searches a file opened as %s in its own coordinates", async (protocol) => {
+  const crs = { type: "name", properties: { name: "EPSG:3857" } };
+  const features = [1000, 9000].map((x, id) => ({
+    type: "Feature",
+    id,
+    geometry: { type: "Point", coordinates: [x, x] },
+    properties: {},
+  }));
+  const fetch = async () => Response.json({ type: "FeatureCollection", crs, features });
+  const source = await createHonua({ fetch }).open("https://maps.example/wells.json", { protocol });
+  const bbox: BBox = [0, 0, 2000, 2000];
+  expect((await source.query({ bbox })).features).toMatchObject([{ id: 0 }]);
+  expect(await source.count({ bbox })).toBe(1);
+  expect(await source.extent?.({ bbox })).toMatchObject([1000, 1000, 1000, 1000]);
 });
 
 it("cuts a drawn area at 180 degrees for a server", async () => {

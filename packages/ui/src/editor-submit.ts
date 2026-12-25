@@ -1,6 +1,6 @@
 import { isHonuaError } from "@honua/sdk";
 import type { EditResult, FeatureEdits, HonuaSource } from "@honua/sdk";
-import type { OfflineEditQueue, QueuedEditBatch } from "@honua/sdk/offline";
+import { type OfflineEditQueue, type QueuedEditBatch, createIdempotencyKey } from "@honua/sdk/offline";
 import type { QueryFeature } from "@honua/sdk/query";
 
 export type EditorOperation = "create" | "update" | "delete";
@@ -32,6 +32,8 @@ export interface EditAttempt {
   readonly featureId: string;
   readonly edits: FeatureEdits<Record<string, unknown>>;
   readonly idempotencyKey: string;
+  /** ISO time from which the server may know the key. */
+  readonly firstSentAt: string;
   /** It was sent and got no answer. */
   readonly mayBeApplied?: boolean;
   /** Apply the edit to the local context once it is saved or queued. */
@@ -45,6 +47,11 @@ export interface SubmittedEdit {
   readonly error?: string;
   readonly needsReconciliation?: boolean;
 }
+
+export const identifyAttempt = (): Pick<EditAttempt, "idempotencyKey" | "firstSentAt"> => ({
+  idempotencyKey: createIdempotencyKey(),
+  firstSentAt: new Date().toISOString(),
+});
 
 const TEMPORARY_ID = /^offline-\d+-\d+$/;
 let lastTemporaryId = 0;
@@ -85,9 +92,9 @@ function wasRefused(error: unknown): boolean {
 }
 
 function enqueue(attempt: EditAttempt, { source, queue }: Destination): Pick<SubmittedEdit, "batch" | "error"> {
-  const { edits, idempotencyKey, mayBeApplied } = attempt;
+  const { edits, idempotencyKey, mayBeApplied, firstSentAt } = attempt;
   try {
-    return { batch: queue?.enqueue(source.id, edits, { idempotencyKey, mayBeApplied }) };
+    return { batch: queue?.enqueue(source.id, edits, { idempotencyKey, mayBeApplied, firstSentAt }) };
   } catch (error) {
     return { error: messageOf(error) };
   }

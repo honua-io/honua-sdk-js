@@ -1,6 +1,6 @@
 import { type EditResult, type HonuaClient, HonuaError, type HonuaSource } from "@honua/sdk";
 import { createOfflineQueue, createReplica, createReplicaStore, syncReplica } from "@honua/sdk/offline";
-import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { INDETERMINATE_EDIT, LOST_REPLY, REFUSED_ONCE, UNAVAILABLE_ONCE, rowNamed } from "./edit-cases.js";
 import {
   LAYERS,
@@ -8,6 +8,7 @@ import {
   SERVICE,
   editOnServer,
   expected,
+  forgetUploads,
   resetData,
   storedCount,
   storedRows,
@@ -34,6 +35,7 @@ beforeEach(async () => {
   resetData();
   await clearLogs();
 });
+afterEach(() => void vi.useRealTimers());
 afterAll(async () => {
   await clearFaults();
   resetData();
@@ -242,15 +244,90 @@ it.each(FAULTS)("uploads replica edits once when the server $name", async ({ fau
   expect(distinctKeys(await editRequests())).toBe(1);
 });
 
+const addsNamed = (name: string) => [
+  {
+    id: LAYERS.replica,
+    adds: [{ attributes: { name, status: "new", amount: 1 }, geometry: { x: -157.8, y: 21.3 } }],
+  },
+];
+const rowsNamed = (name: string) => storedRows("replica", `name = '${name}'`);
+
+describe("a replica upload without a store and a key", () => {
+  const start = async (name: string) => {
+    const { replicaId } = await startReplica();
+    const send = (options: object = {}) =>
+      syncReplica(client, SERVICE, { replicaId, direction: "upload", edits: addsNamed(name), ...options });
+    return { replicaId, send };
+  };
+
+  it.each(FAULTS)("is saved once when the server $name and the call is made again", async ({ fault, savedAtFirst }) => {
+    const { replicaId, send } = await start("no key");
+    await armFault(fault);
+    await expect(send()).rejects.toMatchObject({ retryable: true });
+    expect(await rowsNamed("no key")).toHaveLength(savedAtFirst);
+    await syncReplica(client, SERVICE, { replicaId, direction: "download" });
+
+    const { addResults } = await send();
+    const rows = await rowsNamed("no key");
+    expect(rows).toHaveLength(1);
+    const { objectid, globalid } = rows[0].attributes;
+    const [{ adds }] = addResults;
+    expect(adds).toMatchObject([{ id: objectid, success: true }]);
+    expect(adds[0].globalId?.replace(/[{}]/g, "").toLowerCase()).toBe(String(globalid).toLowerCase());
+    expect(distinctKeys(await editRequests())).toBe(0);
+  });
+
+  it("counts as a repeat when it is meant twice, unless each one has a key", async () => {
+    const { send } = await start("meant twice");
+    await send();
+    await send();
+    expect(await rowsNamed("meant twice")).toHaveLength(1);
+    await send({ idempotencyKey: crypto.randomUUID() });
+    await send({ idempotencyKey: crypto.randomUUID() });
+    expect(await rowsNamed("meant twice")).toHaveLength(3);
+  });
+});
+
+describe("after the server has forgotten an upload", () => {
+  const HOUR = 3_600_000;
+  const letADayPass = () => {
+    forgetUploads();
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 24 * HOUR });
+  };
+
+  it("a stored replica upload is not sent again", async () => {
+    const { store, replicaId } = await startReplica();
+    await armFault(LOST_REPLY);
+    const edits = addsNamed("a day ago");
+    await expect(syncReplica(client, SERVICE, { replicaId, store, edits })).rejects.toMatchObject({ retryable: true });
+    letADayPass();
+    await expect(syncReplica(client, SERVICE, { replicaId, store })).rejects.toMatchObject({
+      code: "honua.replica.upload_outcome_unknown",
+    });
+    expect(await rowsNamed("a day ago")).toHaveLength(1);
+    expect(store.get(replicaId)?.pendingUpload?.edits).toEqual(edits);
+  });
+
+  it("a queued batch is not sent again", async () => {
+    const source = await openEditable();
+    const queue = createOfflineQueue(client, { user: "ana", storage: null });
+    queue.enqueue(source.id, { adds: [rowNamed("a day ago")] });
+    await armFault(LOST_REPLY);
+    await expect(queue.replay(source)).rejects.toMatchObject({ retryable: true });
+    letADayPass();
+    await expect(queue.replay(source)).rejects.toMatchObject({ code: INDETERMINATE_EDIT });
+    expect(await storedCount("editable", "name = 'a day ago'")).toBe(1);
+    expect(queue.list()).toMatchObject([{ needsReconciliation: true }]);
+  });
+});
+
 it("downloads what changed on the server since the replica was made", async () => {
   const { store, replicaId } = await startReplica();
   editOnServer();
   const changed = await storedRows("replica", "status = 'server-edited'");
   expect(changed).not.toHaveLength(0);
   const { edits } = await syncReplica(client, SERVICE, { replicaId, store, direction: "download" });
-  const received = edits.flatMap(({ addFeatures = [], updateFeatures = [] }) =>
-    [addFeatures, updateFeatures].flat(),
-  ) as typeof changed;
+  const received = edits.flatMap(({ adds, updates }) => [...adds, ...updates]) as unknown as typeof changed;
   const statuses = new Map(received.map(({ attributes }) => [Number(attributes.objectid), attributes.status]));
   for (const { attributes } of changed) expect(statuses.get(Number(attributes.objectid))).toBe("server-edited");
 });

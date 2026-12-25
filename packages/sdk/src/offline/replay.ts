@@ -1,4 +1,10 @@
-import { INDETERMINATE_EDIT, indeterminateEdit, isLostReply, verifyReceipt } from "../edit-receipts.js";
+import {
+  INDETERMINATE_EDIT,
+  indeterminateEdit,
+  indeterminateEditError,
+  verifyReceipt,
+  wasNotApplied,
+} from "../edit-receipts.js";
 import { HonuaValidationError, isHonuaError } from "../errors.js";
 import { sourceAccess } from "../http.js";
 import { untilCancelled } from "../server-description.js";
@@ -6,7 +12,7 @@ import type { EditResult, FeatureEdits, HonuaClient, HonuaSource } from "../type
 import { followAssignedIds, linkCreatedFeatures } from "./assigned-ids.js";
 import { requireOwnSource } from "./owner.js";
 import type { BatchRecord, BatchRecords, QueuedEditBatch } from "./queue-records.js";
-import { createIdempotencyKey } from "./queue-records.js";
+import { createIdempotencyKey, mayBeForgotten } from "./queue-records.js";
 
 const DEFAULT_ID_FIELD = "OBJECTID";
 
@@ -38,7 +44,6 @@ function rejectedRows(batch: QueuedEditBatch, result: EditResult): QueuedEditBat
     ...batch,
     id: createIdempotencyKey(),
     idempotencyKey: undefined,
-    mayBeApplied: undefined,
     edits: {
       adds: adds?.filter((_, i) => !result.adds[i].success),
       updates: updates?.filter((_, i) => !result.updates[i].success),
@@ -102,15 +107,23 @@ async function openSource(request: ReplayRequest, sourceId: string): Promise<Hon
   return source;
 }
 
-/** The server answered that it did not apply the edits, or they were never sent. */
-const wasRefused = (error: unknown) =>
-  isHonuaError(error) && !isLostReply(error) && (error.status ?? 0) < 500 && error.kind !== "aborted";
-
 const isQueued = (records: BatchRecords, { key, batch }: BatchRecord) => records.read(key)?.id === batch.id;
+
+/** Stop before a batch is sent that can be applied already without the server knowing its key. */
+function requireKnownOutcome({ key, batch }: BatchRecord, records: BatchRecords): void {
+  if (batch.needsReconciliation) indeterminateEdit();
+  if (!batch.mayBeApplied || !mayBeForgotten(batch.firstSentAt ?? batch.createdAt)) return;
+  records.replace(key, { ...batch, needsReconciliation: true });
+  throw indeterminateEditError(
+    "A batch had no answer for so long that the server may not recognise it. Look for its rows there, remove it from the queue by its id, and queue again what is missing.",
+  );
+}
 
 async function sendBatch(source: HonuaSource<any>, record: BatchRecord, { records, options }: ReplayRequest) {
   const { key, batch } = record;
-  records.beingSent.add(key);
+  const { mayBeApplied, createdAt, firstSentAt = mayBeApplied ? createdAt : new Date().toISOString() } = batch;
+  // Stored first, because the page can close before an answer arrives.
+  records.replace(key, { ...batch, mayBeApplied: true, firstSentAt });
   try {
     const receipt = await source.applyEdits(structuredClone(batch.edits), {
       rollbackOnFailure: options.rollbackOnFailure ?? true,
@@ -122,10 +135,8 @@ async function sendBatch(source: HonuaSource<any>, record: BatchRecord, { record
     if (!isQueued(records, record)) throw error;
     if (isHonuaError(error) && error.code === INDETERMINATE_EDIT)
       records.replace(key, { ...batch, needsReconciliation: true });
-    else if (!batch.mayBeApplied && !wasRefused(error)) records.replace(key, { ...batch, mayBeApplied: true });
+    else if (!mayBeApplied && wasNotApplied(error)) records.replace(key, batch);
     throw error;
-  } finally {
-    records.beingSent.delete(key);
   }
 }
 
@@ -133,7 +144,7 @@ async function sendBatch(source: HonuaSource<any>, record: BatchRecord, { record
 async function replayBatch(found: BatchRecord, request: ReplayRequest): Promise<ReplayedBatch | undefined> {
   const { key } = found;
   const { records } = request;
-  if (found.batch.needsReconciliation) indeterminateEdit();
+  requireKnownOutcome(found, records);
   const source = await openSource(request, found.batch.sourceId);
   // Read before the edits are sent, so that a failure leaves them as unsent.
   const idField =
@@ -141,8 +152,8 @@ async function replayBatch(found: BatchRecord, request: ReplayRequest): Promise<
   // A replay that ran meanwhile can have changed the batch, or left only its rejected rows.
   const batch = records.read(key);
   if (!batch) return;
-  if (batch.needsReconciliation) indeterminateEdit();
   const record = { key, batch };
+  requireKnownOutcome(record, records);
   const result = await sendBatch(source, record, request);
   const assignedIds = linkCreatedFeatures(record, result, { records, idField });
   const replayed = { batchId: batch.id, result };
@@ -150,7 +161,7 @@ async function replayBatch(found: BatchRecord, request: ReplayRequest): Promise<
   const unfinished = result.committed ? rejectedRows(batch, result) : batch;
   const remaining = unfinished && followAssignedIds(unfinished, assignedIds);
   if (!remaining) records.remove(key);
-  else if (remaining !== batch) records.replace(key, remaining);
+  else records.replace(key, { ...remaining, mayBeApplied: undefined, firstSentAt: undefined });
   return replayed;
 }
 
@@ -197,6 +208,12 @@ const isSameRequest = (a: RequestedReplay, b: RequestedReplay): boolean =>
   a.options.signal === b.options.signal &&
   (a.options.rollbackOnFailure ?? true) === (b.options.rollbackOnFailure ?? true);
 
+const circularWait = () =>
+  new HonuaValidationError(
+    "This replay waits for the resolver of another replay. A resolver that waited for it would never end. Replay again when that one has finished.",
+    { code: "honua.offline.circular_replay" },
+  );
+
 /** Replays that run one after another. */
 interface Line {
   last: Promise<void>;
@@ -209,36 +226,47 @@ interface UnfinishedReplay {
   hasStarted: boolean;
 }
 
-/** The lines in which replays wait. The last one is that of the resolver at work, or the only one. */
+/** Whether a resolver runs inside the replay of the given one, and so has to end before it. */
+const hasOuterResolver = (opening: readonly RequestedReplay[], { resolveSource }: RequestedReplay): boolean =>
+  opening.slice(0, -1).some((outer) => outer.resolveSource === resolveSource);
+
+/**
+ * The lines in which replays wait. The last one is that of the resolver at work, or the only one.
+ * `opening` tracks the replays whose resolvers open a source now.
+ * A line pops without a pause after checking `line.last`, so no replay can join a line nothing waits for.
+ */
 function createLines() {
   const lines: Line[] = [{ last: Promise.resolve() }];
-  let asking: RequestedReplay | undefined;
-
-  const startOpening = <T>(request: RequestedReplay, open: () => Promise<T> | T) => {
-    asking = request;
+  const opening: RequestedReplay[] = [];
+  let isAsking = false;
+  const isOuter = (request: RequestedReplay) => hasOuterResolver(opening, request);
+  const startOpening = <T>(open: () => Promise<T> | T) => {
+    isAsking = true;
     try {
       return open();
     } finally {
-      asking = undefined;
+      isAsking = false;
     }
   };
   return {
     current: () => lines[lines.length - 1],
     isOpening: () => lines.length > 1,
-    /** Whether the resolver of this request is what asks, before its first await. */
-    isAskedBy: (request: RequestedReplay) => !!asking && isSameRequest(asking, request),
+    isAskedFromWithin: (request: RequestedReplay) =>
+      isAsking && (isOuter(request) || opening.some((other) => isSameRequest(other, request))),
+    waitsForAnother: isOuter,
     async whileOpening<T>(request: RequestedReplay, open: () => Promise<T> | T): Promise<T> {
       const line: Line = { last: Promise.resolve() };
       lines.push(line);
+      opening.push(request);
       try {
-        return await startOpening(request, open);
+        return await startOpening(open);
       } finally {
         for (let ended: Promise<void> | undefined; ended !== line.last; ) {
           ended = line.last;
           await ended;
         }
-        // Without a pause after the check, or a replay could join the line that nothing waits for any more.
         lines.pop();
+        opening.pop();
       }
     },
   };
@@ -248,6 +276,7 @@ function createLines() {
  * Replays with other sources or options run one after another. A repeated call shares the replay under way. A resolver
  * may wait for another replay: while it opens its source, its own replay sends nothing and lets that one run. After an
  * await of its own it must not wait for the same replay again, because that call cannot be told from one by the page.
+ * While two resolvers are at work, one inside the other, a call for the replay of the outer one is refused.
  */
 export function createReplay(queue: ReplayedQueue): Replay {
   const unfinished: UnfinishedReplay[] = [];
@@ -257,7 +286,8 @@ export function createReplay(queue: ReplayedQueue): Replay {
   return (resolveSource, options = {}) => {
     const request = { ...queue, resolveSource, options };
     // A resolver that waited for its own replay would never end. That replay goes on after the resolver.
-    if (lines.isAskedBy(request)) return Promise.resolve([]);
+    if (lines.isAskedFromWithin(request)) return Promise.resolve([]);
+    if (lines.waitsForAnother(request)) return Promise.reject(circularWait());
     const line = lines.current();
     // One that waits in an earlier line starts only after the resolver at work, which may be the caller.
     const isShared = (other: UnfinishedReplay) => other.line === line || other.hasStarted;

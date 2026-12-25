@@ -32,7 +32,10 @@ beforeEach(() => {
   registerHonuaEditor();
   document.body.innerHTML = "";
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+});
 
 it("saves only the changed field and keeps a colleague's change to another one", async () => {
   const { server, editor, sent, keys } = await openEditor();
@@ -417,6 +420,23 @@ it.each(["online", "offline"])(
     expect(edits.updates).toMatchObject([{ id: 1 }]);
   },
 );
+
+it("queues an unanswered change with the time at which it was first sent", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: Date.parse("2026-01-01T00:00:00.000Z") });
+  const { source, editor, queue } = await createOffline();
+  await queue.replay(source);
+  const applyEdits = vi.fn().mockRejectedValue(new HonuaNetworkError("The reply was lost"));
+  editor.source = { ...source, applyEdits };
+  editor.setFieldValue("name", "Well 2");
+  const refusal = vi.spyOn(queue, "enqueue").mockImplementationOnce(() => {
+    throw new Error("Storage is full");
+  });
+  await editor.save();
+  expect(refusal).toHaveBeenCalledOnce();
+  vi.setSystemTime(Date.parse("2026-01-01T20:00:00.000Z"));
+  await editor.save();
+  expect(queue.pending()).toMatchObject([{ mayBeApplied: true, firstSentAt: "2026-01-01T00:00:00.000Z" }]);
+});
 
 it.each(["the context", "a page of the table"])("sends no change of a record of %s without an id", async (origin) => {
   const { server, context, editor } = await openEditor();

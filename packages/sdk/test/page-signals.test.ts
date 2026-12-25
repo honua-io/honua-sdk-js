@@ -116,8 +116,9 @@ it.each([
     const url = new URL(String(input));
     if (url.searchParams.has("offset")) return Response.json({ title: "Unknown parameter offset" }, { status: 400 });
     const start = Number(url.searchParams.get("cursor"));
-    const end = start + limit;
-    const links = end < rows.length ? [{ rel: "next", href: `?limit=${limit}&cursor=${end}` }] : [];
+    const size = Number(url.searchParams.get("limit"));
+    const end = start + size;
+    const links = end < rows.length ? [{ rel: "next", href: `?limit=${size}&cursor=${end}` }] : [];
     return Response.json({ type: "FeatureCollection", features: rows.slice(start, end), links });
   };
   await using client = createHonua({ fetch });
@@ -128,6 +129,24 @@ it.each([
     page = await page.nextPage();
   expect(ids).toEqual([1, 2, 3]);
   expect(page.truncated).toBe(false);
+});
+
+it.each([
+  ["ogc", 1],
+  ["ogc", 2],
+  ["ogc", 3],
+  ["stac", 2],
+] as const)("does not report an %s layer as complete after %i rows without a word that it is", async (...row) => {
+  const [protocol, limit] = row;
+  const fetch = async (input: RequestInfo | URL) => {
+    const { searchParams } = new URL(String(input));
+    if (searchParams.has("offset")) return Response.json({ title: "Unknown parameter offset" }, { status: 400 });
+    return Response.json({ type: "FeatureCollection", features: rows.slice(0, Number(searchParams.get("limit"))) });
+  };
+  await using client = createHonua({ fetch });
+  const page = await (await client.open(addresses[protocol], { protocol })).query({ limit });
+  expect(page.truncated).toBe(true);
+  await expect(page.nextPage?.()).rejects.toMatchObject({ code: "honua.query.end_unknown", cause: { status: 400 } });
 });
 
 it.each([

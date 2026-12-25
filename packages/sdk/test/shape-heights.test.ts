@@ -1,7 +1,7 @@
 import { HonuaCapabilityNotSupportedError, HonuaValidationError, createHonua } from "@honua/sdk";
 import { createOfflineQueue } from "@honua/sdk/offline";
 import type { Geometry } from "geojson";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
 const LINE = [
   [1, 2, 30],
@@ -149,8 +149,8 @@ const RIVER: Geometry = { type: "LineString", coordinates: LINE };
 const ROUTE: Geometry = { type: "Point", coordinates: [1, 2] };
 
 /** GeoJSON has no place for measures, so the layer sends its shapes without them. */
-async function openMeasured(layer: { hasM: boolean; objectIdField?: string } = { hasM: true }) {
-  const { objectIdField = "OBJECTID" } = layer;
+async function openMeasured(layer: { hasM: boolean; objectIdField?: string; hasRowIds?: boolean } = { hasM: true }) {
+  const { objectIdField = "OBJECTID", hasRowIds = true } = layer;
   const saved: Record<string, any>[] = [];
   const reads: string[] = [];
   const client = createHonua({
@@ -169,7 +169,11 @@ async function openMeasured(layer: { hasM: boolean; objectIdField?: string } = {
       }
       if (!address.pathname.endsWith("/query")) return Response.json({ objectIdField, ...layer });
       reads.push(address.searchParams.get("where")!);
-      const features = [RIVER, ROUTE].map((geometry, i) => ({ ...edited(geometry), id: i + 1 }));
+      const features = [RIVER, ROUTE].map((geometry, i) =>
+        hasRowIds
+          ? { ...edited(geometry), id: i + 1 }
+          : { type: "Feature", geometry, properties: { [objectIdField]: i + 1 } },
+      );
       return Response.json({ type: "FeatureCollection", features, exceededTransferLimit: false });
     },
   });
@@ -191,13 +195,24 @@ describe("a GeoServices layer with measures", () => {
     await expect(source.applyEdits({ updates: [moved] })).rejects.toThrow(/measures \(M\).*erase/);
     expect(saved).toEqual([]);
   });
+});
 
+describe("the row IDs of a GeoServices layer with measures", () => {
   it("finds the stored shape by the object ID field of the layer, also before a first query", async () => {
     const { source, saved, reads } = await openMeasured({ hasM: true, objectIdField: "FID" });
     await source.applyEdits({ updates: [{ ...edited(RIVER), properties: { FID: 1 } }] });
     expect(reads).toEqual([expect.stringContaining("FID")]);
     expect(saved).toHaveLength(1);
     expect(saved[0].geometry).toBeUndefined();
+  });
+
+  it("finds the stored shape of a row whose id is among its attributes only", async () => {
+    const { source, saved } = await openMeasured({ hasM: true, objectIdField: "FID", hasRowIds: false });
+    const moved: Geometry = { type: "LineString", coordinates: [[9, 9, 9], LINE[1]] };
+    const { id, ...withoutId } = edited(moved);
+    for (const row of [edited(moved), { ...withoutId, properties: { fid: 1 } }])
+      await expect(source.applyEdits({ updates: [row] })).rejects.toThrow(/measures \(M\).*erase/);
+    expect(saved).toEqual([]);
   });
 
   it("leaves it to the server to refuse a row that it does not have", async () => {
@@ -227,19 +242,83 @@ it.each([
   ["measures", { objectIdField: "OBJECTID" }],
 ])("stops a save at once that is cancelled while the layer is asked for its %s", async (_name, options) => {
   const cancelled = new AbortController();
-  const isAsked = vi.fn();
+  const isAsked = Promise.withResolvers<void>();
   const client = createHonua({
     retries: 0,
     fetch: () => {
-      isAsked();
+      isAsked.resolve();
       return new Promise(() => {});
     },
   });
   const source = await client.open("https://gis.example.org/rest/services/a/FeatureServer/0", options);
   const saving = source.applyEdits({ updates: [edited(RIVER)] }, { signal: cancelled.signal });
   const outcome = saving.catch((error: Error) => error.name);
-  await vi.waitFor(() => expect(isAsked).toHaveBeenCalled());
+  await isAsked.promise;
   cancelled.abort();
   const turns = new Promise((resolve) => setTimeout(resolve, 0, "still waits"));
   expect(await Promise.race([outcome, turns])).toBe("HonuaAbortError");
+});
+
+async function openPrivate(status: number) {
+  const saved: string[] = [];
+  const client = createHonua({
+    retries: 0,
+    fetch: async (input, init) => {
+      if (!String(input).includes("/applyEdits")) return new Response("", { status });
+      saved.push(String(init?.body));
+      return Response.json({ updateResults: [{ objectId: 1, success: true }] });
+    },
+  });
+  const source = await client.open("https://gis.example.org/rest/services/a/FeatureServer/0", {
+    objectIdField: "OBJECTID",
+  });
+  return { source, saved };
+}
+
+describe("a GeoServices layer that refuses to describe itself", () => {
+  it("does not save a shape without measures, and says why", async () => {
+    const { source, saved } = await openPrivate(403);
+    const saving = source.applyEdits({ updates: [edited(RIVER)] });
+    await expect(saving).rejects.toMatchObject({
+      name: "HonuaValidationError",
+      code: "honua.edit.measures_unknown",
+      message: expect.stringMatching(/refuses to describe.*erase measures/),
+      cause: { status: 403 },
+    });
+    expect(saved).toEqual([]);
+  });
+
+  it("saves attributes, and shapes with their measures", async () => {
+    const { source, saved } = await openPrivate(403);
+    await source.applyEdits({ updates: [{ ...edited(RIVER), geometry: undefined }] });
+    await source.applyEdits({ updates: [edited(PIPE)] });
+    expect(saved).toHaveLength(2);
+  });
+
+  it.each([401, 503])("keeps the error of a server that can answer later, such as %i", async (status) => {
+    const { source } = await openPrivate(status);
+    await expect(source.applyEdits({ updates: [edited(RIVER)] })).rejects.toMatchObject({ status });
+  });
+});
+
+it("does not count a batch as sent when the read of the stored shapes failed", async () => {
+  const requests: string[] = [];
+  const client = createHonua({
+    retries: 0,
+    fetch: async (input) => {
+      requests.push(String(input));
+      return new Response("", { status: 503 });
+    },
+  });
+  const url = "https://gis.example.org/rest/services/a/FeatureServer/0";
+  const layer = await client.open(url, { objectIdField: "OBJECTID" });
+  const queue = createOfflineQueue(client, { user: "ana", storage: null });
+  const added = { ...edited(ROUTE), id: "new-1" };
+  const { id } = queue.enqueue(layer.id, { adds: [added], updates: [edited(RIVER)] });
+  await expect(queue.replay(layer)).rejects.toMatchObject({ status: 503 });
+  expect(queue.list()[0]).not.toHaveProperty("mayBeApplied");
+  expect(queue.list()[0]).not.toHaveProperty("firstSentAt");
+  queue.remove(id);
+  expect(queue.followCreates(layer.id, { deletes: ["new-1"] }).hasForgottenId).toBe(true);
+  expect(requests.filter((address) => address.includes("applyEdits"))).toEqual([]);
 });

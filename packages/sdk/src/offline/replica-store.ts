@@ -14,6 +14,8 @@ export interface ReplicaLayerEdits {
 
 export interface PendingReplicaUpload {
   readonly idempotencyKey: string;
+  /** ISO time of the first attempt. The server recognises a repeat for 24 hours from then. */
+  readonly firstSentAt?: string;
   readonly direction: ReplicaSyncDirection;
   readonly edits: readonly ReplicaLayerEdits[];
   readonly rollbackOnFailure?: boolean;

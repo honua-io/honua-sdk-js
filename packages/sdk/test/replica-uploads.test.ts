@@ -1,6 +1,6 @@
 import { type HonuaClient, createHonua } from "@honua/sdk";
 import { type ReplicaCheckpoint, createReplica, createReplicaStore, syncReplica } from "@honua/sdk/offline";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { webStorage } from "./support/web-storage.js";
 
 const baseUrl = "https://example.test";
@@ -28,6 +28,14 @@ const upload = { replicaId, direction: "upload" } as const;
 
 type Failure = "lost reply" | (() => Response);
 
+const GLOBAL_ID = "{5E1F}";
+const addResultsOf = ({ edits: uploaded = "[]", returnIdsForAdds }: Record<string, unknown>) =>
+  returnIdsForAdds &&
+  (JSON.parse(String(uploaded)) as typeof edits).map(({ id, adds = [] }) => ({
+    id,
+    addResults: adds.map((_, index) => ({ objectId: 501 + index, globalId: GLOBAL_ID, success: true })),
+  }));
+
 function replicaServer(failures: Failure[] = []) {
   const applied: unknown[] = [];
   const seenKeys = new Set<string>();
@@ -38,10 +46,12 @@ function replicaServer(failures: Failure[] = []) {
     requests.push({ key, body });
     const failure = failures.shift();
     if (typeof failure === "function") return failure();
-    if (body.edits && !(key && seenKeys.has(key))) applied.push(...JSON.parse(String(body.edits)));
-    if (key) seenKeys.add(key);
+    // Like Honua Server, which recognises an upload without a key by its content.
+    const identity = key ?? JSON.stringify([body.syncDirection, body.edits]);
+    if (body.edits && !seenKeys.has(identity)) applied.push(...JSON.parse(String(body.edits)));
+    seenKeys.add(identity);
     if (failure) throw new TypeError("connection reset");
-    return Response.json({ success: true, layerServerGens: newGens });
+    return Response.json({ success: true, layerServerGens: newGens, edits: [], editResults: addResultsOf(body) });
   };
   return { applied, requests, fetch };
 }
@@ -52,7 +62,10 @@ function openStore(client: HonuaClient, storage = webStorage()) {
   return { storage, store };
 }
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
 
 it("applies an upload once when its reply is lost and it is retried after a reload", async () => {
   const server = replicaServer(["lost reply"]);
@@ -206,7 +219,7 @@ it.each([
 ])("keeps the checkpoint after %j until onDownload confirms it", async (flags, checkpointHeld, confirmed) => {
   await using client = createHonua({
     baseUrl,
-    fetch: async () => Response.json({ success: true, layerServerGens: newGens, ...flags }),
+    fetch: async () => Response.json({ success: true, layerServerGens: newGens, edits: [], ...flags }),
   });
   const { store } = openStore(client);
   const options = { replicaId, direction: "download", store } as const;
@@ -233,4 +246,132 @@ it("reports an unreadable stored checkpoint instead of treating the replica as n
   const store = createReplicaStore(client, { user: "ana", storage: webStorage(entries) });
   expect(() => store.get(replicaId)).toThrow(/unreadable/);
   expect(entries.size).toBe(1);
+});
+
+it("sends an upload that nobody can repeat by its key without one, so that the server recognises it", async () => {
+  const server = replicaServer(["lost reply"]);
+  await using client = createHonua({ baseUrl, fetch: server.fetch });
+  const send = () => syncReplica(client, "Demo", { ...upload, edits });
+  await expect(send()).rejects.toMatchObject({ kind: "network" });
+  expect(await send()).not.toHaveProperty("idempotencyKey");
+  expect(server.requests.map(({ key }) => key)).toEqual([null, null]);
+  expect(server.applied).toEqual(edits);
+});
+
+it("returns the key of an upload and the ids that the server gave to its adds", async () => {
+  const server = replicaServer(["lost reply"]);
+  await using client = createHonua({ baseUrl, fetch: server.fetch });
+  const { store } = openStore(client);
+  const addResults = [{ id: 0, adds: [{ id: 501, globalId: GLOBAL_ID, success: true }] }];
+  await expect(syncReplica(client, "Demo", { ...upload, store, edits })).rejects.toThrow();
+  const repeated = await syncReplica(client, "Demo", { replicaId, store });
+  expect(repeated).toMatchObject({ addResults, idempotencyKey: server.requests[0].key });
+  const own = await syncReplica(client, "Demo", { ...upload, edits, idempotencyKey: "mine" });
+  expect(own).toMatchObject({ addResults, idempotencyKey: "mine" });
+  expect((await syncReplica(client, "Demo", { ...upload, edits: [{ id: 0, deletes: [1] }] })).addResults).toEqual([
+    { id: 0, adds: [] },
+  ]);
+});
+
+it("names the error of an add that the server refused", async () => {
+  const refused = { success: false, error: { code: 1003, description: "Name is too long" } };
+  const editResults = [{ id: 0, addResults: [{ objectId: 501, success: true }, refused] }];
+  const reply = { success: true, serverGen: 20, editResults };
+  await using client = createHonua({ baseUrl, fetch: async () => Response.json(reply) });
+  const { addResults } = await syncReplica(client, "Demo", { ...upload, edits, rollbackOnFailure: false });
+  expect(addResults[0].adds).toEqual([
+    { id: 501, success: true },
+    { success: false, error: "Name is too long" },
+  ]);
+});
+
+it("keeps an upload whose reply cannot be read, and gets its ids with the next sync", async () => {
+  const unreadable = () => Response.json({ success: true, layerServerGens: newGens, edits: [{ id: 0 }] });
+  const server = replicaServer([unreadable]);
+  await using client = createHonua({ baseUrl, fetch: server.fetch });
+  const { store } = openStore(client);
+  await expect(syncReplica(client, "Demo", { replicaId, store, edits })).rejects.toMatchObject({
+    code: "honua.replica.incomplete_reply",
+  });
+  const { addResults } = await syncReplica(client, "Demo", { replicaId, store });
+  expect(addResults[0].adds).toHaveLength(1);
+  expect(server.requests[1].key).toBe(server.requests[0].key);
+});
+
+const HOUR = 3_600_000;
+const START = Date.parse("2026-01-01T00:00:00.000Z");
+const wait = (hours: number) => vi.setSystemTime(START + hours * HOUR);
+
+async function unanswered(failures: Failure[] = ["lost reply"]) {
+  vi.useFakeTimers({ toFake: ["Date"], now: START });
+  const server = replicaServer(failures);
+  const client = createHonua({ baseUrl, fetch: server.fetch });
+  const { storage, store } = openStore(client);
+  const send = (target = store) => syncReplica(client, "Demo", { ...upload, store: target, edits });
+  await expect(send()).rejects.toThrow();
+  return { server, client, storage, store, send };
+}
+
+describe("an upload that had no answer", () => {
+  it("is not sent again once the server may have forgotten its key, also after a reload", async () => {
+    const { server, client, storage, send } = await unanswered(["lost reply", "lost reply"]);
+    wait(22);
+    await expect(send()).rejects.toMatchObject({ kind: "network" });
+    wait(23);
+    const reloaded = createReplicaStore(client, { user: "ana", storage });
+    const unknown = {
+      code: "honua.replica.upload_outcome_unknown",
+      message: expect.stringContaining("Look for its rows"),
+    };
+    await expect(send(reloaded)).rejects.toMatchObject(unknown);
+    await expect(syncReplica(client, "Demo", { replicaId, store: reloaded })).rejects.toMatchObject(unknown);
+    expect(server.requests).toHaveLength(2);
+    expect(reloaded.get(replicaId)?.pendingUpload).toMatchObject({ edits, firstSentAt: "2026-01-01T00:00:00.000Z" });
+
+    const { pendingUpload, ...settled } = reloaded.get(replicaId)!;
+    reloaded.save(settled);
+    await syncReplica(client, "Demo", { ...upload, store: reloaded, edits: otherEdits });
+    expect(server.applied).toEqual([...edits, ...otherEdits]);
+  });
+});
+
+describe("the age of an upload that had no answer", () => {
+  it("counts as too old when nothing tells it", async () => {
+    const { server, store, send } = await unanswered();
+    const { pendingUpload, ...rest } = store.get(replicaId)!;
+    store.save({ ...rest, pendingUpload: { ...pendingUpload!, firstSentAt: undefined } });
+    await expect(send()).rejects.toMatchObject({ code: "honua.replica.upload_outcome_unknown" });
+    expect(server.requests).toHaveLength(1);
+  });
+
+  it.each([401, 429])("starts when the server took it, and not at a %i before", async (status) => {
+    const { server, send } = await unanswered([() => new Response("", { status }), "lost reply"]);
+    wait(48);
+    await expect(send()).rejects.toMatchObject({ kind: "network" });
+    wait(70);
+    await send();
+    expect(server.applied).toEqual(edits);
+  });
+
+  it("stays when a later attempt is turned away", async () => {
+    const { server, send } = await unanswered(["lost reply", () => new Response("", { status: 401 })]);
+    wait(2);
+    await expect(send()).rejects.toMatchObject({ status: 401 });
+    wait(24);
+    await expect(send()).rejects.toMatchObject({ code: "honua.replica.upload_outcome_unknown" });
+    expect(server.requests).toHaveLength(2);
+  });
+
+  it.each([
+    [0.4, 22, "sent"],
+    [5, 1, "honua.replica.upload_outcome_unknown"],
+  ])("allows for a clock that was %d hours fast at first", async (fast, hours, outcome) => {
+    const { send } = await unanswered();
+    wait(hours - fast);
+    const isSent = await send().then(
+      () => "sent",
+      (error: { code?: string }) => error.code,
+    );
+    expect(isSent).toBe(outcome);
+  });
 });

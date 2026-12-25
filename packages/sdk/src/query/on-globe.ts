@@ -1,16 +1,21 @@
 import type { BBox, Geometry, GeometryCollection } from "geojson";
 import { computeGeometryBBox, flatBBox, reachesOver180, turnGeometry } from "../bbox-geometry.js";
+import { HonuaValidationError } from "../errors.js";
 import { clipGeometry } from "../geometry/clip.js";
 import type { HonuaQuery } from "../types.js";
 
+const fullTurns = (degrees: number): number => 360 * Math.ceil(degrees / 360);
+
 /** The same area with its longitudes between -180 and 180. Its west side is then east of its east side over 180°. */
 function boxOnGlobe(bbox: BBox): BBox {
-  if (!reachesOver180(bbox)) return bbox;
-  const [west, , east] = flatBBox(bbox);
+  const [west, south, east, north] = flatBBox(bbox);
+  if (Math.max(Math.abs(west), Math.abs(east)) <= 180) return bbox;
+  if (Math.max(Math.abs(south), Math.abs(north)) > 90)
+    throw new HonuaValidationError(`A bbox takes degrees of longitude and latitude, not ${JSON.stringify(bbox)}`);
   const sides = [...bbox] as BBox;
   const isWholeWorld = east - west >= 360;
-  sides[0] = isWholeWorld ? -180 : west < -180 ? west + 360 : west >= 180 ? west - 360 : west;
-  sides[bbox.length / 2] = isWholeWorld ? 180 : east > 180 ? east - 360 : east <= -180 ? east + 360 : east;
+  sides[0] = isWholeWorld ? -180 : west + fullTurns(-180 - west);
+  sides[bbox.length / 2] = isWholeWorld ? 180 : east - fullTurns(east - 180);
   return sides;
 }
 
