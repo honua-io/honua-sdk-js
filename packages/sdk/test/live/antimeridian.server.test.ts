@@ -62,7 +62,8 @@ it.each(TRANSPORTS.flatMap((transport) => Object.keys(BOXES).map((box) => [trans
 );
 
 it.each(TRANSPORTS)("reads every longitude over %s in a box that is wider than the world", async (transport) => {
-  expect(await namesIn(transport, { bbox: [-200, -20, 200, -10] })).toEqual(["far", ...NEAR].sort());
+  for (const side of [200, 900])
+    expect(await namesIn(transport, { bbox: [-side, -20, side, -10] })).toEqual(["far", ...NEAR].sort());
 });
 
 it.each(["geoservices-rest", "ogc-features", "odata", "grpc"] as const)(

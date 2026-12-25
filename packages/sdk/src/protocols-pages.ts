@@ -177,6 +177,7 @@ interface EarlierPage extends Pick<PageState, "matched">, Pick<Reply, "payload">
   readonly query: HonuaQuery;
   readonly state: PageState;
   readonly ctx: PageContext;
+  readonly received: number;
 }
 
 interface UncheckedPage extends Pick<NamedPage, "payload" | "rows"> {
@@ -201,10 +202,9 @@ async function countBehind(
 
 /**
  * Whether an items server refused the first offset that it was sent, for a page that only the full page before it made
- * likely. A server that takes no offset has only links to lead to more rows, and gave none. One that took an offset before
- * can refuse a larger one with rows still to come.
+ * likely. One that took an offset before can refuse a larger one with rows still to come.
  */
-const isPastTheEnd = (error: unknown, { payload, matched, query, state, ctx }: EarlierPage): boolean =>
+const isFirstOffsetRefused = (error: unknown, { payload, matched, query, state, ctx }: EarlierPage): boolean =>
   isHonuaError(error) &&
   error.status === 400 &&
   (ctx.protocol === "ogc" || ctx.protocol === "stac") &&
@@ -212,11 +212,27 @@ const isPastTheEnd = (error: unknown, { payload, matched, query, state, ctx }: E
   matched === undefined &&
   !isMarked(payload);
 
+/** Whether the server links to the rows behind a part of the full page that it sent. */
+async function linksToMoreRows({ query, received, ctx }: EarlierPage): Promise<boolean> {
+  if (received < 2) return false;
+  const { result } = await readPage({ ...query, limit: received - 1 }, ctx);
+  // A page that goes on without an offset has a link.
+  return result.truncated && result.nextOffset === undefined;
+}
+
+/**
+ * A server that takes no offset has only links to lead to more rows. The full page without a link was the last one when
+ * links led to it, or when the server gives a link behind a smaller page.
+ */
 const endAt =
   <P extends Record<string, unknown>>(result: QueryResult<P>, earlier: EarlierPage) =>
-  (error: unknown) => {
-    if (isPastTheEnd(error, earlier)) return { result };
-    throw error;
+  async (error: unknown) => {
+    if (!isFirstOffsetRefused(error, earlier)) throw error;
+    if (earlier.state.link || (await linksToMoreRows(earlier))) return { result };
+    throw new HonuaValidationError(
+      "Rows may remain: the server filled the page, gave neither a count nor a link to the next one, and refused an offset. Read the rows in parts, with a filter or a box",
+      { code: "honua.query.end_unknown", cause: error },
+    );
   };
 
 interface NextPage extends Pick<PageState, "link"> {
@@ -278,7 +294,7 @@ async function readPage<P extends Record<string, unknown>>(
 
   const next = { ...query, offset: nextOffset ?? offset + received };
   const nextState = { link, seen, track, matched, delivered: link ? delivered + received : 0 };
-  const endWhenRefused = endAt(pageWithoutRows<P>(meta, query), { payload, matched, query, state, ctx });
+  const endWhenRefused = endAt(pageWithoutRows<P>(meta, query), { payload, matched, query, state, ctx, received });
   const nextPage = loadOnce(async () => (await readPage<P>(next, ctx, nextState).catch(endWhenRefused)).result);
   return { result: { ...result, nextPage }, total };
 }
