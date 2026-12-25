@@ -439,10 +439,10 @@ export async function mountMap(
     transport: HttpTransport;
   },
 ): Promise<MountedMap> {
+  const maplibre = await resolveMapLibre(options.maplibre);
   if (!options.source && !options.styleUrl) {
     throw new HonuaValidationError("mount() requires either `source` or `styleUrl`");
   }
-  const maplibre = await resolveMapLibre(options.maplibre);
   options.beforeMapCreate?.(maplibre);
   const primarySource = await resolvePrimarySource(options, resolveSource);
   const primaryId = primarySource?.id ?? "style";
