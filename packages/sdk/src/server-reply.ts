@@ -45,7 +45,8 @@ export async function readReplyBytes(response: Response, request: RequestContext
       chunks.push(part.value);
     }
   } catch (error) {
-    void reader?.cancel().catch(() => {});
+    const body = reader ?? (response.bodyUsed ? undefined : response.body);
+    void body?.cancel?.().catch(() => {});
     throw error;
   }
   return joinBytes(chunks).buffer;

@@ -1042,8 +1042,8 @@
   {
     "name": "A server that leaves its spatial functions out of its declaration is never asked for them",
     "file": "packages/sdk/src/ogc-extensions.ts",
-    "search": "isSpatial(option) && (await declares(\"filter\")) && spatial[option]()",
-    "replacement": "false",
+    "search": "return isSpatial(option) && spatial[option]();",
+    "replacement": "return false;",
     "test": {
       "file": "packages/sdk/test/ogc-standard-server.test.ts",
       "name": "a server that filters by CQL2 and does not list its spatial functions is asked once whether it has them, and then selects by a shape"
@@ -1102,7 +1102,7 @@
   {
     "name": "The notice of a partial layer covers the search field",
     "file": "packages/ui/src/theme.ts",
-    "search": ".honua-search-meta[data-partial]{position:static;padding:3px 9px}",
+    "search": ".honua-search-meta[data-partial]{position:static;padding:3px 9px;background:var(--honua-surface);border-radius:var(--honua-radius-sm)}",
     "replacement": "",
     "test": {
       "file": "packages/ui/test/browser/dashboard-load-state.browser.ts",
@@ -2702,8 +2702,8 @@
   {
     "name": "A joiner is refused in a SQL or CQL2 name",
     "file": "packages/sdk/src/filter.ts",
-    "search": "\\p{M}\\p{Pc}\\p{Cf}.-]",
-    "replacement": "\\p{M}.-]",
+    "search": "\\\\p{M}\\\\p{Pc}\\\\p{Cf}.-]",
+    "replacement": "\\\\p{M}.-]",
     "test": {
       "file": "packages/sdk/test/odata-filter.test.ts",
       "name": "a field name with a joiner is accepted in quotes by SQL and CQL2: क्‍ष"

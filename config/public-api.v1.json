@@ -251,7 +251,8 @@
     "summarizeGroups": "e0b2509b3342992691a643921c95dcb8f2f22e9e1caecd915a7e0b5489c6d049",
     "syncOverlayAndPrimaryOrder": "6d8fdb7f3e76195bb2b27d5492eefa978888cf0c99ba34ef0318dd1e071c2c31",
     "typedNumber": "e6d94dec84d27b73cc2862ad47e5f0e3f1a429533fdf609c42f136ca47bf4dc7",
-    "unusedColors": "800c423361269bee335afaecfa4acf41bc0e76213ed0fef390aa3b2a3691fe13"
+    "unusedColors": "800c423361269bee335afaecfa4acf41bc0e76213ed0fef390aa3b2a3691fe13",
+    "workerAddress": "16a8b8762fb1fce36fbcd2b82f29e5a39f77a732fc0a257f34986bbe03cc3db7"
   },
   "@honua/sdk/map-snapshot": {
     "CartoucheTextStyle": "4186c1f4412c78d5b3c075ebf2442d75789ba61a76ee7506fe68e24b4abb01c3",
@@ -373,7 +374,7 @@
     "DuckDbAggregationResult": "f8a90c56b3685dd6a6c8a52011153c4d6c739d160ff6eeefa1347b204d6df766",
     "DuckDbConnectionLike": "ce14a26c8f06d69dd9ae6fc0989e4deb1bd3c2ae2d3d9a4418598fc6af951481",
     "DuckDbFieldLike": "358f23723d2ad06e827160da1dc0cc79f0b1ed1c083fdb2bbaa92e692fc88d57",
-    "DuckDbGeometryConfig": "a7660b37b4beec4bde54e7658f49d9163f35dd5a4029a4a1059e737c63222ddf",
+    "DuckDbGeometryConfig": "7e5c073edb6bd7d26b0502271a559bc2af2fb9d77ca3c9c12490411068fceb90",
     "DuckDbHistogramBin": "f278ac06543e09b4a96fe867daa984a7362b62291905e099d41494dbb62ac7b3",
     "DuckDbMetricStat": "43b6bc0214cf44c8bb8fc01c039f88ddf98bcdbb4f17258d8c61e9310cdc228b",
     "DuckDbPageRequest": "adfc727b76a501170e2132cc2cfadaaf1b3099551c954b73fc3ab3ba773c499a",
@@ -532,7 +533,7 @@
     "HONUA_ELEMENTS": "23c1b5a80f744119ee4539e227a4f03c6fdbf7817e3384d2be24f8d08eb6ceeb",
     "HONUA_ELEMENT_ATTRIBUTES": "4fa95b644d1fb3a8e500c9c5ce07dede7db5f3f0e69e60ecee2fb99f1f910c15",
     "HONUA_EXPLORATION_CONTEXT_KEY": "45f8a4b6488679c515ad990196ed952fd18d57e891a7d55dfa7d8f8964f92b04",
-    "HONUA_THEME_CSS": "86f97012835eb11dc16afc3dac85b7e04cd4e1d49971037e193ceffd7d0a3a74",
+    "HONUA_THEME_CSS": "f57f284ea0e1d1dda2aa179d25af9f811bc4a8b2f5468f059c9652cc3d11595f",
     "HONUA_UI_VERSION": "e4918090cba3769fd7be22e0908f27d9ff09cd557b0eed84cca79beda23c9f3c",
     "HonuaAlertBannerElement": "0bbeacbd16bbcebc9e9066182ccd677dc7aa57f5cc2fef8432a309b826c0743c",
     "HonuaBaseElement": "f2536939a1686a5fbe127622935cccc4b78c767a453cdd2921c8f9e6078ee3f4",

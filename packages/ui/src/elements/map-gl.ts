@@ -3,6 +3,7 @@ import {
   buildBlankBasemapStyle,
   resolveBasemapStyleSpec,
   resolveMutedBasemapPalette,
+  workerAddress,
 } from "@honua/sdk/cartography";
 import { computeFeaturesBBox } from "@honua/sdk/geometry";
 import type { CameraState, ExplorationSnapshot, MapView } from "../types.js";
@@ -42,10 +43,11 @@ const reducedMotion = (): boolean =>
   typeof window.matchMedia === "function" &&
   window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-function ensureWorkerUrl(mapLibre: MapLibreModule): void {
+export function ensureWorkerUrl(mapLibre: MapLibreModule, assumed?: string): void {
   if (typeof mapLibre.setWorkerUrl !== "function" || mapLibre.getWorkerUrl?.()) return;
   try {
-    const workerUrl = new URL("maplibre-gl/dist/maplibre-gl-worker.mjs", import.meta.url).href;
+    const raw = assumed ?? new URL("maplibre-gl/dist/maplibre-gl-worker.mjs", import.meta.url).href;
+    const workerUrl = workerAddress(raw);
     if (/^(?:https?:|blob:|data:|\/)/.test(workerUrl)) mapLibre.setWorkerUrl(workerUrl);
   } catch {}
 }

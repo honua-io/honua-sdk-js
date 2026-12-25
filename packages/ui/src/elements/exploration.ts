@@ -172,6 +172,12 @@ export class HonuaExplorationElement extends BaseHTMLElement {
 
     this.#readUrl();
     if (!sync) return;
+    for (const map of this.querySelectorAll("honua-map")) {
+      const pub = map.getAttribute("publish");
+      if (pub !== null && !/\b(?:all|camera)\b/i.test(pub)) {
+        console.warn("sync-url: map may not publish camera");
+      }
+    }
 
     const onUrlChange = () => {
       if (this.isConnected) this.#readUrl();
@@ -360,7 +366,9 @@ export class HonuaExplorationElement extends BaseHTMLElement {
     if (window.location.hash !== next)
       try {
         history.replaceState(null, "", `${window.location.pathname}${window.location.search}${next}`);
-      } catch {}
+      } catch (error) {
+        console.warn("sync-url: cannot update URL", error);
+      }
   }
 
   #syncWidgets(): void {

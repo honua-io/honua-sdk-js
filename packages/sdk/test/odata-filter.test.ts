@@ -47,8 +47,13 @@ describe("a field name with a joiner", () => {
       expect(compileFilter({ op: "isNull", field }, dialect)).toBe(`"${field}" IS NULL`);
   });
 
-  it.each(['a"b', "a b", "\u200da", "a;b"])("is refused where it is not a name: %j", (field) => {
+  it.each(['a"b', " a", "a ", "a  b", "\u200da", "a;b"])("is refused where it is not a name: %j", (field) => {
     for (const dialect of ["sql", "cql2"] as const)
       expect(() => compileFilter({ op: "isNull", field }, dialect)).toThrow("Invalid filter field name");
+  });
+
+  it("quotes a field name with a single internal space in SQL and CQL2", () => {
+    for (const dialect of ["sql", "cql2"] as const)
+      expect(compileFilter({ op: "isNull", field: "a b" }, dialect)).toBe('"a b" IS NULL');
   });
 });

@@ -35,10 +35,12 @@ const DAY_OR_INSTANT = /^(\d{4}-\d\d-\d\d)(?:T(\d\d:\d\d(?::\d\d)?)(?:\.(\d{1,9}
 /** An instant in UTC with every digit of its fraction, or undefined when the text is not a day or an instant. */
 function comparableInstant(text: string): string | undefined {
   const [, day, time = "00:00", fraction = "", zone = "Z"] = DAY_OR_INSTANT.exec(text) ?? [];
-  if (!day || isoText(Date.parse(`${day}T00:00Z`))?.slice(0, 10) !== day) return undefined;
-  const offset = zone.replace(/^(.\d\d)(\d\d)$/, "$1:$2");
+  if (!day) return undefined;
+  const offset = zone === "Z" ? "Z" : zone.replace(/^(.\d\d)(\d\d)$/, "$1:$2");
   const seconds = isoText(Date.parse(`${day}T${time}${offset}`))?.slice(0, -5);
-  return seconds && /^\d/.test(seconds) ? `${seconds}.${fraction.padEnd(9, "0")}Z` : undefined;
+  const validDay =
+    zone === "Z" ? seconds?.slice(0, 10) === day : isoText(Date.parse(`${day}T00:00Z`))?.slice(0, 10) === day;
+  return validDay && seconds && /^\d/.test(seconds) ? `${seconds}.${fraction.padEnd(9, "0")}Z` : undefined;
 }
 
 /** A quick look at whether a text has the form of a day or an instant. It can still name a day that does not exist. */
@@ -59,11 +61,10 @@ export function utcText(text: string): string {
 
 /** One form for equal values, such as the digits of a large whole number and the number itself. */
 export function comparableCell(raw: unknown): unknown {
-  const value = cellValue(raw);
-  if (typeof value === "number") return Number.isInteger(value) && !Number.isSafeInteger(value) ? BigInt(value) : value;
-  if (typeof value !== "string") return value;
-  if (isLongWholeNumber(value)) return BigInt(value);
-  return comparableInstant(value) ?? value;
+  if (typeof raw === "number") return Number.isInteger(raw) && !Number.isSafeInteger(raw) ? BigInt(raw) : raw;
+  if (typeof raw === "string") return isLongWholeNumber(raw) ? BigInt(raw) : (comparableInstant(raw) ?? raw);
+  const value = typeof raw === "object" && raw !== null ? cellValue(raw) : raw;
+  return typeof value === "string" ? (comparableInstant(value) ?? value) : value;
 }
 
 const isNumber = (value: unknown): value is number | bigint => typeof value === "number" || typeof value === "bigint";

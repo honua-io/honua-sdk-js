@@ -445,6 +445,7 @@ export function createDuckDbAggregationProvider(options: DuckDbAggregationProvid
     latField: options.latField,
     geometryColumn: options.geometryColumn,
     searchFields: options.searchFields,
+    searchFieldTypes: options.searchFieldTypes,
     crs: options.crs,
     idField: options.idField,
   };
