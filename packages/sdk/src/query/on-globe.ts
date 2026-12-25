@@ -1,6 +1,5 @@
 import type { BBox, Geometry, GeometryCollection } from "geojson";
-import { flatBBox, reachesOver180, turnGeometry } from "../bbox-geometry.js";
-import { computeGeometryBBox } from "../filter.js";
+import { computeGeometryBBox, flatBBox, reachesOver180, turnGeometry } from "../bbox-geometry.js";
 import { clipGeometry } from "../geometry/clip.js";
 import type { HonuaQuery } from "../types.js";
 

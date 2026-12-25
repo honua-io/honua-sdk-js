@@ -1,9 +1,11 @@
 import type { BBox, Feature, Geometry, Position } from "geojson";
-import { sidesMeet } from "./bbox-geometry.js";
+import { computeGeometryBBox, sidesMeet, visitPositions } from "./bbox-geometry.js";
 import { compareCells, isSameValue } from "./cell-value.js";
 import { shapeOnGlobe } from "./query/on-globe.js";
 import { type Answer, joinAnswers, opposite } from "./sql-answer.js";
 import type { FilterExpr, FilterValue } from "./types.js";
+
+export { computeGeometryBBox, visitPositions };
 
 const PLAIN_FIELD = /^[A-Za-z_][A-Za-z0-9_.-]*$/;
 /** Letters of every script, and the marks and joiners that some scripts need inside a word. */
@@ -256,54 +258,6 @@ function answerFilter(row: FilterRow, expr: FilterExpr): Answer {
 
 /** Whether a filter selects a row. As in a database, no comparison and no opposite of one selects a missing value. */
 export const evaluateFilter = (feature: FilterRow, expr: FilterExpr): boolean => answerFilter(feature, expr) === true;
-
-export function visitPositions(geometry: Geometry, fn: (pos: Position) => void): void {
-  switch (geometry.type) {
-    case "Point":
-      fn(geometry.coordinates);
-      break;
-    case "MultiPoint":
-    case "LineString":
-      for (const p of geometry.coordinates) fn(p);
-      break;
-    case "MultiLineString":
-    case "Polygon":
-      for (const ring of geometry.coordinates) {
-        for (const p of ring) fn(p);
-      }
-      break;
-    case "MultiPolygon":
-      for (const poly of geometry.coordinates) {
-        for (const ring of poly) {
-          for (const p of ring) fn(p);
-        }
-      }
-      break;
-    case "GeometryCollection":
-      for (const child of geometry.geometries) visitPositions(child, fn);
-      break;
-  }
-}
-
-export function computeGeometryBBox(geometry: Geometry | null | undefined): BBox | null {
-  if (!geometry) return null;
-  let minX = Number.POSITIVE_INFINITY;
-  let minY = Number.POSITIVE_INFINITY;
-  let maxX = Number.NEGATIVE_INFINITY;
-  let maxY = Number.NEGATIVE_INFINITY;
-  let seen = false;
-  visitPositions(geometry, (pos) => {
-    const x = pos[0];
-    const y = pos[1];
-    if (typeof x !== "number" || typeof y !== "number") return;
-    seen = true;
-    if (x < minX) minX = x;
-    if (y < minY) minY = y;
-    if (x > maxX) maxX = x;
-    if (y > maxY) maxY = y;
-  });
-  return seen ? [minX, minY, maxX, maxY] : null;
-}
 
 export function hasGeometry<P>(feature: Feature<Geometry | null, P>): feature is Feature<Geometry, P> {
   return feature.geometry != null;
