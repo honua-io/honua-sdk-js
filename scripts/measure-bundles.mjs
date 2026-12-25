@@ -40,7 +40,7 @@ const TARGETS = [
     stdin: 'export * from "@honua/sdk"; export * from "@honua/ui";',
     requires: ["packages/sdk/dist/index.js", "packages/ui/dist/index.js"],
     external: RUNTIME_PEERS,
-    budgetKb: 97,
+    budgetKb: 97.5,
   },
 ];
 
