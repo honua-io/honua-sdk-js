@@ -399,6 +399,33 @@ async function waitForStyleWithFallback(map: HonuaMapLike, options: MountOptions
   }
 }
 
+async function resolvePrimarySource(
+  options: MountOptions,
+  resolveSource: (locator: string | SourceLocator | HonuaSource<any>) => Promise<HonuaSource<any>>,
+): Promise<HonuaSource<any> | null> {
+  if (!options.source) return null;
+  return isHonuaSource(options.source) ? options.source : resolveSource(options.source);
+}
+
+function createInitialMap(maplibre: any, container: HTMLElement, options: MountOptions): HonuaMapLike {
+  return new maplibre.Map({
+    container,
+    style: chooseInitialStyle(options),
+    ...(options.center ? { center: options.center } : {}),
+    ...(options.zoom !== undefined ? { zoom: options.zoom } : {}),
+    ...(options.transformRequest ? { transformRequest: options.transformRequest } : {}),
+  });
+}
+
+function bindPreviewInteractions(
+  map: HonuaMapLike,
+  attach: ReturnType<typeof layerInteractions>,
+  { sourceId, options }: { readonly sourceId: string; readonly options: MountOptions },
+): Array<() => void> {
+  if (!options.popup && !options.tooltip) return [];
+  return attach({ sourceId, layerIds: interactiveStyleLayerIds(map) }, options);
+}
+
 export async function mountMap(
   target: string | HTMLElement,
   options: MountOptions,
@@ -417,22 +444,10 @@ export async function mountMap(
   }
   const maplibre = await resolveMapLibre(options.maplibre);
   options.beforeMapCreate?.(maplibre);
-  const container = resolveContainer(target);
-  const primarySource = options.source
-    ? isHonuaSource(options.source)
-      ? options.source
-      : await resolveSource(options.source)
-    : null;
+  const primarySource = await resolvePrimarySource(options, resolveSource);
   const primaryId = primarySource?.id ?? "style";
   const bus = createChildBus(events);
-
-  const map: HonuaMapLike = new maplibre.Map({
-    container,
-    style: chooseInitialStyle(options),
-    ...(options.center ? { center: options.center } : {}),
-    ...(options.zoom !== undefined ? { zoom: options.zoom } : {}),
-    ...(options.transformRequest ? { transformRequest: options.transformRequest } : {}),
-  });
+  const map = createInitialMap(maplibre, resolveContainer(target), options);
 
   const lifetime = new MapLifetime();
   const mountedSources = new Map<string, MountedSource>();
@@ -572,11 +587,8 @@ export async function mountMap(
   const ready = waitForStyleWithFallback(map, options).then(async () => {
     if (options.bounds) fitTo(options.bounds);
     if (primarySource) await mountSingleSource(primarySource, options);
-    else if (options.popup || options.tooltip) {
-      const cleanups = attachLayerInteractions(
-        { sourceId: primaryId, layerIds: interactiveStyleLayerIds(map) },
-        options,
-      );
+    else {
+      const cleanups = bindPreviewInteractions(map, attachLayerInteractions, { sourceId: primaryId, options });
       lifetime.closeWithMap(() => void runCleanups(cleanups));
     }
     bus.emit("map.ready", { sourceId: primaryId }, { sourceId: primaryId });
