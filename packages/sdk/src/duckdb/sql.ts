@@ -3,7 +3,8 @@ import { boxesAround, flatBBox } from "../bbox-geometry.js";
 import { HonuaCapabilityNotSupportedError, HonuaValidationError } from "../errors.js";
 import { COMPARISON_SIGNS } from "../filter.js";
 import { isLonLat } from "../query/degrees.js";
-import type { FilterExpr, FilterValue } from "../types.js";
+import { searchFilter } from "../text-search.js";
+import type { FilterExpr, FilterValue, SourceField } from "../types.js";
 
 export type DuckDbSourceFormat = "parquet" | "geoparquet" | "csv" | "geojson" | "json";
 export type DuckDbMetricStat = "count" | "sum" | "avg" | "min" | "max";
@@ -14,6 +15,7 @@ export interface DuckDbGeometryConfig {
   readonly latField?: string;
   readonly geometryColumn?: string;
   readonly searchFields?: readonly string[];
+  readonly searchFieldTypes?: Readonly<Record<string, SourceField["type"]>>;
   /**
    * The coordinate system of the rows, such as "EPSG:32604". Without it they are taken for longitude and latitude, where
    * an extent goes on at the other side of 180°.
@@ -203,8 +205,12 @@ function compileSearch(text: string, geomConfig?: DuckDbGeometryConfig, sourceId
   if (!geomConfig?.searchFields?.length) {
     throw new HonuaCapabilityNotSupportedError("searchText (configure searchFields for DuckDB)", "duckdb", sourceId);
   }
-  const parts = geomConfig.searchFields.map((field) => compileFilterToSql({ op: "containsText", field, value: text }));
-  return parts.length === 1 ? parts[0] : `(${parts.join(" OR ")})`;
+  const typedFields: SourceField[] = geomConfig.searchFields.map((name) => ({
+    name,
+    type: geomConfig.searchFieldTypes?.[name] ?? "string",
+  }));
+  const expr = searchFilter(text, typedFields);
+  return expr ? compileFilterToSql(expr) : "1 = 0";
 }
 
 function compileSpatialPredicates(

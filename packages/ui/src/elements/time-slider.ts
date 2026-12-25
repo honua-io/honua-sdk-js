@@ -32,7 +32,8 @@ const DAY = 86_400_000;
 function spreadDates(first: number, last: number, step: number | null): string[] {
   const isBetweenDays = first % DAY === 0 && last % DAY === 0;
   const wholeDays = Math.max(1, Math.ceil((last - first) / DAY / 10)) * DAY;
-  const moments = spreadTicks(first, last, step ?? (isBetweenDays ? wholeDays : null));
+  const clampedStep = step !== null && isBetweenDays ? Math.max(DAY, Math.ceil(step / DAY) * DAY) : step;
+  const moments = spreadTicks(first, last, clampedStep ?? (isBetweenDays ? wholeDays : null));
   const length = moments.every((moment) => moment % DAY === 0) ? 10 : undefined;
   return moments.map((moment) => new Date(moment).toISOString().slice(0, length));
 }

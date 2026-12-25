@@ -9,6 +9,7 @@ const HONUA_EXTENSIONS = "//honua\\.dev/spec/ogcapi-features/";
 /** The conformance classes without which a server may refuse the parameter. */
 const REQUIRED_CLASSES = {
   filter: CQL2_FILTER,
+  caseInsensitive: [...CQL2_FILTER, /\/conf\/case-insensitive-comparison$/],
   intersects: [...CQL2_FILTER, /\/conf\/basic-spatial-functions$/],
   within: [...CQL2_FILTER, /\/conf\/spatial-functions$/],
   contains: [...CQL2_FILTER, /\/conf\/spatial-functions$/],

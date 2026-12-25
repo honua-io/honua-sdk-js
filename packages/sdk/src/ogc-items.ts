@@ -4,7 +4,7 @@ import { operationUrl } from "./http.js";
 import { type OgcExtension, SPATIAL_FUNCTIONS } from "./ogc-extensions.js";
 import { type QueryContext, buildWhereClause } from "./protocols.js";
 import { untilCancelled } from "./server-description.js";
-import type { HonuaQuery } from "./types.js";
+import type { FilterExpr, HonuaQuery } from "./types.js";
 import { toWkt } from "./wkt.js";
 
 function conditions(query: HonuaQuery, geometryProperty = "geometry"): Partial<Record<OgcExtension, string>> {
@@ -19,6 +19,11 @@ function conditions(query: HonuaQuery, geometryProperty = "geometry"): Partial<R
     contains: spatial("contains"),
   };
 }
+
+const usesContainsText = (expr?: FilterExpr): boolean =>
+  expr !== undefined &&
+  (expr.op === "containsText" ||
+    ("exprs" in expr ? expr.exprs.some(usesContainsText) : "expr" in expr && usesContainsText(expr.expr)));
 
 const instant = (value: string | Date): string => (value instanceof Date ? value.toISOString() : value);
 
@@ -51,6 +56,7 @@ export async function buildItemsRequest(query: HonuaQuery, ctx: ItemsContext) {
     await requireSupport(option as OgcExtension);
     pushdown.push(option);
   }
+  if (usesContainsText(query.filter)) await requireSupport("caseInsensitive");
   if (wanted.length) {
     url.searchParams.set("filter", wanted.map(([, condition]) => condition).join(" AND "));
     url.searchParams.set("filter-lang", "cql2-text");

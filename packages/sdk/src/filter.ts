@@ -8,8 +8,9 @@ import type { FilterExpr, FilterValue } from "./types.js";
 export { computeGeometryBBox, visitPositions };
 
 const PLAIN_FIELD = /^[A-Za-z_][A-Za-z0-9_.-]*$/;
-/** Letters of every script, and the marks and joiners that some scripts need inside a word. */
-const SAFE_FIELD = /^[\p{L}\p{Nl}_][\p{L}\p{N}\p{M}\p{Pc}\p{Cf}.-]*$/u;
+/** Letters of every script, marks and joiners inside a word, and single spaces inside quoted identifiers. */
+const FIELD_PART = "[\\p{L}\\p{N}\\p{M}\\p{Pc}\\p{Cf}.-]";
+const SAFE_FIELD = new RegExp(`^[\\p{L}\\p{Nl}_](?:${FIELD_PART}| (?=${FIELD_PART}))*$`, "u");
 
 export const filter = {
   eq(field: string, value: FilterValue): FilterExpr {
