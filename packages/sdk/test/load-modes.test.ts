@@ -79,10 +79,15 @@ it.each<[string, BBox, BBox, object | null]>([
   ["nowhere", [170, -40, -160, -30], [0, -40, 10, -30], null],
 ])("reads where the visible area meets the area of the query %s", async (...[, own, visibleArea, box]) => {
   const { layer, source } = openPointLayer(25_001);
+  const query = vi.spyOn(source, "query");
   await new RowLoader(source, { load: "viewport", bbox: own }).load({ visibleArea });
   const requests = rowRequests(layer).filter((url) => url.searchParams.get("resultRecordCount") !== "0");
-  if (box) expect(boxOf(requests[0])).toMatchObject(box);
-  else expect(requests).toHaveLength(0);
+  if (box) {
+    expect(boxOf(requests[0])).toMatchObject(box);
+    const { xmin, ymin, xmax, ymax } = box as Record<string, number>;
+    if (visibleArea[2] - visibleArea[0] >= 360)
+      expect(query.mock.calls[0]?.[0]?.bbox).toEqual([xmin, ymin, xmax, ymax]);
+  } else expect(requests).toHaveLength(0);
 });
 
 it("asks the last page only for the rows that are still wanted", async () => {

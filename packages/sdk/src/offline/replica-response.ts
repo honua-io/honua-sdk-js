@@ -1,5 +1,6 @@
 import { HonuaValidationError } from "../errors.js";
 import { firstCount } from "../page-signals.js";
+import type { EditItemResult } from "../types.js";
 
 export type ReplicaSyncModel = "perReplica" | "perLayer";
 
@@ -12,6 +13,28 @@ export interface ReplicaLayerSnapshot {
   readonly id: number;
   readonly serverGen?: number;
   readonly features: readonly Record<string, unknown>[];
+}
+
+/** What the server or another device changed in one layer since the last download. */
+export interface ReplicaLayerChanges {
+  readonly id: number;
+  /** Features as the server sends them. */
+  readonly adds: readonly Record<string, unknown>[];
+  readonly updates: readonly Record<string, unknown>[];
+  /** Object IDs. */
+  readonly deletes: readonly (string | number)[];
+  readonly spatialReference?: Readonly<Record<string, unknown>>;
+}
+
+export interface ReplicaAddResult extends EditItemResult {
+  /** The Global ID that the server gave to the row, which can differ from the uploaded one. */
+  readonly globalId?: string;
+}
+
+/** The answer to the uploaded `adds` of one layer, in their order. */
+export interface ReplicaLayerAddResults {
+  readonly id: number;
+  readonly adds: readonly ReplicaAddResult[];
 }
 
 type ResponseBody = Record<string, unknown>;
@@ -72,27 +95,61 @@ function layerGenerations(value: unknown, layers: readonly number[]): ReplicaLay
   return rows.map(({ id, row }) => ({ id, serverGen: generation(row.serverGen) }));
 }
 
-const CHANGE_LISTS = [
-  ["adds", "addFeatures"],
-  ["updates", "updateFeatures"],
-  ["deletes", "deleteIds"],
-] as const;
+/** Where a reply holds each kind of change: a list of its own, and one with the standard name under `features`. */
+const CHANGE_LISTS = {
+  adds: ["addFeatures", "adds"],
+  updates: ["updateFeatures", "updates"],
+  deletes: ["deleteIds", "deleteIds"],
+} as const;
 
-/** Changes of each layer. The server counts them, so a list that lost some of them is noticed. */
-export function readEdits(value: unknown): ResponseBody[] {
-  const edits = optionalRecords(value, "edits");
-  for (const layer of edits) {
-    for (const [count, list] of CHANGE_LISTS) {
-      const announced = firstCount(layer[count]) ?? 0;
-      const rows = layer[list];
-      if (announced <= (Array.isArray(rows) ? rows.length : 0)) continue;
-      throw new HonuaValidationError(
-        `The replica reply is incomplete: ${list} of layer ${layer.id} has fewer than ${announced} entries. The checkpoint did not move; synchronize again.`,
-        { code: "honua.replica.incomplete_reply" },
-      );
-    }
-  }
-  return edits;
+const incompleteReply = (reason: string): HonuaValidationError =>
+  new HonuaValidationError(
+    `The replica reply is incomplete: ${reason}. The checkpoint did not move; synchronize again.`,
+    { code: "honua.replica.incomplete_reply" },
+  );
+
+/** The changes of one kind, or undefined when the layer says nothing about them. */
+function changesOf(layer: ResponseBody, kind: keyof typeof CHANGE_LISTS): any[] | undefined {
+  const [ownName, standardName] = CHANGE_LISTS[kind];
+  const own = layer[ownName];
+  const rows = (layer.features as ResponseBody | null | undefined)?.[standardName] ?? own;
+  if (Array.isArray(rows) && Array.isArray(own) && rows.length !== own.length)
+    throw incompleteReply(`layer ${layer.id} has two lists of ${kind} that differ`);
+  const announced = firstCount(layer[kind]);
+  if (!Array.isArray(rows) && announced === undefined) return undefined;
+  const changes = Array.isArray(rows) ? rows : [];
+  if (changes.length >= (announced ?? 0)) return changes;
+  throw incompleteReply(`layer ${layer.id} has fewer than ${announced} ${kind}`);
+}
+
+/** Changes of each layer, from either form of the reply. The server counts them, so a list that lost some is noticed. */
+export function readChanges(value: unknown): ReplicaLayerChanges[] {
+  if (value == null) throw incompleteReply("it has no edits");
+  return readLayers(records(value, "edits"), []).map(({ id, row }) => {
+    const [adds, updates, deletes] = [changesOf(row, "adds"), changesOf(row, "updates"), changesOf(row, "deletes")];
+    if (!adds && !updates && !deletes) throw incompleteReply(`layer ${id} has no changes in a known form`);
+    const spatialReference = row.spatialReference as ResponseBody | null | undefined;
+    return {
+      id,
+      ...(spatialReference && { spatialReference }),
+      adds: adds ?? [],
+      updates: updates ?? [],
+      deletes: deletes ?? [],
+    };
+  });
+}
+
+/** The IDs that the server gave to uploaded rows. */
+export function readAddResults(value: unknown): ReplicaLayerAddResults[] {
+  return readLayers(optionalRecords(value, "editResults"), []).map(({ id, row }) => ({
+    id,
+    adds: optionalRecords(row.addResults, "addResults").map(({ objectId, globalId, success, error }) => ({
+      ...(objectId != null ? { id: objectId as number } : {}),
+      ...(typeof globalId === "string" ? { globalId } : {}),
+      success: success === true,
+      ...(error ? { error: String((error as ResponseBody).description ?? "Edit failed") } : {}),
+    })),
+  }));
 }
 
 /** Honua takes a single replicaServerGen acknowledgment even in perLayer mode. */
@@ -100,7 +157,9 @@ export const lowestGeneration = (layers?: readonly ReplicaLayerGeneration[]): nu
   layers?.length ? Math.min(...layers.map((layer) => layer.serverGen)) : undefined;
 
 export function replicaGenerations(body: ResponseBody, model: ReplicaSyncModel, layers: readonly number[]) {
-  if (model === "perReplica") return { serverGen: generation(body.serverGen), layerServerGens: undefined };
+  if (model === "perReplica") {
+    return { serverGen: generation(body.serverGen ?? body.replicaServerGen), layerServerGens: undefined };
+  }
   const layerServerGens = layerGenerations(body.layerServerGens, layers);
   return { serverGen: lowestGeneration(layerServerGens) ?? 0, layerServerGens };
 }

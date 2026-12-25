@@ -116,7 +116,12 @@ it("creates, synchronizes, persists checkpoints, and unregisters offline replica
     urls.push(u);
     if (u.endsWith("/createReplica")) return jsonRes({ replicaID: "rep-42", serverGen: 5, syncModel: "perReplica" });
     if (u.endsWith("/synchronizeReplica"))
-      return jsonRes({ success: true, serverGen: 9, edits: [{ id: 0 }], conflicts: [] });
+      return jsonRes({
+        success: true,
+        serverGen: 9,
+        edits: [{ id: 0, adds: 0, updates: 0, deletes: 0 }],
+        conflicts: [],
+      });
     return jsonRes({ success: true });
   };
   const honua = createHonua({ baseUrl: "https://api.honua.io", fetch: mockFetch });

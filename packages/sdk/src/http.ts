@@ -6,7 +6,7 @@ import {
   sameOrigin,
   withinPageOrigin,
 } from "./credential-scope.js";
-import { HonuaError, HonuaNetworkError, HonuaValidationError, parseRetryAfterMs } from "./errors.js";
+import { HonuaError, HonuaNetworkError, HonuaValidationError, isTokenRefusal, parseRetryAfterMs } from "./errors.js";
 import { mayHoldCredential } from "./redaction.js";
 import { fetchWithinScope } from "./redirects.js";
 import { type RequestContext, readRefusal, readReply } from "./server-reply.js";
@@ -14,7 +14,6 @@ import type { FeatureEdits, HonuaClient, HonuaOptions, HonuaSource } from "./typ
 
 /** A server that asks for a longer wait is reported to the caller instead. */
 const MAX_RETRY_WAIT_MS = 10_000;
-const TOKEN_REFUSALS = new Set([401, 498, 499]);
 const DEFAULT_TIMEOUT_MS = 30_000;
 const DEFAULT_RETRIES = 2;
 const DEFAULT_MAX_REPLY_BYTES = 64 * 1024 * 1024;
@@ -256,7 +255,7 @@ export function createHttpTransport(options: HonuaOptions = {}): HttpTransport {
   async function prepareRetry(error: HonuaError, retriesLeft: number, { session, limit, sent }: Call): Promise<number> {
     const sentToken = !!session.token && sent.headers.Authorization === bearer(session.token);
     const canRenew = typeof options.token === "function" && sentToken && !session.renewed;
-    if (canRenew && TOKEN_REFUSALS.has(error.status ?? 0)) {
+    if (canRenew && isTokenRefusal(error.status)) {
       session.refusal = error;
       return retriesLeft;
     }

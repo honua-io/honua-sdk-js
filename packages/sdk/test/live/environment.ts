@@ -33,13 +33,13 @@ export const SERVICE_PATH = `rest/services/${SERVICE}/FeatureServer`;
 
 const readJson = (path: string) => JSON.parse(readFileSync(path, "utf8"));
 
-function readEnvironment(): LiveEnvironment {
+function environmentPath(): string {
   const path = process.env.SDK_CONFORMANCE_ENVIRONMENT;
-  if (!path) throw new Error("Set SDK_CONFORMANCE_ENVIRONMENT to the environment.json of a running conformance server");
-  return readJson(path);
+  if (path) return path;
+  throw new Error("Set SDK_CONFORMANCE_ENVIRONMENT to the environment.json of a running conformance server");
 }
 
-export const environment = readEnvironment();
+export const environment: LiveEnvironment = readJson(environmentPath());
 /** The answer key, computed in the database and never through the API. */
 export const expected = readJson(environment.expectedPath);
 export const readSuiteFile = (name: string) => readJson(join(dirname(environment.scenariosPath), name));
@@ -50,6 +50,16 @@ export function resetData(): void {
 
 export function editOnServer(): void {
   execFileSync(environment.dataCommand, ["server-edit"], { stdio: "pipe" });
+}
+
+/** Make the server forget every upload that it could recognise by its key, as it does after 24 hours. */
+export function forgetUploads(): void {
+  const { containers } = readJson(join(dirname(environmentPath()), "resources.json")) as { containers: string[] };
+  const database = containers.find((name) => name.endsWith("-database"));
+  if (!database) throw new Error("The conformance server has no database container");
+  const expire = "UPDATE honua.idempotency_reservations SET expires_at = now() - interval '1 second'";
+  const connect = ["psql", "-U", "honua", "-d", "honua_test", "-v", "ON_ERROR_STOP=1"];
+  execFileSync("docker", ["exec", database, ...connect, "-c", expire], { stdio: "pipe" });
 }
 
 export const layerUrl = (layer: LayerName, base = environment.proxyUrl) => `${base}/${SERVICE_PATH}/${LAYERS[layer]}`;

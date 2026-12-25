@@ -20,6 +20,9 @@ export interface HonuaErrorOptions extends ErrorOptions {
   readonly receipt?: HonuaFailureReceipt;
 }
 
+/** Whether a status asks for a new sign-in, rather than saying that this user may not have something. */
+export const isTokenRefusal = (status = 0): boolean => [401, 498, 499].includes(status);
+
 export function classifyHttpStatus(status: number): FailureKind {
   if (status === 401 || status === 403 || status === 498 || status === 499) return "auth";
   if (status === 404 || status === 410) return "not_found";

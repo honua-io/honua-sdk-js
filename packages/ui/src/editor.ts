@@ -5,7 +5,6 @@
 
 import { escapeHtml } from "@honua/sdk";
 import type { HonuaSubscription } from "@honua/sdk";
-import { createIdempotencyKey } from "@honua/sdk/offline";
 import type { QueryFeature } from "@honua/sdk/query";
 import type { Geometry } from "geojson";
 import { isStoredId } from "./context-aggregation.js";
@@ -13,7 +12,7 @@ import { getRegisteredHonuaSource, requestExplorationContext } from "./context-p
 import { type ExplorationContext, getFeatureId } from "./context.js";
 import { EditorDraft } from "./editor-draft.js";
 import type { SentValues } from "./editor-draft.js";
-import { createTemporaryId, notSubmitted, submitEdit } from "./editor-submit.js";
+import { createTemporaryId, identifyAttempt, notSubmitted, submitEdit } from "./editor-submit.js";
 import type {
   EditAttempt,
   EditorOfflineQueueLike,
@@ -308,7 +307,7 @@ export class HonuaEditorElement extends EditorBaseEl {
       operation: "create",
       featureId: String(id),
       edits: { adds: [feature] },
-      idempotencyKey: createIdempotencyKey(),
+      ...identifyAttempt(),
       commit: (result) => {
         const saved = { ...feature, id: result?.adds[0]?.id ?? id };
         this.#showSaved(saved, { draft, values, geometry });
@@ -327,7 +326,7 @@ export class HonuaEditorElement extends EditorBaseEl {
       operation: "update",
       featureId,
       edits: { updates: [{ type: "Feature", id, properties, ...(geometry && { geometry }) }] },
-      idempotencyKey: createIdempotencyKey(),
+      ...identifyAttempt(),
       commit: () => {
         const latest = this.#cx?.getSnapshot().allFeatures.find((row) => getFeatureId(row) === featureId) ?? selected;
         const merged = ed.safeProps(latest.properties ?? {}, properties);
@@ -379,7 +378,7 @@ export class HonuaEditorElement extends EditorBaseEl {
       operation: "delete",
       featureId,
       edits: { deletes: [id] },
-      idempotencyKey: createIdempotencyKey(),
+      ...identifyAttempt(),
       commit,
     });
   }

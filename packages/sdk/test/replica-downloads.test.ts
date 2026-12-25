@@ -85,7 +85,7 @@ it("retains the last applied generation through a failed download and a subseque
     onDownload: (page) => {
       expect(store.get(replicaId)?.serverGen).toBe(10);
       expect(page.fullResyncRequired).toBe(true);
-      expect(page.edits).toEqual(changes.edits);
+      expect(page.edits).toEqual([{ id: 0, adds: [{ attributes: { OBJECTID: 101 } }], updates: [], deletes: [] }]);
     },
   });
   expect(result.exceededTransferLimit).toBe(false);
@@ -197,7 +197,7 @@ it("keeps the generation of the last complete download until every page is appli
       replicaId,
       store: target,
       direction: "download",
-      onDownload: ({ edits }) => void applied.push(...(edits[0].deleteIds as unknown[])),
+      onDownload: ({ edits }) => void applied.push(...edits[0].deletes),
     });
   await download(store);
   expect(store.get(replicaId)).toMatchObject({
@@ -241,6 +241,10 @@ it.each([
   { adds: 2, addFeatures: [{ attributes: { OBJECTID: 1 } }] },
   { updates: "1" },
   { deletes: 3, deleteIds: [1, 2] },
+  { adds: 2, features: { adds: [{ attributes: { OBJECTID: 1 } }], updates: [], deleteIds: [] } },
+  { features: { adds: [] }, addFeatures: [{}] },
+  { objectIds: { adds: [1] } },
+  {},
 ])("does not deliver a reply that lacks announced changes or advance past it (%j)", async (changed) => {
   const reply = { success: true, serverGen: 20, edits: [{ id: 0, ...changed }] };
   await using client = createHonua({ baseUrl, fetch: async () => Response.json(reply) });
@@ -250,4 +254,47 @@ it.each([
   await expect(attempt).rejects.toMatchObject({ code: "honua.replica.incomplete_reply" });
   expect(onDownload).not.toHaveBeenCalled();
   expect(store.get(replicaId)?.serverGen).toBe(10);
+});
+
+it.each([
+  ["no edits at all", {}],
+  ["no edits and a full resync", { fullResyncRequired: true }],
+  ["a layer in no known form and a full resync", { fullResyncRequired: true, edits: [{ id: 0 }] }],
+])("does not take a reply with %s for a download", async (_name, changed) => {
+  const reply = { success: true, serverGen: 20, ...changed };
+  await using client = createHonua({ baseUrl, fetch: async () => Response.json(reply) });
+  const { store } = checkpointAt(client, 10);
+  const onDownload = vi.fn();
+  const attempt = syncReplica(client, "Demo", { replicaId, store, direction: "download", onDownload });
+  await expect(attempt).rejects.toMatchObject({ code: "honua.replica.incomplete_reply" });
+  expect(onDownload).not.toHaveBeenCalled();
+  expect(store.get(replicaId)?.serverGen).toBe(10);
+});
+
+const [added, updated] = [101, 102].map((OBJECTID) => ({ attributes: { OBJECTID } }));
+const spatialReference = { wkid: 4326 };
+const ownNames = {
+  ...{ adds: 1, updates: 1, deletes: 2, spatialReference },
+  ...{ addFeatures: [added], updateFeatures: [updated], deleteIds: [7, 8] },
+};
+const standardNames = { features: { adds: [added], updates: [updated], deleteIds: [7, 8] } };
+
+it.each([
+  ["the names of the server", { serverGen: 20 }, ownNames],
+  ["the standard names", { replicaServerGen: 20 }, { ...standardNames, spatialReference }],
+  ["both", { serverGen: 20, replicaServerGen: 20 }, { ...ownNames, ...standardNames }],
+])("delivers each change once and in one form when the reply uses %s", async (_name, generations, layer) => {
+  const reply = { success: true, ...generations, edits: [{ id: 0, ...layer }] };
+  await using client = createHonua({ baseUrl, fetch: async () => Response.json(reply) });
+  const { store } = checkpointAt(client, 10);
+  const { edits } = await syncReplica(client, "Demo", { replicaId, store, direction: "download" });
+  expect(edits).toEqual([{ id: 0, adds: [added], updates: [updated], deletes: [7, 8], spatialReference }]);
+  expect(store.get(replicaId)?.serverGen).toBe(20);
+});
+
+it("reads the generation of a new replica under its standard name", async () => {
+  const reply = { replicaID: replicaId, replicaServerGen: 10, layers };
+  await using client = createHonua({ baseUrl, fetch: async () => Response.json(reply) });
+  const created = await createReplica(client, "Demo", { replicaName: "field", layers: [0, 1] });
+  expect(created.serverGen).toBe(10);
 });
