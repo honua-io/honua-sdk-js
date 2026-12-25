@@ -1202,8 +1202,8 @@
   {
     "name": "A map without the data of its last basemap refuses the next one",
     "file": "packages/ui/src/elements/map-gl.ts",
-    "search": "if (!event?.sourceId) this.#handleMapError(map);",
-    "replacement": "this.#handleMapError(map);",
+    "search": "if (!event?.sourceId && !/\\bsprite\\b/i.test(message)) this.#handleMapError(map);",
+    "replacement": "void message; this.#handleMapError(map);",
     "test": {
       "file": "packages/ui/test/browser/basemap-choice.browser.ts",
       "name": "draws the chosen basemap when the data of the one before it fails in the meantime"
@@ -1282,7 +1282,7 @@
   {
     "name": "A comparison per another field accepts rows without any of it",
     "file": "packages/sdk/src/filter.ts",
-    "search": "if (!(Number(divisor) > 0)) return false;",
+    "search": "if (!(den > 0)) return false;",
     "replacement": "",
     "test": {
       "file": "packages/sdk/test/filter.test.ts",
@@ -3212,8 +3212,8 @@
   {
     "name": "A shape that touches 180 degrees gets a part without an area",
     "file": "packages/sdk/src/geometry/clip.ts",
-    "search": "out.length < 3 || out.every(([lng]) => lng === splitLng)",
-    "replacement": "out.length < 3",
+    "search": "    out.some(([lng]) => Math.abs(lng - splitLng) > 1e-12) &&\n    out.reduce((s, [x, y], i) => {\n      const [nx, ny] = out[(i + 1) % out.length];\n      return s + (x - splitLng) * (ny - out[0][1]) - (nx - splitLng) * (y - out[0][1]);\n    }, 0) !== 0;",
+    "replacement": "    true;",
     "test": {
       "file": "packages/sdk/test/antimeridian.test.ts",
       "name": "sends no part without an area for a drawn area that begins at 180 degrees"
