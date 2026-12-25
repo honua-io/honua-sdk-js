@@ -272,7 +272,7 @@ export class MapGlLayerManager {
   #wrapGhostFeature(feature: Feature, index: number, wrapCtx: PrimaryWrapContext): Feature {
     const props = {
       ...(feature.properties ?? {}),
-      [DRAWN_ID]: this.#host.glBridge.fid(feature, index),
+      [DRAWN_ID]: feature.id ?? this.#host.glBridge.fid(feature, index),
       __honuaColor: wrapCtx.ghostColor,
       __honuaRadius: 4.5,
       __honuaSelected: 0,
@@ -287,7 +287,7 @@ export class MapGlLayerManager {
     const allFeatures = wrapCtx.snapshot.allFeatures;
     const properties = {
       ...(feature.properties ?? {}),
-      [DRAWN_ID]: featureId,
+      [DRAWN_ID]: feature.id ?? featureId,
       __honuaColor: resolveFeatureFillColor(feature, allFeatures, wrapCtx.fillOptions),
       __honuaRadius: resolveFeatureSymbolRadius(feature, allFeatures, viz),
       __honuaSelected: wrapCtx.snapshot.selectedFeatureId === featureId ? 1 : 0,
@@ -369,7 +369,8 @@ export class MapGlLayerManager {
     const pickFeature = (event: MapEventPayload) => {
       const hit = event?.features?.find((feat) => feat.properties?.__honuaGhost !== 1);
       const id = drawnIdOf(hit);
-      return id ? bridge.sn()?.features.find((feat, idx) => bridge.fid(feat, idx) === id) : undefined;
+      if (id === undefined) return undefined;
+      return bridge.sn()?.features.find((feat, idx) => (feat.id ?? bridge.fid(feat, idx)) === id);
     };
     const tooltipEl = host.glDom.tt;
     map.on?.("click", INTERACTIVE_PRIMARY_LAYERS, (event: MapEventPayload) => {

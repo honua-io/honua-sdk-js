@@ -275,9 +275,12 @@ function resolveSnapshotMeta(mapEl: Element | null, options?: MapSnapshotOptions
     (
       mapEl?.closest("honua-exploration") as { context?: { getSnapshot?: () => MapSnapshotOptions["snapshot"] } } | null
     )?.context?.getSnapshot?.();
-  const dark =
-    options?.dark ??
-    resolveMutedBasemapPalette((snap?.basemap ?? mapEl?.getAttribute("basemap") ?? "").toLowerCase()).dark;
+  const explicitBasemap =
+    snap && "hasChosenBasemap" in snap && snap.hasChosenBasemap === false ? undefined : snap?.basemap;
+  const basemap = explicitBasemap || mapEl?.getAttribute("basemap") || "";
+  const themed = mapEl?.closest?.("[theme],[data-honua-theme]");
+  const themeDark = (themed?.getAttribute("theme") ?? themed?.getAttribute("data-honua-theme")) === "dark";
+  const dark = options?.dark ?? (basemap ? resolveMutedBasemapPalette(basemap.toLowerCase()).dark : themeDark);
   return { snap, dark };
 }
 

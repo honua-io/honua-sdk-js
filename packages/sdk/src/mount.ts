@@ -2,7 +2,7 @@ import type { BBox, Feature, FeatureCollection } from "geojson";
 import type { ArchiveLayers, ArchiveTiles } from "./archive-tiles.js";
 import { basemapReady } from "./basemap-ready.js";
 import { fitPresetToRows } from "./cartography/color.js";
-import { DRAWN_ID, toDrawnFeature } from "./drawn-feature.js";
+import { DRAWN_ID, drawnIdOf, toDrawnFeature } from "./drawn-feature.js";
 import { HonuaAbortError, HonuaCapabilityNotSupportedError, HonuaValidationError } from "./errors.js";
 import { type HonuaEventBus, createChildBus } from "./events.js";
 import { computeFeaturesBBox, hasGeometry } from "./filter.js";
@@ -214,6 +214,7 @@ class MountedSource {
   layerIds: string[] = [];
   layerCleanups: Array<() => void> = [];
   lastFc?: FeatureCollection;
+  originalById = new Map<string | number, Feature>();
   /** Adds the source and its layers to a map style that does not have them. */
   addToStyle?: () => void;
   /** The layers of an archive, or "images" when the tiles have none. Absent for rows. */
@@ -278,7 +279,14 @@ class MountedSource {
     const layers = this.describeLayers();
     this.layerIds = addVizLayers(map, layers);
     this.#idsOnMap = new Map(this.layerIds.map((id, index) => [String(layers[index].id), id]));
-    this.layerCleanups = attachInteractions(this.source.id, this.layerIds, this.layerOpts);
+    const originalOf = (drawn: Feature) => {
+      const id = drawnIdOf(drawn);
+      return id !== undefined ? this.originalById.get(id) : undefined;
+    };
+    this.layerCleanups = attachInteractions(
+      { sourceId: this.source.id, layerIds: this.layerIds, originalOf },
+      this.layerOpts,
+    );
   }
 
   releaseLayers(): void {
@@ -498,6 +506,9 @@ export async function mountMap(
   function showFeatures(sourceId: string, rows: FeatureCollection): void {
     const entry = mountedSources.get(sourceId);
     if (!entry) return;
+    entry.originalById = new Map(
+      rows.features.flatMap((feature) => (feature.id !== undefined ? [[feature.id, feature] as const] : [])),
+    );
     const drawable = { ...rows, features: rows.features.map(toDrawnFeature) };
     entry.lastFc = drawable;
     const shown = map.getSource?.(sourceId);

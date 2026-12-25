@@ -79,19 +79,25 @@ interface LegendBuildCtx {
   readonly fs: (f: string) => string;
 }
 
+const isAtOrAboveNormalizedBreak = (value: number, brk: number): boolean =>
+  value >= brk || Math.abs(value - brk) <= 4 * Number.EPSILON * Math.max(1, Math.abs(value), Math.abs(brk));
+
+const isAtOrAboveRawBreak = (value: number, brk: number): boolean => value >= brk;
+
 function countChoroplethBins(
   features: readonly QueryFeature[],
   field: string,
   opts: { readonly breaks: readonly number[]; readonly normalizeBy?: string },
 ): { readonly counts: number[]; readonly nulls: number } {
   const counts = new Array<number>(opts.breaks.length + 1).fill(0);
+  const meetsBreak = opts.normalizeBy ? isAtOrAboveNormalizedBreak : isAtOrAboveRawBreak;
   let nulls = 0;
   for (const f of features) {
     const v = extractNumericValue(f, field, opts.normalizeBy);
     if (v === null) nulls += 1;
     else {
       let b = 0;
-      while (b < opts.breaks.length && v >= opts.breaks[b]) b += 1;
+      while (b < opts.breaks.length && meetsBreak(v, opts.breaks[b])) b += 1;
       counts[b] += 1;
     }
   }
@@ -140,6 +146,24 @@ function classFilter(
   return bounds.length === 1 ? bounds[0] : filter.and(...bounds);
 }
 
+function nonNumericFilter(features: readonly QueryFeature[], field: string, normalizeBy?: string): FilterExpr {
+  const bad = (key: string) => {
+    const vals = [
+      ...new Set(
+        features
+          .map((row) => (row.properties as Record<string, unknown> | null)?.[key])
+          .filter((v): v is string => typeof v === "string" && (!v || !Number.isFinite(Number(v)))),
+      ),
+    ];
+    return vals.length ? [filter.in(key, vals)] : [];
+  };
+  return filter.or(
+    filter.isNull(field),
+    ...bad(field),
+    ...(normalizeBy ? [filter.isNull(normalizeBy), filter.lte(normalizeBy, 0), ...bad(normalizeBy)] : []),
+  );
+}
+
 function buildChoroplethItems(
   ctx: LegendBuildCtx,
   viz: Extract<VisualizationPreset, { kind: "choropleth" }>,
@@ -165,9 +189,7 @@ function buildChoroplethItems(
       filterLabel,
     };
   });
-  const expr = normalizeBy
-    ? filter.or(filter.isNull(field), filter.isNull(normalizeBy), filter.lte(normalizeBy, 0))
-    : filter.isNull(field);
+  const expr = nonNumericFilter(ctx.scopeFeatures, field, normalizeBy);
   if (nulls) items.push(makeNoDataItem(ctx, { fl, count: nulls, explicitColor: viz.nullColor, expr }));
   const cls = viz.classification && viz.classification !== "manual" ? ` · ${formatLabel(viz.classification)}` : "";
   return { subtitle: `${ctx.fs(field)}${cls}`, items };

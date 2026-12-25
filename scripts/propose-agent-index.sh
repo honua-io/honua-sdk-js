@@ -18,7 +18,7 @@ propose() {
   git checkout --quiet --force -B "${branch}" FETCH_HEAD
   cp "${generated}" llms.txt
   git add -- llms.txt
-  git rm --quiet --ignore-unmatch llms-full.txt
+  git rm --quiet --ignore-unmatch llms-full.txt api-report/stable-api.json
   if git diff --cached --quiet; then
     echo "The committed agent index is up to date."
     return
@@ -31,7 +31,7 @@ propose() {
   while read -r number head has_failed; do
     [[ -n "${number}" ]] || continue
     git fetch --quiet --depth=1 "${remote}" "${head}"
-    if [[ "${has_failed}" == "false" ]] && git diff --quiet --cached FETCH_HEAD -- llms.txt llms-full.txt; then
+    if [[ "${has_failed}" == "false" ]] && git diff --quiet --cached FETCH_HEAD -- llms.txt llms-full.txt api-report/stable-api.json; then
       echo "Pull request ${number} already has this index."
       gh pr merge "${number}" --repo "${GITHUB_REPOSITORY}" --auto --merge
       return

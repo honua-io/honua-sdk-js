@@ -274,7 +274,9 @@ function cloneBehindTrunk(work: string) {
   };
   gitIn(remote)("init", "--quiet", "--bare");
   git("init", "--quiet", "--initial-branch=trunk");
-  for (const name of ["llms.txt", "llms-full.txt"]) writeFileSync(join(clone, name), "old\n");
+  mkdirSync(join(clone, "api-report"));
+  for (const name of ["llms.txt", "llms-full.txt", "api-report/stable-api.json"])
+    writeFileSync(join(clone, name), "old\n");
   const [built, newest] = [commit("start"), commit("later")];
   git("push", "--quiet", remote, "trunk");
   return { remote, clone, built, newest };
@@ -325,7 +327,9 @@ it("proposes the generated agent index in the form that the hygiene check accept
   expect(git("log", "-1", "--format=%s|%P", PROPOSAL)).toBe(
     `chore(evidence): regenerate derived artifacts for ${newest}|${newest}`,
   );
-  expect(git("diff", "--name-status", newest, PROPOSAL)).toBe("D\tllms-full.txt\nM\tllms.txt");
+  expect(git("diff", "--name-status", newest, PROPOSAL)).toBe(
+    "D\tapi-report/stable-api.json\nD\tllms-full.txt\nM\tllms.txt",
+  );
   expect(calls).toMatch(/^reader pr list /);
   expect(calls).toMatch(/app pr create .*--title chore\(evidence\): regenerate derived artifacts --body/);
   expect(calls).toContain(`app pr merge ${PROPOSAL}`);
