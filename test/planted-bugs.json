@@ -3392,8 +3392,8 @@
   {
     "name": "Two resolvers that ask at once for the replay of each other fail",
     "file": "packages/sdk/src/offline/replay.ts",
-    "search": "isAsking && (isOuter(request) || ",
-    "replacement": "isAsking && (",
+    "search": "isAsking && (isOuter(request) || opening.some((other) => isSameRequest(other, request)))",
+    "replacement": "isAsking && isSameRequest(opening.at(-1)!, request)",
     "test": {
       "file": "packages/sdk/test/replay-order.test.ts",
       "name": "two resolvers that wait for the replay of each other finishes when both ask at once"
