@@ -68,6 +68,11 @@ function drawShapesAt(toPicture: (x: number, y: number) => [number, number]): Dr
   };
 }
 
+interface SkippedRows {
+  noGeometry: number;
+  readonly byType: Map<string, number>;
+}
+
 interface Picture {
   readonly host: MapGlHost;
   readonly snapshot: ExplorationSnapshot;
@@ -75,6 +80,24 @@ interface Picture {
   readonly palette: ReturnType<typeof resolveBasemapPalette>;
   readonly viz: VisualizationPreset | null;
   readonly draw: DrawShape;
+  readonly skipped: SkippedRows;
+}
+
+function recordSkipped(skipped: SkippedRows, geometry: Shape): void {
+  if (!geometry) {
+    skipped.noGeometry += 1;
+    return;
+  }
+  skipped.byType.set(geometry.type, (skipped.byType.get(geometry.type) ?? 0) + 1);
+}
+
+function formatSkippedNote({ noGeometry, byType }: SkippedRows): string {
+  const parts: string[] = [];
+  if (noGeometry > 0) parts.push(`${noGeometry} row${noGeometry === 1 ? " has" : "s have"} no geometry`);
+  for (const [type, count] of byType) {
+    parts.push(`${count} ${type} row${count === 1 ? "" : "s"} cannot be drawn without WebGL`);
+  }
+  return parts.join("; ");
 }
 
 const isSwiped = ({ swipe }: Picture, id?: string): boolean =>
@@ -111,11 +134,13 @@ function drawRow(picture: Picture, row: QueryFeature, styles: ReturnType<typeof 
   const isHeat = viz?.kind === "heatmap";
   const size = viz?.kind === "proportional-symbol" ? styles.radiusOf(row) : isSelected ? 8 : 6;
   const target = `data-feature-id="${escapeHtml(id)}" style="cursor:pointer"`;
-  return draw(row.geometry, {
+  const markup = draw(row.geometry, {
     r: isHeat ? 22 : size,
     pt: paintOf(isHeat ? "#e69f00|.28" : `${color}|.94`, `#fff|${isSelected ? "2.4" : "1.6"}`, target),
     poly: paintOf(`${color}|${isSelected ? ".92" : ".78"}`, isSelected ? "var(--honua-ink)|2.5" : "#fff|1.1", target),
   });
+  if (!markup) recordSkipped(picture.skipped, row.geometry);
+  return markup;
 }
 
 function drawPrimaryLayer(picture: Picture, layer?: LayerEntry): string {
@@ -202,10 +227,15 @@ export function drawSvgMap(host: MapGlHost, snapshot: ExplorationSnapshot, bbox:
   const palette = resolveBasemapPalette(glBridge.bmK(snapshot));
   const viz = fitPresetToRows(glBridge.gViz(snapshot), snapshot.allFeatures);
   const swipe = snapshot.swipe?.active ? snapshot.swipe : null;
-  const picture: Picture = { host, snapshot, swipe, palette, viz, draw: drawShapesAt(toPicture) };
+  const skipped: SkippedRows = { noGeometry: 0, byType: new Map() };
+  const picture: Picture = { host, snapshot, swipe, palette, viz, draw: drawShapesAt(toPicture), skipped };
   const background = `<rect width="${WIDTH}" height="${HEIGHT}" fill="${escapeHtml(palette.bg)}"/>`;
   const content = `${background}${drawSwipeClips(picture)}${drawLayers(picture)}${drawSketch(picture)}`;
-  container.innerHTML = `<svg viewBox="0 0 ${WIDTH} ${HEIGHT}" width="100%" height="100%" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Interactive map">${content}</svg>`;
+  const skipNote = formatSkippedNote(skipped);
+  const notice = skipNote
+    ? `<div class="honua-map-status" data-svg-skipped="1" role="status" style="bottom:auto;top:10px">${escapeHtml(skipNote)}</div>`
+    : "";
+  container.innerHTML = `<svg viewBox="0 0 ${WIDTH} ${HEIGHT}" width="100%" height="100%" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Interactive map">${content}</svg>${notice}`;
   const svg = container.querySelector("svg")!;
   svg.ondblclick = (event) => glBridge.onDbl(event);
   svg.onclick = (event) => {

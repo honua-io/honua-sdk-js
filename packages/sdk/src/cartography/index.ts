@@ -30,6 +30,7 @@ export {
 } from "../style.js";
 export type { HonuaPaletteName, MutedBasemapPalette, ResolveBasemapOptions } from "../style.js";
 export { DRAWN_ID, drawnIdOf } from "../drawn-feature.js";
+export { workerAddress } from "../map-worker.js";
 export {
   buildBlankBasemapStyle,
   computeAutoBreaks,

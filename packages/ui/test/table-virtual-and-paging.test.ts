@@ -424,3 +424,27 @@ it("registers virtual and row-height attributes and React JSX props for honua-fe
   expect(jsxProps.virtual).toBe(true);
   expect(jsxProps["row-height"]).toBe(40);
 });
+
+it("reports only the displayed slice when a provider returns more rows than page-size", async () => {
+  const ctx = createExplorationContext({
+    features: [],
+    aggregationProvider: {
+      queryPage: async ({ offset, limit }) => ({
+        features: makeFeatures(offset === 0 ? limit : 25, offset),
+        totalCount: 45,
+        offset,
+        limit,
+      }),
+    },
+  });
+  const table = await mountTable(ctx, { fields: "name", "page-size": "20" });
+  choosePage(table, "Next");
+  await flush();
+  expect(table.querySelectorAll("tbody tr[data-row-id]")).toHaveLength(20);
+  expect(table.querySelector(".honua-panel-meta")?.textContent).toContain("21–40 of 45");
+  const next = [...table.querySelectorAll<HTMLButtonElement>("button[data-vpage]")].find(
+    (btn) => btn.textContent === "Next",
+  );
+  expect(next?.disabled).toBe(false);
+  ctx.dispose();
+});
