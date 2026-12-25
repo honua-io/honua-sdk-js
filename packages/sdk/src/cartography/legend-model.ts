@@ -146,6 +146,24 @@ function classFilter(
   return bounds.length === 1 ? bounds[0] : filter.and(...bounds);
 }
 
+function nonNumericFilter(features: readonly QueryFeature[], field: string, normalizeBy?: string): FilterExpr {
+  const bad = (key: string) => {
+    const vals = [
+      ...new Set(
+        features
+          .map((row) => (row.properties as Record<string, unknown> | null)?.[key])
+          .filter((v): v is string => typeof v === "string" && (!v || !Number.isFinite(Number(v)))),
+      ),
+    ];
+    return vals.length ? [filter.in(key, vals)] : [];
+  };
+  return filter.or(
+    filter.isNull(field),
+    ...bad(field),
+    ...(normalizeBy ? [filter.isNull(normalizeBy), filter.lte(normalizeBy, 0), ...bad(normalizeBy)] : []),
+  );
+}
+
 function buildChoroplethItems(
   ctx: LegendBuildCtx,
   viz: Extract<VisualizationPreset, { kind: "choropleth" }>,
@@ -171,21 +189,7 @@ function buildChoroplethItems(
       filterLabel,
     };
   });
-  const bad = (k: string) => {
-    const vals = [
-      ...new Set(
-        ctx.scopeFeatures
-          .map((r) => (r.properties as Record<string, unknown> | null)?.[k])
-          .filter((v): v is string => typeof v === "string" && (!v || !Number.isFinite(Number(v)))),
-      ),
-    ];
-    return vals.length ? [filter.in(k, vals)] : [];
-  };
-  const expr = filter.or(
-    filter.isNull(field),
-    ...bad(field),
-    ...(normalizeBy ? [filter.isNull(normalizeBy), filter.lte(normalizeBy, 0), ...bad(normalizeBy)] : []),
-  );
+  const expr = nonNumericFilter(ctx.scopeFeatures, field, normalizeBy);
   if (nulls) items.push(makeNoDataItem(ctx, { fl, count: nulls, explicitColor: viz.nullColor, expr }));
   const cls = viz.classification && viz.classification !== "manual" ? ` · ${formatLabel(viz.classification)}` : "";
   return { subtitle: `${ctx.fs(field)}${cls}`, items };
