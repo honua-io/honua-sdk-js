@@ -29,7 +29,7 @@ const CQL2_FILTER_CONFORMANCE = [
 ];
 const CQL2_CASEI_CONFORMANCE = "http://www.opengis.net/spec/cql2/1.0/conf/case-insensitive-comparison";
 
-async function openOgcWithConformance(conformsTo: readonly string[], rejectsCasei = false) {
+async function openOgcWithConformance(conformsTo: readonly string[], caseiStatus = 200) {
   const probed: string[] = [];
   const client = createHonua({
     fetch: async (input) => {
@@ -37,7 +37,7 @@ async function openOgcWithConformance(conformsTo: readonly string[], rejectsCase
       if (url.endsWith("/conformance")) return Response.json({ conformsTo });
       if (url.includes("limit=1") && url.includes("CASEI")) {
         probed.push(url);
-        if (rejectsCasei) return new Response("CASEI unsupported", { status: 400 });
+        if (caseiStatus !== 200) return new Response("CASEI unsupported", { status: caseiStatus });
       }
       return Response.json({ type: "FeatureCollection", features: [] });
     },
@@ -48,7 +48,7 @@ async function openOgcWithConformance(conformsTo: readonly string[], rejectsCase
 
 describe("OGC case-insensitive search conformance check", () => {
   it("refuses containsText when a CQL2 server rejects CASEI without declaring it", async () => {
-    const { source, probed } = await openOgcWithConformance(CQL2_FILTER_CONFORMANCE, true);
+    const { source, probed } = await openOgcWithConformance(CQL2_FILTER_CONFORMANCE, 400);
     await expect(source.query({ filter: filter.containsText("name", "park") })).rejects.toMatchObject({
       name: "HonuaCapabilityNotSupportedError",
     });
@@ -56,12 +56,12 @@ describe("OGC case-insensitive search conformance check", () => {
   });
 
   it("allows containsText when the server declares case-insensitive-comparison or answers CASEI", async () => {
-    const declared = await openOgcWithConformance([...CQL2_FILTER_CONFORMANCE, CQL2_CASEI_CONFORMANCE], true);
+    const declared = await openOgcWithConformance([...CQL2_FILTER_CONFORMANCE, CQL2_CASEI_CONFORMANCE], 400);
     await expect(declared.source.query({ filter: filter.containsText("name", "park") })).resolves.toMatchObject({
       features: [],
     });
     expect(declared.probed).toHaveLength(0);
-    const probed = await openOgcWithConformance(CQL2_FILTER_CONFORMANCE, false);
+    const probed = await openOgcWithConformance(CQL2_FILTER_CONFORMANCE, 200);
     await expect(probed.source.query({ filter: filter.containsText("name", "park") })).resolves.toMatchObject({
       features: [],
     });
