@@ -32,7 +32,7 @@ jobs:
     steps:
       - name: Mint release automation token
         id: app-token
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           app-id: ${{ secrets.BOT_APP_ID }}
           private-key: ${{ secrets.BOT_APP_PRIVATE_KEY }}
@@ -51,7 +51,7 @@ jobs:
         with:
           node-version: "22.23.3"
 
-      - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5
+      - uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5
         id: release
         if: >-
           ${{ github.event_name != 'workflow_dispatch' ||
@@ -168,7 +168,7 @@ jobs:
       - name: Mint SDK tag creation token
         id: sdk-tag-token
         if: steps.prepare-sdk-publish.outputs.create_tag == 'true'
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           app-id: ${{ secrets.BOT_APP_ID }}
           private-key: ${{ secrets.BOT_APP_PRIVATE_KEY }}
@@ -289,7 +289,7 @@ jobs:
         if: >-
           ${{ github.event_name != 'workflow_dispatch' ||
               inputs.finish_stranded_draft == '' }}
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           app-id: ${{ secrets.BOT_APP_ID }}
           private-key: ${{ secrets.BOT_APP_PRIVATE_KEY }}
@@ -302,7 +302,7 @@ jobs:
         if: >-
           ${{ github.event_name != 'workflow_dispatch' ||
               inputs.finish_stranded_draft == '' }}
-        uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5
+        uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5
         with:
           token: ${{ steps.release-pr-token.outputs.token }}
           config-file: release-please-config.json
@@ -354,7 +354,7 @@ jobs:
       - name: Mint a token for the pull request
         id: app-token
         if: ${{ !cancelled() && steps.generated.outcome == 'success' }}
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           app-id: ${{ secrets.BOT_APP_ID }}
           private-key: ${{ secrets.BOT_APP_PRIVATE_KEY }}
