@@ -42,13 +42,21 @@ function renderTooltipHtml(tooltip: string | ((feature: Feature) => string), fea
 const createPopup = (maplibre: any, options: { readonly closeButton: boolean }) =>
   typeof maplibre.Popup === "function" ? new maplibre.Popup({ ...options, closeOnClick: false }) : null;
 
-function foundFeature(event: any): Feature | undefined {
+type OriginalLookup = (drawn: Feature) => Feature | undefined;
+
+function foundFeature(event: any, originalOf?: OriginalLookup): Feature | undefined {
   const drawn = event?.features?.[0] as Feature | undefined;
-  return drawn && fromDrawnFeature(drawn);
+  if (!drawn) return undefined;
+  return originalOf?.(drawn) ?? fromDrawnFeature(drawn);
 }
 
 function layerHandlers(
-  { map, bus, sourceId }: { map: HonuaMapLike; bus: HonuaEventBus; sourceId: string },
+  {
+    map,
+    bus,
+    sourceId,
+    originalOf,
+  }: { map: HonuaMapLike; bus: HonuaEventBus; sourceId: string; originalOf?: OriginalLookup },
   maplibre: any,
   { popup, tooltip }: Pick<MountOptions, "popup" | "tooltip">,
 ) {
@@ -56,7 +64,7 @@ function layerHandlers(
   const activeTooltip = tooltip ? createPopup(maplibre, { closeButton: false }) : null;
   return {
     onClick(ev: any) {
-      const feature = foundFeature(ev);
+      const feature = foundFeature(ev, originalOf);
       if (!feature) return;
       bus.emit("feature.selected", { feature, sourceId }, { sourceId });
       if (popup && activePopup && ev.lngLat) {
@@ -64,7 +72,7 @@ function layerHandlers(
       }
     },
     onMove(ev: any) {
-      const feature = foundFeature(ev);
+      const feature = foundFeature(ev, originalOf);
       if (!feature) return;
       bus.emit("feature.hovered", { feature, sourceId }, { sourceId });
       if (tooltip && activeTooltip && ev.lngLat) {
@@ -88,11 +96,12 @@ export function layerInteractions(map: HonuaMapLike, maplibre: any, bus: HonuaEv
     sourceId: string,
     layerIds: readonly string[],
     layerOpts: Omit<MountOptions, "source" | "center" | "zoom" | "basemap" | "maplibre">,
+    originalOf?: OriginalLookup,
   ): Array<() => void> {
     const localCleanups: Array<() => void> = [];
     if (typeof map.on !== "function" || layerIds.length === 0) return localCleanups;
 
-    const target = { map, bus, sourceId };
+    const target = { map, bus, sourceId, originalOf };
     const { onClick, closePopup, onMove, onLeave, dispose } = layerHandlers(target, maplibre, layerOpts);
     if (layerOpts.popup) {
       // The map calls its handlers in this order, so a click on a feature opens the popup after this has closed it.

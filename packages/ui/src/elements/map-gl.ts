@@ -416,7 +416,9 @@ export class MapGlController {
     on("dblclick", (event) => host.glBridge.onDbl(event));
     on("error", (event) => {
       // A source without data leaves the rest of the map drawn. It can also belong to the basemap before this one.
-      if (!event?.sourceId) this.#handleMapError(map);
+      // A late sprite failure also should not replace a valid basemap with the blank fallback style.
+      const message = String((event as { error?: { message?: unknown } } | undefined)?.error?.message ?? "");
+      if (!event?.sourceId && !/\bsprite\b/i.test(message)) this.#handleMapError(map);
     });
   }
 }

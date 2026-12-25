@@ -144,6 +144,8 @@ export class HonuaStoryElement extends HonuaBaseElement {
     this.#initDone = false;
     this.#camDone = false;
     this.#lastN = -1;
+    this.#sourceId = null;
+    this.#fields = null;
   }
 
   override attributeChangedCallback(name: string, oldValue: string | null, newValue: string | null): void {
@@ -181,6 +183,7 @@ export class HonuaStoryElement extends HonuaBaseElement {
     }
     const isOver = !loading && !error && (sourceId || allFeatures.length);
     if (!isOver || this.#fields?.length || (this.#fields && !fields.length)) return false;
+    if (!fields.length && !allFeatures.length) return false;
     this.#fields = fields;
     return true;
   }

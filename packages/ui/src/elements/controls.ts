@@ -29,7 +29,7 @@ import {
   swatchHtml,
 } from "../format.js";
 import type { ExplorationSnapshot, ReadingStatus } from "../types.js";
-import { BaseHTMLElement, HONUA_COUPLING_ATTRIBUTES, HonuaBaseElement } from "./base.js";
+import { BaseHTMLElement, HONUA_COUPLING_ATTRIBUTES, HonuaBaseElement, themeBasemap } from "./base.js";
 import {
   type LayerAction,
   type LayerActionsCallback,
@@ -48,6 +48,7 @@ const matchingRows = ({ loadedRows, features }: ExplorationSnapshot): number =>
   (loadedRows?.partialReason ? loadedRows.rowsTotal : null) ?? features.length;
 
 const GHOST_SM = "honua-btn-ghost honua-btn-sm";
+const bmOf = (el: HTMLElement, s: ExplorationSnapshot) => (s.hasChosenBasemap ? s.basemap : themeBasemap(el));
 const findMapEl = (el: Element) =>
   el.closest("honua-map") ??
   el.closest("honua-exploration")?.querySelector("honua-map") ??
@@ -348,7 +349,7 @@ export class HonuaLegendElement extends HonuaBaseElement {
       return;
     }
     const interactive = isTruthyAttr(this, "interactive") && this.canPublish("filters") && snapshot.capabilities.filter;
-    const model = buildLegendModel(snapshot, this.vis(snapshot, "legend"), {
+    const model = buildLegendModel({ ...snapshot, basemap: bmOf(this, snapshot) }, this.vis(snapshot, "legend"), {
       field: this.ga("field"),
       unit: this.ga("unit"),
       tallies: counts?.tallies,
@@ -614,7 +615,12 @@ export class HonuaExportElement extends HonuaBaseElement {
         }
         const title = [this.ga("title") ?? this.ga("label"), partial].filter(Boolean).join(" · ");
         const fn = exportFileName(base.endsWith(".png") ? base : `${base}.png`, loadedRows);
-        const dataUrl = code.captureMapSnapshot(mapEl, { title, snapshot, scopeFeatures: scopeF })?.dataUrl ?? "";
+        const dataUrl =
+          code.captureMapSnapshot(mapEl, {
+            title,
+            snapshot: { ...snapshot, basemap: bmOf(this, snapshot) },
+            scopeFeatures: scopeF,
+          })?.dataUrl ?? "";
         emitExp(fn, dataUrl, { dataUrl });
         if (dataUrl) downloadHref(dataUrl, fn);
         return;
@@ -626,7 +632,7 @@ export class HonuaExportElement extends HonuaBaseElement {
           ? [
               JSON.stringify(
                 (mapEl as { map?: { getStyle?: () => unknown } } | null)?.map?.getStyle?.() ??
-                  resolveBasemapStyleSpec(snapshot.basemap),
+                  resolveBasemapStyleSpec(bmOf(this, snapshot)),
                 null,
                 2,
               ),

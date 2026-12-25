@@ -12,6 +12,7 @@ import {
   clampLayerOpacity,
   computeLayerFeaturesBBox,
   exportFeaturesCsv,
+  groupCategoriesWithOverflow,
   inferFields,
   isUnknownGroup,
   reorderLayerList,
@@ -241,9 +242,14 @@ export class ExplorationContext implements Disposable {
     this.#commitKeepingAggregation(options);
   }
 
+  get #catField(): string | null {
+    const v = this.#state.visualization;
+    return this.#colorField ?? (v?.kind === "categorical" ? v.field : null);
+  }
+
   get #categoricalLook(): CategoricalLook {
-    const { visualization } = this.#state;
-    return visualization?.kind === "categorical" && visualization.field === this.#colorField ? visualization : {};
+    const v = this.#state.visualization;
+    return v?.kind === "categorical" && (!this.#colorField || v.field === this.#colorField) ? v : {};
   }
 
   #resetCategoryColors(): void {
@@ -254,9 +260,14 @@ export class ExplorationContext implements Disposable {
   getCategoryColor(category: string): string {
     const known = this.#categoryColors;
     if (Object.hasOwn(known, category) && known[category]) return known[category];
-    const { palette, otherColor } = this.#categoricalLook;
+    const { palette, otherColor, maxCategories } = this.#categoricalLook;
     const colors = palette ? resolvePalette(palette, "okabe-ito") : this.#palette;
-    const color = unusedColors(colors, Object.values(known))[0] ?? otherColor ?? FALLBACK_COLOR;
+    const color =
+      (maxCategories !== undefined && Object.keys(known).length >= maxCategories
+        ? undefined
+        : unusedColors(colors, Object.values(known))[0]) ??
+      otherColor ??
+      FALLBACK_COLOR;
     this.#categoryColors = { ...known, [category]: color };
     return color;
   }
@@ -915,7 +926,8 @@ export class ExplorationContext implements Disposable {
     const status = this.#statusOf(query, answered);
     if (!answered && status !== "ready") return { status, groups: [] };
     const groups = answered ?? summarizeGroups(this.getVisibleFeatures(scope), { field: groupBy, stat, valueField });
-    const matchColor = !this.#colorField || groupBy === this.#colorField;
+    const activeField = this.#catField;
+    const matchColor = !activeField || groupBy === activeField;
     const colorOf = (storedValue: string, index: number) =>
       matchColor ? this.getCategoryColor(storedValue) : (this.#palette[index] ?? FALLBACK_COLOR);
     return { status, groups: describeGroups(groups, { activeFilter, field: groupBy, colorOf }) };
@@ -961,11 +973,22 @@ export class ExplorationContext implements Disposable {
   }
 
   #buildCategoryColors(): void {
-    if (!this.#colorField) return;
-    const summaries = summarizeGroups(this.#allFeatures, { field: this.#colorField, stat: "count" });
-    const groups = summaries.filter((group) => !isUnknownGroup(group));
+    const field = this.#catField;
+    if (!field) return;
+    const { palette, categories, maxCategories, otherColor } = this.#categoricalLook;
+    const groups = summarizeGroups(this.#allFeatures, { field, stat: "count" }).filter((g) => !isUnknownGroup(g));
     this.#storedValues = new Map(groups.map(({ category, storedValues }) => [category, storedValues[0]]));
-    for (const { category } of groups) this.getCategoryColor(category);
+    if (this.#state.visualization?.kind === "categorical" && this.#state.visualization.field === field) {
+      const { colorMap } = groupCategoriesWithOverflow(this.#allFeatures, field, {
+        tallies: { layer: groups, scope: groups },
+        explicitCategories: categories,
+        fallbackColors: this.#categoryColors,
+        palette,
+        maxCategories,
+        otherColor,
+      });
+      this.#categoryColors = { ...this.#categoryColors, ...colorMap };
+    } else for (const { category } of groups) this.getCategoryColor(category);
   }
 
   #buildSnapshot(): ExplorationSnapshot {

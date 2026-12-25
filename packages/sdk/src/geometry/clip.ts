@@ -20,8 +20,14 @@ function clipRingByHalfPlane(ring: readonly Position[], splitLng: number, side: 
       out.push(curr);
     } else if (pi) out.push(crossing(prev, curr, splitLng));
   }
-  // A ring that only touches the split has no area on this side.
-  if (out.length < 3 || out.every(([lng]) => lng === splitLng)) return [];
+  const hasArea =
+    out.length >= 3 &&
+    out.some(([lng]) => Math.abs(lng - splitLng) > 1e-12) &&
+    out.reduce((s, [x, y], i) => {
+      const [nx, ny] = out[(i + 1) % out.length];
+      return s + (x - splitLng) * (ny - out[0][1]) - (nx - splitLng) * (y - out[0][1]);
+    }, 0) !== 0;
+  if (!hasArea) return [];
   if (out[0][0] !== out[out.length - 1][0] || out[0][1] !== out[out.length - 1][1]) out.push([out[0][0], out[0][1]]);
   return out;
 }

@@ -242,9 +242,13 @@ function answerCondition(value: unknown, condition: FieldCondition): Answer {
 }
 
 function answerRatio(value: unknown, divisor: unknown, condition: FieldCondition): Answer {
-  if (divisor === null || divisor === undefined) return null;
-  if (!(Number(divisor) > 0)) return false;
-  return answerCondition(value == null ? null : Number(value) / Number(divisor), condition);
+  if (divisor == null) return null;
+  const den = Number(divisor);
+  if (!(den > 0)) return false;
+  const r = value == null ? null : Number(value) / den;
+  const t = "value" in condition && typeof condition.value === "number" ? condition.value : Number.NaN;
+  const near = r !== null && Math.abs(r - t) <= 4 * Number.EPSILON * Math.max(1, Math.abs(r), Math.abs(t));
+  return answerCondition(near ? t : r, condition);
 }
 
 function answerFilter(row: FilterRow, expr: FilterExpr): Answer {
