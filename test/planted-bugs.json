@@ -3226,7 +3226,7 @@
     "replacement": "return [west, east];",
     "test": {
       "file": "packages/sdk/test/load-modes.test.ts",
-      "name": "reads where the visible area meets the area of the query around the whole world"
+      "name": "reads where the visible area meets the area of the query that is the whole world, seen more than once"
     }
   },
   {

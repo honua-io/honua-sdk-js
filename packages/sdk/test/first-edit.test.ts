@@ -65,7 +65,11 @@ it.each([401, 403, 404])("saves with the usual id field when the description of 
 });
 
 it("ends a cancelled edit while the layer still has to describe itself", async () => {
-  const { sent, open } = openLayer(() => new Promise<Response>(() => {}));
+  const answerLate = async () => {
+    await new Promise((done) => setTimeout(done, 300));
+    return new Response("", { status: 503 });
+  };
+  const { sent, open } = openLayer(answerLate);
   const cancelled = (await open()).applyEdits({ updates: [update] }, { signal: AbortSignal.timeout(10) });
   await expect(cancelled).rejects.toMatchObject({ kind: "aborted" });
   expect(sent).toEqual([]);

@@ -201,8 +201,8 @@ async function countBehind(
 
 /**
  * Whether an items server refused the first offset that it was sent, for a page that only the full page before it made
- * likely. Such a server knows no offset, so a next page would have had a link. One that took an offset before can
- * refuse a larger one with rows still to come.
+ * likely. A server that takes no offset has only links to lead to more rows, and gave none. One that took an offset before
+ * can refuse a larger one with rows still to come.
  */
 const isPastTheEnd = (error: unknown, { payload, matched, query, state, ctx }: EarlierPage): boolean =>
   isHonuaError(error) &&
