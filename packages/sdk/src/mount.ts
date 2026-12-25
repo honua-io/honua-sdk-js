@@ -369,6 +369,63 @@ class MapLifetime {
   }
 }
 
+function chooseInitialStyle(options: MountOptions): string | Record<string, unknown> {
+  if (options.styleUrl) return options.styleUrl;
+  return options.style && !isVisualizationPreset(options.style) ? options.style : resolveBasemapStyle(options.basemap);
+}
+
+const NON_INTERACTIVE_LAYER_TYPES = new Set(["background", "raster", "hillshade", "sky", "color-relief"]);
+
+function interactiveStyleLayerIds(map: HonuaMapLike): string[] {
+  const layers = map.getStyle?.()?.layers;
+  if (!Array.isArray(layers)) return [];
+  return layers
+    .filter(
+      (layer) => layer && typeof layer.id === "string" && !NON_INTERACTIVE_LAYER_TYPES.has(String(layer.type ?? "")),
+    )
+    .map((layer) => String(layer.id));
+}
+
+async function waitForStyleWithFallback(map: HonuaMapLike, options: MountOptions): Promise<void> {
+  try {
+    await basemapReady(map, options);
+  } catch (error) {
+    const canFallback = Boolean(
+      options.styleUrl && options.basemap && !options.signal?.aborted && typeof map.setStyle === "function",
+    );
+    if (!canFallback) throw error;
+    map.setStyle?.(resolveBasemapStyle(options.basemap));
+    await basemapReady(map, options);
+  }
+}
+
+async function resolvePrimarySource(
+  options: MountOptions,
+  resolveSource: (locator: string | SourceLocator | HonuaSource<any>) => Promise<HonuaSource<any>>,
+): Promise<HonuaSource<any> | null> {
+  if (!options.source) return null;
+  return isHonuaSource(options.source) ? options.source : resolveSource(options.source);
+}
+
+function createInitialMap(maplibre: any, container: HTMLElement, options: MountOptions): HonuaMapLike {
+  return new maplibre.Map({
+    container,
+    style: chooseInitialStyle(options),
+    ...(options.center ? { center: options.center } : {}),
+    ...(options.zoom !== undefined ? { zoom: options.zoom } : {}),
+    ...(options.transformRequest ? { transformRequest: options.transformRequest } : {}),
+  });
+}
+
+function bindPreviewInteractions(
+  map: HonuaMapLike,
+  attach: ReturnType<typeof layerInteractions>,
+  { sourceId, options }: { readonly sourceId: string; readonly options: MountOptions },
+): Array<() => void> {
+  if (!options.popup && !options.tooltip) return [];
+  return attach({ sourceId, layerIds: interactiveStyleLayerIds(map) }, options);
+}
+
 export async function mountMap(
   target: string | HTMLElement,
   options: MountOptions,
@@ -383,19 +440,14 @@ export async function mountMap(
   },
 ): Promise<MountedMap> {
   const maplibre = await resolveMapLibre(options.maplibre);
-  const container = resolveContainer(target);
-  const primarySource = isHonuaSource(options.source) ? options.source : await resolveSource(options.source);
+  if (!options.source && !options.styleUrl) {
+    throw new HonuaValidationError("mount() requires either `source` or `styleUrl`");
+  }
+  options.beforeMapCreate?.(maplibre);
+  const primarySource = await resolvePrimarySource(options, resolveSource);
+  const primaryId = primarySource?.id ?? "style";
   const bus = createChildBus(events);
-
-  const mapStyle =
-    options.style && !isVisualizationPreset(options.style) ? options.style : resolveBasemapStyle(options.basemap);
-
-  const map: HonuaMapLike = new maplibre.Map({
-    container,
-    style: mapStyle,
-    ...(options.center ? { center: options.center } : {}),
-    ...(options.zoom !== undefined ? { zoom: options.zoom } : {}),
-  });
+  const map = createInitialMap(maplibre, resolveContainer(target), options);
 
   const lifetime = new MapLifetime();
   const mountedSources = new Map<string, MountedSource>();
@@ -467,7 +519,7 @@ export async function mountMap(
   }
 
   const mustFit = (source: HonuaSource<any>): boolean =>
-    source === primarySource && !options.center && options.zoom === undefined;
+    source === primarySource && !options.bounds && !options.center && options.zoom === undefined;
 
   async function mountRows(source: HonuaSource<any>, layerOpts: LayerOptions): Promise<void> {
     const sourceId = source.id;
@@ -532,9 +584,14 @@ export async function mountMap(
   map.on?.("style.load", addMissingSources);
   lifetime.closeWithMap(() => map.off?.("style.load", addMissingSources));
 
-  const ready = basemapReady(map, options).then(async () => {
-    await mountSingleSource(primarySource, options);
-    bus.emit("map.ready", { sourceId: primarySource.id }, { sourceId: primarySource.id });
+  const ready = waitForStyleWithFallback(map, options).then(async () => {
+    if (options.bounds) fitTo(options.bounds);
+    if (primarySource) await mountSingleSource(primarySource, options);
+    else {
+      const cleanups = bindPreviewInteractions(map, attachLayerInteractions, { sourceId: primaryId, options });
+      lifetime.closeWithMap(() => void runCleanups(cleanups));
+    }
+    bus.emit("map.ready", { sourceId: primaryId }, { sourceId: primaryId });
   });
 
   const mounted: MountedMap = {
@@ -542,7 +599,7 @@ export async function mountMap(
       return map;
     },
     ready,
-    sourceId: primarySource.id,
+    sourceId: primaryId,
 
     async addLayer(nextSource, layerOpts = {}) {
       lifetime.requireMap();
@@ -550,7 +607,7 @@ export async function mountMap(
       return mountSingleSource(resolved, layerOpts);
     },
 
-    setFeatures(features, targetSourceId = primarySource.id) {
+    setFeatures(features, targetSourceId = primaryId) {
       const fc: FeatureCollection =
         "features" in features
           ? { ...features, features: features.features.filter(hasGeometry) }
@@ -562,15 +619,15 @@ export async function mountMap(
       else map.getSource?.(targetSourceId)?.setData?.(fc);
     },
 
-    async setFilter(expr: FilterExpr | null, targetSourceId = primarySource.id) {
+    async setFilter(expr: FilterExpr | null, targetSourceId = primaryId) {
       await mountedSources.get(targetSourceId)?.rows?.setFilter(expr);
     },
 
-    loadedRows(targetSourceId = primarySource.id) {
+    loadedRows(targetSourceId = primaryId) {
       return mountedSources.get(targetSourceId)?.rows?.loadedRows ?? null;
     },
 
-    setVisualization(preset: VisualizationPreset | null, targetSourceId = primarySource.id) {
+    setVisualization(preset: VisualizationPreset | null, targetSourceId = primaryId) {
       const entry = mountedSources.get(targetSourceId);
       if (!entry) return;
       const nextPreset = preset ?? undefined;
