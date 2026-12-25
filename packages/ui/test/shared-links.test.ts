@@ -156,8 +156,20 @@ describe("the filters of a shared link", () => {
   it("leave the base filter and the pinned filters of the application unchanged", () => {
     const context = openFiltered();
     const { filterClauses } = context.getSnapshot();
-    const owners = ["base", "district", ["base"], ["district"]];
+    const warn = vi.spyOn(console, "warn");
+    const owners = ["base", "district", "legend"];
     follow({ filters: owners.map((ownerId) => ({ ownerId, expr: everything })), draw: "0,0;5,0;5,5" });
+    const { legend, ...others } = context.getSnapshot().filterClauses;
+    expect(legend.expr).toEqual(everything);
+    expect(others).toEqual(filterClauses);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it.each(["base", "district"])("cannot name the filter %s of the application in a list", (owner) => {
+    const context = openFiltered();
+    const { filterClauses } = context.getSnapshot();
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    follow({ filters: [{ ownerId: [owner], expr: everything }] });
     expect(context.getSnapshot().filterClauses).toEqual(filterClauses);
   });
 

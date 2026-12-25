@@ -3268,5 +3268,15 @@
       "file": "packages/ui/test/source-switch.test.ts",
       "name": "keeps rows and selection when the source of the first rows is attached"
     }
+  },
+  {
+    "name": "A link replaces the filters of the application",
+    "file": "packages/ui/src/elements/exploration.ts",
+    "search": "if (this.#isLinkFilter(ownerId)) this.#context.setFilter",
+    "replacement": "this.#context.setFilter",
+    "test": {
+      "file": "packages/ui/test/shared-links.test.ts",
+      "name": "the filters of a shared link leave the base filter and the pinned filters of the application unchanged"
+    }
   }
 ]
