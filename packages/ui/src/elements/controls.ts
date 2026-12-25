@@ -424,6 +424,7 @@ export class HonuaSearchElement extends HonuaBaseElement {
   set geocoder(value: HonuaGeocoder | null) {
     this.#g = value;
     if (this.#in) this.#in.disabled = false;
+    if (this.isConnected && this.cx) this.render(this.cx.getSnapshot());
   }
 
   /** Client whose server looks up places; a `geocoder` takes precedence. */
@@ -434,6 +435,7 @@ export class HonuaSearchElement extends HonuaBaseElement {
   set client(value: HonuaClient | null) {
     this.#cl = value;
     if (this.#in) this.#in.disabled = false;
+    if (this.isConnected && this.cx) this.render(this.cx.getSnapshot());
   }
 
   protected override subscribeSelfEcho(): boolean {
@@ -521,7 +523,8 @@ export class HonuaSearchElement extends HonuaBaseElement {
   #describeMatches(snapshot: ExplorationSnapshot): string {
     const { error, loadedRows, features, allFeatures } = snapshot;
     if (error || this.rowsBody(snapshot)) return error ? "Unavailable" : "…";
-    return partialText(loadedRows) || `${features.length}/${allFeatures.length}`;
+    const count = partialText(loadedRows) || `${features.length}/${allFeatures.length}`;
+    return this.#g || this.#cl ? `${count} (loaded rows)` : count;
   }
 
   #pk(r: HonuaGeocodeResult): void {

@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
@@ -164,6 +165,49 @@ it("attests every package that it publishes", () => {
   const [, matrix = ""] = publishWorkflow.match(/\n {8}package:\n((?: {10}- .+\n)+)/) ?? [];
   const attested = [...matrix.matchAll(/- "(.+)"/g)].map(([, name]) => name);
   expect(attested).toEqual(releasePackages().map(({ manifest }) => manifest.name));
+});
+
+/** Run publish-release.mjs with a fake npm that reports `registryIntegrity` for the published package. */
+function runPublishRerun(registryIntegrity: string): { ledger: string; log: string } {
+  const folder = mkdtempSync(join(tmpdir(), "publish-rerun-"));
+  const tarball = "honua-sdk-1.0.0.tgz";
+  writeFileSync(join(folder, tarball), "tarball-bytes");
+  writeFileSync(
+    join(folder, "packed.json"),
+    JSON.stringify([{ name: "@honua/sdk", version: "1.0.0", filename: tarball }]),
+  );
+  const logFile = join(folder, "npm.log");
+  writeFileSync(
+    join(folder, "npm"),
+    `#!/usr/bin/env bash
+echo "$*" >> '${logFile}'
+case "$1 $3" in
+  "view name") echo "@honua/sdk" ;;
+  "view dist.integrity") echo '${registryIntegrity}' ;;
+esac
+`,
+  );
+  chmodSync(join(folder, "npm"), 0o755);
+  const env = {
+    ...process.env,
+    PATH: `${folder}${delimiter}${process.env.PATH}`,
+    ACTIONS_ID_TOKEN_REQUEST_URL: "https://example.test/token",
+  };
+  execFileSync(process.execPath, [join(ROOT, "scripts/publish-release.mjs"), folder], { env, stdio: "pipe" });
+  return {
+    ledger: readFileSync(join(folder, "published.tsv"), "utf8"),
+    log: readFileSync(logFile, "utf8"),
+  };
+}
+
+it("records an already-published tarball for attestation only when registry bytes match", () => {
+  const matching = `sha512-${createHash("sha512").update("tarball-bytes").digest("base64")}`;
+  const same = runPublishRerun(matching);
+  expect(same.ledger.trim()).toBe("@honua/sdk\t1.0.0\thonua-sdk-1.0.0.tgz");
+  expect(same.log).not.toContain("publish ");
+  const different = runPublishRerun("sha512-other");
+  expect(different.ledger).toBe("");
+  expect(different.log).not.toContain("publish ");
 });
 
 it("releases packages that the registry accepts and that belong together", () => {

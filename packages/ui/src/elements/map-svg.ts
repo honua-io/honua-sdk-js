@@ -77,6 +77,21 @@ interface Picture {
   readonly draw: DrawShape;
 }
 
+function summarizeSkipped(geometries: readonly Shape[]): string {
+  let noGeometry = 0;
+  const byType = new Map<string, number>();
+  for (const geometry of geometries) {
+    if (!geometry) noGeometry += 1;
+    else byType.set(geometry.type, (byType.get(geometry.type) ?? 0) + 1);
+  }
+  const parts: string[] = [];
+  if (noGeometry > 0) parts.push(`${noGeometry} row${noGeometry === 1 ? " has" : "s have"} no geometry`);
+  for (const [type, count] of byType) {
+    parts.push(`${count} ${type} row${count === 1 ? "" : "s"} cannot be drawn without WebGL`);
+  }
+  return parts.join("; ");
+}
+
 const isSwiped = ({ swipe }: Picture, id?: string): boolean =>
   Boolean(swipe && id && (id === swipe.beforeLayerId || id === swipe.afterLayerId));
 
@@ -103,7 +118,11 @@ function rowStyles({ host, snapshot, viz, palette }: Picture) {
   };
 }
 
-function drawRow(picture: Picture, row: QueryFeature, styles: ReturnType<typeof rowStyles>): string {
+function drawRow(
+  picture: Picture,
+  row: QueryFeature,
+  styles: ReturnType<typeof rowStyles>,
+): { readonly markup: string; readonly skipped?: Shape } {
   const { viz, snapshot, draw } = picture;
   const id = getFeatureId(row);
   const color = escapeHtml(styles.colorOf(row));
@@ -111,15 +130,19 @@ function drawRow(picture: Picture, row: QueryFeature, styles: ReturnType<typeof 
   const isHeat = viz?.kind === "heatmap";
   const size = viz?.kind === "proportional-symbol" ? styles.radiusOf(row) : isSelected ? 8 : 6;
   const target = `data-feature-id="${escapeHtml(id)}" style="cursor:pointer"`;
-  return draw(row.geometry, {
+  const markup = draw(row.geometry, {
     r: isHeat ? 22 : size,
     pt: paintOf(isHeat ? "#e69f00|.28" : `${color}|.94`, `#fff|${isSelected ? "2.4" : "1.6"}`, target),
     poly: paintOf(`${color}|${isSelected ? ".92" : ".78"}`, isSelected ? "var(--honua-ink)|2.5" : "#fff|1.1", target),
   });
+  return markup ? { markup } : { markup: "", skipped: row.geometry };
 }
 
-function drawPrimaryLayer(picture: Picture, layer?: LayerEntry): string {
-  if (layer && !layer.visible && !isSwiped(picture, layer.id)) return "";
+function drawPrimaryLayer(
+  picture: Picture,
+  layer?: LayerEntry,
+): { readonly markup: string; readonly skipped: readonly Shape[] } {
+  if (layer && !layer.visible && !isSwiped(picture, layer.id)) return { markup: "", skipped: [] };
   const { host, snapshot, viz, palette, draw } = picture;
   const gray = palette.dark ? "#475569" : "#94a3b8";
   const ghosts = host.glBridge.ghosts(snapshot, viz).map((ghost) =>
@@ -129,10 +152,15 @@ function drawPrimaryLayer(picture: Picture, layer?: LayerEntry): string {
     }),
   );
   const styles = rowStyles(picture);
-  const rows = (host.followsSlice("filters") ? snapshot.features : snapshot.allFeatures).map((row) =>
+  const drawn = (host.followsSlice("filters") ? snapshot.features : snapshot.allFeatures).map((row) =>
     drawRow(picture, row, styles),
   );
-  return `<g data-honua-primary-group="1"${groupTag(picture, layer)}>${[...ghosts, ...rows].join("")}</g>`;
+  const rows = drawn.map((entry) => entry.markup);
+  const skipped = drawn.filter((entry) => !entry.markup).map((entry) => entry.skipped);
+  return {
+    markup: `<g data-honua-primary-group="1"${groupTag(picture, layer)}>${[...ghosts, ...rows].join("")}</g>`,
+    skipped,
+  };
 }
 
 const POINT_COLORS: Readonly<Record<string, string>> = { zone: "#f2555a" };
@@ -171,13 +199,21 @@ function drawSketch({ host, draw }: Picture): string {
   return draw(sketch, { r: 0, pt: paintOf(fill, "#0b6e8c|2.4", 'data-draw-geom="true" stroke-dasharray="5 3"') });
 }
 
-function drawLayers(picture: Picture): string {
+function drawLayers(picture: Picture): { readonly markup: string; readonly skipped: readonly Shape[] } {
   const layers = [...picture.snapshot.layers].reverse();
-  const drawn = layers.map((layer) =>
-    layer.kind === "primary" ? drawPrimaryLayer(picture, layer) : drawOverlay(picture, layer),
-  );
-  if (!layers.some(({ kind }) => kind === "primary")) drawn.push(drawPrimaryLayer(picture));
-  return drawn.join("");
+  const primaryResults: { readonly markup: string; readonly skipped: readonly Shape[] }[] = [];
+  const drawn = layers.map((layer) => {
+    if (layer.kind !== "primary") return drawOverlay(picture, layer);
+    const result = drawPrimaryLayer(picture, layer);
+    primaryResults.push(result);
+    return result.markup;
+  });
+  if (!layers.some(({ kind }) => kind === "primary")) {
+    const result = drawPrimaryLayer(picture);
+    primaryResults.push(result);
+    drawn.push(result.markup);
+  }
+  return { markup: drawn.join(""), skipped: primaryResults.flatMap((result) => result.skipped) };
 }
 
 /** Do what a click on a shape asks for. */
@@ -204,8 +240,13 @@ export function drawSvgMap(host: MapGlHost, snapshot: ExplorationSnapshot, bbox:
   const swipe = snapshot.swipe?.active ? snapshot.swipe : null;
   const picture: Picture = { host, snapshot, swipe, palette, viz, draw: drawShapesAt(toPicture) };
   const background = `<rect width="${WIDTH}" height="${HEIGHT}" fill="${escapeHtml(palette.bg)}"/>`;
-  const content = `${background}${drawSwipeClips(picture)}${drawLayers(picture)}${drawSketch(picture)}`;
-  container.innerHTML = `<svg viewBox="0 0 ${WIDTH} ${HEIGHT}" width="100%" height="100%" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Interactive map">${content}</svg>`;
+  const layers = drawLayers(picture);
+  const content = `${background}${drawSwipeClips(picture)}${layers.markup}${drawSketch(picture)}`;
+  const skipNote = summarizeSkipped(layers.skipped);
+  const notice = skipNote
+    ? `<div class="honua-map-status" data-svg-skipped="1" role="status" style="bottom:auto;top:10px">${escapeHtml(skipNote)}</div>`
+    : "";
+  container.innerHTML = `<svg viewBox="0 0 ${WIDTH} ${HEIGHT}" width="100%" height="100%" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Interactive map">${content}</svg>${notice}`;
   const svg = container.querySelector("svg")!;
   svg.ondblclick = (event) => glBridge.onDbl(event);
   svg.onclick = (event) => {

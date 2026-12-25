@@ -96,10 +96,12 @@ describe("a fetch function whose replies have no web stream", () => {
     await expect(small.json("/a")).rejects.toMatchObject(TOO_LARGE);
   });
 
-  it("refuses the announced size before the reply is read", async () => {
-    const reply = nodeReply({ body: { pipe() {} }, headers: { "content-length": "1001" } });
+  it("refuses the announced size before the reply is read and releases its body", async () => {
+    const cancel = vi.fn(async () => {});
+    const reply = nodeReply({ body: { pipe() {}, cancel }, headers: { "content-length": "1001" } });
     await expect(openTransport({ fetch: fetchFrom(reply) }).json("/a")).rejects.toMatchObject(TOO_LARGE);
     expect(reply.arrayBuffer).not.toHaveBeenCalled();
+    expect(cancel).toHaveBeenCalledTimes(1);
   });
 });
 

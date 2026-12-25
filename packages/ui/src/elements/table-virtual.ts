@@ -347,8 +347,10 @@ class VirtualTableController {
     const base = ss < se ? ss : page.offset;
     const botH = Math.max(0, total - (base + rows.length)) * rh;
     this.#paintWindow(env, [cols, rows, base, total, base * rh, botH]);
-    const end = Math.min(total, page.offset + page.features.length);
-    this.#paintMeta(env, [page.offset, end, total], [page.offset, rt[1][4], page.features.length]);
+    const isPaged = Boolean(rt[1][7]);
+    const end = Math.min(total, isPaged ? base + rows.length : page.offset + page.features.length);
+    const shown = isPaged ? rows.length : page.features.length;
+    this.#paintMeta(env, [page.offset, end, total], [page.offset, rt[1][4], shown]);
   }
 
   #paintWindow(env: HostEnv, model: WPaint): void {

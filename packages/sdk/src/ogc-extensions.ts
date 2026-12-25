@@ -9,6 +9,7 @@ const HONUA_EXTENSIONS = "//honua\\.dev/spec/ogcapi-features/";
 /** The conformance classes without which a server may refuse the parameter. */
 const REQUIRED_CLASSES = {
   filter: CQL2_FILTER,
+  caseInsensitive: [...CQL2_FILTER, /\/conf\/case-insensitive-comparison$/],
   intersects: [...CQL2_FILTER, /\/conf\/basic-spatial-functions$/],
   within: [...CQL2_FILTER, /\/conf\/spatial-functions$/],
   contains: [...CQL2_FILTER, /\/conf\/spatial-functions$/],
@@ -65,10 +66,9 @@ export function ogcExtensions({ base, getJson, geometryProperty = "geometry" }: 
     const classes = await conformance();
     return REQUIRED_CLASSES[option].every((required) => classes.some((name) => required.test(name)));
   };
-  const answers = (name: string) =>
+  const probe = (filter: string) =>
     loadOnce(async () => {
       const url = operationUrl(base, "items");
-      const filter = `${name}(${geometryProperty},POINT(0 0))`;
       for (const [key, value] of Object.entries({ filter, "filter-lang": "cql2-text", limit: "1" }))
         url.searchParams.set(key, value);
       try {
@@ -79,6 +79,8 @@ export function ogcExtensions({ base, getJson, geometryProperty = "geometry" }: 
         throw error;
       }
     });
+  const answers = (name: string) => probe(`${name}(${geometryProperty},POINT(0 0))`);
+  const casei = probe("CASEI('a') LIKE CASEI('a')");
   const spatial = {
     intersects: answers(SPATIAL_FUNCTIONS.intersects),
     within: answers(SPATIAL_FUNCTIONS.within),
@@ -87,7 +89,9 @@ export function ogcExtensions({ base, getJson, geometryProperty = "geometry" }: 
   return {
     async supports(option) {
       if (await declares(option)) return true;
-      return isSpatial(option) && (await declares("filter")) && spatial[option]();
+      if (!(await declares("filter"))) return false;
+      if (option === "caseInsensitive") return casei();
+      return isSpatial(option) && spatial[option]();
     },
   };
 }
