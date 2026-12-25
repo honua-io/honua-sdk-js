@@ -20,6 +20,7 @@ import { moreRowsRemain } from "../page-signals.js";
 import { loadOnce } from "../page-tracker.js";
 import { makeQueryResult } from "../protocols-result.js";
 import { buildWhereClause } from "../protocols.js";
+import { onGlobe } from "../query/on-globe.js";
 import { requirePageBounds } from "../query/page-bounds.js";
 import type { HonuaQuery, QueryResult } from "../types.js";
 import type { GrpcContext } from "./source.js";
@@ -136,7 +137,7 @@ async function send(query: HonuaQuery, ctx: GrpcContext, mode: Mode) {
 
 export async function queryFeatures<P extends Record<string, unknown>>(query: HonuaQuery, ctx: GrpcContext) {
   requirePageBounds(query);
-  return readPartPages<P>(splitLongList(query, "grpc"), (part) => readFeatures<P>(part, ctx));
+  return readPartPages<P>(splitLongList(onGlobe(query), "grpc"), (part) => readFeatures<P>(part, ctx));
 }
 
 async function readFeatures<P extends Record<string, unknown>>(
@@ -159,7 +160,7 @@ async function readFeatures<P extends Record<string, unknown>>(
 }
 
 export const countFeatures = (query: HonuaQuery, ctx: GrpcContext): Promise<number> =>
-  sumParts(splitMatches(query, "grpc"), (part) => countRows(part, ctx));
+  sumParts(splitMatches(onGlobe(query), "grpc"), (part) => countRows(part, ctx));
 
 async function countRows(query: HonuaQuery, ctx: GrpcContext) {
   const { count } = await send(query, ctx, "count");
@@ -170,7 +171,7 @@ async function countRows(query: HonuaQuery, ctx: GrpcContext) {
 
 export async function featureExtent(query: HonuaQuery, ctx: GrpcContext): Promise<BBox | null> {
   let bbox: BBox | null = null;
-  for (const part of splitMatches(query, "grpc")) {
+  for (const part of splitMatches(onGlobe(query), "grpc")) {
     const { extent } = await send(part, ctx, "extent");
     bbox = unionBBox(bbox, extent ? [extent.xmin, extent.ymin, extent.xmax, extent.ymax] : null);
   }

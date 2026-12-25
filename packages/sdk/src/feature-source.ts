@@ -3,9 +3,10 @@ import { cellValue, cellValues } from "./cell-value.js";
 import { CRS84, declaredCrs } from "./crs.js";
 import { HonuaValidationError } from "./errors.js";
 import { computeFeaturesBBox } from "./filter.js";
-import { type HttpTransport, withSourceAccess } from "./http.js";
+import { type HttpTransport, type SourceAccess, withSourceAccess } from "./http.js";
 import { extractFeatures, makeQueryResult } from "./protocols-result.js";
 import { createFeatureStream, createLayerStream } from "./realtime.js";
+import { isRefusal, untilCancelled } from "./server-description.js";
 import type {
   EditItemResult,
   FeatureEdits,
@@ -31,9 +32,16 @@ import { DEFAULT_CAPS, remoteCapabilities, requireCap } from "./source-capabilit
 
 const isStr = (v: unknown): v is string => typeof v === "string";
 
+/** The id field of a layer that does not say, or that keeps its description private. */
+const DEFAULT_ID_FIELD = "OBJECTID";
+
+/** Whether the edits write the id field. Nothing needs to be read for the others. */
+const namesRows = ({ adds = [], updates = [] }: FeatureEdits): boolean =>
+  updates.length > 0 || adds.some(({ id }) => id !== undefined);
+
 function resolveUpdateIds<P extends Record<string, unknown>>(
   edits: FeatureEdits<P>,
-  field = "OBJECTID",
+  field = DEFAULT_ID_FIELD,
 ): FeatureEdits<P> {
   if (!edits.updates?.length) return edits;
   const updates = edits.updates.map((feature) => {
@@ -243,7 +251,7 @@ function remoteReader(base: string, transport: HttpTransport, options: RemoteOpt
   const isGs = options.protocol === "geoservices";
   const isItems = options.protocol === "ogc" || options.protocol === "stac";
   const accept = isItems ? "application/geo+json, application/json;q=0.9" : "application/json";
-  let objectIdField = options.objectIdField ?? "OBJECTID";
+  let objectIdField = options.objectIdField;
   const getJson = async (u: string, signal?: AbortSignal, parse: (text: string) => unknown = parseFeatureJson) => {
     const read: ReadRequest = isFile ? { url: u, options: {} } : await readRequest(u, options.protocol);
     const { payload: p, ...reply } = await transport.request(
@@ -266,21 +274,42 @@ function remoteReader(base: string, transport: HttpTransport, options: RemoteOpt
     );
     const field = p.objectIdFieldName ?? p.objectIdField;
     if (isGs && !options.objectIdField && isStr(field) && field) objectIdField = field;
-    const payload = isGs && Array.isArray(p.features) ? { ...p, objectIdFieldName: objectIdField } : p;
+    const payload =
+      isGs && Array.isArray(p.features) ? { ...p, objectIdFieldName: objectIdField ?? DEFAULT_ID_FIELD } : p;
     return { ...reply, payload };
   };
-  return { getJson, isGs, field: () => objectIdField };
+  return { getJson, isGs, learnedIdField: () => objectIdField };
+}
+
+type ReadIdField = NonNullable<SourceAccess["readIdField"]>;
+
+function idFieldReader(
+  { isGs, learnedIdField }: ReturnType<typeof remoteReader>,
+  readObjectIdField: () => Promise<string | undefined>,
+): ReadIdField {
+  return async (edits, signal) => {
+    const known = learnedIdField();
+    if (known || !isGs || !namesRows(edits)) return known ?? DEFAULT_ID_FIELD;
+    const described = untilCancelled(readObjectIdField(), signal).catch((error) => {
+      if (!isRefusal(error)) throw error;
+    });
+    return (await described) ?? DEFAULT_ID_FIELD;
+  };
 }
 
 function remoteContext(url: string, transport: HttpTransport, options: RemoteOptions) {
   const { protocol } = options;
   const base = transport.resolveUrl(url);
   const id =
-    options.id ?? layerAddress(base)?.id ?? (base.split(/[?#]/)[0].split("/").filter(Boolean).pop() || protocol);
+    options.id ??
+    layerAddress(base)?.id ??
+    options.typeName ??
+    (base.split(/[?#]/)[0].split("/").filter(Boolean).pop() || protocol);
   const capabilities = remoteCapabilities(protocol, base, id);
   const wfsTypeName = resolveWfsTypeName(base, id, options.typeName);
   const reader = remoteReader(base, transport, options);
   const describe = layerDescription(base, transport, options);
+  const readObjectIdField = async () => options.objectIdField ?? (await describe()).objectIdField;
   return {
     base,
     protocol,
@@ -290,7 +319,8 @@ function remoteContext(url: string, transport: HttpTransport, options: RemoteOpt
     wfsServer: {},
     ...reader,
     describe,
-    readObjectIdField: async () => options.objectIdField ?? (await describe()).objectIdField,
+    readObjectIdField,
+    readIdField: idFieldReader(reader, readObjectIdField),
     extensions: loadOnce(async () => {
       const { ogcExtensions } = await import("./ogc-extensions.js");
       return ogcExtensions({ base, getJson: reader.getJson, geometryProperty: options.geometryProperty });
@@ -361,7 +391,7 @@ export function createRemoteFeatureSource<P extends Props = Props>(
     },
     async applyEdits(input, editOpts = {}) {
       ctx.capabilities.requireEdits(input);
-      const field = ctx.field();
+      const field = await ctx.readIdField(input, editOpts.signal);
       const edits = ctx.isGs ? resolveUpdateIds(input, field) : input;
       const { postEdits } = await import("./protocols-edits.js");
       return postEdits(edits, editOpts, {
@@ -378,5 +408,5 @@ export function createRemoteFeatureSource<P extends Props = Props>(
       });
     },
   };
-  return withSourceAccess(source, { transport, headers: options.headers, objectIdField: ctx.field });
+  return withSourceAccess(source, { transport, headers: options.headers, readIdField: ctx.readIdField });
 }

@@ -212,7 +212,7 @@ A remote query returns one page. If `page.truncated` is true and `page.nextPage`
 
 A WFS receives a `filter` in the filter language of the standard, and a long one in the body of a `POST`. That language has no place for the text of a `where` or for a comparison with `per`. These need a server that applies the `cql_filter` parameter. The source asks the server once, and raises `HonuaCapabilityNotSupportedError` when it does not.
 
-GeoServices and in-memory updates require `feature.id` or an object ID attribute. If both are present they must agree. Include the object ID field in projected GeoServices queries so the returned features can be edited. The default field is `OBJECTID`. For a custom field, open with `{ objectIdField: "RowKey" }` or call `await source.inspect()` to read the layer metadata.
+GeoServices and in-memory updates require `feature.id` or an object ID attribute. If both are present they must agree. Include the object ID field in projected GeoServices queries so the returned features can be edited. The source reads the name of that field from the layer before the first edit that writes it. A layer that keeps its description private is taken to use `OBJECTID`. Open it with `{ objectIdField: "RowKey" }` when it uses another field.
 
 A position holds x, y, a height and a measure, in that order. Edits write heights to GeoServices, WFS, memory and the offline queue, and measures to all but WFS, which refuses them with `HonuaCapabilityNotSupportedError`. Every position of a shape needs the same values. `VertexEditSession` keeps the height and the measure of a vertex that moves, and gives a new vertex values between those of its neighbours. GeoServices queries ask for heights and not for measures, so a shape that was read that way lacks them. On a layer that stores measures, saving such a shape unchanged leaves the stored one as it is, and saving it changed is refused with `HonuaValidationError`, because it would erase them.
 
@@ -260,7 +260,7 @@ Built-in basemap presets work out of the box with zero API keys:
 
 - **Basemap.** A built-in one, or a style that the page names itself: in `basemap` on the map or a story step, or in the `presets` of a basemap switcher.
 - **Colors.** Values that are no colors are left out, and the default color is used.
-- **Filters.** The `base` filter and the filters set with `{ pinned: true }` stay as your application set them. Filters shape what a page shows and are no access control: that belongs on the server.
+- **Filters.** The `base` filter and the filters set with `{ pinned: true }` stay as your application set them. Filters shape what a page shows and are no access control: that belongs on the server. A link marks a pinned filter with `"pinned": true`. On a page that does not set this filter itself, the reader can clear it. When one filter of a link is damaged, all of them are left out and the console says so.
 
 `applyNaturalLanguageResult` from `@honua/sdk/nl` treats a translated result the same way. Name your own basemap styles in its `basemaps` option.
 
@@ -316,7 +316,7 @@ CI enforces strict gzip budgets via `npm run verify:bundles` (see [`docs/bundle-
 
 - `@honua/sdk` root: `<= 25 KB gz`
 - `@honua/ui` root: `<= 51 KB gz`
-- Combined `@honua/sdk + @honua/ui` own code: `<= 95 KB gz`
+- Combined `@honua/sdk + @honua/ui` own code: `<= 97 KB gz`
 - `@honua/ui/editor` opt-in subpath: tree-shaken out of `@honua/ui` root
 
 ---

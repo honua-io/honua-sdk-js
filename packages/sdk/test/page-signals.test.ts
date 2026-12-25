@@ -106,6 +106,56 @@ it.each(Object.keys(addresses) as Protocol[])(
   },
 );
 
+it.each([
+  ["ogc", 1],
+  ["ogc", 3],
+  ["stac", 3],
+] as const)("ends after the last full page of an %s server that refuses an offset, in pages of %i", async (...row) => {
+  const [protocol, limit] = row;
+  const fetch = async (input: RequestInfo | URL) => {
+    const url = new URL(String(input));
+    if (url.searchParams.has("offset")) return Response.json({ title: "Unknown parameter offset" }, { status: 400 });
+    const start = Number(url.searchParams.get("cursor"));
+    const end = start + limit;
+    const links = end < rows.length ? [{ rel: "next", href: `?limit=${limit}&cursor=${end}` }] : [];
+    return Response.json({ type: "FeatureCollection", features: rows.slice(start, end), links });
+  };
+  await using client = createHonua({ fetch });
+  const source = await client.open(addresses[protocol], { protocol });
+  const ids: unknown[] = [];
+  let page = await source.query({ limit });
+  for (ids.push(...page.features.map(({ id }) => id)); page.nextPage; ids.push(...page.features.map(({ id }) => id)))
+    page = await page.nextPage();
+  expect(ids).toEqual([1, 2, 3]);
+  expect(page.truncated).toBe(false);
+});
+
+it.each([
+  ["counts more rows", { numberMatched: 9 }, 400],
+  ["is out of order", {}, 500],
+])("does not take a refused page for the end when the server %s", async (_reason, extra, status) => {
+  const fetch = async (input: RequestInfo | URL) =>
+    new URL(String(input)).searchParams.has("offset")
+      ? new Response("", { status })
+      : Response.json({ type: "FeatureCollection", features: rows, ...extra });
+  await using client = createHonua({ fetch, retries: 0 });
+  const page = await (await client.open(addresses.ogc)).query({ limit: rows.length });
+  await expect(page.nextPage?.()).rejects.toMatchObject({ status });
+});
+
+it("does not take the largest offset of a server for the end of its rows", async () => {
+  const fetch = async (input: RequestInfo | URL) => {
+    const offset = Number(new URL(String(input)).searchParams.get("offset"));
+    if (offset > 1) return Response.json({ title: "offset must not exceed 1" }, { status: 400 });
+    return Response.json({ type: "FeatureCollection", features: rows.slice(offset, offset + 1) });
+  };
+  await using client = createHonua({ fetch });
+  const source = await client.open(addresses.stac, { protocol: "stac" });
+  const second = await (await source.query({ limit: 1 })).nextPage?.();
+  expect(second?.features.map(({ id }) => id)).toEqual([2]);
+  await expect(second?.nextPage?.()).rejects.toMatchObject({ status: 400 });
+});
+
 interface LayerServer {
   readonly signal?: "top-level transfer limit" | "transfer limit under properties";
   readonly counts?: boolean;

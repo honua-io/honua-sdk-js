@@ -32,7 +32,8 @@ function timeField({ id, protocol, fields, rows = [] }: TimedRows): string {
   throw new HonuaCapabilityNotSupportedError(`time: the rows have ${found}`, protocol, id);
 }
 
-function boundText(bound: string | Date): string {
+/** A bound of a time as text. One without a time zone would mean another moment on every computer. */
+export function boundText(bound: string | Date): string {
   const text = cellValue(bound);
   if (isInstantText(text)) return text;
   throw new HonuaValidationError(`Expected a date or an instant with its time zone, not "${bound}"`);

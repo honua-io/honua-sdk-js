@@ -22,6 +22,24 @@ const canBeInDegrees = ([west, south, east, north]: Sides): boolean =>
   Math.abs(west + east) / 2 <= 360 &&
   Math.max(Math.abs(south), Math.abs(north)) <= 90;
 
+/** Whether a box in degrees has a side beyond 180° of longitude, as the area of a map over the Pacific has. */
+export function reachesOver180(bbox: BBox): boolean {
+  const box = flatBBox(bbox);
+  return canBeInDegrees(box) && (Math.min(box[0], box[2]) < -180 || Math.max(box[0], box[2]) > 180);
+}
+
+const turnPositions = <T>(positions: T, degrees: number): T =>
+  (positions as readonly unknown[]).map((one, index) =>
+    Array.isArray(one) ? turnPositions(one, degrees) : index === 0 ? Number(one) + degrees : one,
+  ) as T;
+
+/** The same shape with other longitudes. A turn of 360 degrees leaves it at the same place on the globe. */
+export function turnGeometry<G extends Geometry>(geometry: G, degrees: number): G {
+  if (geometry.type === "GeometryCollection")
+    return { ...geometry, geometries: geometry.geometries.map((part) => turnGeometry(part, degrees)) };
+  return { ...geometry, coordinates: turnPositions(geometry.coordinates, degrees) };
+}
+
 /** The sides of a box, and those of the same box once around the world when it reaches over 180° of longitude. */
 export function boxesAround(bbox: BBox): Sides[] {
   const box = flatBBox(bbox);
@@ -61,4 +79,52 @@ export function bboxToGeometry(bbox: BBox): Geometry {
   if (lower[0] <= upper[0]) return { type: "Polygon", coordinates: [boxRing(lower, upper)] };
   const [east, west] = [boxRing(lower, [180, upper[1]]), boxRing([-180, lower[1]], upper)];
   return { type: "MultiPolygon", coordinates: [[east], [west]] };
+}
+
+export function visitPositions(geometry: Geometry, fn: (pos: Position) => void): void {
+  switch (geometry.type) {
+    case "Point":
+      fn(geometry.coordinates);
+      break;
+    case "MultiPoint":
+    case "LineString":
+      for (const p of geometry.coordinates) fn(p);
+      break;
+    case "MultiLineString":
+    case "Polygon":
+      for (const ring of geometry.coordinates) {
+        for (const p of ring) fn(p);
+      }
+      break;
+    case "MultiPolygon":
+      for (const poly of geometry.coordinates) {
+        for (const ring of poly) {
+          for (const p of ring) fn(p);
+        }
+      }
+      break;
+    case "GeometryCollection":
+      for (const child of geometry.geometries) visitPositions(child, fn);
+      break;
+  }
+}
+
+export function computeGeometryBBox(geometry: Geometry | null | undefined): BBox | null {
+  if (!geometry) return null;
+  let minX = Number.POSITIVE_INFINITY;
+  let minY = Number.POSITIVE_INFINITY;
+  let maxX = Number.NEGATIVE_INFINITY;
+  let maxY = Number.NEGATIVE_INFINITY;
+  let seen = false;
+  visitPositions(geometry, (pos) => {
+    const x = pos[0];
+    const y = pos[1];
+    if (typeof x !== "number" || typeof y !== "number") return;
+    seen = true;
+    if (x < minX) minX = x;
+    if (y < minY) minY = y;
+    if (x > maxX) maxX = x;
+    if (y > maxY) maxY = y;
+  });
+  return seen ? [minX, minY, maxX, maxY] : null;
 }

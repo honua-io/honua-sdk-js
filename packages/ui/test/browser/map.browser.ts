@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import type { HonuaExplorationElement, HonuaMapElement } from "@honua/ui";
 import type { Page } from "@playwright/test";
 import type { Map as MapLibreMap } from "maplibre-gl";
@@ -29,7 +30,12 @@ beforeEach(() => {
 });
 
 /** Put a map of the places on the page and record the events it sends to the page. */
-async function placeMap(attributes = "", source = "places"): Promise<void> {
+const placeMap = (attributes = "", source = "places"): Promise<void> =>
+  placePage(
+    `<honua-exploration source="${source}"><honua-map style="${MAP_STYLE}" ${attributes}></honua-map></honua-exploration>`,
+  );
+
+async function placePage(content: string): Promise<void> {
   await page.evaluate(
     ([html, places]) => {
       const features = Object.entries(places).map(([name, coordinates], index) => ({
@@ -46,10 +52,7 @@ async function placeMap(attributes = "", source = "places"): Promise<void> {
       Object.assign(globalThis, { events });
       document.body.innerHTML = html;
     },
-    [
-      `<honua-exploration source="${source}"><honua-map style="${MAP_STYLE}" ${attributes}></honua-map></honua-exploration>`,
-      PLACES,
-    ] as const,
+    [content, PLACES] as const,
   );
 }
 
@@ -434,8 +437,8 @@ async function placeSyncedMap(): Promise<void> {
   await mapIsStill();
 }
 
-async function dragMap(): Promise<void> {
-  const from = await onScreen(EMPTY_SPOT);
+async function dragMap([longitude, latitude] = EMPTY_SPOT as readonly number[]): Promise<void> {
+  const from = await onScreen([longitude, latitude]);
   await page.mouse.move(from.x, from.y);
   await page.mouse.down();
   await page.mouse.move(from.x - 150, from.y - 80, { steps: 5 });
@@ -488,4 +491,20 @@ it.each([
   expectClose(await addressView(), moved);
   await placeSyncedMap();
   expectClose(await mapView(), moved);
+});
+
+const README = new URL("../../../../README.md", import.meta.url);
+const [, README_PAGE] = /```html\n(<honua-exploration [\s\S]*?)```/.exec(readFileSync(README, "utf8"))!;
+
+it("saves where the user moved the map of the page that the README shows", async () => {
+  const source = /endpoint="[^"]*" source="[^"]*"/;
+  expect(README_PAGE).toMatch(source);
+  await placePage(README_PAGE.replace(source, 'source="places"'));
+  await mapIsStill();
+  const before = await mapView();
+  await dragMap(before);
+  const moved = await mapView();
+  expect(Math.abs(moved[0] - before[0])).toBeGreaterThan(0.01);
+  await expect.poll(async () => (await addressView())[0]).toBeCloseTo(moved[0], 3);
+  expectClose(await addressView(), moved);
 });

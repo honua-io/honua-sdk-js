@@ -559,6 +559,32 @@ it("searches a field that has no value in the first rows of a layer that never l
   await vi.waitFor(() => expect(context.getSnapshot().features).toHaveLength(1));
 });
 
+it("finds with a new search what a lost request had hidden from the one before", async () => {
+  const { source } = openUndescribedLayer();
+  const query = source.query.bind(source);
+  let isDown = true;
+  const lookups: unknown[] = [];
+  vi.spyOn(source, "query").mockImplementation(async (asked, options) => {
+    if (asked?.limit !== 64) return query(asked, options);
+    lookups.push(asked);
+    if (asked.filter && isDown) throw new HonuaNetworkError("connection lost");
+    return query(asked, options);
+  });
+  const context = new ExplorationContext();
+  await context.attachSource(source);
+  context.setSearch("repaire");
+  await settle();
+  expect(context.getSnapshot().features).toHaveLength(0);
+  const { length } = lookups;
+  context.setExtent([-180, -90, 180, 90]);
+  await settle();
+  expect(lookups).toHaveLength(length);
+  isDown = false;
+  context.setSearch("repaired");
+  await settle();
+  await vi.waitFor(() => expect(context.getSnapshot().features).toHaveLength(1));
+});
+
 it.each([300, LARGE])(
   "finds the rows of a day in %i rows whose server writes moments in milliseconds",
   async (count) => {
@@ -731,4 +757,27 @@ it("tells the view of a map that was turned within the same area", () => {
   context.setExtent([-1, -1, 1, 1], "map", { ...view, bearing: 0 });
   context.setExtent([-1, -1, 1, 1], "map", { ...view, bearing: 180 });
   expect(context.getSnapshot().viewport?.bearing).toBe(180);
+});
+
+it("counts the rows in view and in a drawn area on both sides of 180 degrees", () => {
+  const context = new ExplorationContext();
+  const placeAt = (id: string, longitude: number) => ({
+    type: "Feature" as const,
+    id,
+    geometry: { type: "Point" as const, coordinates: [longitude, -17] },
+    properties: { id },
+  });
+  context.setFeatures([placeAt("east", 178), placeAt("west", -178), placeAt("far", -120)]);
+  context.setExtent([170, -20, 190, -10]);
+  expect(context.computeMetric("count", undefined, { followExtent: true })).toMatchObject({ value: 2 });
+  const [west, south, east, north] = [170, -20, 190, -10];
+  const ring = [
+    [west, south],
+    [east, south],
+    [east, north],
+    [west, north],
+    [west, south],
+  ];
+  context.setSpatialFilter("draw", { type: "Polygon", coordinates: [ring] });
+  expect(context.getSnapshot().features.map(({ id }) => id)).toEqual(["east", "west"]);
 });

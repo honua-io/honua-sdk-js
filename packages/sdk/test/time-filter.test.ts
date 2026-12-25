@@ -59,3 +59,38 @@ it("prefers the field that was declared to hold dates", async () => {
   const source = await createHonua().open({ features, fields: [{ name: "seen", type: "date" }] });
   expect(await source.count({ time: FEBRUARY })).toBe(3);
 });
+
+/** The time that a layer or its statistics is asked for. */
+async function sentTime(time: HonuaQuery["time"], ask: "query" | "count" = "query") {
+  const times: (string | null)[] = [];
+  const client = createHonua({
+    fetch: async (input) => {
+      times.push(new URL(String(input)).searchParams.get("time"));
+      return Response.json({ features: [], count: 0 });
+    },
+  });
+  await (await client.open("https://gis.example.org/rest/services/a/FeatureServer/0"))[ask]({ time });
+  return times[0];
+}
+
+it.each(["query", "count"] as const)("names the same moments to a feature layer on every computer: %s", async (ask) => {
+  const zone = process.env.TZ;
+  try {
+    for (const place of ["Pacific/Honolulu", "Asia/Tokyo"]) {
+      process.env.TZ = place;
+      expect(await sentTime(["2026-02-01", "2026-02-28T12:00:00Z"], ask)).toBe(
+        `${Date.UTC(2026, 1, 1)},${Date.UTC(2026, 1, 28, 12)}`,
+      );
+      expect(await sentTime([new Date(Date.UTC(2026, 1, 1)), "2026-02-28"], ask)).toBe(
+        `${Date.UTC(2026, 1, 1)},${Date.UTC(2026, 1, 28)}`,
+      );
+    }
+  } finally {
+    if (zone === undefined) Reflect.deleteProperty(process.env, "TZ");
+    else process.env.TZ = zone;
+  }
+});
+
+it.each(["2026", "2026-02-01T00:00:00"])("refuses to ask a feature layer for the time %s", async (bound) => {
+  await expect(sentTime([bound, "2027-01-01"])).rejects.toThrow(`"${bound}"`);
+});

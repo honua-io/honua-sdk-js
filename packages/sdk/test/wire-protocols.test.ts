@@ -254,7 +254,7 @@ const GS_UPDATE_FEAT: Feature = {
 it("sends form-urlencoded applyEdits with GeoServices JSON features and parses FeatureServer and Honua responses", async () => {
   const { calls, mockFetch } = createGsEditMocks();
   await using honua = createHonua({ fetch: mockFetch as typeof fetch });
-  const layer = await honua.open(GS_URL);
+  const layer = await honua.open(GS_URL, { objectIdField: "OBJECTID" });
 
   const res1 = await layer.applyEdits({ adds: [GS_ADD_FEAT], updates: [GS_UPDATE_FEAT], deletes: [9, 10] });
   expect(calls[0].url).toBe(`${GS_URL}/applyEdits`);

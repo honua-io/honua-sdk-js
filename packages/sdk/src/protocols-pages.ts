@@ -1,6 +1,6 @@
 import type { BBox, Feature, Geometry } from "geojson";
 import { CRS84, crsName, declaredCrs, requestedEpsg, resultCrs } from "./crs.js";
-import { HonuaValidationError } from "./errors.js";
+import { HonuaValidationError, isHonuaError } from "./errors.js";
 import { computeFeaturesBBox } from "./filter.js";
 import { readPartPages, splitLongList, splitMatches, sumParts, unionBBox } from "./list-parts.js";
 import { answerInMemory } from "./memory-query.js";
@@ -11,6 +11,7 @@ import { firstCount, isMarked, linkHrefs, matchedRows, moreRowsRemain, nextPageH
 import { loadOnce, trackPages } from "./page-tracker.js";
 import { extractFeatures, makeQueryResult } from "./protocols-result.js";
 import { type QueryContext, buildQueryUrl } from "./protocols.js";
+import { onGlobe } from "./query/on-globe.js";
 import { everyMatch, requirePageBounds } from "./query/page-bounds.js";
 import type { HonuaQuery, MatchingExtent, QueryResult, SourceProtocol } from "./types.js";
 import { HITS_ONLY, type WfsServer, buildWfsRequest, parseCount } from "./wfs-query.js";
@@ -172,6 +173,12 @@ const pageWithoutRows = <P extends Record<string, unknown>>(
   query: HonuaQuery,
 ): QueryResult<P> => makeQueryResult<P>({ ...meta, crs: requestedCrs(query) }, { features: [], truncated: false });
 
+interface EarlierPage extends Pick<PageState, "matched">, Pick<Reply, "payload"> {
+  readonly query: HonuaQuery;
+  readonly state: PageState;
+  readonly ctx: PageContext;
+}
+
 interface UncheckedPage extends Pick<NamedPage, "payload" | "rows"> {
   readonly state: PageState;
 }
@@ -192,14 +199,36 @@ async function countBehind(
   return (await readPage(matches, ctx, { countOnly: true })).total;
 }
 
-interface NextPage {
+/**
+ * Whether an items server refused the first offset that it was sent, for a page that only the full page before it made
+ * likely. A server that takes no offset has only links to lead to more rows, and gave none. One that took an offset before
+ * can refuse a larger one with rows still to come.
+ */
+const isPastTheEnd = (error: unknown, { payload, matched, query, state, ctx }: EarlierPage): boolean =>
+  isHonuaError(error) &&
+  error.status === 400 &&
+  (ctx.protocol === "ogc" || ctx.protocol === "stac") &&
+  (state.link !== undefined || !query.offset) &&
+  matched === undefined &&
+  !isMarked(payload);
+
+const endAt =
+  <P extends Record<string, unknown>>(result: QueryResult<P>, earlier: EarlierPage) =>
+  (error: unknown) => {
+    if (isPastTheEnd(error, earlier)) return { result };
+    throw error;
+  };
+
+interface NextPage extends Pick<PageState, "link"> {
   readonly truncated: boolean;
   readonly received: number;
-  /** An earlier page gave the count that this page goes by, for want of a link or a mark of its own. */
-  readonly wasCountedBefore: boolean;
+  /** The count that an earlier page gave. */
+  readonly counted?: number;
 }
 
-function requireRowsAsCounted({ truncated, received, wasCountedBefore }: NextPage): void {
+function requireRowsAsCounted(payload: Reply["payload"], { truncated, received, link, counted }: NextPage): void {
+  // The page goes by that count for want of a link or a mark of its own.
+  const wasCountedBefore = counted !== undefined && !link && !isMarked(payload);
   if (truncated && !received && wasCountedBefore)
     throw new HonuaValidationError(
       "The matching rows changed during the read: fewer are left than were counted. Read them again",
@@ -240,9 +269,8 @@ async function readPage<P extends Record<string, unknown>>(
   const { delivered = 0 } = state;
   const wanted = withRestOfLimit(query, delivered, ctx);
   const { offset, truncated, nextOffset } = continuation(payload, wanted, { link, received, matched });
-  const wasCountedBefore = state.matched !== undefined && !link && !isMarked(payload);
-  requireRowsAsCounted({ truncated, received, wasCountedBefore });
-  const crs = resultCrs(query, { protocol: ctx.protocol, id: ctx.id }, namedCrs({ payload, contentCrs, rows }));
+  requireRowsAsCounted(payload, { truncated, received, link, counted: state.matched });
+  const crs = resultCrs(query, ctx, namedCrs({ payload, contentCrs, rows }));
   const result = makeQueryResult({ ...meta, crs }, { features, truncated, nextOffset });
   const track = state.track ?? trackPages(offset);
   track(result);
@@ -250,17 +278,21 @@ async function readPage<P extends Record<string, unknown>>(
 
   const next = { ...query, offset: nextOffset ?? offset + received };
   const nextState = { link, seen, track, matched, delivered: link ? delivered + received : 0 };
-  const nextPage = loadOnce(async () => (await readPage<P>(next, ctx, nextState)).result);
+  const endWhenRefused = endAt(pageWithoutRows<P>(meta, query), { payload, matched, query, state, ctx });
+  const nextPage = loadOnce(async () => (await readPage<P>(next, ctx, nextState).catch(endWhenRefused)).result);
   return { result: { ...result, nextPage }, total };
 }
 
 export async function readQuery<P extends Record<string, unknown>>(query: HonuaQuery, ctx: PageContext) {
   requirePageBounds(query);
-  return readPartPages<P>(splitLongList(query, ctx.protocol), async (part) => (await readPage<P>(part, ctx)).result);
+  return readPartPages<P>(
+    splitLongList(onGlobe(query), ctx.protocol),
+    async (part) => (await readPage<P>(part, ctx)).result,
+  );
 }
 
 export const readCount = (query: HonuaQuery, ctx: PageContext): Promise<number> =>
-  sumParts(splitMatches(query, ctx.protocol), (part) => countRows(part, ctx));
+  sumParts(splitMatches(onGlobe(query), ctx.protocol), (part) => countRows(part, ctx));
 
 async function countRows(query: HonuaQuery, ctx: PageContext): Promise<number> {
   const { result, total } = await readPage(query, ctx, { countOnly: true });
@@ -306,7 +338,7 @@ async function extentOfRows(query: HonuaQuery, ctx: PageContext): Promise<Matchi
 }
 
 export async function readExtent(query: HonuaQuery, ctx: PageContext): Promise<MatchingExtent | null> {
-  const [matches] = splitMatches(query, ctx.protocol);
+  const [matches] = splitMatches(onGlobe(query), ctx.protocol);
   const answer = ctx.protocol === "geoservices" ? await askExtent(matches, ctx) : undefined;
   return answer === undefined ? extentOfRows(query, ctx) : answer;
 }

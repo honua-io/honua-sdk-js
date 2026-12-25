@@ -6,6 +6,7 @@ import { compileFilter } from "./filter.js";
 import { operationUrl } from "./http.js";
 import { compileODataFilter } from "./odata/codec.js";
 import type { OgcExtensions } from "./ogc-extensions.js";
+import { boundText } from "./time-filter.js";
 import type { HonuaQuery, SourceField, SourceProtocol } from "./types.js";
 import { toWkt } from "./wkt.js";
 
@@ -18,10 +19,7 @@ export function buildWhereClause(query: HonuaQuery, dialect: "sql" | "cql2" | "o
   return parts.length ? parts.join(dialect === "odata" ? " and " : " AND ") : undefined;
 }
 
-const toEpochMs = (v: string | Date): string => {
-  const ms = v instanceof Date ? +v : /^-?\d+$/.test(v) ? +v : Date.parse(v);
-  return Number.isFinite(ms) ? String(ms) : String(v);
-};
+const toEpochMs = (bound: string | Date): number => Date.parse(boundText(bound));
 
 interface AddressContext {
   readonly protocol: SourceProtocol;

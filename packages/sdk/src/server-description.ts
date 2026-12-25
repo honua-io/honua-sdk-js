@@ -16,7 +16,8 @@ interface ServerAccess {
 const KNOWN_STREAMS = new WeakMap<HttpTransport, Map<string, Promise<boolean>>>();
 
 /** Another request would get the same answer, so the server does not have what was asked for. */
-const isRefusal = (error: unknown): boolean => error instanceof HonuaError && Boolean(error.status) && !error.retryable;
+export const isRefusal = (error: unknown): boolean =>
+  error instanceof HonuaError && Boolean(error.status) && !error.retryable;
 
 /** Wait for work that others wait for too, until this caller cancels. */
 export function untilCancelled<T>(work: Promise<T>, signal?: AbortSignal): Promise<T> {

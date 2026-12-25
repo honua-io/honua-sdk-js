@@ -17,7 +17,7 @@ it("rejects conflicting update identifiers before any memory mutation or GeoServ
   const fetch = vi.fn(async () => Response.json({}));
   await using client = createHonua({ fetch });
   const memory = await client.open({ features: [feature(7), feature(42)] });
-  const remote = await client.open(layerUrl);
+  const remote = await client.open(layerUrl, { objectIdField: "OBJECTID" });
   for (const source of [memory, remote]) {
     for (const key of ["OBJECTID", "objectid", "ObjectID"]) {
       const edits = { adds: [feature(8)], updates: [feature(7, { [key]: 42 })] };
@@ -39,7 +39,6 @@ it("checks a custom ID field from metadata or explicit options and preserves unr
   });
   await using client = createHonua({ fetch });
   const inferred = await client.open(layerUrl);
-  await inferred.inspect();
   const explicit = await client.open(layerUrl, { objectIdField: "RowKey" });
   for (const source of [inferred, explicit]) {
     await expect(source.applyEdits({ updates: [feature(7, { ROWKEY: 42 })] })).rejects.toThrow("object ID");
@@ -229,7 +228,7 @@ it("keeps only rejected operations under a new key after a partial commit", asyn
     return Response.json({ success: keys.length > 1, addResults: rows, updateResults: rows, deleteResults: rows });
   });
   await using client = createHonua({ fetch });
-  const source = await client.open(layerUrl);
+  const source = await client.open(layerUrl, { objectIdField: "OBJECTID" });
   const load = queueFactory(client);
   const first = load().enqueue(source.id, {
     adds: [feature(10), feature(20)],
@@ -292,7 +291,7 @@ it("correlates partial receipts against the private enqueue snapshot even when c
   await using client = createHonua({ fetch });
   const load = queueFactory(client);
   const queue = load();
-  const source = await client.open(layerUrl);
+  const source = await client.open(layerUrl, { objectIdField: "OBJECTID" });
   const batch = queue.enqueue(source.id, { adds });
   for (const visible of [batch, queue.list()[0], queue.pending(source.id)[0]]) {
     visible.edits.adds![0].properties!.name = "changed";
@@ -341,7 +340,7 @@ it.each([layerUrl, "https://example.org/wfs/parcels"])(
         ),
     );
     await using client = createHonua({ fetch });
-    const source = await client.open(url);
+    const source = await client.open(url, { objectIdField: "OBJECTID" });
     const load = queueFactory(client);
     const batch = load().enqueue(source.id, { adds: [feature(1)] });
     await expect(load().flush(source)).rejects.toMatchObject({ code: "honua.edit.indeterminate", retryable: false });

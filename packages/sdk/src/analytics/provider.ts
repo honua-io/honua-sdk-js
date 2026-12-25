@@ -150,9 +150,12 @@ async function searchIn({ readFields, searchFields: names = [] }: ProviderConfig
 }
 
 async function buildStatsUrl(source: HonuaSource<any>, request: AggReq, config: ProviderConfig): Promise<string> {
-  const { buildQueryUrl } = await import("../protocols.js");
+  const [{ buildQueryUrl }, { onGlobe }] = await Promise.all([
+    import("../protocols.js"),
+    import("../query/on-globe.js"),
+  ]);
   const { id, protocol, url: base = "" } = source;
-  const rows = buildQueryUrl(buildScopeQuery(request), { id, protocol, base, isStatic: false });
+  const rows = buildQueryUrl(onGlobe(buildScopeQuery(request)), { id, protocol, base, isStatic: false });
   const fallbackCount = request.kind === "groupBy" || request.kind === "count" ? "*" : (request.field ?? "*");
   const cntField = config.objectIdField ?? config.countField ?? fallbackCount;
   const countDef = { statisticType: "count", onStatisticField: cntField, outStatisticFieldName: STAT_COUNT };

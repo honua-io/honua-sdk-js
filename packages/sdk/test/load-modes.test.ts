@@ -57,10 +57,32 @@ it("refuses to load by visible area without an area", async () => {
   await expect(loadFeatures(source, { load: "viewport" })).rejects.toThrow("needs the area");
 });
 
-it("reads the full width when the visible area reaches over the edge of the world", async () => {
+it("reads only the visible area when it reaches over the edge of the world", async () => {
   const { layer, source } = openPointLayer(25_001);
   await loadFeatures(source, { load: "viewport", bbox: [170, -40, 200, -39] });
-  expect(boxOf(rowRequests(layer)[0])).toMatchObject({ xmin: -180, xmax: 180, ymin: -40, ymax: -39 });
+  expect(boxOf(rowRequests(layer)[0])).toMatchObject({ xmin: 170, xmax: -160, ymin: -40, ymax: -39 });
+});
+
+const WHOLE_WORLD: BBox = [-180, -90, 180, 90];
+
+it.each<[string, BBox, BBox, object | null]>([
+  ["over 180 degrees on both", [170, -40, -160, -30], [175, -40, 200, -30], { xmin: 175, xmax: -160 }],
+  ["on the other side of 180 degrees", [-180, -40, -160, -30], [170, -40, 190, -30], { xmin: -180, xmax: -170 }],
+  ["from both ends of the view", [160, -40, -170, -30], [-190, -40, 165, -30], { xmin: 160, xmax: -170 }],
+  [
+    "that is the whole world, seen more than once",
+    WHOLE_WORLD,
+    [-675, -85, 675, 85],
+    { xmin: -180, xmax: 180, ymin: -85, ymax: 85 },
+  ],
+  ["that is the whole world", WHOLE_WORLD, [170, -40, 190, -30], { xmin: 170, xmax: -170 }],
+  ["nowhere", [170, -40, -160, -30], [0, -40, 10, -30], null],
+])("reads where the visible area meets the area of the query %s", async (...[, own, visibleArea, box]) => {
+  const { layer, source } = openPointLayer(25_001);
+  await new RowLoader(source, { load: "viewport", bbox: own }).load({ visibleArea });
+  const requests = rowRequests(layer).filter((url) => url.searchParams.get("resultRecordCount") !== "0");
+  if (box) expect(boxOf(requests[0])).toMatchObject(box);
+  else expect(requests).toHaveLength(0);
 });
 
 it("asks the last page only for the rows that are still wanted", async () => {

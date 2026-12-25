@@ -16,7 +16,7 @@ type Origin = { readonly options: AttachSourceOptions } & (
 export interface SourceFollower {
   readonly readScope: () => FeedScope;
   /** The id is not known while the source is still being opened. */
-  readonly showLoading: (options: AttachSourceOptions, sourceId?: string) => void;
+  readonly showLoading: (options: AttachSourceOptions, source?: HonuaSource<any>) => void;
   readonly showRefreshing: () => void;
   readonly showLayer: (layer: FedLayer, label?: string) => void;
   readonly showFailure: (message: string) => void;
@@ -78,7 +78,7 @@ export class FollowedSource {
 
   async attach(source: HonuaSource<any>, options: AttachSourceOptions): Promise<void> {
     const origin = this.#start({ source, options });
-    this.#follower.showLoading(options, source.id);
+    this.#follower.showLoading(options, source);
     const { LayerFeed } = await import("./layer-feed.js");
     if (!this.#isCurrent(origin)) return;
     this.#feed = new LayerFeed(source, options);

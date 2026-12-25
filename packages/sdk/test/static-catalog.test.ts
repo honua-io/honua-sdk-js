@@ -53,6 +53,7 @@ it.each<[string, BBox, BBox, number]>([
   ["an item across the 180th meridian from a box on its west side", [178, -1, -178, 1], [178.5, 0, 179.5, 1], 1],
   ["an item across the 180th meridian from a box on its east side", [178, -1, -178, 1], [-179.5, 0, -179, 1], 1],
   ["an item from a box across the 180th meridian", [179, -1, 180, 1], [170, 0, -170, 1], 1],
+  ["an item from a box that passes 180 degrees", [-179, -1, -178, 1], [170, 0, 190, 1], 1],
   ["nothing where the ranges are apart", [178, -1, -178, 1], [0, 0, 10, 1], 0],
   ["nothing where the latitudes are apart", [178, -1, -178, 1], [178, 5, -178, 6], 0],
 ])("finds %s", async (...[, itemBox, bbox, count]) => {

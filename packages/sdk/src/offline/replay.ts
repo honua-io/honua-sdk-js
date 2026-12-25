@@ -135,13 +135,15 @@ async function replayBatch(found: BatchRecord, request: ReplayRequest): Promise<
   const { records } = request;
   if (found.batch.needsReconciliation) indeterminateEdit();
   const source = await openSource(request, found.batch.sourceId);
-  // A replay that ran while the source was opened can have changed the batch, or left only its rejected rows.
+  // Read before the edits are sent, so that a failure leaves them as unsent.
+  const idField =
+    (await sourceAccess(source)?.readIdField?.(found.batch.edits, request.options.signal)) ?? DEFAULT_ID_FIELD;
+  // A replay that ran meanwhile can have changed the batch, or left only its rejected rows.
   const batch = records.read(key);
   if (!batch) return;
   if (batch.needsReconciliation) indeterminateEdit();
   const record = { key, batch };
   const result = await sendBatch(source, record, request);
-  const idField = sourceAccess(source)?.objectIdField?.() ?? DEFAULT_ID_FIELD;
   const assignedIds = linkCreatedFeatures(record, result, { records, idField });
   const replayed = { batchId: batch.id, result };
   if (!isQueued(records, record)) return replayed;
