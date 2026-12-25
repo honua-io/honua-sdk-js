@@ -79,10 +79,10 @@ interface LegendBuildCtx {
   readonly fs: (f: string) => string;
 }
 
-function isAtOrAboveBreak(value: number, brk: number, isNormalized: boolean): boolean {
-  if (value >= brk) return true;
-  return isNormalized && Math.abs(value - brk) <= 4 * Number.EPSILON * Math.max(1, Math.abs(value), Math.abs(brk));
-}
+const isAtOrAboveNormalizedBreak = (value: number, brk: number): boolean =>
+  value >= brk || Math.abs(value - brk) <= 4 * Number.EPSILON * Math.max(1, Math.abs(value), Math.abs(brk));
+
+const isAtOrAboveRawBreak = (value: number, brk: number): boolean => value >= brk;
 
 function countChoroplethBins(
   features: readonly QueryFeature[],
@@ -90,14 +90,14 @@ function countChoroplethBins(
   opts: { readonly breaks: readonly number[]; readonly normalizeBy?: string },
 ): { readonly counts: number[]; readonly nulls: number } {
   const counts = new Array<number>(opts.breaks.length + 1).fill(0);
-  const isNormalized = Boolean(opts.normalizeBy);
+  const meetsBreak = opts.normalizeBy ? isAtOrAboveNormalizedBreak : isAtOrAboveRawBreak;
   let nulls = 0;
   for (const f of features) {
     const v = extractNumericValue(f, field, opts.normalizeBy);
     if (v === null) nulls += 1;
     else {
       let b = 0;
-      while (b < opts.breaks.length && isAtOrAboveBreak(v, opts.breaks[b], isNormalized)) b += 1;
+      while (b < opts.breaks.length && meetsBreak(v, opts.breaks[b])) b += 1;
       counts[b] += 1;
     }
   }

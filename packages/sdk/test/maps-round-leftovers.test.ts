@@ -124,47 +124,49 @@ function fakeMountMap(handlers: Map<string, (ev?: any) => void>) {
   };
 }
 
+const ORIGINAL_PARCEL: Feature = {
+  type: "Feature",
+  id: "parcel-1",
+  geometry: poly([
+    [-10, -10],
+    [10, -10],
+    [10, 10],
+    [-10, 10],
+    [-10, -10],
+  ]),
+  properties: { name: "North", meta: { owner: "County", tags: ["a", "b"] } },
+};
+
+const clippedParcelClick = () => ({
+  features: [
+    {
+      type: "Feature",
+      id: 0,
+      geometry: poly([
+        [0, 0],
+        [1, 0],
+        [1, 1],
+        [0, 1],
+        [0, 0],
+      ]),
+      properties: { __honuaId: "parcel-1", name: "North", meta: JSON.stringify(ORIGINAL_PARCEL.properties!.meta) },
+    },
+  ],
+});
+
 it("emits unclipped geometry and nested object properties on feature.selected", async () => {
-  const original: Feature = {
-    type: "Feature",
-    id: "parcel-1",
-    geometry: poly([
-      [-10, -10],
-      [10, -10],
-      [10, 10],
-      [-10, 10],
-      [-10, -10],
-    ]),
-    properties: { name: "North", meta: { owner: "County", tags: ["a", "b"] } },
-  };
   const handlers = new Map<string, (ev?: any) => void>();
   const client = createHonua({
-    fetch: async () => Response.json({ type: "FeatureCollection", features: [original] }),
+    fetch: async () => Response.json({ type: "FeatureCollection", features: [ORIGINAL_PARCEL] }),
   });
   const source = await client.open("https://ogc.example/ogc/features/collections/parcels/items", { protocol: "ogc" });
   const selected: Feature[] = [];
   client.on("feature.selected", (ev: any) => selected.push(ev.data.feature));
   const mounted = await client.mount({} as HTMLElement, { source, maplibre: { Map: fakeMountMap(handlers) } });
-  const meta = JSON.stringify({ owner: "County", tags: ["a", "b"] });
-  handlers.get("click:layers")?.({
-    features: [
-      {
-        type: "Feature",
-        id: 0,
-        geometry: poly([
-          [0, 0],
-          [1, 0],
-          [1, 1],
-          [0, 1],
-          [0, 0],
-        ]),
-        properties: { __honuaId: "parcel-1", name: "North", meta },
-      },
-    ],
-  });
+  handlers.get("click:layers")?.(clippedParcelClick());
   expect(selected).toHaveLength(1);
   expect(selected[0].id).toBe("parcel-1");
-  expect(selected[0].geometry).toEqual(original.geometry);
+  expect(selected[0].geometry).toEqual(ORIGINAL_PARCEL.geometry);
   expect(selected[0].properties?.meta).toEqual({ owner: "County", tags: ["a", "b"] });
   mounted.dispose();
 });

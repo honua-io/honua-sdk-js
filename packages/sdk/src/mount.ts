@@ -279,10 +279,14 @@ class MountedSource {
     const layers = this.describeLayers();
     this.layerIds = addVizLayers(map, layers);
     this.#idsOnMap = new Map(this.layerIds.map((id, index) => [String(layers[index].id), id]));
-    this.layerCleanups = attachInteractions(this.source.id, this.layerIds, this.layerOpts, (drawn) => {
+    const originalOf = (drawn: Feature) => {
       const id = drawnIdOf(drawn);
       return id !== undefined ? this.originalById.get(id) : undefined;
-    });
+    };
+    this.layerCleanups = attachInteractions(
+      { sourceId: this.source.id, layerIds: this.layerIds, originalOf },
+      this.layerOpts,
+    );
   }
 
   releaseLayers(): void {

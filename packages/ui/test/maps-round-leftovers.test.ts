@@ -136,13 +136,7 @@ function createSpriteFakeMap(handlers: Map<string, (ev?: any) => void>, setStyle
   };
 }
 
-it("ignores sprite errors while switching basemap style", async () => {
-  const handlers = new Map<string, (ev?: any) => void>();
-  const setStyle = vi.fn();
-  const FakeMap = createSpriteFakeMap(handlers, setStyle);
-  vi.doMock("maplibre-gl", () => ({ default: { Map: FakeMap }, Map: FakeMap }));
-  const { getMapGl } = await import("../src/elements/map-gl.js");
-  const cv = document.createElement("div");
+function createSpriteHost(cv: HTMLDivElement): any {
   const host: any = {
     isConnected: true,
     ready: false,
@@ -167,7 +161,17 @@ it("ignores sprite errors while switching basemap style", async () => {
       host.ready = true;
     },
   };
-  const ok = await getMapGl(host).init({
+  return host;
+}
+
+it("ignores sprite errors while switching basemap style", async () => {
+  const handlers = new Map<string, (ev?: any) => void>();
+  const setStyle = vi.fn();
+  const FakeMap = createSpriteFakeMap(handlers, setStyle);
+  vi.doMock("maplibre-gl", () => ({ default: { Map: FakeMap }, Map: FakeMap }));
+  const { getMapGl } = await import("../src/elements/map-gl.js");
+  const cv = document.createElement("div");
+  const ok = await getMapGl(createSpriteHost(cv)).init({
     container: cv,
     basemap: "dark",
     center: [0, 0],

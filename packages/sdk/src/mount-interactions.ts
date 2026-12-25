@@ -93,11 +93,10 @@ function layerHandlers(
 
 export function layerInteractions(map: HonuaMapLike, maplibre: any, bus: HonuaEventBus) {
   return function attachLayerInteractions(
-    sourceId: string,
-    layerIds: readonly string[],
+    layer: { readonly sourceId: string; readonly layerIds: readonly string[]; readonly originalOf?: OriginalLookup },
     layerOpts: Omit<MountOptions, "source" | "center" | "zoom" | "basemap" | "maplibre">,
-    originalOf?: OriginalLookup,
   ): Array<() => void> {
+    const { sourceId, layerIds, originalOf } = layer;
     const localCleanups: Array<() => void> = [];
     if (typeof map.on !== "function" || layerIds.length === 0) return localCleanups;
 
