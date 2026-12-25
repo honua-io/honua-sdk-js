@@ -3082,7 +3082,7 @@
   {
     "name": "The first edit of a layer guesses its id field",
     "file": "packages/sdk/src/feature-source.ts",
-    "search": "if (known || !reader.isGs || !namesRows(edits)) return",
+    "search": "if (known || !isGs || !namesRows(edits)) return",
     "replacement": "if (known || !namesRows(edits) || edits) return",
     "test": {
       "file": "packages/sdk/test/first-edit.test.ts",
@@ -3136,7 +3136,7 @@
     "replacement": "return true;",
     "test": {
       "file": "packages/ui/test/shared-links.test.ts",
-      "name": "the filters of a shared link are all left out, with a warning, when one has a damaged part"
+      "name": "the damaged filters of a shared link are all left out, with a warning, when one has a damaged part"
     }
   },
   {
@@ -3146,7 +3146,7 @@
     "replacement": "",
     "test": {
       "file": "packages/ui/test/shared-links.test.ts",
-      "name": "the filters of a shared link say which are pinned, and pin nothing for who opens the link"
+      "name": "the filters that a shared link carries say which are pinned, and pin nothing for who opens the link"
     }
   },
   {

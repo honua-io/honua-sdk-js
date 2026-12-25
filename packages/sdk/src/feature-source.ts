@@ -3,7 +3,7 @@ import { cellValue, cellValues } from "./cell-value.js";
 import { CRS84, declaredCrs } from "./crs.js";
 import { HonuaValidationError } from "./errors.js";
 import { computeFeaturesBBox } from "./filter.js";
-import { type HttpTransport, withSourceAccess } from "./http.js";
+import { type HttpTransport, type SourceAccess, withSourceAccess } from "./http.js";
 import { extractFeatures, makeQueryResult } from "./protocols-result.js";
 import { createFeatureStream, createLayerStream } from "./realtime.js";
 import { isRefusal, untilCancelled } from "./server-description.js";
@@ -281,6 +281,22 @@ function remoteReader(base: string, transport: HttpTransport, options: RemoteOpt
   return { getJson, isGs, learnedIdField: () => objectIdField };
 }
 
+type ReadIdField = NonNullable<SourceAccess["readIdField"]>;
+
+function idFieldReader(
+  { isGs, learnedIdField }: ReturnType<typeof remoteReader>,
+  readObjectIdField: () => Promise<string | undefined>,
+): ReadIdField {
+  return async (edits, signal) => {
+    const known = learnedIdField();
+    if (known || !isGs || !namesRows(edits)) return known ?? DEFAULT_ID_FIELD;
+    const described = untilCancelled(readObjectIdField(), signal).catch((error) => {
+      if (!isRefusal(error)) throw error;
+    });
+    return (await described) ?? DEFAULT_ID_FIELD;
+  };
+}
+
 function remoteContext(url: string, transport: HttpTransport, options: RemoteOptions) {
   const { protocol } = options;
   const base = transport.resolveUrl(url);
@@ -304,14 +320,7 @@ function remoteContext(url: string, transport: HttpTransport, options: RemoteOpt
     ...reader,
     describe,
     readObjectIdField,
-    readIdField: async (edits: FeatureEdits, signal?: AbortSignal): Promise<string> => {
-      const known = reader.learnedIdField();
-      if (known || !reader.isGs || !namesRows(edits)) return known ?? DEFAULT_ID_FIELD;
-      const described = untilCancelled(readObjectIdField(), signal).catch((error) => {
-        if (!isRefusal(error)) throw error;
-      });
-      return (await described) ?? DEFAULT_ID_FIELD;
-    },
+    readIdField: idFieldReader(reader, readObjectIdField),
     extensions: loadOnce(async () => {
       const { ogcExtensions } = await import("./ogc-extensions.js");
       return ogcExtensions({ base, getJson: reader.getJson, geometryProperty: options.geometryProperty });

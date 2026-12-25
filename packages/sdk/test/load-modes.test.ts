@@ -77,7 +77,7 @@ it.each<[string, BBox, BBox, object | null]>([
   ],
   ["that is the whole world", WHOLE_WORLD, [170, -40, 190, -30], { xmin: 170, xmax: -170 }],
   ["nowhere", [170, -40, -160, -30], [0, -40, 10, -30], null],
-])("reads where the visible area meets the area of the query %s", async (_name, own, visibleArea, box) => {
+])("reads where the visible area meets the area of the query %s", async (...[, own, visibleArea, box]) => {
   const { layer, source } = openPointLayer(25_001);
   await new RowLoader(source, { load: "viewport", bbox: own }).load({ visibleArea });
   const requests = rowRequests(layer).filter((url) => url.searchParams.get("resultRecordCount") !== "0");

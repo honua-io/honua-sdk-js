@@ -140,10 +140,10 @@ describe("the style that a shared link describes", () => {
   });
 });
 
-describe("the filters of a shared link", () => {
-  const everything = filter.isNotNull("zone");
-  const inZoneA = filter.eq("zone", "A");
+const everything = filter.isNotNull("zone");
+const inZoneA = filter.eq("zone", "A");
 
+describe("the filters of a shared link", () => {
   function openFiltered() {
     const dashboard = openPage({});
     dashboard.setFeatures(parcels, "parcels");
@@ -166,18 +166,22 @@ describe("the filters of a shared link", () => {
     follow({ filters: [{ ownerId: "legend", expr: everything, label: "All" }] });
     expect(Object.keys(context.getSnapshot().filterClauses)).toEqual(["base", "district", "draw", "legend"]);
   });
+});
 
-  it.each([
-    ["a value without its operator", { field: "zone", value: "A" }],
-    ["an unknown operator", { op: "regex", field: "zone", value: "A" }],
-    ["a list without its parts", { op: "and" }],
-    ["a damaged part", { op: "not", expr: { op: "or", exprs: [inZoneA, null] } }],
-    ["a comparison with an object", { op: "eq", field: "zone", value: {} }],
-    ["values that are no list", { op: "in", field: "zone", values: "A" }],
-    ["a range without its end", { op: "between", field: "zone", min: 1 }],
-    ["a divisor that is no field", { op: "gt", field: "zone", value: 1, per: {} }],
-    ["a search for a number", { op: "containsText", field: "zone", value: 1 }],
-  ])("are all left out, with a warning, when one has %s", (_name, expr) => {
+const DAMAGED: readonly (readonly [string, object])[] = [
+  ["a value without its operator", { field: "zone", value: "A" }],
+  ["an unknown operator", { op: "regex", field: "zone", value: "A" }],
+  ["a list without its parts", { op: "and" }],
+  ["a damaged part", { op: "not", expr: { op: "or", exprs: [inZoneA, null] } }],
+  ["a comparison with an object", { op: "eq", field: "zone", value: {} }],
+  ["values that are no list", { op: "in", field: "zone", values: "A" }],
+  ["a range without its end", { op: "between", field: "zone", min: 1 }],
+  ["a divisor that is no field", { op: "gt", field: "zone", value: 1, per: {} }],
+  ["a search for a number", { op: "containsText", field: "zone", value: 1 }],
+];
+
+describe("the damaged filters of a shared link", () => {
+  it.each(DAMAGED)("are all left out, with a warning, when one has %s", (_name, expr) => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const { context } = openPage({
       filters: [
@@ -198,7 +202,9 @@ describe("the filters of a shared link", () => {
     expect(warn).toHaveBeenCalledWith(expect.stringContaining("filters"));
     expect(context.getSnapshot().filterClauses).toEqual({});
   });
+});
 
+describe("the filters that a shared link carries", () => {
   it("can be of every kind that a control or a page can set", () => {
     const every = [
       filter.eq("zone", null),
