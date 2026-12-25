@@ -222,7 +222,10 @@ it("saves the shapes of a GeoServices layer without measures as they are", async
   expect(reads).toEqual([]);
 });
 
-it("stops a save at once that is cancelled while the layer is described", async () => {
+it.each([
+  ["id field", {}],
+  ["measures", { objectIdField: "OBJECTID" }],
+])("stops a save at once that is cancelled while the layer is asked for its %s", async (_name, options) => {
   const cancelled = new AbortController();
   const isAsked = vi.fn();
   const client = createHonua({
@@ -232,7 +235,7 @@ it("stops a save at once that is cancelled while the layer is described", async 
       return new Promise(() => {});
     },
   });
-  const source = await client.open("https://gis.example.org/rest/services/a/FeatureServer/0");
+  const source = await client.open("https://gis.example.org/rest/services/a/FeatureServer/0", options);
   const saving = source.applyEdits({ updates: [edited(RIVER)] }, { signal: cancelled.signal });
   const outcome = saving.catch((error: Error) => error.name);
   await vi.waitFor(() => expect(isAsked).toHaveBeenCalled());

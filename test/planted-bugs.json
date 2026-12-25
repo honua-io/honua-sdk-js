@@ -486,7 +486,7 @@
     "replacement": " };",
     "test": {
       "file": "packages/sdk/test/load-modes.test.ts",
-      "name": "reads the full width when the visible area reaches over the edge of the world"
+      "name": "reads only the visible area when it reaches over the edge of the world"
     }
   },
   {
@@ -2896,7 +2896,7 @@
     "replacement": "describe()",
     "test": {
       "file": "packages/sdk/test/shape-heights.test.ts",
-      "name": "stops a save at once that is cancelled while the layer is described"
+      "name": "stops a save at once that is cancelled while the layer is asked for its measures"
     }
   },
   {
