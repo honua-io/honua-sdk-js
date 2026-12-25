@@ -11,14 +11,11 @@ const SECRET_SETTING = new RegExp(
 /** Such as `X-Api-Key: …` or `apiKey: …`. */
 const SECRET_HEADER =
   /\b((?:x-[\w-]{0,40}(?:auth|key|session|token)[\w-]{0,40}|[\w-]{0,40}(?:api|access|secret|subscription)[-_]?key)\s*:\s*)(?!\[REDACTED)[^\s,;]+/gi;
-const KNOWN_AUTH_SCHEME =
-  /^(?:api[-_]?key|bearer|basic|digest|token|oauth|negotiate|ntlm|dpop|hoba|mutual|aws4-hmac-sha256|scram-[\w-]+)$/i;
+const AUTH_SCHEME = /^(?:api[-_]?key|token|oauth|negotiate|ntlm|dpop|hoba|mutual|aws4-hmac-sha256|scram-[\w-]+)$/i;
 /** Such as `Authorization: ApiKey …`. Ordinary lowercase words without a known scheme are kept. */
 const AUTHORIZATION = /\b(authorization\s*:\s*)(?:([\w-]+) +)?(?!\[REDACTED)([^\s,;]{8,})/gi;
-const isAuthorizationSecret = (scheme: string | undefined, value: string): boolean =>
-  (scheme !== undefined && KNOWN_AUTH_SCHEME.test(scheme)) || !/^[a-z]+$/.test(value.replace(/\.+$/, ""));
-const redactAuthorization = (match: string, ...groups: [string, string | undefined, string]): string =>
-  isAuthorizationSecret(groups[1], groups[2]) ? `${groups[0]}${REDACTED_PLACEHOLDER}` : match;
+const redactAuth = (m: string, ...g: [string, string | undefined, string]) =>
+  (g[1] && AUTH_SCHEME.test(g[1])) || !/^[a-z]+$/.test(g[2].replace(/\.+$/, "")) ? `${g[0]}${REDACTED_PLACEHOLDER}` : m;
 /** A shorter header value, such as a version, is more likely a part of an ordinary word. */
 const MIN_SECRET_LENGTH = 4;
 /** Details nested deeper than this say nothing about a failure. */
@@ -40,7 +37,7 @@ function redactSecret(text: string, secret: string): string {
 /** Remove credentials that a server repeats in what it says about a request. */
 export const redactServerText = (text: string, secrets: readonly string[] = []): string =>
   redactText(secrets.reduce(redactSecret, text))
-    .replace(AUTHORIZATION, redactAuthorization)
+    .replace(AUTHORIZATION, redactAuth)
     .replace(SECRET_SETTING, `$1${REDACTED_PLACEHOLDER}`)
     .replace(SECRET_HEADER, `$1${REDACTED_PLACEHOLDER}`);
 
