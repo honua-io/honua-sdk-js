@@ -1,12 +1,15 @@
 import type { BBox } from "geojson";
 import { boxesAround } from "./bbox-geometry.js";
-import { HonuaCapabilityNotSupportedError } from "./errors.js";
+import { HonuaCapabilityNotSupportedError, HonuaValidationError } from "./errors.js";
 import { escapeHtml } from "./redaction.js";
 import type { FilterExpr, FilterValue } from "./types.js";
 
 /** Longitude before latitude. Without it a WFS reads a box in the axis order of the layer. */
 export const LON_LAT = "urn:ogc:def:crs:OGC:1.3:CRS84";
 const NAMESPACES = 'xmlns:fes="http://www.opengis.net/fes/2.0" xmlns:gml="http://www.opengis.net/gml/3.2"';
+const MAX_FILTER_DEPTH = 64;
+// biome-ignore lint/suspicious/noControlCharactersInRegex: XML 1.0 forbids these control characters.
+const XML_ILLEGAL_CTRL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f]/;
 const COMPARISONS = {
   eq: "EqualTo",
   neq: "NotEqualTo",
@@ -19,9 +22,17 @@ const COMPARISONS = {
 /** A condition as XML, or whether it selects every row or none, for which the standard has no element. */
 type Condition = string | boolean;
 
+function requireXmlText(value: unknown): string {
+  const escaped = escapeHtml(value);
+  if (XML_ILLEGAL_CTRL.test(escaped)) {
+    throw new HonuaValidationError("Filter value contains an illegal XML control character");
+  }
+  return escaped;
+}
+
 const element = (name: string, content: string, attributes = ""): string =>
   `<fes:${name}${attributes}>${content}</fes:${name}>`;
-const reference = (field: string): string => element("ValueReference", escapeHtml(field));
+const reference = (field: string): string => element("ValueReference", requireXmlText(field));
 const refuse = (what: string): never => {
   throw new HonuaCapabilityNotSupportedError(what, "wfs");
 };
@@ -29,7 +40,7 @@ const refuse = (what: string): never => {
 function literal(value: FilterValue): string {
   if (value === null) return refuse("a comparison with null (use isNull)");
   if (typeof value === "number" && !Number.isFinite(value)) throw new Error("Non-finite numeric literal in filter");
-  return element("Literal", escapeHtml(value).replaceAll("\r", "&#13;"));
+  return element("Literal", requireXmlText(value).replaceAll("\r", "&#13;"));
 }
 
 const isNull = (field: string): string => element("PropertyIsNull", reference(field));
@@ -40,6 +51,7 @@ function compare(op: keyof typeof COMPARISONS, field: string, value: FilterValue
 
 /** Pair the conditions of a long list, because servers limit how many one element may join and how deep they nest. */
 function joinPairs(name: "And" | "Or", conditions: readonly string[]): string {
+  if (conditions.length === 0) throw new HonuaValidationError(`Cannot join empty ${name} filter`);
   if (conditions.length === 1) return conditions[0];
   const middle = Math.ceil(conditions.length / 2);
   const halves = [conditions.slice(0, middle), conditions.slice(middle)];
@@ -71,14 +83,21 @@ function between(field: string, min: FilterValue, max: FilterValue): string {
   return element("PropertyIsBetween", reference(field) + bounds);
 }
 
-function compile(expr: FilterExpr): Condition {
+function compile(expr: FilterExpr, depth = 1): Condition {
+  if (depth > MAX_FILTER_DEPTH) throw new HonuaValidationError(`Filter exceeds maximum depth of ${MAX_FILTER_DEPTH}`);
   switch (expr.op) {
     case "and":
-      return join("And", expr.exprs.map(compile));
+      return join(
+        "And",
+        expr.exprs.map((child) => compile(child, depth + 1)),
+      );
     case "or":
-      return join("Or", expr.exprs.map(compile));
+      return join(
+        "Or",
+        expr.exprs.map((child) => compile(child, depth + 1)),
+      );
     case "not":
-      return negate(compile(expr.expr));
+      return negate(compile(expr.expr, depth + 1));
     case "isNull":
       return isNull(expr.field);
     case "isNotNull":
@@ -107,6 +126,7 @@ function compile(expr: FilterExpr): Condition {
 }
 
 function insideBox(bbox: BBox): string {
+  if (!bbox.every(Number.isFinite)) throw new HonuaValidationError("BBox coordinates must be finite");
   const boxes = boxesAround(bbox).map(([west, south, east, north]) => {
     const corners = `<gml:lowerCorner>${west} ${south}</gml:lowerCorner><gml:upperCorner>${east} ${north}</gml:upperCorner>`;
     return element("BBOX", `<gml:Envelope srsName="${LON_LAT}">${corners}</gml:Envelope>`);

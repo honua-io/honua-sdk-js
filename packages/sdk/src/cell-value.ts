@@ -1,5 +1,8 @@
+import { HonuaValidationError } from "./errors.js";
+
 /** The last moment that a date can hold, in milliseconds. */
 const LAST_MOMENT = 8.64e15;
+const MAX_CELL_DEPTH = 64;
 const isoText = (milliseconds: number): string | null =>
   Math.abs(milliseconds) <= LAST_MOMENT ? new Date(milliseconds).toISOString() : null;
 
@@ -15,19 +18,35 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return prototype === null || prototype === Object.prototype;
 }
 
+function normalizeCell(value: unknown, seen: WeakSet<object>, depth: number): unknown {
+  if (typeof value === "bigint") return Number.isSafeInteger(Number(value)) ? Number(value) : String(value);
+  if (value instanceof Date) return instantText(+value);
+  if (typeof value !== "object" || value === null) return value;
+  const isArray = Array.isArray(value);
+  if (!isArray && !isPlainObject(value)) return value;
+  if (depth >= MAX_CELL_DEPTH)
+    throw new HonuaValidationError(`Cell value exceeds maximum nesting depth of ${MAX_CELL_DEPTH}`);
+  if (seen.has(value)) throw new HonuaValidationError("Cell value contains a cyclic reference");
+  seen.add(value);
+  try {
+    return isArray
+      ? value.map((item) => normalizeCell(item, seen, depth + 1))
+      : Object.fromEntries(Object.entries(value).map(([name, item]) => [name, normalizeCell(item, seen, depth + 1)]));
+  } finally {
+    seen.delete(value);
+  }
+}
+
 /**
  * The form in which every source returns a value: a whole number that JavaScript cannot hold exactly as its digits,
  * an instant as ISO 8601 text in UTC.
  */
 export function cellValue(value: unknown): unknown {
-  if (typeof value === "bigint") return Number.isSafeInteger(Number(value)) ? Number(value) : String(value);
-  if (value instanceof Date) return instantText(+value);
-  if (Array.isArray(value)) return value.map(cellValue);
-  return isPlainObject(value) ? cellValues(value) : value;
+  return normalizeCell(value, new WeakSet(), 0);
 }
 
 export const cellValues = (row: Record<string, unknown>): Record<string, unknown> =>
-  Object.fromEntries(Object.entries(row).map(([name, value]) => [name, cellValue(value)]));
+  cellValue(row) as Record<string, unknown>;
 
 const LONG_WHOLE_NUMBER = /^-?[1-9]\d{15,}$/;
 const DAY_OR_INSTANT = /^(\d{4}-\d\d-\d\d)(?:T(\d\d:\d\d(?::\d\d)?)(?:\.(\d{1,9}))?(Z|[+-]\d\d:?\d\d))?$/;

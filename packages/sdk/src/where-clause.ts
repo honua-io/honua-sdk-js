@@ -39,12 +39,20 @@ const comparison =
 const isText = (value: unknown): value is string | number | boolean =>
   typeof value === "string" || typeof value === "number" || typeof value === "boolean";
 
+const MAX_WHERE_DEPTH = 64;
+
 class WhereParser {
   private readonly tokens: readonly WhereToken[];
   private at = 0;
+  private depth = 0;
 
   constructor(private readonly clause: string) {
     this.tokens = tokenizeWhere(clause);
+  }
+
+  private enter(): void {
+    this.depth += 1;
+    if (this.depth > MAX_WHERE_DEPTH) this.fail("nesting too deep");
   }
 
   parse(): WhereCondition {
@@ -82,13 +90,19 @@ class WhereParser {
   }
 
   private parseNot(): WhereCondition {
-    return this.take("kw", "NOT") ? not(this.parseNot()) : this.parsePrimary();
+    if (!this.take("kw", "NOT")) return this.parsePrimary();
+    this.enter();
+    const inner = this.parseNot();
+    this.depth -= 1;
+    return not(inner);
   }
 
   private parsePrimary(): WhereCondition {
     if (this.take("punct", "(")) {
+      this.enter();
       const inner = this.parseOr();
       this.expect(")");
+      this.depth -= 1;
       return inner;
     }
     const first = this.tokens[this.at];

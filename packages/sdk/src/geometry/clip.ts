@@ -1,18 +1,24 @@
 import type { Feature, Geometry, Position } from "geojson";
+import { requireGeometryDepth } from "../geometry-depth.js";
+
+const isFinitePos = (p: Position): boolean => p.length >= 2 && Number.isFinite(p[0]) && Number.isFinite(p[1]);
 
 /** Where the straight line between two positions crosses a longitude. */
 function crossing([startLng, startLat]: Position, [endLng, endLat]: Position, lng: number): Position {
   const width = endLng - startLng;
-  return Math.abs(width) < 1e-12 ? [lng, startLat] : [lng, startLat + ((lng - startLng) / width) * (endLat - startLat)];
+  if (!Number.isFinite(width) || Math.abs(width) < 1e-12) return [lng, startLat];
+  const lat = startLat + ((lng - startLng) / width) * (endLat - startLat);
+  return [lng, Number.isFinite(lat) ? lat : startLat];
 }
 
 function clipRingByHalfPlane(ring: readonly Position[], splitLng: number, side: "left" | "right"): Position[] {
-  if (ring.length < 3) return [];
+  const clean = ring.filter(isFinitePos);
+  if (clean.length < 3) return [];
   const inside = (p: Position) => (side === "left" ? p[0] <= splitLng : p[0] >= splitLng);
   const out: Position[] = [];
-  for (let i = 0; i < ring.length; i += 1) {
-    const curr = ring[i];
-    const prev = ring[(i + ring.length - 1) % ring.length];
+  for (let i = 0; i < clean.length; i += 1) {
+    const curr = clean[i];
+    const prev = clean[(i + clean.length - 1) % clean.length];
     const ci = inside(curr);
     const pi = inside(prev);
     if (ci) {
@@ -36,11 +42,12 @@ export type Side = "left" | "right";
 
 /** The parts of a line on one side, cut where the line crosses the split. */
 function clipLine(line: readonly Position[], splitLng: number, side: Side): Position[][] {
+  const clean = line.filter(isFinitePos);
   const isInside = ([lng]: Position) => (side === "left" ? lng <= splitLng : lng >= splitLng);
   const parts: Position[][] = [];
   let part: Position[] = [];
-  line.forEach((position, index) => {
-    const previous = line[index - 1];
+  clean.forEach((position, index) => {
+    const previous = clean[index - 1];
     if (previous && isInside(previous) !== isInside(position)) part.push(crossing(previous, position, splitLng));
     if (isInside(position)) part.push(position);
     else {
@@ -54,9 +61,10 @@ function clipLine(line: readonly Position[], splitLng: number, side: Side): Posi
   return [...parts, part].filter((one) => one.length > 1 && isPart(one));
 }
 
-/** The part of a shape on one side of a longitude, or null when it has none. */
-export function clipGeometry(geometry: Geometry, splitLng: number, side: Side): Geometry | null {
-  const isInside = ([lng]: Position) => (side === "left" ? lng <= splitLng : lng > splitLng);
+function clipAtDepth(geometry: Geometry, splitLng: number, side: Side, depth: number): Geometry | null {
+  requireGeometryDepth(depth);
+  if (!Number.isFinite(splitLng)) return null;
+  const isInside = (p: Position) => isFinitePos(p) && (side === "left" ? p[0] <= splitLng : p[0] > splitLng);
   const clipPolygon = (rings: readonly Position[][]) =>
     rings.map((ring) => clipRingByHalfPlane(ring, splitLng, side)).filter((ring) => ring.length >= 4);
   switch (geometry.type) {
@@ -82,10 +90,15 @@ export function clipGeometry(geometry: Geometry, splitLng: number, side: Side): 
       return coordinates.length ? { type: "MultiPolygon", coordinates } : null;
     }
     case "GeometryCollection": {
-      const parts = geometry.geometries.flatMap((part) => clipGeometry(part, splitLng, side) ?? []);
+      const parts = geometry.geometries.flatMap((part) => clipAtDepth(part, splitLng, side, depth + 1) ?? []);
       return parts.length ? { type: "GeometryCollection", geometries: parts } : null;
     }
   }
+}
+
+/** The part of a shape on one side of a longitude, or null when it has none. */
+export function clipGeometry(geometry: Geometry, splitLng: number, side: Side): Geometry | null {
+  return clipAtDepth(geometry, splitLng, side, 1);
 }
 
 /** The part of every feature on one side of a longitude. */
