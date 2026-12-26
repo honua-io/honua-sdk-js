@@ -110,19 +110,22 @@ export class HonuaChartElement extends HonuaBaseElement {
     const m = (a("type") ?? "bar").toLowerCase();
     const g = a("group-by") ?? "category";
     const ma = a("metric");
+    const fa = a("field");
+    const vfa = a("value-field");
+    const xfa = a("x-field");
+    const yfa = a("y-field");
+    const isTs = m === "timeseries";
     const mStat = ma && ST_RE.test(ma) ? (ma as MetricStat) : null;
-    const vf =
-      a("value-field") ?? (m === "timeseries" ? (a("y-field") ?? (!mStat ? ma : null)) : a("field")) ?? undefined;
-    const st = (mStat ?? a("stat") ?? (m === "timeseries" && vf ? "sum" : "count")) as MetricStat;
-    const nf = a("field") ?? vf ?? g;
+    const vf = vfa ?? (isTs ? (yfa ?? (!mStat ? ma : null)) : fa) ?? undefined;
+    const st = (mStat ?? a("stat") ?? (isTs && vf ? "sum" : "count")) as MetricStat;
+    const ax = m === "histogram" || m === "range" ? xfa : null;
+    const nf = fa ?? vf ?? ax ?? g;
     const rm = a("source-mode") === "raster" || nf === "raster";
-    const counts = st === "count" && (m === "bar" || m === "timeseries");
-    const [xf, yf] = [a("x-field") ?? nf, a("y-field") ?? vf ?? g];
+    const counts = st === "count" && (m === "bar" || isTs);
+    const [xf, yf] = [xfa ?? nf, yfa ?? vf ?? g];
     const l = this.#resolveLabel(rm ? "raster" : m, [g, vf ?? nf, nf, xf, yf]);
-    const tag = m === "histogram" ? "hist:" : m === "range" ? "range:" : m === "timeseries" ? "ts:" : "";
-    const ow = this.id
-      ? `chart:${this.id}`
-      : `chart:${tag}${tag ? (a("field") ?? a("value-field") ?? a("group-by") ?? "value") : g}`;
+    const tag = m === "histogram" ? "hist:" : m === "range" ? "range:" : isTs ? "ts:" : "";
+    const ow = this.id ? `chart:${this.id}` : `chart:${tag}${tag ? (fa ?? vfa ?? ax ?? a("group-by") ?? "value") : g}`;
     return {
       m,
       g,
@@ -138,7 +141,7 @@ export class HonuaChartElement extends HonuaBaseElement {
       fe: this.followsSlice("extent"),
       ig: !this.followsSlice("filters"),
       ow,
-      sp: `${this.scope(snapshot, this.vis(snapshot).length)}`,
+      sp: this.scope(snapshot, this.vis(snapshot).length),
     };
   }
 
@@ -291,10 +294,10 @@ export class HonuaChartElement extends HonuaBaseElement {
     this.#paint(
       c,
       `<div class="honua-hist-grid" role="group" aria-label="${escapeHtml(c.l)}">${items
-        .map(
-          (b, i) =>
-            `<button type="button" class="honua-hist-col${hasA && !b.active ? " is-dimmed" : ""}${b.active ? " is-active" : ""}" data-hist-bin="${i}" aria-pressed="${b.active}" title="${escapeHtml(b.lbl)} (${b.count})"${c.xo ? "" : " disabled"}><span class="honua-hist-count">${b.count}</span><span class="honua-hist-track"><span class="honua-hist-bar" style="height:${b.pct}%"></span></span><span class="honua-hist-label">${escapeHtml(b.lbl)}</span></button>`,
-        )
+        .map((b, i) => {
+          const lbl = escapeHtml(b.lbl);
+          return `<button type="button" class="honua-hist-col${hasA && !b.active ? " is-dimmed" : ""}${b.active ? " is-active" : ""}" data-hist-bin="${i}" aria-pressed="${b.active}" title="${lbl} (${b.count})"${c.xo ? "" : " disabled"}><span class="honua-hist-count">${b.count}</span><span class="honua-hist-track"><span class="honua-hist-bar" style="height:${b.pct}%"></span></span><span class="honua-hist-label">${lbl}</span></button>`;
+        })
         .join("")}</div>`,
       hasA ? this.#rst : metaHtml(`${items.length} bins`),
     );
