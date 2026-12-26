@@ -436,32 +436,36 @@ export class HonuaExplorationElement extends BaseHTMLElement {
     }
   };
 
+  #handleShareCopy(shareBtn: HTMLButtonElement): void {
+    const kind = shareBtn.dataset.honuaShare === "embed" ? "embed" : "link";
+    const url = this.getShareUrl();
+    const embedHtml = this.getEmbedHtml(url);
+    try {
+      void navigator.clipboard?.writeText?.(kind === "embed" ? embedHtml : url)?.catch?.(() => {});
+    } catch {}
+    this.dispatchEvent(
+      new CustomEvent("honua:share", {
+        bubbles: true,
+        composed: true,
+        detail: { kind, url, embedHtml, loadedRows: this.#context.getSnapshot().loadedRows },
+      }),
+    );
+    const orig = shareBtn.dataset.origLabel ?? shareBtn.textContent ?? "";
+    shareBtn.dataset.origLabel = orig;
+    shareBtn.textContent = "Copied!";
+    setTimeout(() => {
+      if (shareBtn.isConnected) {
+        shareBtn.textContent = orig;
+        delete shareBtn.dataset.origLabel;
+      }
+    }, 1400);
+  }
+
   readonly #onToggleClick = (ev: Event): void => {
     const shareBtn = (ev.target as Element | null)?.closest<HTMLButtonElement>("[data-honua-share]");
     if (shareBtn) {
       ev.stopPropagation();
-      const kind = shareBtn.dataset.honuaShare === "embed" ? "embed" : "link";
-      const url = this.getShareUrl();
-      const embedHtml = this.getEmbedHtml(url);
-      try {
-        void navigator.clipboard?.writeText?.(kind === "embed" ? embedHtml : url)?.catch?.(() => {});
-      } catch {}
-      this.dispatchEvent(
-        new CustomEvent("honua:share", {
-          bubbles: true,
-          composed: true,
-          detail: { kind, url, embedHtml, loadedRows: this.#context.getSnapshot().loadedRows },
-        }),
-      );
-      const orig = shareBtn.dataset.origLabel ?? shareBtn.textContent ?? "";
-      shareBtn.dataset.origLabel = orig;
-      shareBtn.textContent = "Copied!";
-      setTimeout(() => {
-        if (shareBtn.isConnected) {
-          shareBtn.textContent = orig;
-          delete shareBtn.dataset.origLabel;
-        }
-      }, 1400);
+      this.#handleShareCopy(shareBtn);
       return;
     }
     const target = (ev.target as Element | null)?.closest<HTMLElement>("[data-honua-toggle]")?.dataset.honuaToggle;
@@ -517,39 +521,12 @@ export class HonuaExplorationElement extends BaseHTMLElement {
     }
   }
 
-  async #hydrateAttributes(): Promise<void> {
-    const src = this.getAttribute("source");
-    const ep = this.getAttribute("endpoint") ?? (this.#ownsClient ? null : (this.#client?.baseUrl ?? null));
-    if (!src) return;
-    const key = `${ep ?? ""}::${src}::${this.getAttribute("load") ?? ""}`;
-    if (this.#hydrationKey === key) return;
-    this.#hydrationKey = key;
-    const reg = getRegisteredHonuaSource(src);
-    if (reg) {
-      this.#loadAbort?.abort();
-      this.#loadAbort = null;
-      return this.#hydrateInput(reg);
-    }
-    await Promise.resolve();
-    if (!this.isConnected || this.#hydrationKey !== key) {
-      if (this.#hydrationKey === key) this.#hydrationKey = null;
-      return;
-    }
-    const late = getRegisteredHonuaSource(src);
-    if (late) {
-      this.#loadAbort?.abort();
-      this.#loadAbort = null;
-      return this.#hydrateInput(late);
-    }
-    if (!/^(?:https?:\/\/|\.?\/)/i.test(src) && !ep) {
-      this.#loadAbort?.abort();
-      this.#loadAbort = null;
-      this.#sourceWait?.();
-      this.#sourceWait = onRegisteredHonuaSource(src, (input) => {
-        if (this.isConnected) void this.#hydrateInput(input);
-      });
-      return;
-    }
+  #cancelActiveLoad(): void {
+    this.#loadAbort?.abort();
+    this.#loadAbort = null;
+  }
+
+  async #startRemoteLoad(ep: string | null, src: string): Promise<void> {
     this.#loadAbort?.abort();
     const abort = new AbortController();
     this.#loadAbort = abort;
@@ -573,6 +550,39 @@ export class HonuaExplorationElement extends BaseHTMLElement {
           detail: err instanceof Error ? err.message : String(err),
         });
     }
+  }
+
+  async #hydrateAttributes(): Promise<void> {
+    const src = this.getAttribute("source");
+    const ep = this.getAttribute("endpoint") ?? (this.#ownsClient ? null : (this.#client?.baseUrl ?? null));
+    if (!src) return;
+    const key = `${ep ?? ""}::${src}::${this.getAttribute("load") ?? ""}`;
+    if (this.#hydrationKey === key) return;
+    this.#hydrationKey = key;
+    const reg = getRegisteredHonuaSource(src);
+    if (reg) {
+      this.#cancelActiveLoad();
+      return this.#hydrateInput(reg);
+    }
+    await Promise.resolve();
+    if (!this.isConnected || this.#hydrationKey !== key) {
+      if (this.#hydrationKey === key) this.#hydrationKey = null;
+      return;
+    }
+    const late = getRegisteredHonuaSource(src);
+    if (late) {
+      this.#cancelActiveLoad();
+      return this.#hydrateInput(late);
+    }
+    if (!/^(?:https?:\/\/|\.?\/)/i.test(src) && !ep) {
+      this.#cancelActiveLoad();
+      this.#sourceWait?.();
+      this.#sourceWait = onRegisteredHonuaSource(src, (input) => {
+        if (this.isConnected) void this.#hydrateInput(input);
+      });
+      return;
+    }
+    await this.#startRemoteLoad(ep, src);
   }
 
   async #hydrateInput(input: RegisteredSourceInput): Promise<void> {
