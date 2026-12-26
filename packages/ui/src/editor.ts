@@ -48,6 +48,10 @@ export type {
   EditorSaveResult,
   EditorSourceLike,
 } from "./editor-submit.js";
+export type { EditResult, FeatureEdits } from "@honua/sdk";
+export type { EditItemResult, EditOptions, OfflineEditQueue, QueuedEditBatch } from "@honua/sdk/offline";
+export type { QueryFeature } from "@honua/sdk/query";
+export type { ExplorationContext, RasterBandStats, WidgetAggregationProvider } from "./context.js";
 const EditorBaseEl: typeof HTMLElement =
   typeof HTMLElement !== "undefined" ? HTMLElement : (class {} as unknown as typeof HTMLElement);
 type SentEdit = SentValues & { readonly draft: EditorDraft };

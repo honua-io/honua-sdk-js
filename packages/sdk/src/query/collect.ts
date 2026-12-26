@@ -23,6 +23,33 @@ function readNext<P extends Record<string, unknown>>(
   return page.nextPage();
 }
 
+/** Yield matching features one by one across pages while honoring `offset`, `limit`, and `AbortSignal`. */
+export async function* eachFeature<P extends Record<string, unknown>>(
+  source: HonuaSource<P>,
+  query: HonuaQuery = {},
+  options: { readonly signal?: AbortSignal } = {},
+): AsyncGenerator<QueryFeature<P>> {
+  requirePageBounds(query);
+  const { offset = 0, limit } = query;
+  assertNotAborted(options.signal);
+  if (limit === 0) return;
+  const track = trackPages(offset);
+  let yielded = 0;
+  let page = await source.query(query, options);
+  for (;;) {
+    assertNotAborted(options.signal);
+    track(page);
+    for (const feature of page.features) {
+      yield feature;
+      yielded += 1;
+      if (yielded === limit) return;
+    }
+    if (!page.truncated) return;
+    const wantedRows = (limit ?? Number.POSITIVE_INFINITY) - yielded;
+    page = await readNext(page, wantedRows, (at, rows) => source.query({ ...query, offset: at, limit: rows }, options));
+  }
+}
+
 /** Collect pages up to a total limit. The initial offset is applied once, even with opaque continuations. */
 export async function queryAll<P extends Record<string, unknown>>(
   source: HonuaSource<P>,

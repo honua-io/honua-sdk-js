@@ -41,10 +41,15 @@ for (const [path, file] of entries) {
   const moduleSymbol = checker.getSymbolAtLocation(sourceFile);
   const signatures = {};
   const exports = new Map();
-  indexed.set(path, { sourceFile, exports });
+  const typeOnly = new Set();
+  indexed.set(path, { sourceFile, exports, typeOnly });
   for (const item of checker.getExportsOfModule(moduleSymbol)) {
     checkName(item.name);
     if (path === "@honua/sdk" || path.startsWith("@honua/sdk/")) exportsByName.add(item.name);
+    const isTypeOnly = (item.getDeclarations() ?? []).some(
+      (d) => d.isTypeOnly || (d.parent && ts.isNamedExports(d.parent) && d.parent.parent?.isTypeOnly),
+    );
+    if (isTypeOnly) typeOnly.add(item.name);
     const symbol = item.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(item) : item;
     exports.set(item.name, symbol);
     const declarations = symbol.getDeclarations();

@@ -15,6 +15,20 @@ import {
 import { type Replay, createReplay } from "./replay.js";
 
 export type OfflineQueueOptions = OfflineDataOptions;
+export type { OfflineDataOptions } from "./owner.js";
+export type {
+  EditItemResult,
+  EditOptions,
+  EditResult,
+  FailureKind,
+  FeatureEdits,
+  FeatureUpdate,
+  HonuaClient,
+  HonuaFailureReceipt,
+  HonuaFieldFailure,
+  HonuaSource,
+  SourceProtocol,
+} from "../types.js";
 
 export interface EnqueueOptions {
   /** Key of an attempt that was already sent, so its replay is recognised as the same edit. */
