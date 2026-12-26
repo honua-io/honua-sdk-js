@@ -128,6 +128,62 @@ describe("honua-skills CLI", () => {
     expect(help.status).toBe(0);
     expect(help.stdout).toContain("install [targetDir]");
   });
+
+  it("supports list --json and rejects unexpected arguments or unknown flags", () => {
+    const jsonRes = runCli(["list", "--json"]);
+    expect(jsonRes.status).toBe(0);
+    expect(jsonRes.stderr).toBe("");
+    const parsed = JSON.parse(jsonRes.stdout) as Array<{ name: string; description: string }>;
+    expect(parsed.map((item) => item.name)).toEqual([...EXPECTED_SKILLS]);
+    expect(parsed.every((item) => item.description.length > 20)).toBe(true);
+
+    const listExtra = runCli(["list", "unexpected"]);
+    expect(listExtra.status).toBe(1);
+    expect(listExtra.stderr).toContain('Unexpected argument "unexpected" for list');
+
+    const printExtra = runCli(["print", "connect-data", "extra"]);
+    expect(printExtra.status).toBe(1);
+    expect(printExtra.stderr).toContain('Unexpected argument "extra" for print');
+
+    const installExtra = runCli(["install", "target", "extra"]);
+    expect(installExtra.status).toBe(1);
+    expect(installExtra.stderr).toContain('Unexpected argument "extra" for install');
+
+    const installFlag = runCli(["install", "--bad-flag"]);
+    expect(installFlag.status).toBe(1);
+    expect(installFlag.stderr).toContain('Unknown option "--bad-flag" for install');
+  });
+
+  it("prints help for subcommand --help without creating directories or reporting unknown skills", () => {
+    const dir = createTempDir();
+
+    const installHelp = runCli(["install", "--help"], dir);
+    expect(installHelp.status).toBe(0);
+    expect(installHelp.stdout).toContain("Usage: npx --package @honua/sdk honua-skills <command> [args]");
+    expect(existsSync(join(dir, "--help"))).toBe(false);
+
+    const printHelp = runCli(["print", "-h"], dir);
+    expect(printHelp.status).toBe(0);
+    expect(printHelp.stdout).toContain("print <name>");
+
+    const listHelp = runCli(["list", "--help"], dir);
+    expect(listHelp.status).toBe(0);
+    expect(listHelp.stdout).toContain("list [--json]");
+  });
+
+  it("fails cleanly when install target is an existing file", () => {
+    const dir = createTempDir();
+    const fileTarget = join(dir, "not-a-dir");
+    execFileSync(process.execPath, [
+      "-e",
+      `import('node:fs').then(fs => fs.writeFileSync(${JSON.stringify(fileTarget)}, 'x'))`,
+    ]);
+
+    const res = runCli(["install", fileTarget]);
+    expect(res.status).toBe(1);
+    expect(res.stderr).toContain(`Install target is not a directory: ${fileTarget}`);
+    expect(res.stderr).not.toContain("EEXIST");
+  });
 });
 
 describe("skills command text", () => {
