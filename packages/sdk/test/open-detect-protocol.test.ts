@@ -8,16 +8,16 @@ describe("detectProtocol error guidance", () => {
       HonuaValidationError,
     );
     expect(() => detectProtocol("http://localhost:8080/rest/services/Parcels/FeatureServer/")).toThrow(
-      '"http://localhost:8080/rest/services/Parcels/FeatureServer" needs /<id> (?f=json lists layers)',
+      'Unknown protocol for "http://localhost:8080/rest/services/Parcels/FeatureServer" (needs /<id>; ?f=json lists layers)',
     );
     expect(() => detectProtocol("http://localhost:8080/rest/services/Parcels/MapServer?f=json")).toThrow(
-      '"http://localhost:8080/rest/services/Parcels/MapServer" needs /<id> (?f=json lists layers)',
+      'Unknown protocol for "http://localhost:8080/rest/services/Parcels/MapServer" (needs /<id>; ?f=json lists layers)',
     );
   });
 
   it("preserves URL casing in generic unrecognized-source errors", () => {
     expect(() => detectProtocol("http://localhost:8080/CustomEndpoint/MyData")).toThrow(
-      'Unknown source "http://localhost:8080/CustomEndpoint/MyData"',
+      'Unknown protocol for "http://localhost:8080/CustomEndpoint/MyData"',
     );
   });
 });

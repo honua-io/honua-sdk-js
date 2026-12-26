@@ -128,7 +128,9 @@ describe("honua-skills CLI", () => {
     expect(help.status).toBe(0);
     expect(help.stdout).toContain("install [targetDir]");
   });
+});
 
+describe("honua-skills CLI flags and edge cases", () => {
   it("supports list --json and rejects unexpected arguments or unknown flags", () => {
     const jsonRes = runCli(["list", "--json"]);
     expect(jsonRes.status).toBe(0);
@@ -153,7 +155,9 @@ describe("honua-skills CLI", () => {
     expect(installFlag.status).toBe(1);
     expect(installFlag.stderr).toContain('Unknown option "--bad-flag" for install');
   });
+});
 
+describe("honua-skills CLI subcommand help and install errors", () => {
   it("prints help for subcommand --help without creating directories or reporting unknown skills", () => {
     const dir = createTempDir();
 

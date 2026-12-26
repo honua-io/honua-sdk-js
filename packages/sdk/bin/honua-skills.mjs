@@ -94,6 +94,73 @@ export function discoverSkills(skillsDir = resolveSkillsDir()) {
   return skills;
 }
 
+function handleListCommand(skills, rest, io) {
+  if (rest.length > 1 || (rest.length === 1 && rest[0] !== "--json")) {
+    io.stderr.write(
+      `Unexpected argument "${rest[0] === "--json" ? rest[1] : rest[0]}" for list.\nUsage: ${COMMAND} list [--json]\n`,
+    );
+    return 1;
+  }
+  if (rest[0] === "--json") {
+    const payload = skills.map(({ name, description }) => ({ name, description }));
+    io.stdout.write(`${JSON.stringify(payload, null, 2)}\n`);
+    return 0;
+  }
+  const pad = skills.reduce((max, s) => Math.max(max, s.name.length), 0);
+  for (const skill of skills) {
+    const desc = skill.description ? `  ${skill.description}` : "";
+    io.stdout.write(`${skill.name.padEnd(pad)}${desc}\n`);
+  }
+  return 0;
+}
+
+function handlePrintCommand(skills, rest, io) {
+  const name = rest[0];
+  if (!name) {
+    io.stderr.write(`Missing skill name.\nUsage: ${COMMAND} print <name>\n`);
+    return 1;
+  }
+  if (rest.length > 1) {
+    io.stderr.write(`Unexpected argument "${rest[1]}" for print.\nUsage: ${COMMAND} print <name>\n`);
+    return 1;
+  }
+  const skill = skills.find((s) => s.name === name);
+  if (!skill) {
+    const available = skills.map((s) => s.name).join(", ");
+    io.stderr.write(`Unknown skill "${name}". Available skills: ${available}\n`);
+    return 1;
+  }
+  io.stdout.write(readFileSync(skill.filePath, "utf8"));
+  return 0;
+}
+
+function handleInstallCommand(skills, rest, io) {
+  if (rest.length > 1) {
+    io.stderr.write(`Unexpected argument "${rest[1]}" for install.\nUsage: ${COMMAND} install [targetDir]\n`);
+    return 1;
+  }
+  if (rest[0]?.startsWith("-")) {
+    io.stderr.write(`Unknown option "${rest[0]}" for install.\nUsage: ${COMMAND} install [targetDir]\n`);
+    return 1;
+  }
+  const targetDir = resolve(io.cwd, rest[0] || DEFAULT_INSTALL_DIR);
+  if (existsSync(targetDir) && !statSync(targetDir).isDirectory()) {
+    io.stderr.write(`Install target is not a directory: ${targetDir}\n`);
+    return 1;
+  }
+  mkdirSync(targetDir, { recursive: true });
+  for (const skill of skills) {
+    const destPath = join(targetDir, skill.relativeTarget);
+    mkdirSync(dirname(destPath), { recursive: true });
+    copyFileSync(skill.filePath, destPath);
+  }
+  io.stdout.write(`Installed ${skills.length} Honua SDK skills into ${targetDir}\n`);
+  for (const skill of skills) {
+    io.stdout.write(`  - ${skill.name} (${skill.relativeTarget})\n`);
+  }
+  return 0;
+}
+
 export function runSkillsCli(args, options = {}) {
   const stdout = options.stdout ?? process.stdout;
   const stderr = options.stderr ?? process.stderr;
@@ -104,83 +171,16 @@ export function runSkillsCli(args, options = {}) {
     stdout.write(`${USAGE}\n`);
     return 0;
   }
-
-  if (command === "list" || command === "print" || command === "install") {
-    if (rest.includes("--help") || rest.includes("-h")) {
-      stdout.write(`${USAGE}\n`);
-      return 0;
-    }
-  }
-
-  const skillsDir = resolveSkillsDir(options.skillsDir);
-  const skills = discoverSkills(skillsDir);
-
-  if (command === "list") {
-    if (rest.length > 1 || (rest.length === 1 && rest[0] !== "--json")) {
-      stderr.write(
-        `Unexpected argument "${rest[0] === "--json" ? rest[1] : rest[0]}" for list.\nUsage: ${COMMAND} list [--json]\n`,
-      );
-      return 1;
-    }
-    if (rest[0] === "--json") {
-      const payload = skills.map(({ name, description }) => ({ name, description }));
-      stdout.write(`${JSON.stringify(payload, null, 2)}\n`);
-      return 0;
-    }
-    const pad = skills.reduce((max, s) => Math.max(max, s.name.length), 0);
-    for (const skill of skills) {
-      const desc = skill.description ? `  ${skill.description}` : "";
-      stdout.write(`${skill.name.padEnd(pad)}${desc}\n`);
-    }
+  if ((command === "list" || command === "print" || command === "install") && rest.some(isHelpFlag)) {
+    stdout.write(`${USAGE}\n`);
     return 0;
   }
 
-  if (command === "print") {
-    const name = rest[0];
-    if (!name) {
-      stderr.write(`Missing skill name.\nUsage: ${COMMAND} print <name>\n`);
-      return 1;
-    }
-    if (rest.length > 1) {
-      stderr.write(`Unexpected argument "${rest[1]}" for print.\nUsage: ${COMMAND} print <name>\n`);
-      return 1;
-    }
-    const skill = skills.find((s) => s.name === name);
-    if (!skill) {
-      const available = skills.map((s) => s.name).join(", ");
-      stderr.write(`Unknown skill "${name}". Available skills: ${available}\n`);
-      return 1;
-    }
-    stdout.write(readFileSync(skill.filePath, "utf8"));
-    return 0;
-  }
-
-  if (command === "install") {
-    if (rest.length > 1) {
-      stderr.write(`Unexpected argument "${rest[1]}" for install.\nUsage: ${COMMAND} install [targetDir]\n`);
-      return 1;
-    }
-    if (rest[0]?.startsWith("-")) {
-      stderr.write(`Unknown option "${rest[0]}" for install.\nUsage: ${COMMAND} install [targetDir]\n`);
-      return 1;
-    }
-    const targetDir = resolve(cwd, rest[0] || DEFAULT_INSTALL_DIR);
-    if (existsSync(targetDir) && !statSync(targetDir).isDirectory()) {
-      stderr.write(`Install target is not a directory: ${targetDir}\n`);
-      return 1;
-    }
-    mkdirSync(targetDir, { recursive: true });
-    for (const skill of skills) {
-      const destPath = join(targetDir, skill.relativeTarget);
-      mkdirSync(dirname(destPath), { recursive: true });
-      copyFileSync(skill.filePath, destPath);
-    }
-    stdout.write(`Installed ${skills.length} Honua SDK skills into ${targetDir}\n`);
-    for (const skill of skills) {
-      stdout.write(`  - ${skill.name} (${skill.relativeTarget})\n`);
-    }
-    return 0;
-  }
+  const io = { cwd, stdout, stderr };
+  const skills = discoverSkills(resolveSkillsDir(options.skillsDir));
+  if (command === "list") return handleListCommand(skills, rest, io);
+  if (command === "print") return handlePrintCommand(skills, rest, io);
+  if (command === "install") return handleInstallCommand(skills, rest, io);
 
   stderr.write(`Unknown command "${command}".\n\n${USAGE}\n`);
   return 1;

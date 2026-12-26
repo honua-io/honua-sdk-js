@@ -14,7 +14,8 @@ export function detectProtocol(url: string, override?: SourceProtocol): Exclude<
     if (PROTOCOLS.has(override)) return override;
     throw new HonuaValidationError(`Unknown protocol "${override}"`);
   }
-  const raw = url.split(/[?#]/)[0].replace(/\/+$/, "");
+  let raw = url.split(/[?#]/)[0];
+  while (raw.endsWith("/")) raw = raw.slice(0, -1);
   const clean = raw.toLowerCase();
   if (/\.(?:geo)?parquet$/.test(clean)) return "geoparquet";
   if (clean.endsWith(".fgb")) return "flatgeobuf";
@@ -27,7 +28,9 @@ export function detectProtocol(url: string, override?: SourceProtocol): Exclude<
   if (/\/collections\//.test(clean)) return "ogc";
   if (/\/(?:feature|map)server\/\d+/.test(clean)) return "geoservices";
   throw new HonuaValidationError(
-    /\/(?:feature|map)server$/.test(clean) ? `"${raw}" needs /<id> (?f=json lists layers)` : `Unknown source "${raw}"`,
+    /\/(?:feature|map)server$/.test(clean)
+      ? `Unknown protocol for "${raw}" (needs /<id>; ?f=json lists layers)`
+      : `Unknown protocol for "${raw}"`,
   );
 }
 
