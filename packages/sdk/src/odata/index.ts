@@ -3,21 +3,25 @@
  * @packageDocumentation
  */
 
-import type { FeatureCollection, Geometry } from "geojson";
+import type { BBox, FeatureCollection, Geometry } from "geojson";
+import { bboxToGeometry } from "../bbox-geometry.js";
 import { CRS84, declaredCrs } from "../crs.js";
 import { HonuaValidationError } from "../errors.js";
 import { clientTransport, trimTrailingSlashes } from "../http.js";
 import { moreRowsRemain } from "../page-signals.js";
 import { readReply } from "../server-reply.js";
 import type { FilterExpr, HonuaClient } from "../types.js";
+import { toWkt } from "../wkt.js";
 
 import { parseFeatureJson } from "../feature-json.js";
-import { compileODataFilter, rowToFeature } from "./codec.js";
+import { compileODataFilter, requireProperty, rowToFeature } from "./codec.js";
 export { compileODataFilter } from "./codec.js";
 
 export interface ODataQueryOptions {
   readonly basePath?: string;
   readonly filter?: string | FilterExpr;
+  readonly bbox?: BBox;
+  readonly intersects?: Geometry;
   readonly select?: readonly string[];
   readonly orderBy?: string;
   readonly top?: number;
@@ -39,13 +43,24 @@ export interface ODataQueryResult<P extends Record<string, unknown> = Record<str
   readonly raw: Record<string, unknown>;
 }
 
+function odataSpatialFilters(options: ODataQueryOptions): string[] {
+  const shapes = [options.intersects, options.bbox && bboxToGeometry(options.bbox)].filter((s): s is Geometry => !!s);
+  if (!shapes.length) return [];
+  const field = requireProperty(options.geometryField ?? "Geometry");
+  return shapes.map((shape) => `geo.intersects(${field},geography'SRID=4326;${toWkt(shape)}')`);
+}
+
 function buildODataPath(collectionName: string, options: ODataQueryOptions): string {
   const cleanName = collectionName.trim();
   if (!cleanName) throw new HonuaValidationError("collectionName must be a non-empty string");
   const params = new URLSearchParams();
-  if (options.filter) {
-    params.set("$filter", typeof options.filter === "string" ? options.filter : compileODataFilter(options.filter));
-  }
+  const attrFilter = options.filter
+    ? typeof options.filter === "string"
+      ? options.filter
+      : compileODataFilter(options.filter)
+    : undefined;
+  const combined = [attrFilter, ...odataSpatialFilters(options)].filter(Boolean).join(" and ");
+  if (combined) params.set("$filter", combined);
   if (options.select?.length) params.set("$select", options.select.join(","));
   if (options.orderBy) params.set("$orderby", options.orderBy);
   if (options.top !== undefined) params.set("$top", String(options.top));

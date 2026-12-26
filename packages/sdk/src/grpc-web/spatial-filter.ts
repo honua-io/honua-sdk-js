@@ -6,10 +6,13 @@ import { bboxToGeometry } from "../bbox-geometry.js";
 import { HonuaCapabilityNotSupportedError } from "../errors.js";
 import type { HonuaQuery } from "../types.js";
 
-const point = ([x, y]: Position) => ({ x, y });
+const point = ([x, y, z]: Position) => (z === undefined ? { x, y } : { x, y, z });
 const path = (positions: readonly Position[]) => ({ coords: positions.map(point) });
 
-function wireShape(geometry: Geometry, id: string): NonNullable<MessageInitShape<typeof GeometrySchema>["shape"]> {
+export function wireShape(
+  geometry: Geometry,
+  id: string,
+): NonNullable<MessageInitShape<typeof GeometrySchema>["shape"]> {
   switch (geometry.type) {
     case "Point":
       return { case: "point", value: point(geometry.coordinates) };
