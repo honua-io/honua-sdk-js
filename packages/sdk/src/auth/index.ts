@@ -9,6 +9,7 @@ import { clientTransport } from "../http.js";
 import type { HonuaClient } from "../types.js";
 
 const DEFAULT_CLOCK_SKEW_MS = 60_000;
+const MS_PER_SECOND = 1000;
 const VERIFIER_BYTES = 32;
 const STATE_BYTES = 16;
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
@@ -154,7 +155,9 @@ function parseCredential(payload: RawTokenResponse): StoredCredential {
     accessToken: payload.access_token,
     tokenType: typeof payload.token_type === "string" ? payload.token_type : "Bearer",
     ...(typeof payload.refresh_token === "string" ? { refreshToken: payload.refresh_token } : {}),
-    ...(expiresIn !== undefined && Number.isFinite(expiresIn) ? { expiresAt: Date.now() + expiresIn * 1000 } : {}),
+    ...(expiresIn !== undefined && Number.isFinite(expiresIn)
+      ? { expiresAt: Date.now() + expiresIn * MS_PER_SECOND }
+      : {}),
     ...(typeof payload.scope === "string" ? { scope: payload.scope } : {}),
     ...(typeof payload.id_token === "string" ? { idToken: payload.id_token } : {}),
   };
