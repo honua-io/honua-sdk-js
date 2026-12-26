@@ -37,6 +37,15 @@ export {
 } from "./discovery.js";
 export { type CollectedFeatures, eachFeature, queryAll } from "./collect.js";
 export { requireDrawable } from "./drawable.js";
+export {
+  circleWithinDistance,
+  dateAfter,
+  dateBefore,
+  dateDuring,
+  intersectsBBoxQuery,
+  withinDistanceQuery,
+} from "./filter-helpers.js";
+export { type RowFieldSchema, type RowTypeOptions, generateRowTypes } from "./row-types.js";
 export { type SampleOptions, sampleFields } from "./sample-fields.js";
 export {
   type LoadOptions,
