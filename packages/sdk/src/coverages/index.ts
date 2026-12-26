@@ -53,11 +53,15 @@ function assertObjectReply(value: unknown, url: string, label: string): Record<s
   });
 }
 
+interface SubsetReplyMeta {
+  readonly contentType: string;
+  readonly body: unknown;
+  readonly url: string;
+}
+
 function validateSubsetReply(
   format: CoverageSubsetOptions["format"],
-  contentType: string,
-  body: unknown,
-  url: string,
+  { contentType, body, url }: SubsetReplyMeta,
 ): Record<string, unknown> | undefined {
   const normalizedType = contentType.toLowerCase();
   if (format === "geotiff" || format === "png") {
@@ -131,7 +135,7 @@ export async function fetchCoverageSubset(
       const contentType = response.headers.get("content-type") ?? "";
       const url = response.url || path;
       const { data, body } = await readData(response, request);
-      const parsed = validateSubsetReply(options.format, contentType, body, url);
+      const parsed = validateSubsetReply(options.format, { contentType, body, url });
       const json = parsed ? { json: parsed } : {};
       return { url, contentType, data, ...json };
     },
