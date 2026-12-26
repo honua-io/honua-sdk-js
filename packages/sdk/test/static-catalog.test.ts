@@ -81,3 +81,38 @@ it("stops reading a catalog without end", async () => {
   expect(await openEndless()).toEqual({ count: 1_000, truncated: true });
   expect(await openEndless({ maxDocuments: 7 })).toEqual({ count: 7, truncated: true });
 });
+
+function pagedCatalogFetch(pages: Readonly<Record<string, object>>): typeof fetch {
+  return async (input) => {
+    const doc = pages[String(input)];
+    return doc ? Response.json(doc) : new Response("", { status: 404 });
+  };
+}
+
+it("follows rel=next pagination links across pages at the same depth without looping", async () => {
+  const base = "https://data.example.org/paged";
+  const pages: Record<string, object> = {
+    [`${base}/page-1.json`]: {
+      type: "Catalog",
+      id: "paged",
+      links: [
+        { rel: "item", href: "./item-1.json" },
+        { rel: "next", href: "./page-2.json" },
+      ],
+    },
+    [`${base}/page-2.json`]: {
+      type: "Catalog",
+      id: "paged",
+      links: [
+        { rel: "item", href: "./item-2.json" },
+        { rel: "next", href: "./page-1.json" },
+      ],
+    },
+    [`${base}/item-1.json`]: { type: "Feature", id: "item-1", links: [] },
+    [`${base}/item-2.json`]: { type: "Feature", id: "item-2", links: [] },
+  };
+  const client = createHonua({ fetch: pagedCatalogFetch(pages) });
+  const catalog = await openStaticCatalog(client, `${base}/page-1.json`, { includeDocs: false, maxDepth: 1 });
+  expect(catalog.items.map((item) => item.id)).toEqual(["item-1", "item-2"]);
+  expect(catalog.truncated).toBe(false);
+});

@@ -9,25 +9,7 @@ import { createContext, createElement, useCallback, useContext, useMemo, useSync
 import type { DetailedHTMLProps, HTMLAttributes, ReactNode } from "react";
 import type { ExplorationContext } from "../context.js";
 import type { HonuaEditorElement } from "../editor.js";
-import type { HonuaBasemapSwitcherElement } from "../elements/basemap-switcher.js";
-import type { HonuaChartElement } from "../elements/chart.js";
-import type {
-  HonuaAlertBannerElement,
-  HonuaExportElement,
-  HonuaFilterBuilderElement,
-  HonuaLayerListElement,
-  HonuaLegendElement,
-  HonuaScaleBarElement,
-  HonuaSearchElement,
-} from "../elements/controls.js";
-import type { HonuaExplorationElement } from "../elements/exploration.js";
-import type { HonuaIndicatorElement } from "../elements/indicator.js";
-import type { HonuaFeatureInspectionElement } from "../elements/inspection.js";
-import type { HonuaMapElement } from "../elements/map.js";
-import type { HonuaStoryElement, HonuaStoryStepElement } from "../elements/story.js";
-import type { HonuaSwipeElement } from "../elements/swipe.js";
-import type { HonuaFeatureTableElement } from "../elements/table.js";
-import type { HonuaTimeSliderElement } from "../elements/time-slider.js";
+import type { HonuaElementAttributeName, HonuaElementTag, HonuaElementTagNameMap } from "../elements/register.js";
 import type {
   ExplorationSnapshot,
   FilterClause,
@@ -232,9 +214,16 @@ interface HonuaCouplingProps {
   menu?: BoolAttr;
 }
 
+type DerivedElementAttrs<K extends HonuaElementTag> = Partial<Record<HonuaElementAttributeName<K>, string>>;
+
+type HonuaElementProps<K extends HonuaElementTag, Refined = object> = HonuaElementBaseProps<
+  HonuaElementTagNameMap[K],
+  Omit<DerivedElementAttrs<K>, keyof Refined> & Refined
+>;
+
 export interface HonuaIntrinsicElements {
-  "honua-exploration": HonuaElementBaseProps<
-    HonuaExplorationElement,
+  "honua-exploration": HonuaElementProps<
+    "honua-exploration",
     {
       endpoint?: string;
       source?: string | RegisteredSourceInput | null;
@@ -251,8 +240,8 @@ export interface HonuaIntrinsicElements {
       "widget-controls"?: BoolAttr | string;
     }
   >;
-  "honua-map": HonuaElementBaseProps<
-    HonuaMapElement,
+  "honua-map": HonuaElementProps<
+    "honua-map",
     HonuaCouplingProps & {
       center?: string;
       zoom?: NumAttr;
@@ -283,8 +272,8 @@ export interface HonuaIntrinsicElements {
       visualization?: VisualizationPreset | null;
     }
   >;
-  "honua-indicator": HonuaElementBaseProps<
-    HonuaIndicatorElement,
+  "honua-indicator": HonuaElementProps<
+    "honua-indicator",
     HonuaCouplingProps & {
       stat?: MetricStat | string;
       field?: string;
@@ -300,8 +289,8 @@ export interface HonuaIntrinsicElements {
       "source-mode"?: "vector" | "raster" | string;
     }
   >;
-  "honua-chart": HonuaElementBaseProps<
-    HonuaChartElement,
+  "honua-chart": HonuaElementProps<
+    "honua-chart",
     HonuaCouplingProps & {
       type?: "bar" | "histogram" | "scatter" | "range" | "timeseries" | string;
       bins?: NumAttr;
@@ -320,8 +309,8 @@ export interface HonuaIntrinsicElements {
       "on-select"?: string;
     }
   >;
-  "honua-feature-table": HonuaElementBaseProps<
-    HonuaFeatureTableElement,
+  "honua-feature-table": HonuaElementProps<
+    "honua-feature-table",
     HonuaCouplingProps & {
       fields?: string;
       sortable?: BoolAttr;
@@ -336,23 +325,23 @@ export interface HonuaIntrinsicElements {
       label?: string;
     }
   >;
-  "honua-feature-inspection": HonuaElementBaseProps<
-    HonuaFeatureInspectionElement,
+  "honua-feature-inspection": HonuaElementProps<
+    "honua-feature-inspection",
     HonuaCouplingProps & {
       title?: string;
       fields?: string;
       "empty-label"?: string;
     }
   >;
-  "honua-filter-builder": HonuaElementBaseProps<
-    HonuaFilterBuilderElement,
+  "honua-filter-builder": HonuaElementProps<
+    "honua-filter-builder",
     HonuaCouplingProps & {
       fields?: string;
       label?: string;
     }
   >;
-  "honua-layer-list": HonuaElementBaseProps<
-    HonuaLayerListElement,
+  "honua-layer-list": HonuaElementProps<
+    "honua-layer-list",
     HonuaCouplingProps & {
       label?: string;
       "allow-reorder"?: BoolAttr;
@@ -360,8 +349,8 @@ export interface HonuaIntrinsicElements {
       searchable?: BoolAttr;
     }
   >;
-  "honua-legend": HonuaElementBaseProps<
-    HonuaLegendElement,
+  "honua-legend": HonuaElementProps<
+    "honua-legend",
     HonuaCouplingProps & {
       title?: string;
       field?: string;
@@ -370,15 +359,15 @@ export interface HonuaIntrinsicElements {
       "follow-extent"?: BoolAttr;
     }
   >;
-  "honua-search": HonuaElementBaseProps<
-    HonuaSearchElement,
+  "honua-search": HonuaElementProps<
+    "honua-search",
     HonuaCouplingProps & {
       fields?: string;
       placeholder?: string;
     }
   >;
-  "honua-export": HonuaElementBaseProps<
-    HonuaExportElement,
+  "honua-export": HonuaElementProps<
+    "honua-export",
     HonuaCouplingProps & {
       format?: "csv" | "geojson" | "png" | "style" | string;
       formats?: string;
@@ -389,8 +378,8 @@ export interface HonuaIntrinsicElements {
       "follow-extent"?: BoolAttr;
     }
   >;
-  "honua-alert-banner": HonuaElementBaseProps<
-    HonuaAlertBannerElement,
+  "honua-alert-banner": HonuaElementProps<
+    "honua-alert-banner",
     HonuaCouplingProps & {
       "max-items"?: NumAttr;
       "show-nominal"?: BoolAttr;
@@ -398,8 +387,8 @@ export interface HonuaIntrinsicElements {
       "allow-acknowledge"?: BoolAttr;
     }
   >;
-  "honua-time-slider": HonuaElementBaseProps<
-    HonuaTimeSliderElement,
+  "honua-time-slider": HonuaElementProps<
+    "honua-time-slider",
     HonuaCouplingProps & {
       field?: string;
       step?: NumAttr;
@@ -412,8 +401,8 @@ export interface HonuaIntrinsicElements {
       label?: string;
     }
   >;
-  "honua-swipe": HonuaElementBaseProps<
-    HonuaSwipeElement,
+  "honua-swipe": HonuaElementProps<
+    "honua-swipe",
     HonuaCouplingProps & {
       before?: string;
       after?: string;
@@ -426,8 +415,8 @@ export interface HonuaIntrinsicElements {
       label?: string;
     }
   >;
-  "honua-basemap-switcher": HonuaElementBaseProps<
-    HonuaBasemapSwitcherElement,
+  "honua-basemap-switcher": HonuaElementProps<
+    "honua-basemap-switcher",
     HonuaCouplingProps & {
       presets?: string;
       value?: string;
@@ -437,16 +426,16 @@ export interface HonuaIntrinsicElements {
       variant?: string;
     }
   >;
-  "honua-story": HonuaElementBaseProps<
-    HonuaStoryElement,
+  "honua-story": HonuaElementProps<
+    "honua-story",
     HonuaCouplingProps & {
       active?: NumAttr;
       mode?: string;
       label?: string;
     }
   >;
-  "honua-story-step": HonuaElementBaseProps<
-    HonuaStoryStepElement,
+  "honua-story-step": HonuaElementProps<
+    "honua-story-step",
     {
       title?: string;
       subtitle?: string;
@@ -468,8 +457,8 @@ export interface HonuaIntrinsicElements {
       active?: BoolAttr;
     }
   >;
-  "honua-scale-bar": HonuaElementBaseProps<
-    HonuaScaleBarElement,
+  "honua-scale-bar": HonuaElementProps<
+    "honua-scale-bar",
     {
       unit?: "metric" | "imperial" | "nautical" | string;
       position?: string;

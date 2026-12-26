@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { createAdminClient } from "../src/admin/index.js";
-import { HonuaTimeoutError } from "../src/errors.js";
+import { HonuaError, HonuaTimeoutError } from "../src/errors.js";
 import { createHonua } from "../src/index.js";
 
 function jsonResponse(payload: unknown): Response {
@@ -146,4 +146,25 @@ it("unwraps Honua server ApiResponse<AdminCapabilitiesResponse> for compatibilit
     metadataApiVersion: "v2",
     metadataSchemaVersion: "2.0.0",
   });
+});
+
+it("refuses unrecognized replies from listServices, health, and compatibility", async () => {
+  const nonObject = createAdminClient(
+    createHonua({
+      baseUrl: "http://localhost:5000",
+      retries: 0,
+      fetch: async () => jsonResponse(["not-an-object"]),
+    }),
+  );
+  await expect(nonObject.listServices()).rejects.toThrow(HonuaError);
+
+  const admin = createAdminClient(
+    createHonua({
+      baseUrl: "http://localhost:5000",
+      retries: 0,
+      fetch: async () => jsonResponse({ unexpected: true }),
+    }),
+  );
+  await expect(admin.health()).rejects.toThrow(/status string/);
+  await expect(admin.compatibility()).rejects.toThrow(/serverVersion/);
 });
