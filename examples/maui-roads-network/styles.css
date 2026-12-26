@@ -291,8 +291,28 @@ body honua-exploration[layout="canvas"] > [slot="bottom"].corridor-dock {
 }
 
 .dock-kpis .honua-scope-pill,
-.dock-kpis .honua-kpi-badge {
+.dock-kpis .honua-kpi-badge,
+.dock-kpis .honua-kpi-sub {
   display: none;
+}
+
+/* Dark-mode contrast for MapLibre attribution pill and basemap button */
+[data-honua-theme="dark"] .maplibregl-ctrl-attrib {
+  background: rgba(15, 23, 34, 0.84) !important;
+  color: #cbd5e1 !important;
+}
+
+[data-honua-theme="dark"] .maplibregl-ctrl-attrib a {
+  color: #93c5fd !important;
+}
+
+[data-honua-theme="dark"] .maplibregl-ctrl-attrib-button {
+  filter: invert(0.85) hue-rotate(180deg);
+}
+
+[data-honua-theme="dark"] .honua-basemap-btn {
+  border-color: rgba(148, 179, 210, 0.36);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
 }
 
 .corridor-grid {

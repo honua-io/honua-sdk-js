@@ -450,11 +450,24 @@ function renderScopeAndFeatured(exploration: HonuaExplorationElement): void {
   const snapshot = exploration.context.getSnapshot();
   const total = snapshot.allFeatures.length;
   const visible = [...exploration.context.getVisibleFeatures({ followExtent: true })];
+  const filteredTotal = snapshot.features.length;
+  const inViewCount = snapshot.extent ? snapshot.extentFeatures.length : filteredTotal;
 
   if (scopeEl) {
-    scopeEl.textContent = snapshot.loading
-      ? "Loading road segments…"
-      : `${visible.length.toLocaleString()} of ${total.toLocaleString()} in view`;
+    if (snapshot.loading) {
+      scopeEl.textContent = "Loading road segments…";
+    } else {
+      const totalMi = visible.reduce(
+        (sum, f) => sum + Number((f.properties as Partial<RoadProperties>)?.length_mi ?? 0),
+        0,
+      );
+      const avgMi = visible.length > 0 ? totalMi / visible.length : 0;
+      const countLabel =
+        inViewCount !== total
+          ? `${inViewCount.toLocaleString()} of ${total.toLocaleString()} in view`
+          : `${total.toLocaleString()} loaded`;
+      scopeEl.textContent = visible.length > 0 ? `${countLabel} · avg ${avgMi.toFixed(2)} mi` : countLabel;
+    }
   }
 
   visible.sort((a, b) => {
