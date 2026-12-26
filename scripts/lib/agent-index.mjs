@@ -47,8 +47,8 @@ function elementSummary(checker, symbol, tag) {
   return required(comment?.replace(/^`<[^>]+>`\s*—\s*/, ""), `<${tag}>`);
 }
 
-function moduleLine([path, { sourceFile, exports }]) {
-  const values = [...exports].filter(([, symbol]) => isValue(symbol)).map(([name]) => name);
+function moduleLine([path, { sourceFile, exports, typeOnly }]) {
+  const values = [...exports].filter(([name, symbol]) => !typeOnly?.has(name) && isValue(symbol)).map(([name]) => name);
   return `- \`import { ${values.sort().join(", ")} } from "${path}"\`: ${moduleSummary(sourceFile, path)}`;
 }
 
