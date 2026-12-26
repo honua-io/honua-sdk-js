@@ -7,23 +7,24 @@ Agent enablement is provided via compile-gated `skills/` and the `honua-skills` 
 ## Commands
 ```bash
 nvm use && npm ci                   # Node from .nvmrc; always npm ci
-npm run typecheck                   # tsc --noEmit
-npm run check                       # Biome lint+format, the CI style gate (fix: npm run check:fix)
-npm run build                       # clean dist/ + tsc; noEmitOnError
-npm test                            # vitest unit; one file: npx vitest run test/<name>.test.ts
-npm run test:planted-bugs           # after changing a line named in test/planted-bugs.json; a fixed bug gets a row there
+npm run build                       # build @honua/sdk and @honua/ui
+npm run typecheck                   # tsc -b --noEmit
+npm run check                       # Biome lint+format across packages/ and scripts/ (fix: npm run check:fix)
+npm test                            # vitest unit suite
+npm run test:browser                # builds first; Playwright Chromium smoke suite
+npm run test:formats                # builds first; real GeoParquet/FlatGeobuf/PMTiles/COG checks
+npm run test:planted-bugs           # builds first; planted-bug verification suite
 npm run test:live                   # needs a running server, see docs/sdk-validation.md
-npm run test:playwright             # builds first; browser smoke
-npm run verify:split-packages       # after changing exports or package layout
-npm run verify:bundle-budgets       # after growing a shipped entrypoint
-npm run docs:commands:check         # after editing a fenced npx command in docs
+npm run verify:bundles              # enforce gzip budgets in scripts/measure-bundles.mjs
+npm run verify:cycles               # check for module import cycles
+npm run verify:hygiene              # check docs, skills, wire terms, and budgets
+node scripts/check-api.mjs          # verify public exports, retired terms, and coverage snapshot
 npx --package @honua/sdk honua-skills list  # list bundled compile-gated skills
-npm run demo:<name>                 # demo dev server; also :build, :preview, :typecheck, often :mock
+npm run verify                      # run build, typecheck, check, test, check-api, cycles, hygiene, bundles
 ```
 CI (`.github/workflows/ci.yml`) runs many more gates; run the one named in a failure, not the
-whole workflow. Release-lineage, drift and network gates (`test:conformance`, playgrounds,
-`sdk-coverage:check`, `samples:contract:lookahead`): read CONTRIBUTING.md
-"Release-lineage, drift and network gates" before touching playgrounds, capability keys or sample fixtures.
+whole workflow. For live-server, browser, format, and conformance validation, read
+`docs/sdk-validation.md`.
 
 ## Code rules
 - ESM + `NodeNext` + `verbatimModuleSyntax`: explicit file extensions; `import type` for
@@ -32,28 +33,25 @@ whole workflow. Release-lineage, drift and network gates (`test:conformance`, pl
   prefix a deliberately unused binding with `_`; use `// biome-ignore lint/correctness/...: <reason>`
   only when the declaration is load-bearing (a published generic arity). Do not enable tsc
   `noUnusedParameters`.
-- Biome covers `src/**/*.ts` and `test/**/*.ts`, not `.tsx`; `test/fixtures` is outside tsc and Biome.
-- Never hand-edit generated trees: `src/gen` (`npm run proto:generate`, needs `../../proto` and
-  `buf`), `playgrounds/` (change `examples/<id>` and run `npm run samples:playgrounds:generate`).
+- `npm run check` runs `biome check packages scripts`.
 - release-please owns versions and `CHANGELOG.md`; never edit them by hand.
 - Vocabulary: exported names, docs and error messages use the Honua vocabulary (honua-server
-  `docs/concepts/domain/README.md`, shared policy `scripts/ci/retired-terms.v1.json`).
-  `test/vocabulary-public-names.test.ts` fails on a new export carrying a retired term; its
-  exceptions file (`test/fixtures/vocabulary/`) only shrinks. Rename outright, as a breaking change
-  (`!` commit): no deprecated aliases, re-exports or shims for the old name. Add the old -> new pair to
-  the fixture's `renamed` list and to `docs/vocabulary-renames.md`. Leave server wire fields, error codes and format ids unchanged.
+  `docs/concepts/domain/README.md`, shared policy `config/retired-terms.v1.json`).
+  `node scripts/check-api.mjs` fails on a public export carrying a retired term. Rename outright,
+  as a breaking change (`!` commit): no deprecated aliases, re-exports or shims for the old name.
+  Leave server wire fields, error codes and format ids unchanged.
 - Modernizing legacy imperative map apps: follow `skills/migrate-a-map-app/SKILL.md` (requirements-first native Honua v1 architecture).
 
 ## Before you change...
-- **Contract or schema versions** (for example `connect-parity`, `schemaVersion` in
-  `src/diagnostics/schema.ts`): update `release/component-versions.json` in the same PR.
+- **Contract or schema versions** (for example `sdk-coverage` or `sdk-js-protocol-certification`):
+  update `release/component-versions.json` in the same PR.
 - **Required server capabilities**: update `release/sdk-capability-baseline.json` in the same PR.
   Both files: CONTRIBUTING.md "Release metadata files".
-- **Derived artifacts** (sample evidence, `samples/dist`, `llms*.txt`, `docs/bundle-sizes.md`, ...):
-  do not regenerate them in a PR; trunk does. CONTRIBUTING.md "What a feature PR should contain".
-- **A size ceiling**: change every file that holds it (CONTRIBUTING.md "Keeping a PR mergeable").
-- **Package layout or entrypoints**: docs/split-packages.md, `scripts/prepare-split-packages.mjs`. MapLibre peer:
-  docs/maplibre-runtime.md. Scaffold: packages/create-honua-app/README.md.
+- **A size ceiling**: update `scripts/measure-bundles.mjs` (and `docs/bundle-sizes.md` / `README.md`
+  to match).
+- **Package layout or entrypoints**: update `packages/*/package.json`, run `npm run verify`, and
+  update `config/public-api.v1.json` via `node scripts/check-api.mjs --write` when intentionally
+  changing public exports. Scaffold: `packages/create-honua-app/README.md`.
 
 ## Issues and PRs
 - The required `PR Issue Disposition` check (`scripts/check-pr-issue-disposition.mjs`) fails a PR
@@ -61,10 +59,7 @@ whole workflow. Release-lineage, drift and network gates (`test:conformance`, pl
   `Refs` explanations need a progress marker (`slice`, `remains`, `follow-up`, `blocked`, ...).
   Grammar and a local parse command: CONTRIBUTING.md "PR issue disposition footer".
 - Resolve every review thread; reject a false positive with evidence, not a no-op change.
-- Unit coverage reruns reuse shard artifacts; inspect the original shard failure. A rerun of the
-  coverage merger cannot disprove a shard timing flake. Keep latency ceilings in `bench:lab`.
 - A `Missing script` failure means your branch predates a new gate: merge `origin/trunk` first.
-- On a `docs/bundle-sizes.md` conflict, take trunk's copy and regenerate; never hand-merge it.
 - File SDK, skills, examples and migration-tool work here; backlog items use the Specifica
   templates in `honua-io/agent-delivery-spec`. Labels and format: CONTRIBUTING.md "Filing issues".
 
