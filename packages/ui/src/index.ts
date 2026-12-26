@@ -82,6 +82,7 @@ export type {
   MetricResult,
   MetricStat,
   MutationOptions,
+  ReadingStatus,
   RegisteredSourceInput,
   StoryState,
   SwipeState,
@@ -89,6 +90,28 @@ export type {
   ViewportState,
   VisibleFeaturesOptions,
 } from "./types.js";
+export type {
+  FilterExpr,
+  HonuaClient,
+  HonuaSource,
+  SourceCapabilities,
+  SourceField,
+  VisualizationPreset,
+} from "@honua/sdk";
+export type {
+  AutoBreaksOptions,
+  CompiledInteractions,
+  GroupSummary,
+  PresetAttributeOptions,
+  StoredValue,
+} from "@honua/sdk/cartography";
+export type { SafeOverlayOptions, SafePaddingOptions } from "@honua/sdk/geometry";
+export type { LoadMode, QueryFeature } from "@honua/sdk/query";
+export type { ContextCallback } from "./context-protocol.js";
+export type { CouplingSlice } from "./elements/base.js";
+export type { CustomLayerFn } from "./elements/map.js";
+export type { HonuaElementDescriptor } from "./elements/register.js";
+export type { PartHandler } from "./paint.js";
 
 export const HONUA_UI_VERSION = "1.0.0-alpha.0"; // x-release-please-version
 

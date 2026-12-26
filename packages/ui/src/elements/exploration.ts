@@ -73,15 +73,21 @@ export class HonuaExplorationElement extends BaseHTMLElement {
     return this.#context;
   }
 
+  #releaseClient(): void {
+    if (this.#ownsClient && this.#client) void this.#client.dispose();
+    this.#client = null;
+    this.#ownsClient = false;
+    this.#clientEndpoint = null;
+  }
+
   get client(): HonuaClient | null {
     return this.#client;
   }
 
   set client(next: HonuaClient | null) {
     if (this.#client === next && !this.#ownsClient) return;
-    if (this.#ownsClient && this.#client) void this.#client.dispose();
+    this.#releaseClient();
     this.#client = next;
-    this.#ownsClient = false;
     this.#clientEndpoint = next?.baseUrl ?? null;
     this.#hydrationKey = null;
     if (this.isConnected && this.getAttribute("source")) void this.#hydrateAttributes();
@@ -143,12 +149,7 @@ export class HonuaExplorationElement extends BaseHTMLElement {
     this.#loadAbort = null;
     this.#hydrationKey = null;
     this.#context.dispose();
-    if (this.#client) {
-      if (this.#ownsClient) void this.#client.dispose();
-      this.#client = null;
-      this.#ownsClient = false;
-      this.#clientEndpoint = null;
-    }
+    this.#releaseClient();
   }
 
   attributeChangedCallback(name: string, oldValue: string | null, newValue: string | null): void {
@@ -537,7 +538,7 @@ export class HonuaExplorationElement extends BaseHTMLElement {
     this.#loadAbort = abort;
     const normalizedEndpoint = ep ?? null;
     if (!this.#client || (this.#ownsClient && this.#clientEndpoint !== normalizedEndpoint)) {
-      if (this.#ownsClient && this.#client) void this.#client.dispose();
+      this.#releaseClient();
       this.#client = createHonua({ baseUrl: ep ?? undefined });
       this.#ownsClient = true;
       this.#clientEndpoint = normalizedEndpoint;

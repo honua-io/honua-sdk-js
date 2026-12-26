@@ -3,6 +3,23 @@
   "version": "1.0.0-alpha.0",
   "description": "Unified Honua Web Components and React hooks powered by one ExplorationContext store.",
   "license": "Apache-2.0",
+  "author": "Honua",
+  "homepage": "https://github.com/honua-io/honua-sdk-js#readme",
+  "bugs": {
+    "url": "https://github.com/honua-io/honua-sdk-js/issues"
+  },
+  "keywords": [
+    "gis",
+    "geospatial",
+    "web-components",
+    "react",
+    "maplibre",
+    "dashboard",
+    "honua"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/honua-io/honua-sdk-js.git",
