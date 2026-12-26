@@ -1,7 +1,7 @@
 import { CRS84, requireRowsCrs } from "../crs.js";
 import { HonuaCapabilityNotSupportedError } from "../errors.js";
 import { computeFeaturesBBox } from "../filter.js";
-import { type HttpTransport, clientTransport } from "../http.js";
+import { type HttpTransport, clientTransport, sourceIdFromUrl } from "../http.js";
 import { applyQueryInMemory, matchesEveryRow } from "../memory-query.js";
 import { loadLibrary } from "../optional-peer.js";
 import { makeQueryResult } from "../protocols-result.js";
@@ -136,13 +136,7 @@ export function createFlatGeobufSource<P extends Record<string, unknown> = Recor
   transport: HttpTransport,
   options: FlatGeobufOptions,
 ): HonuaSource<P> {
-  const id =
-    options.id ??
-    (url
-      .split("/")
-      .pop()
-      ?.replace(/\.fgb$/i, "") ||
-      "flatgeobuf");
+  const id = options.id ?? sourceIdFromUrl(url, /\.fgb$/i, "flatgeobuf");
   const source: FlatGeobufSource = { id, url, options, transport };
   const identity = { id, protocol: "flatgeobuf", url } as const;
   let inspected: SourceMetadata | undefined;

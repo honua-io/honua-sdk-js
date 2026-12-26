@@ -11,8 +11,8 @@ const DESCRIPTIVE_PARAMETER =
   /^(?:\$?(?:count|filter|format|orderby|select|skip|top)|bbox|crs|datetime|f|filter-lang|geometry(?:type)?|insr|layers|limit|objectids|offset|orderbyfields|outfields|outsr|outstatistics|properties|request|result(?:offset|recordcount|type)|return(?:countonly|extentonly|geometry|idsonly|z)|service|sortby|spatialrel|typenames?|version|where)$/i;
 
 const CREDENTIAL_PATTERNS: readonly [RegExp, string][] = [
-  [/\b(?:Bearer|Basic|Digest)\s+[A-Za-z0-9._~+/=-]{8,}/gi, "[REDACTED_AUTH]"],
-  [/\b[a-z][a-z0-9+.-]{1,31}:\/\/[^\s/@:]{1,128}:[^\s/@]{1,128}@/gi, "[REDACTED_URL_CREDENTIALS]@"],
+  [/\b(?:Bearer|Basic|Digest)\s+[A-Za-z0-9._~+/=%-]{8,}/gi, "[REDACTED_AUTH]"],
+  [/\b[a-z][a-z0-9+.-]{1,31}:\/\/(?:[^\s/@:]{1,128}:[^\s/@]{0,128}|:[^\s/@]{1,128})@/gi, "[REDACTED_URL_CREDENTIALS]@"],
   [/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,}/g, "[REDACTED_JWT]"],
 ];
 const QUERY_PARAMETER = /([?&;#])([^=?&;#\s"'<>]{1,200})=([^&;#\s"'<>]*)/g;

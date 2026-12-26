@@ -1,7 +1,7 @@
 import type { BBox } from "geojson";
 import { crsName, requireRowsCrs } from "./crs.js";
 import { HonuaCapabilityNotSupportedError, HonuaValidationError, assertNotAborted } from "./errors.js";
-import { type HttpTransport, type SourceAccess, withSourceAccess } from "./http.js";
+import { type HttpTransport, type SourceAccess, sourceIdFromUrl, withSourceAccess } from "./http.js";
 import { requireWhole } from "./memory-query.js";
 import { findLibrary } from "./optional-peer.js";
 import { discardReply, readBytes, readReplyBytes } from "./server-reply.js";
@@ -145,13 +145,7 @@ export function createCogSource(
   transport: HttpTransport,
   options: OpenOptions = {},
 ): HonuaSource<Record<string, unknown>> {
-  const id =
-    options.id ??
-    (url
-      .split("/")
-      .pop()
-      ?.replace(/\.(?:tif|tiff|cog)$/i, "") ||
-      "cog");
+  const id = options.id ?? sourceIdFromUrl(url, /\.(?:tif|tiff|cog)$/i, "cog");
   let cached: SourceMetadata | undefined;
   const fail = (c: string) => new HonuaCapabilityNotSupportedError(c, "cog", id);
   const no = (c: string) => () => Promise.reject(fail(c));

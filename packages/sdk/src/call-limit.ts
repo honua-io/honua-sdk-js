@@ -13,9 +13,12 @@ export interface CallLimit {
   release(reading: boolean): void;
 }
 
+const MAX_TIMEOUT_MS = 2_147_483_647;
+
 export function limitCall(timeoutMs: number, caller: AbortSignal | undefined, sent: RequestContext): CallLimit {
   const controller = new AbortController();
-  const endsAt = timeoutMs > 0 ? performance.now() + timeoutMs : Number.POSITIVE_INFINITY;
+  const hasTimer = timeoutMs > 0 && timeoutMs <= MAX_TIMEOUT_MS;
+  const endsAt = timeoutMs > 0 && Number.isFinite(timeoutMs) ? performance.now() + timeoutMs : Number.POSITIVE_INFINITY;
   let stop!: (error: Error) => void;
   const stopped = new Promise<never>((_resolve, reject) => {
     stop = (error) => {
@@ -24,7 +27,7 @@ export function limitCall(timeoutMs: number, caller: AbortSignal | undefined, se
     };
   });
   stopped.catch(() => {});
-  const timer = timeoutMs > 0 ? setTimeout(() => stop(new HonuaTimeoutError(timeoutMs, sent)), timeoutMs) : undefined;
+  const timer = hasTimer ? setTimeout(() => stop(new HonuaTimeoutError(timeoutMs, sent)), timeoutMs) : undefined;
   const cancel = () => stop(new HonuaAbortError(undefined, { ...sent, cause: caller?.reason }));
   if (caller?.aborted) cancel();
   else caller?.addEventListener("abort", cancel, { once: true });

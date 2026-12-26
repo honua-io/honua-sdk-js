@@ -1,7 +1,7 @@
 import type { BBox } from "geojson";
 import { requireRowsCrs } from "./crs.js";
 import { HonuaCapabilityNotSupportedError, HonuaValidationError } from "./errors.js";
-import { type HttpTransport, withSourceAccess } from "./http.js";
+import { type HttpTransport, sourceIdFromUrl, withSourceAccess } from "./http.js";
 import { requireWhole } from "./memory-query.js";
 import { readBytes } from "./server-reply.js";
 import type { HonuaQuery, HonuaSource, OpenOptions, SourceMetadata } from "./types.js";
@@ -73,13 +73,7 @@ export function createPMTilesSource<P extends Record<string, unknown> = Record<s
   transport: HttpTransport,
   options: OpenOptions = {},
 ): HonuaSource<P> {
-  const id =
-    options.id ??
-    (url
-      .split("/")
-      .pop()
-      ?.replace(/\.pmtiles$/i, "") ||
-      "pmtiles");
+  const id = options.id ?? sourceIdFromUrl(url, /\.pmtiles$/i, "pmtiles");
   let cached: SourceMetadata | undefined;
 
   const source: HonuaSource<P> = {

@@ -23,7 +23,7 @@ import {
   storedDecimals,
   topLevelColumns,
 } from "./geoparquet-schema.js";
-import type { HttpTransport } from "./http.js";
+import { type HttpTransport, sourceIdFromUrl } from "./http.js";
 import { unionBBox } from "./list-parts.js";
 import { applyQueryInMemory, matchesEveryRow } from "./memory-query.js";
 import { loadLibrary } from "./optional-peer.js";
@@ -595,13 +595,7 @@ export function createGeoParquetSource<P extends Record<string, unknown> = Recor
   transport: HttpTransport,
   options: OpenOptions = {},
 ): HonuaSource<P> {
-  const id =
-    options.id ??
-    (url
-      .split("/")
-      .pop()
-      ?.replace(/\.[^.]+$/, "") ||
-      "geoparquet");
+  const id = options.id ?? sourceIdFromUrl(url, /\.[^.]+$/, "geoparquet");
 
   let cachedHeader: LoadedHeader | undefined;
   let cachedFeatures: Feature<Geometry | null, P>[] | undefined;
