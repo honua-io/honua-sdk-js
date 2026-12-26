@@ -752,13 +752,12 @@ export class ExplorationContext implements Disposable {
   /** Whether a total is known. Without an answer the loaded rows give it, unless they are missing or only a part. */
   #statusOf(query: WidgetAggregationQuery, answer: unknown): ReadingStatus {
     const status = this.aggregationStatus(query);
-    if (status !== "ready" || answer != null) return status;
-    const { error, loading } = this.#state;
-    return this.readsStatistics || (!this.#hasData && error)
-      ? "failed"
-      : !this.#hasData && loading
-        ? "loading"
-        : status;
+    const fallback = status === "ready" && answer == null && this.readsStatistics ? "failed" : status;
+    if (fallback === "ready" && answer == null && !this.#hasData) {
+      if (this.#state.error) return "failed";
+      if (this.#state.loading) return "loading";
+    }
+    return fallback;
   }
 
   tablePageStatus(slotId?: string): ReadingStatus {
