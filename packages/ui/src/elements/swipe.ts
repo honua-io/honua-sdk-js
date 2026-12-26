@@ -130,17 +130,26 @@ export class HonuaSwipeElement extends HonuaBaseElement {
   protected override onDisconnected(): void {
     this.#initialized = false;
     this.#clearMapSync();
-    if (this.cx && !this.cx.isDisposed) this.cx.setSwipe(null, this.ao);
+    if (this.cx && !this.cx.isDisposed && this.canPublish("swipe")) this.cx.setSwipe(null, this.ao);
   }
 
   override attributeChangedCallback(name: string, oldValue: string | null, newValue: string | null): void {
     if (oldValue === newValue || !this.isConnected) return;
-    if (name === "position" && newValue !== null) {
+    const affectsSwipe =
+      name === "position" ||
+      name === "active" ||
+      name === "before" ||
+      name === "after" ||
+      name === "left-layer" ||
+      name === "right-layer";
+    if (name === "position" && newValue !== null && newValue.trim() !== "") {
       const parsed = Number(newValue);
       if (Number.isFinite(parsed)) this.#position = clampPercent(parsed);
     } else if (name === "active") this.#active = newValue !== "false";
-    this.#publishSwipe();
-    this.#applyCurtain();
+    if (affectsSwipe) {
+      this.#publishSwipe();
+      this.#applyCurtain();
+    }
     if (!this.cx) this.#renderPanel(null);
     super.attributeChangedCallback(name, oldValue, newValue);
   }

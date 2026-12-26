@@ -31,11 +31,12 @@ const paintOf = (fill: string, stroke: string, extra = ""): string => {
 
 /** Where a place is in the picture, and which place a point of the picture shows. */
 function projectionOf(bbox: BBox) {
+  const safe: BBox = bbox.every(Number.isFinite) ? bbox : [-180, -90, 180, 90];
   const scale = Math.min(
-    (WIDTH - PADDING * 2) / Math.max(0.001, bbox[2] - bbox[0]),
-    (HEIGHT - PADDING * 2) / Math.max(0.001, bbox[3] - bbox[1]),
+    (WIDTH - PADDING * 2) / Math.max(0.001, safe[2] - safe[0]),
+    (HEIGHT - PADDING * 2) / Math.max(0.001, safe[3] - safe[1]),
   );
-  const [midX, midY] = [(bbox[0] + bbox[2]) / 2, (bbox[1] + bbox[3]) / 2];
+  const [midX, midY] = [(safe[0] + safe[2]) / 2, (safe[1] + safe[3]) / 2];
   return {
     toPicture: (x: number, y: number): [number, number] => [
       WIDTH / 2 + (x - midX) * scale,
@@ -48,18 +49,31 @@ function projectionOf(bbox: BBox) {
   };
 }
 
+const isFinitePos = (pos: readonly number[] | undefined): pos is readonly [number, number, ...number[]] =>
+  Array.isArray(pos) && Number.isFinite(pos[0]) && Number.isFinite(pos[1]);
+
 function drawShapesAt(toPicture: (x: number, y: number) => [number, number]): DrawShape {
-  const line = (positions: readonly number[][]) =>
-    positions.map(([x, y], i) => `${i ? "L" : "M"}${toPicture(x, y).map(fixed).join(",")}`).join(" ");
-  const rings = (polygon: readonly number[][][]) => polygon.map((ring) => `${line(ring)} Z`).join(" ");
+  const line = (positions: readonly number[][]) => {
+    const valid = positions.filter(isFinitePos);
+    return valid.length
+      ? valid.map(([x, y], i) => `${i ? "L" : "M"}${toPicture(x, y).map(fixed).join(",")}`).join(" ")
+      : "";
+  };
+  const rings = (polygon: readonly number[][][]) =>
+    polygon
+      .map(line)
+      .filter(Boolean)
+      .map((d) => `${d} Z`)
+      .join(" ");
   const pathOf = (shape: Geometry): string => {
     if (shape.type === "Polygon") return rings(shape.coordinates);
-    if (shape.type === "MultiPolygon") return shape.coordinates.map(rings).join(" ");
+    if (shape.type === "MultiPolygon") return shape.coordinates.map(rings).filter(Boolean).join(" ");
     return shape.type === "LineString" ? line(shape.coordinates) : "";
   };
   return (shape, look) => {
     if (!shape) return "";
     if (shape.type === "Point") {
+      if (!isFinitePos(shape.coordinates)) return "";
       const [x, y] = toPicture(shape.coordinates[0], shape.coordinates[1]);
       return `<circle cx="${fixed(x)}" cy="${fixed(y)}" r="${fixed(look.r)}" ${look.pt}/>`;
     }

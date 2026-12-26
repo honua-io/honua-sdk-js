@@ -350,7 +350,10 @@ export class HonuaExplorationElement extends BaseHTMLElement {
       this.#restoreBasemap(params.get("basemap")?.trim());
       const q = params.get("search");
       if (q !== null) this.#context.setSearch(q, opts);
-      const cam = params.get("cam")?.split(",").map(Number);
+      const cam = params
+        .get("cam")
+        ?.split(",")
+        .map((part) => (part.trim() === "" ? Number.NaN : Number(part)));
       if (cam && cam.length >= 3 && cam.slice(0, 3).every(Number.isFinite)) {
         this.#context.setCamera(
           {
@@ -450,10 +453,14 @@ export class HonuaExplorationElement extends BaseHTMLElement {
           detail: { kind, url, embedHtml, loadedRows: this.#context.getSnapshot().loadedRows },
         }),
       );
-      const orig = shareBtn.textContent;
+      const orig = shareBtn.dataset.origLabel ?? shareBtn.textContent ?? "";
+      shareBtn.dataset.origLabel = orig;
       shareBtn.textContent = "Copied!";
       setTimeout(() => {
-        if (shareBtn.isConnected) shareBtn.textContent = orig;
+        if (shareBtn.isConnected) {
+          shareBtn.textContent = orig;
+          delete shareBtn.dataset.origLabel;
+        }
       }, 1400);
       return;
     }
@@ -518,15 +525,25 @@ export class HonuaExplorationElement extends BaseHTMLElement {
     if (this.#hydrationKey === key) return;
     this.#hydrationKey = key;
     const reg = getRegisteredHonuaSource(src);
-    if (reg) return this.#hydrateInput(reg);
+    if (reg) {
+      this.#loadAbort?.abort();
+      this.#loadAbort = null;
+      return this.#hydrateInput(reg);
+    }
     await Promise.resolve();
     if (!this.isConnected || this.#hydrationKey !== key) {
       if (this.#hydrationKey === key) this.#hydrationKey = null;
       return;
     }
     const late = getRegisteredHonuaSource(src);
-    if (late) return this.#hydrateInput(late);
+    if (late) {
+      this.#loadAbort?.abort();
+      this.#loadAbort = null;
+      return this.#hydrateInput(late);
+    }
     if (!/^(?:https?:\/\/|\.?\/)/i.test(src) && !ep) {
+      this.#loadAbort?.abort();
+      this.#loadAbort = null;
       this.#sourceWait?.();
       this.#sourceWait = onRegisteredHonuaSource(src, (input) => {
         if (this.isConnected) void this.#hydrateInput(input);

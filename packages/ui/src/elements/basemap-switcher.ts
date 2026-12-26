@@ -48,7 +48,8 @@ const SWATCH_ART: Record<string, [string, string]> = {
 };
 
 function renderSwatchArt(id: string): string {
-  const [bg, art] = SWATCH_ART[id.toLowerCase()] ?? SWATCH_ART.daylight;
+  const key = id.toLowerCase();
+  const [bg, art] = Object.hasOwn(SWATCH_ART, key) ? SWATCH_ART[key] : SWATCH_ART.daylight;
   return `<svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" fill="${bg}"/>${art}</svg>`;
 }
 
@@ -95,16 +96,17 @@ export class HonuaBasemapSwitcherElement extends HonuaBaseElement {
   protected override onConnected(): void {
     for (const type of ["click", "keydown"]) document.addEventListener(type, this.#closeFromPage);
     const initial = this.ga("value");
-    if (initial) this.cx?.setBasemap(initial, this.ao);
+    if (initial && this.canPublish("basemap")) this.cx?.setBasemap(initial, this.ao);
   }
 
   protected override onDisconnected(): void {
+    this.#open = false;
     for (const type of ["click", "keydown"]) document.removeEventListener(type, this.#closeFromPage);
   }
 
   override attributeChangedCallback(name: string, oldValue: string | null, newValue: string | null): void {
     if (oldValue === newValue || !this.isConnected) return;
-    if (name === "value" && newValue) this.cx?.setBasemap(newValue, this.ao);
+    if (name === "value" && newValue && this.canPublish("basemap")) this.cx?.setBasemap(newValue, this.ao);
     super.attributeChangedCallback(name, oldValue, newValue);
   }
 
