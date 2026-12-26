@@ -365,15 +365,16 @@ function getValidRing(rings: Position[][], ringIndex: number): Position[] | null
 
 function getTargetLine(g: LineString | MultiLineString, partIndex: number): Position[] | null {
   if (g.type === "LineString") return g.coordinates;
-  return Number.isInteger(partIndex) && partIndex >= 0 && partIndex < g.coordinates.length
-    ? g.coordinates[partIndex]
-    : null;
+  if (!Number.isInteger(partIndex) || partIndex < 0 || partIndex >= g.coordinates.length) return null;
+  const line = g.coordinates.at(partIndex);
+  return Array.isArray(line) ? line : null;
 }
 
 function getTargetRing(g: Polygon | MultiPolygon, partIndex: number, ringIndex: number): Position[] | null {
   if (g.type === "Polygon") return getValidRing(g.coordinates, ringIndex);
   if (!Number.isInteger(partIndex) || partIndex < 0 || partIndex >= g.coordinates.length) return null;
-  return getValidRing(g.coordinates[partIndex], ringIndex);
+  const poly = g.coordinates.at(partIndex);
+  return Array.isArray(poly) ? getValidRing(poly, ringIndex) : null;
 }
 
 /** Keeps the size of the shape's positions: every position of a shape has the same values. */
@@ -445,16 +446,16 @@ export class VertexEditSession {
       next.coordinates = placeVertex(at, coord, next.coordinates);
     } else if (next.type === "MultiPoint") {
       if (index < 0 || index >= next.coordinates.length) return next;
-      next.coordinates[index] = placeVertex(at, coord, next.coordinates[index]);
+      next.coordinates.splice(index, 1, placeVertex(at, coord, next.coordinates[index]));
     } else if (next.type === "LineString" || next.type === "MultiLineString") {
       const line = getTargetLine(next, partIndex);
       if (!line || index < 0 || index >= line.length) return next;
-      line[index] = placeVertex(at, coord, line[index]);
+      line.splice(index, 1, placeVertex(at, coord, line[index]));
     } else {
       const ring = getTargetRing(next, partIndex, ringIndex);
       if (!ring || index < 0 || index >= ring.length - 1) return next;
-      ring[index] = placeVertex(at, coord, ring[index]);
-      if (index === 0) ring[ring.length - 1] = [...ring[0]];
+      ring.splice(index, 1, placeVertex(at, coord, ring[index]));
+      if (index === 0) ring.splice(ring.length - 1, 1, [...ring[0]]);
     }
     return this.#pushHistory(next);
   }
