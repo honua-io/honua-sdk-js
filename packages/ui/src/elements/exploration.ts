@@ -51,6 +51,7 @@ export class HonuaExplorationElement extends BaseHTMLElement {
 
   #context: ExplorationContext;
   #client: HonuaClient | null = null;
+  #ownsClient = false;
   #clientEndpoint: string | null = null;
   #loadAbort: AbortController | null = null;
   #hydrationKey: string | null = null;
@@ -70,6 +71,20 @@ export class HonuaExplorationElement extends BaseHTMLElement {
 
   get context(): ExplorationContext {
     return this.#context;
+  }
+
+  get client(): HonuaClient | null {
+    return this.#client;
+  }
+
+  set client(next: HonuaClient | null) {
+    if (this.#client === next && !this.#ownsClient) return;
+    if (this.#ownsClient && this.#client) void this.#client.dispose();
+    this.#client = next;
+    this.#ownsClient = false;
+    this.#clientEndpoint = next?.baseUrl ?? null;
+    this.#hydrationKey = null;
+    if (this.isConnected && this.getAttribute("source")) void this.#hydrateAttributes();
   }
 
   get source(): RegisteredSourceInput | string | null {
@@ -129,8 +144,9 @@ export class HonuaExplorationElement extends BaseHTMLElement {
     this.#hydrationKey = null;
     this.#context.dispose();
     if (this.#client) {
-      void this.#client.dispose();
+      if (this.#ownsClient) void this.#client.dispose();
       this.#client = null;
+      this.#ownsClient = false;
       this.#clientEndpoint = null;
     }
   }
@@ -495,7 +511,7 @@ export class HonuaExplorationElement extends BaseHTMLElement {
 
   async #hydrateAttributes(): Promise<void> {
     const src = this.getAttribute("source");
-    const ep = this.getAttribute("endpoint");
+    const ep = this.getAttribute("endpoint") ?? (this.#ownsClient ? null : (this.#client?.baseUrl ?? null));
     if (!src) return;
     const key = `${ep ?? ""}::${src}::${this.getAttribute("load") ?? ""}`;
     if (this.#hydrationKey === key) return;
@@ -520,9 +536,10 @@ export class HonuaExplorationElement extends BaseHTMLElement {
     const abort = new AbortController();
     this.#loadAbort = abort;
     const normalizedEndpoint = ep ?? null;
-    if (!this.#client || this.#clientEndpoint !== normalizedEndpoint) {
-      if (this.#client) void this.#client.dispose();
+    if (!this.#client || (this.#ownsClient && this.#clientEndpoint !== normalizedEndpoint)) {
+      if (this.#ownsClient && this.#client) void this.#client.dispose();
       this.#client = createHonua({ baseUrl: ep ?? undefined });
+      this.#ownsClient = true;
       this.#clientEndpoint = normalizedEndpoint;
     }
     const loc = parseSourceLocator(ep, src);
