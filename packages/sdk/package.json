@@ -88,6 +88,10 @@
       "types": "./dist/analytics/index.d.ts",
       "default": "./dist/analytics/index.js"
     },
+    "./agent-tools": {
+      "types": "./dist/agent-tools/index.d.ts",
+      "default": "./dist/agent-tools/index.js"
+    },
     "./auth": {
       "types": "./dist/auth/index.d.ts",
       "default": "./dist/auth/index.js"

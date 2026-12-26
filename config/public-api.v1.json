@@ -70,8 +70,10 @@
     "LoadedFeatures": "c688c996b3c7e970b1327c19cc3652242134f6dde85844d7c67ae2ee8ba846b6",
     "LoadedRows": "66f7f3935e98fa0ec68d92e60b48e1fd2608bc9ea9174cf489927f671f4ac5e5",
     "QueryFeature": "f949d091b0319d1680333e50600c0f5cbdb2e26b681745fda76fe0d751be307d",
+    "RowFieldSchema": "78c6b305e618f30151dd2dfa87b1b2c38229d831c9acd0ea12bd9cf043373095",
     "RowLoader": "459dae6fdb07e854bf2b19dfa9fbe7f1deb8cc0a59889b5af67e255b381b7757",
     "RowScope": "5189add4c57d187949deb34a1e8b55d869a57cc870f71435a2a6e4949be0fc26",
+    "RowTypeOptions": "7438f4a61d09d6e8722fb1fe4c189d3cf379f89759d59854691f0f39116cb8f3",
     "SampleOptions": "49dff40542938875d5917a8fad0b804953b390bc55ab60309e02674ae8d52a7c",
     "SourceCapabilities": "e20cf4b476e0afb3975f853e2606f7fa549985968aa49f81aa79c91f8bd6758f",
     "SourceField": "1f70e2f473bdd91dbdc6472999c668046f2e213623fce4ee0e339a146c7614a6",
@@ -80,17 +82,24 @@
     "VISIBLE_AREA_ROW_LIMIT": "85633ec294abe402c35300087d412536fb1ee3e556db4e64783127f1ab9880bf",
     "WHOLE_LAYER_ROW_LIMIT": "380d26b26b5b8cd8409cfba3c4f6b31d4cf502756a693bb16abb52b831ff0893",
     "addAttachment": "1527a9ab1052c29e2ce15fdd49a3e308dcada93f19f5ecaeabfd0345aea22a88",
+    "circleWithinDistance": "4da27032b6d19e85d6ed3bd5588934d2dac94d22fcfd93bc89b9d6cfb2f3696c",
+    "dateAfter": "0db21152da70653617cbcc5be1db017599c188ee18521fab4b70467beafa1887",
+    "dateBefore": "d319ab50ea286bf0e2d651a01a487a9e006f622692adf58a02fd2e64ee831e91",
+    "dateDuring": "01e974312ed3bebfe5301e3b9434dd5e981149ebf1ec64a94247085389fe41c8",
     "deleteAttachments": "c2cf8ad29c8116a9999a51351c81603ccc0eaabc34d7f0ea7a14742d407ffb2a",
     "discoverLayers": "0fb5bd2cd4e1573876d74a2bddb0ea6c3c7216655b565365b301086e31ab9d08",
     "discoverServices": "8f4e68e442c65364fb08f9a8e19a48a21434e5b538faf2436335c35038e2125b",
     "downloadAttachment": "fffbdecdc31ff44392cf22d9ac1ba2c70c8d3befe96e9e451ee32c5ae74dbd42",
     "eachFeature": "e3210f8517ad8c47c35a9ba62f04da76cd61d7fab2ae8ef14653467344ab1aa6",
+    "generateRowTypes": "6fd1a44153bf522e3cc3feac6f9c855ed722d96a4b5ec2c7e8bb50623bc9761f",
+    "intersectsBBoxQuery": "a2705607922008844b9b921bf9c793850ec4b59a53ef598b896fe9c43847cefa",
     "listAttachments": "196011ac23ba2af7ef151a42374c8d053e5c0d7a1c87030acb33940405793ad2",
     "loadFeatures": "29e1142ccb3181d3b9135ccea6eb23f14482dc31579e1b32cdeeddb0b2dd3f80",
     "lonLatExtent": "1d71ace405544e3201ce6ec3734ff0c2ded593a411ae8a7dd2d7ca06a31af41e",
     "queryAll": "dd40e5a78411464270b30af9b002bc6eb1ba64c25a73487df871828c5c4da1f3",
     "requireDrawable": "2a27414b811bfc8038191db036531b0af102d1bd679844418b8879c4768214ae",
-    "sampleFields": "98917bc1739c2c56a4759ee3d0b775dc626f923ea0a85e96ad1995f89313566e"
+    "sampleFields": "98917bc1739c2c56a4759ee3d0b775dc626f923ea0a85e96ad1995f89313566e",
+    "withinDistanceQuery": "5e963cbecbddb641d4f08c9b5f40676fb974fb4eea0123c5ac3e9e9c4d35fdbb"
   },
   "@honua/sdk/geometry": {
     "OverlayRect": "dc1e5fffe1b240f68e312d2df8c0e5396567d0aea96214cb352d24692fdcb1cf",
@@ -473,6 +482,14 @@
     "clusterCollection": "8f98a33461f59b3a8b68f20de0ea0aee6a96b86d8a26b6b220e70f70c0d17637",
     "createSourceAggregationProvider": "5a8bbbde7be53f32ecb1b7ca8c1295dc6474146b0950db8d4f0cacec3370488c",
     "spatialJoin": "e1c72416c4b0bff101eafc8afb6ca42718217ec0a7109a0039360560046dd3b3"
+  },
+  "@honua/sdk/agent-tools": {
+    "AgentToolDefinition": "7ed13c60597e55122c14819349d8a6a208ce0ad65ffd4434dfc66a77936debe3",
+    "AgentToolsOptions": "043a99aa0039e69bb1fa8a0fce068a035337ba5d578af451f96a326a976d73e4",
+    "LayerQueryToolResult": "3842513ed4b10b99f194fc10447836b788fe3844bfcd33552c178b9f3c40d880",
+    "LayerSummaryToolResult": "446cb75f8f185b5ec566c4363859ce8d4ac5ef78eed25f3320401378b0f6c3f0",
+    "ReadOnlyDataTools": "ce01087ea9e0f7caf3c9c6e6c5471a059ddd966d6ef7b3e2fabad6d1f1630731",
+    "createReadOnlyDataTools": "c2d4ec49fb8b0be33881c0301602131ccbc407d5481660dfec827935fb0080ba"
   },
   "@honua/sdk/auth": {
     "AuthorizationUrlOptions": "85e82575b1607ee92036c1434233d236e505bb52313fdd58dcff662cf5ae62cb",
