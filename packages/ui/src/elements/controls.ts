@@ -673,6 +673,8 @@ export class HonuaScaleBarElement extends BaseHTMLElement {
   }
 }
 
+const DEFAULT_MAX_ALERTS = 3;
+
 /** `<honua-alert-banner>` — Banner with the alerts that rules or the app raise. */
 export class HonuaAlertBannerElement extends HonuaBaseElement {
   static readonly observedAttributes = [
@@ -704,18 +706,24 @@ export class HonuaAlertBannerElement extends HonuaBaseElement {
   protected override render(snapshot: ExplorationSnapshot): void {
     const maxI = this.gn("max-items");
     const allowAck = this.hasAttribute("allow-acknowledge");
-    const alerts = snapshot.alerts.slice(0, maxI && maxI > 0 ? Math.floor(maxI) : 3);
+    const limit = maxI && maxI > 0 ? Math.floor(maxI) : DEFAULT_MAX_ALERTS;
+    const alerts = snapshot.alerts.slice(0, limit);
     if (!alerts.length) {
       this.paint(this.hasAttribute("show-nominal") ? this.#nominalHtml(snapshot) : "");
       return;
     }
+    const hidden = snapshot.alerts.length - alerts.length;
+    const moreHtml =
+      hidden > 0
+        ? `<div class="honua-alert-more" role="status">${hidden} more alert${hidden === 1 ? "" : "s"}</div>`
+        : "";
     this.paint(
       `<div class="honua-alert-stack">${alerts
         .map(
           (a) =>
             `<div class="honua-alert honua-alert-${escapeHtml(a.severity)}${a.acknowledged ? " honua-alert-acknowledged" : ""}" role="alert"><div class="honua-alert-main">${ICONS.alert}<div class="honua-alert-copy"><span class="honua-alert-title">${escapeHtml(a.title)}</span>${a.detail ? `<span class="honua-alert-detail">${escapeHtml(a.detail)}</span>` : ""}<span class="honua-alert-time">${escapeHtml(a.timestamp.slice(11, 19))} UTC${a.acknowledged ? " · Ack" : ""}</span></div></div><div class="honua-alert-actions">${allowAck && !a.acknowledged ? btnHtml(GHOST_SM, `data-ack-alert="${escapeHtml(a.id)}" aria-label="Acknowledge alert" style="color:inherit"`, "Ack") : ""}${a.dismissible ? btnHtml(GHOST_SM, `data-dismiss-alert="${escapeHtml(a.id)}" aria-label="Dismiss alert" style="color:inherit"`, ICONS.close) : ""}</div></div>`,
         )
-        .join("")}</div>`,
+        .join("")}${moreHtml}</div>`,
     );
     this.on("[data-ack-alert]", (el) => this.cx?.acknowledgeAlert(el.dataset.ackAlert!, this.ao));
     this.on("[data-dismiss-alert]", (el) => this.cx?.dismissAlert(el.dataset.dismissAlert!, this.ao));

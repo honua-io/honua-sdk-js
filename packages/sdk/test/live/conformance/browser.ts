@@ -152,8 +152,13 @@ function accountedFor(queries: readonly AnsweredQuery[]) {
 
 const saysPartial = async (page: Page) => PARTIAL.test(await page.locator("body").innerText());
 
-const readTotal = async (page: Page, stat: string): Promise<number> =>
-  Number((await page.locator(`honua-indicator[stat="${stat}"] .honua-kpi-value`).innerText()).replaceAll(",", ""));
+const readTotal = async (page: Page, stat: string): Promise<number> => {
+  const outcome = page.locator(`honua-indicator[stat="${stat}"]`).locator(".honua-kpi-value, .honua-error").first();
+  await outcome.waitFor({ state: "visible" });
+  const text = (await outcome.innerText()).trim();
+  if (await outcome.evaluate((el) => el.classList.contains("honua-error"))) throw new Error(text);
+  return Number(text.replaceAll(",", ""));
+};
 const readTotals = async (page: Page) => ({ count: await readTotal(page, "count"), sum: await readTotal(page, "sum") });
 
 async function countAfterChoosing(page: Page, field: string, label: RegExp): Promise<number> {
