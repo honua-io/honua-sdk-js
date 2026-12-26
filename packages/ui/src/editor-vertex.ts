@@ -1,7 +1,16 @@
 import { escapeHtml } from "@honua/sdk";
 import type { SourceField } from "@honua/sdk";
 import type { QueryFeature } from "@honua/sdk/query";
-import type { Geometry, LineString, Point, Polygon, Position } from "geojson";
+import type {
+  Geometry,
+  LineString,
+  MultiLineString,
+  MultiPoint,
+  MultiPolygon,
+  Point,
+  Polygon,
+  Position,
+} from "geojson";
 import { btnHtml, formatLabel } from "./format.js";
 
 export type Coord2D = readonly [number, number];
@@ -11,7 +20,8 @@ export type Coord2D = readonly [number, number];
  */
 export type VertexPosition = readonly [number, number, ...number[]];
 export type SnapTarget = Coord2D | QueryFeature | Geometry;
-export type EditableGeometry = Point | LineString | Polygon;
+export type EditableGeometry = Point | LineString | Polygon | MultiPoint | MultiLineString | MultiPolygon;
+export type VertexTarget = number | { readonly partIndex?: number; readonly ringIndex?: number };
 export type EditorFieldType = "string" | "number" | "boolean" | "select" | "date";
 export type EditorMode = "editable" | "readonly";
 
@@ -325,17 +335,45 @@ export function snapCoordinate(coord: Coord2D, targets: readonly SnapTarget[], t
   };
 }
 
-const cloneGeom = (g: EditableGeometry): EditableGeometry =>
-  g.type === "Point"
-    ? { type: "Point", coordinates: [...g.coordinates] }
-    : g.type === "LineString"
-      ? { type: "LineString", coordinates: g.coordinates.map((p) => [...p]) }
-      : { type: "Polygon", coordinates: g.coordinates.map((r) => r.map((p) => [...p])) };
+function cloneGeom(g: EditableGeometry): EditableGeometry {
+  switch (g.type) {
+    case "Point":
+      return { type: "Point", coordinates: [...g.coordinates] };
+    case "MultiPoint":
+      return { type: "MultiPoint", coordinates: g.coordinates.map((p) => [...p]) };
+    case "LineString":
+      return { type: "LineString", coordinates: g.coordinates.map((p) => [...p]) };
+    case "MultiLineString":
+      return { type: "MultiLineString", coordinates: g.coordinates.map((line) => line.map((p) => [...p])) };
+    case "Polygon":
+      return { type: "Polygon", coordinates: g.coordinates.map((r) => r.map((p) => [...p])) };
+    case "MultiPolygon":
+      return { type: "MultiPolygon", coordinates: g.coordinates.map((poly) => poly.map((r) => r.map((p) => [...p]))) };
+  }
+}
 
-function getValidRing(poly: Polygon, ringIndex: number): number[][] | null {
-  if (!Number.isInteger(ringIndex) || ringIndex < 0 || ringIndex >= poly.coordinates.length) return null;
-  const ring = poly.coordinates[ringIndex];
+const unpackTarget = (target: VertexTarget = 0): { readonly partIndex: number; readonly ringIndex: number } =>
+  typeof target === "number"
+    ? { partIndex: 0, ringIndex: target }
+    : { partIndex: target.partIndex ?? 0, ringIndex: target.ringIndex ?? 0 };
+
+function getValidRing(rings: Position[][], ringIndex: number): Position[] | null {
+  if (!Number.isInteger(ringIndex) || ringIndex < 0 || ringIndex >= rings.length) return null;
+  const ring = rings[ringIndex];
   return Array.isArray(ring) && ring.length >= 4 ? ring : null;
+}
+
+function getTargetLine(g: LineString | MultiLineString, partIndex: number): Position[] | null {
+  if (g.type === "LineString") return g.coordinates;
+  return Number.isInteger(partIndex) && partIndex >= 0 && partIndex < g.coordinates.length
+    ? g.coordinates[partIndex]
+    : null;
+}
+
+function getTargetRing(g: Polygon | MultiPolygon, partIndex: number, ringIndex: number): Position[] | null {
+  if (g.type === "Polygon") return getValidRing(g.coordinates, ringIndex);
+  if (!Number.isInteger(partIndex) || partIndex < 0 || partIndex >= g.coordinates.length) return null;
+  return getValidRing(g.coordinates[partIndex], ringIndex);
 }
 
 /** Keeps the size of the shape's positions: every position of a shape has the same values. */
@@ -378,7 +416,11 @@ export class VertexEditSession {
   get vertices(): readonly [number, number][] {
     const g = this.#history[this.#cursor];
     if (g.type === "Point") return [[g.coordinates[0], g.coordinates[1]]];
-    return (g.type === "LineString" ? g.coordinates : (g.coordinates[0] ?? []).slice(0, -1)).map((p) => [p[0], p[1]]);
+    if (g.type === "MultiPoint" || g.type === "LineString") return g.coordinates.map((p) => [p[0], p[1]]);
+    if (g.type === "MultiLineString")
+      return g.coordinates.flatMap((line) => line.map((p): [number, number] => [p[0], p[1]]));
+    const outer = g.type === "Polygon" ? (g.coordinates[0] ?? []) : (g.coordinates[0]?.[0] ?? []);
+    return outer.slice(0, -1).map((p) => [p[0], p[1]]);
   }
 
   #resolveCoord(coord: VertexPosition): [number, number] {
@@ -393,18 +435,23 @@ export class VertexEditSession {
     return cloneGeom(next);
   }
 
-  moveVertex(index: number, coord: VertexPosition, ringIndex = 0): EditableGeometry {
+  moveVertex(index: number, coord: VertexPosition, target: VertexTarget = 0): EditableGeometry {
     const next = this.geometry;
     if (!Number.isInteger(index)) return next;
+    const { partIndex, ringIndex } = unpackTarget(target);
     const at = this.#resolveCoord(coord);
     if (next.type === "Point") {
       if (index !== 0) return next;
       next.coordinates = placeVertex(at, coord, next.coordinates);
-    } else if (next.type === "LineString") {
+    } else if (next.type === "MultiPoint") {
       if (index < 0 || index >= next.coordinates.length) return next;
       next.coordinates[index] = placeVertex(at, coord, next.coordinates[index]);
+    } else if (next.type === "LineString" || next.type === "MultiLineString") {
+      const line = getTargetLine(next, partIndex);
+      if (!line || index < 0 || index >= line.length) return next;
+      line[index] = placeVertex(at, coord, line[index]);
     } else {
-      const ring = getValidRing(next, ringIndex);
+      const ring = getTargetRing(next, partIndex, ringIndex);
       if (!ring || index < 0 || index >= ring.length - 1) return next;
       ring[index] = placeVertex(at, coord, ring[index]);
       if (index === 0) ring[ring.length - 1] = [...ring[0]];
@@ -412,18 +459,25 @@ export class VertexEditSession {
     return this.#pushHistory(next);
   }
 
-  insertVertex(afterIndex: number, coord: VertexPosition, ringIndex = 0): EditableGeometry {
+  insertVertex(afterIndex: number, coord: VertexPosition, target: VertexTarget = 0): EditableGeometry {
     const next = this.geometry;
     if (next.type === "Point" || !Number.isInteger(afterIndex)) return next;
+    const { partIndex, ringIndex } = unpackTarget(target);
     const at = this.#resolveCoord(coord);
     const vertexBetween = (before: Position | undefined, after: Position | undefined) =>
       placeVertex(at, coord, between(before, after, at));
-    if (next.type === "LineString") {
-      const line = next.coordinates;
+    if (next.type === "MultiPoint") {
+      next.coordinates.splice(Math.max(0, Math.min(next.coordinates.length, afterIndex + 1)), 0, [
+        ...at,
+        ...coord.slice(2),
+      ]);
+    } else if (next.type === "LineString" || next.type === "MultiLineString") {
+      const line = getTargetLine(next, partIndex);
+      if (!line) return next;
       const index = Math.max(0, Math.min(line.length, afterIndex + 1));
       line.splice(index, 0, vertexBetween(line[index - 1], line[index]));
     } else {
-      const ring = getValidRing(next, ringIndex);
+      const ring = getTargetRing(next, partIndex, ringIndex);
       if (!ring) return next;
       const index = Math.max(0, Math.min(ring.length - 1, afterIndex + 1));
       ring.splice(index, 0, vertexBetween(ring[index - 1] ?? ring[ring.length - 2], ring[index]));
@@ -432,14 +486,19 @@ export class VertexEditSession {
     return this.#pushHistory(next);
   }
 
-  deleteVertex(index: number, ringIndex = 0): EditableGeometry {
+  deleteVertex(index: number, target: VertexTarget = 0): EditableGeometry {
     const next = this.geometry;
     if (next.type === "Point" || !Number.isInteger(index)) return next;
-    if (next.type === "LineString") {
-      if (next.coordinates.length <= 2 || index < 0 || index >= next.coordinates.length) return next;
+    const { partIndex, ringIndex } = unpackTarget(target);
+    if (next.type === "MultiPoint") {
+      if (next.coordinates.length <= 1 || index < 0 || index >= next.coordinates.length) return next;
       next.coordinates.splice(index, 1);
+    } else if (next.type === "LineString" || next.type === "MultiLineString") {
+      const line = getTargetLine(next, partIndex);
+      if (!line || line.length <= 2 || index < 0 || index >= line.length) return next;
+      line.splice(index, 1);
     } else {
-      const ring = getValidRing(next, ringIndex);
+      const ring = getTargetRing(next, partIndex, ringIndex);
       if (!ring || ring.length <= 4 || index < 0 || index >= ring.length - 1) return next;
       ring.splice(index, 1);
       ring.splice(ring.length - 1, 1, [...ring[0]]);

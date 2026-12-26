@@ -39,6 +39,7 @@ export type {
   SnapTarget,
   VertexEditOptions,
   VertexPosition,
+  VertexTarget,
 } from "./editor-vertex.js";
 
 export { detectFieldConflicts } from "./editor-submit.js";
