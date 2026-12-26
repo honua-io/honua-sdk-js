@@ -22,17 +22,11 @@ function replyBytes(init: Parameters<typeof create<typeof ApplyEditsResponseSche
 
 it("sends adds, updates, deletes, Z coordinates, and idempotency keys via FeatureService/ApplyEdits", async () => {
   let captured: ApplyEditsRequest | undefined;
+  const ok = (objectId: bigint) => ({ objectId, success: true });
   const fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     expect(String(input)).toBe(`${baseUrl}/geospatial.v1.FeatureService/ApplyEdits`);
-    const frame = decodeGrpcWebFrames(init?.body as Uint8Array).messages[0];
-    captured = fromBinary(ApplyEditsRequestSchema, frame);
-    return new Response(
-      replyBytes({
-        addResults: [{ objectId: 101n, success: true }],
-        updateResults: [{ objectId: 5n, success: true }],
-        deleteResults: [{ objectId: 9n, success: true }],
-      }),
-    );
+    captured = fromBinary(ApplyEditsRequestSchema, decodeGrpcWebFrames(init?.body as Uint8Array).messages[0]);
+    return new Response(replyBytes({ addResults: [ok(101n)], updateResults: [ok(5n)], deleteResults: [ok(9n)] }));
   };
   await using client = createHonua({ baseUrl, transport: "grpc-web", fetch });
   const result = await client.layer("parcels", 0).applyEdits(

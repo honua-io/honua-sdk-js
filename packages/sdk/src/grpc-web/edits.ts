@@ -15,6 +15,10 @@ import type { GrpcContext } from "./source.js";
 import { wireShape } from "./spatial-filter.js";
 import { type GrpcWebUnaryResult, sendUnary } from "./unary.js";
 
+const INT32_MIN = -2147483648;
+const INT32_MAX = 2147483647;
+const UNSET_FEATURE_ID = 0n;
+
 function toBigIntId(raw: string | number | undefined, role: string): bigint {
   if (typeof raw === "number" && Number.isSafeInteger(raw)) return BigInt(raw);
   if (typeof raw === "string" && /^-?\d+$/.test(raw.trim())) return BigInt(raw.trim());
@@ -27,7 +31,7 @@ function toAttributeValue(value: unknown): MessageInitShape<typeof AttributeValu
   if (typeof value === "bigint") return { value: { case: "int64Value", value } };
   if (typeof value === "number") {
     if (!Number.isFinite(value)) throw new HonuaValidationError("gRPC-Web attributes must be finite numbers");
-    if (Number.isInteger(value) && value >= -2147483648 && value <= 2147483647) {
+    if (Number.isInteger(value) && value >= INT32_MIN && value <= INT32_MAX) {
       return { value: { case: "int32Value", value } };
     }
     if (Number.isSafeInteger(value)) return { value: { case: "int64Value", value: BigInt(value) } };
@@ -39,21 +43,32 @@ function toAttributeValue(value: unknown): MessageInitShape<typeof AttributeValu
   return { value: { case: "jsonValue", value: JSON.stringify(value) } };
 }
 
-function toWireFeature(
+function buildWireFeature(
   feature: Feature<Geometry | null, Record<string, unknown>> | FeatureUpdate<Record<string, unknown>>,
-  id: string,
-  requireId: boolean,
+  sourceId: string,
+  wireId: bigint,
 ): MessageInitShape<typeof FeatureSchema> {
   const attributes: Record<string, MessageInitShape<typeof AttributeValueSchema>> = {};
   for (const [key, value] of Object.entries(feature.properties ?? {})) {
     attributes[key] = toAttributeValue(value);
   }
-  const geometry = feature.geometry ? { shape: wireShape(feature.geometry, id) } : undefined;
-  return {
-    id: requireId || feature.id !== undefined ? toBigIntId(feature.id, "edit") : 0n,
-    attributes,
-    ...(geometry ? { geometry } : {}),
-  };
+  const geometry = feature.geometry ? { shape: wireShape(feature.geometry, sourceId) } : undefined;
+  return { id: wireId, attributes, ...(geometry ? { geometry } : {}) };
+}
+
+function toAddedWireFeature(
+  feature: Feature<Geometry | null, Record<string, unknown>>,
+  sourceId: string,
+): MessageInitShape<typeof FeatureSchema> {
+  const wireId = feature.id !== undefined ? toBigIntId(feature.id, "add") : UNSET_FEATURE_ID;
+  return buildWireFeature(feature, sourceId, wireId);
+}
+
+function toUpdatedWireFeature(
+  feature: FeatureUpdate<Record<string, unknown>>,
+  sourceId: string,
+): MessageInitShape<typeof FeatureSchema> {
+  return buildWireFeature(feature, sourceId, toBigIntId(feature.id, "update"));
 }
 
 function toEditItemResult(wire: WireEditResult): EditItemResult {
@@ -92,8 +107,8 @@ export async function applyGrpcEdits<P extends Record<string, unknown>>(
   const request = create(ApplyEditsRequestSchema, {
     serviceId: ctx.layer.serviceId,
     layerId: ctx.layer.layerId,
-    adds: (edits.adds ?? []).map((f) => toWireFeature(f, ctx.id, false)),
-    updates: (edits.updates ?? []).map((f) => toWireFeature(f, ctx.id, true)),
+    adds: (edits.adds ?? []).map((f) => toAddedWireFeature(f, ctx.id)),
+    updates: (edits.updates ?? []).map((f) => toUpdatedWireFeature(f, ctx.id)),
     deletes: (edits.deletes ?? []).map((id) => toBigIntId(id, "delete")),
     rollbackOnFailure,
     idempotencyKey: editOpts.idempotencyKey ?? "",
