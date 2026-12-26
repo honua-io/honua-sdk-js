@@ -371,7 +371,7 @@ it("queries sorted pages with LIMIT/OFFSET, COUNT(*), and point geometries", asy
     properties: expect.objectContaining({ parcel_id: "TMK-1", name: "Lahaina", acres: 12.5 }),
   });
   expect(queries[0]).toBe(
-    'SELECT "name", "acres", "parcel_id", "lng", "lat" FROM "parcels" WHERE "acres" >= 1 ORDER BY "acres" DESC LIMIT 2 OFFSET 20',
+    'SELECT "name", "acres", "parcel_id", "lng", "lat" FROM "parcels" WHERE "acres" >= 1 ORDER BY "acres" DESC, "parcel_id" ASC LIMIT 2 OFFSET 20',
   );
   expect(queries[1]).toBe('SELECT COUNT(*) AS count FROM "parcels" WHERE "acres" >= 1');
 });
