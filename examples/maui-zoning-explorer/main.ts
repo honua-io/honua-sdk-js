@@ -117,6 +117,17 @@ function landUseColorsFor(theme: string | null): Record<LandUseClass, string> {
   return theme === "dark" ? LAND_USE_COLORS_DARK : LAND_USE_COLORS_LIGHT;
 }
 
+function zoningVizFor(theme: string | null) {
+  const isDark = theme === "dark";
+  return {
+    kind: "categorical" as const,
+    field: "land_use",
+    categories: landUseColorsFor(theme),
+    // Translucent dark-mode fills keep basemap labels and ocean contrast legible.
+    opacity: isDark ? 0.46 : 0.76,
+  };
+}
+
 /** Expand bounds on the right/top so the subject frames cleanly in the open canvas clear of the right sheet. */
 function frameBBoxClearOfSheet(bbox: BBox): BBox {
   const [minX, minY, maxX, maxY] = bbox;
@@ -444,11 +455,24 @@ function renderScopeAndFeatured(exploration: HonuaExplorationElement): void {
   const snapshot = exploration.context.getSnapshot();
   const total = snapshot.allFeatures.length;
   const visible = [...exploration.context.getVisibleFeatures({ followExtent: true })];
+  const filteredTotal = snapshot.features.length;
+  const inViewCount = snapshot.extent ? snapshot.extentFeatures.length : filteredTotal;
 
   if (scopeEl) {
-    scopeEl.textContent = snapshot.loading
-      ? "Loading zoning polygons…"
-      : `${visible.length.toLocaleString()} of ${total.toLocaleString()} in view`;
+    if (snapshot.loading) {
+      scopeEl.textContent = "Loading zoning polygons…";
+    } else {
+      const totalSqMi = visible.reduce(
+        (sum, f) => sum + Number((f.properties as Partial<ZoningProperties>)?.area_sq_mi ?? 0),
+        0,
+      );
+      const avgSqMi = visible.length > 0 ? totalSqMi / visible.length : 0;
+      const countLabel =
+        inViewCount !== total
+          ? `${inViewCount.toLocaleString()} of ${total.toLocaleString()} in view`
+          : `${total.toLocaleString()} loaded`;
+      scopeEl.textContent = visible.length > 0 ? `${countLabel} · avg ${avgSqMi.toFixed(2)} sq mi` : countLabel;
+    }
   }
 
   visible.sort((a, b) => {
@@ -476,7 +500,7 @@ function renderScopeAndFeatured(exploration: HonuaExplorationElement): void {
     return;
   }
 
-  const colors = landUseColorsFor(exploration.getAttribute("theme"));
+  const colors = exploration.getAttribute("theme") === "dark" ? LAND_USE_COLORS_DARK : LAND_USE_COLORS_LIGHT;
   const selectedId = snapshot.selectedFeature?.properties?.id;
 
   for (const feature of visible.slice(0, 8)) {
@@ -586,11 +610,7 @@ function wireThemeToggle(exploration: HonuaExplorationElement | null): void {
     if (moonIcon) moonIcon.toggleAttribute("hidden", isDark);
     if (sunIcon) sunIcon.toggleAttribute("hidden", !isDark);
     if (exploration.context.getSnapshot().allFeatures.length > 0) {
-      exploration.context.setVisualization({
-        kind: "categorical",
-        field: "land_use",
-        categories: landUseColorsFor(next),
-      });
+      exploration.context.setVisualization(zoningVizFor(next));
     }
     renderScopeAndFeatured(exploration);
   };
@@ -790,11 +810,7 @@ async function runRegionLoad(
       exploration.context.setFeatures(enriched.features, { sourceId: LAYER_ID, colorField: "land_use" });
     }
 
-    exploration?.context.setVisualization({
-      kind: "categorical",
-      field: "land_use",
-      categories: landUseColorsFor(exploration.getAttribute("theme")),
-    });
+    exploration?.context.setVisualization(zoningVizFor(exploration.getAttribute("theme")));
 
     if (moveCamera && exploration) {
       exploration.context.setCamera({ bounds: frameBBoxClearOfSheet(bbox), duration: 450 });
