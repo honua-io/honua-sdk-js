@@ -448,3 +448,31 @@ it("reports only the displayed slice when a provider returns more rows than page
   expect(next?.disabled).toBe(false);
   ctx.dispose();
 });
+
+it("keeps the table filter input visible and usable when a filter query fails", async () => {
+  let fail = false;
+  const ctx = createExplorationContext({
+    features: makeFeatures(5),
+    aggregationProvider: {
+      queryPage: async ({ offset, limit, filters }) => {
+        if (fail && filters) throw new Error("Query execution failed");
+        return { features: makeFeatures(5), totalCount: 5, offset, limit };
+      },
+    },
+  });
+  const table = await mountTable(ctx, { fields: "name,value", filterable: "" });
+  const input = table.querySelector<HTMLInputElement>("[data-table-filter-input]")!;
+  expect(input).not.toBeNull();
+  fail = true;
+  input.value = "2210";
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+  await flush();
+  expect(table.querySelector("[data-table-filter-input]")).toBe(input);
+  expect(table.textContent).toContain("These rows could not be read.");
+  fail = false;
+  input.value = "";
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+  await flush();
+  expect(table.querySelectorAll("tbody tr[data-row-id]")).toHaveLength(5);
+  ctx.dispose();
+});

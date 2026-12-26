@@ -108,6 +108,8 @@ export type { QueuedEditBatch, UnreadableQueueEntry } from "./queue-records.js";
 export type { OfflineSourceResolver, Replay, ReplayOptions, ReplayedBatch } from "./replay.js";
 export { HonuaOfflineStorageError } from "./storage.js";
 export type { OfflineStorageLike } from "./storage.js";
+export { resolveReplicaConflict, reviewReplicaConflicts } from "./replica-conflicts.js";
+export type { ReplicaConflict, ReplicaConflictResolution, ResolvedReplicaConflict } from "./replica-conflicts.js";
 export { createReplica, createReplicaStore, syncReplica, unregisterReplica } from "./replica.js";
 export type {
   CreateReplicaOptions,
