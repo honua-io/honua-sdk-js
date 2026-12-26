@@ -92,6 +92,10 @@
       "types": "./dist/agent-tools/index.d.ts",
       "default": "./dist/agent-tools/index.js"
     },
+    "./i18n": {
+      "types": "./dist/i18n/index.d.ts",
+      "default": "./dist/i18n/index.js"
+    },
     "./auth": {
       "types": "./dist/auth/index.d.ts",
       "default": "./dist/auth/index.js"

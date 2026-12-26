@@ -491,6 +491,19 @@
     "ReadOnlyDataTools": "ce01087ea9e0f7caf3c9c6e6c5471a059ddd966d6ef7b3e2fabad6d1f1630731",
     "createReadOnlyDataTools": "c2d4ec49fb8b0be33881c0301602131ccbc407d5481660dfec827935fb0080ba"
   },
+  "@honua/sdk/i18n": {
+    "EN_MESSAGES": "bb1ac271992f299d639f4c56f071085cd05c11d3e778db65cb71c4f7d90802d0",
+    "ES_MESSAGES": "8c59db80894e74eaa76f683391f42aab0f7aaf09cc597529a68ddfb66b8bbf09",
+    "HonuaMessageCatalog": "883e7a2b349e13c163cacd1a7f0e16f75ec2881346d34c1ef6a0fb22b873168c",
+    "HonuaMessageId": "b5e5684131b889de59675f1ec3d0af99d880cb5b60b49c694f66229eb0fdc1dd",
+    "HonuaMessageOverrides": "73a4d3a6cae65317631dbc78bda4344899f416208eb8bf19530d7c25f8d00847",
+    "HonuaMessageVars": "b17e38202dbbd122a35c70bfbdbf7cf04c04930d6dc36c69fb1fb5f722c8bf26",
+    "HonuaTextDirection": "7d7e118386ed08052a589dcfc28a626daf50045cbc981aab64dd55118f62f6f1",
+    "HonuaTranslator": "514671ed9d85f8aecdd89b87665da4fb5bf5ccde6beb19de1e7a505ac2b8848e",
+    "createTranslator": "39528323213878a2c0ada9641848cd441d023d5b87a96d5afc53786c0e6716a7",
+    "isRtlLocale": "29afb323a8e35a19f6ec9cf9929580d1beb350edfccff5e8ec78da8a44e3ce1b",
+    "registerLocale": "80a5d25234a759d4ea3e4a3c6a0539521a1f20fec7e3af5d05ac38f4599a3b67"
+  },
   "@honua/sdk/auth": {
     "AuthorizationUrlOptions": "85e82575b1607ee92036c1434233d236e505bb52313fdd58dcff662cf5ae62cb",
     "CredentialStore": "f157a3a51e9576ba21ed0e3b561a4831630f0c308cbfb49bcf9a16bf4a6eac6e",
@@ -719,6 +732,15 @@
     "useFilters": "b0ecb86a0d37afb73193401daf630d83c3d1ce9bafd26c30c1ed64c93274c7ef",
     "useMetric": "704a3dc8fc1a338165784f00ad5275e373177468543528d2b6cd039d750c352c",
     "useSelection": "9b3fba413bf1b23589f647c375dec729d1e24cde23cfc31e2efc4e94d64e0acc"
+  },
+  "@honua/ui/frameworks": {
+    "HonuaAttrValue": "2c1c45330df74194c1864360b2d0d06904d267d79faf251fc57e086931208004",
+    "HonuaElementEventMap": "f8e1f3a045fb2b9243e3b4806c7e5b963804c9b2c5683237c6442cc2e99eda61",
+    "HonuaElementPropsMap": "3b3e84c361894c14bb962bec5c3a6924bb5eb0a66ab311c4f3e8f7934adf0bc3",
+    "HonuaPreactIntrinsicElements": "04fd5666e6ed97c4baae8e8cde0ddb1e57db3da828ad22bbd3fd27f57ac0df4e",
+    "HonuaSolidIntrinsicElements": "d2f6d171b51ec499a71e4a3f43fa67bf970ba54a4477a8857e318663f1352e58",
+    "HonuaSvelteIntrinsicElements": "3d7d5ad969e3db08191a4e1202977dde01fad22eb1e28625128472e7774f5146",
+    "HonuaVueCustomElements": "a755633ebb1171abd63668622e04ca7c93878e3b3e0f9517cfa9cd9bde974c6e"
   },
   "@honua/ui/editor": {
     "Coord2D": "bac215b408e80a4bf54514b866d06dc77dbfe2984a0c0681725a9eb720542c7f",

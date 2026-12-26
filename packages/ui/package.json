@@ -40,6 +40,10 @@
       "types": "./dist/react/index.d.ts",
       "default": "./dist/react/index.js"
     },
+    "./frameworks": {
+      "types": "./dist/frameworks/index.d.ts",
+      "default": "./dist/frameworks/index.js"
+    },
     "./editor": {
       "types": "./dist/editor.d.ts",
       "default": "./dist/editor.js"

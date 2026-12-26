@@ -53,8 +53,6 @@ import { compileInteractions, filterOfRule, resolveEventExpression } from "./int
 import type { FedLayer } from "./layer-feed.js";
 import { BoundedPropertyCache, DEFAULT_CAPTURE_CACHE_CAPACITY } from "./lru.js";
 import { withPrimaryLayer, withoutPrimaryLayer } from "./primary-layer.js";
-
-const MAX_ALERTS = 20;
 import {
   type AlertMessage,
   type AttachSourceOptions,
@@ -80,6 +78,8 @@ import {
   type VisibleFeaturesOptions,
 } from "./types.js";
 import { UNKNOWN_METRIC, describeGroups, metricOfAnswer, metricOfRows } from "./widget-metrics.js";
+
+const MAX_ALERTS = 20;
 
 export { bboxesIntersect, combineFilterExprs, getFeatureId };
 
