@@ -3,6 +3,7 @@
  * @packageDocumentation
  */
 
+import { HonuaError } from "../errors.js";
 import { clientTransport } from "../http.js";
 import { parseBody, readReply, readReplyText, rejectFailure } from "../server-reply.js";
 import type { HonuaClient } from "../types.js";
@@ -82,15 +83,33 @@ function normalizeServiceSummary(raw: RawServiceSummary): AdminServiceSummary | 
   };
 }
 
-function extractCompatibility(payload: RawCapabilitiesEnvelope): AdminCompatibilityInfo {
-  const root = payload.data ?? payload;
-  const compat = root.compatibility ?? root;
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function invalidAdminReply(path: string, expected: string): HonuaError {
+  return new HonuaError(`Unexpected ${path} reply: expected ${expected}`, {
+    code: "honua.admin.invalid_reply",
+    url: path,
+  });
+}
+
+function extractCompatibility(payload: unknown): AdminCompatibilityInfo {
+  if (!isPlainRecord(payload)) {
+    throw invalidAdminReply("/api/v1/admin/capabilities", "an object with a serverVersion string");
+  }
+  const envelope = payload as RawCapabilitiesEnvelope;
+  const root = isPlainRecord(envelope.data) ? envelope.data : envelope;
+  const compat = isPlainRecord(root.compatibility) ? root.compatibility : root;
   const serverVersion =
-    typeof compat.serverVersion === "string"
+    typeof compat.serverVersion === "string" && compat.serverVersion.trim()
       ? compat.serverVersion
-      : typeof root.serverVersion === "string"
+      : typeof root.serverVersion === "string" && root.serverVersion.trim()
         ? root.serverVersion
         : "";
+  if (!serverVersion) {
+    throw invalidAdminReply("/api/v1/admin/capabilities", "an object with a serverVersion string");
+  }
   return {
     serverVersion,
     ...(typeof compat.releaseChannel === "string" ? { releaseChannel: compat.releaseChannel } : {}),
@@ -107,32 +126,36 @@ export function createAdminClient(client: HonuaClient): HonuaAdminClient {
 
   return {
     async listServices(reqOpts) {
-      const payload = await transport.json<RawServicesEnvelope>("/api/v1/admin/services", {
-        signal: reqOpts?.signal,
-      });
-      const items = payload.data?.items ?? payload.data?.services ?? payload.items ?? payload.services;
+      const path = "/api/v1/admin/services";
+      const payload = await transport.json<unknown>(path, { signal: reqOpts?.signal });
+      if (!isPlainRecord(payload)) {
+        throw invalidAdminReply(path, "a services or items array");
+      }
+      const env = payload as RawServicesEnvelope;
+      const items = env.data?.items ?? env.data?.services ?? env.items ?? env.services;
       if (!Array.isArray(items)) return [];
       return items.map(normalizeServiceSummary).filter((entry): entry is AdminServiceSummary => entry !== null);
     },
 
     async health(reqOpts) {
-      return transport.request<AdminHealthStatus>(
-        "/healthz/ready",
-        { signal: reqOpts?.signal },
-        async (response, request) => {
-          const contentType = response.headers.get("content-type") ?? "";
-          if (contentType.includes("json")) {
-            return readReply<AdminHealthStatus>(response, request);
+      const path = "/healthz/ready";
+      return transport.request<AdminHealthStatus>(path, { signal: reqOpts?.signal }, async (response, request) => {
+        const contentType = response.headers.get("content-type") ?? "";
+        if (contentType.includes("json")) {
+          const body = await readReply<unknown>(response, request);
+          if (!isPlainRecord(body) || typeof body.status !== "string" || !body.status.trim()) {
+            throw invalidAdminReply(path, "an object with a status string");
           }
-          const text = (await readReplyText(response, request)).trim();
-          await rejectFailure(parseBody(text), request);
-          return { status: text || (response.ok ? "Ready" : "Not Ready") };
-        },
-      );
+          return body as unknown as AdminHealthStatus;
+        }
+        const text = (await readReplyText(response, request)).trim();
+        await rejectFailure(parseBody(text), request);
+        return { status: text || (response.ok ? "Ready" : "Not Ready") };
+      });
     },
 
     async compatibility(reqOpts) {
-      const payload = await transport.json<RawCapabilitiesEnvelope>("/api/v1/admin/capabilities", {
+      const payload = await transport.json<unknown>("/api/v1/admin/capabilities", {
         signal: reqOpts?.signal,
       });
       return extractCompatibility(payload);
