@@ -3,13 +3,23 @@ import type { EditResult, FeatureEdits, HonuaSource } from "@honua/sdk";
 import { type OfflineEditQueue, type QueuedEditBatch, createIdempotencyKey } from "@honua/sdk/offline";
 import type { QueryFeature } from "@honua/sdk/query";
 
+export interface EditorFieldConflict {
+  readonly field: string;
+  readonly base: unknown;
+  readonly local: unknown;
+  readonly server: unknown;
+}
+
 export type EditorOperation = "create" | "update" | "delete";
-export type EditorSourceLike = Pick<HonuaSource<Record<string, unknown>>, "id" | "applyEdits">;
+export type EditorSourceLike = Pick<HonuaSource<Record<string, unknown>>, "id" | "applyEdits"> & {
+  /** Optional server read used for optimistic conflict detection before updates. */
+  readCurrent?: (id: string | number) => Promise<QueryFeature | null>;
+};
 export type EditorOfflineQueueLike = Pick<OfflineEditQueue, "enqueue"> &
   Partial<Pick<OfflineEditQueue, "followCreates">>;
 
 /** `unknown`: the server may have applied the edit. Only the same key may send it again. */
-export type EditorOutcome = "saved" | "queued" | "unknown" | "failed" | "unchanged";
+export type EditorOutcome = "saved" | "queued" | "unknown" | "failed" | "unchanged" | "conflict";
 
 export interface EditorSaveResult {
   /** True once the edit is saved, or queued without having been sent. False while its outcome is unknown. */
@@ -22,9 +32,16 @@ export interface EditorSaveResult {
   readonly result?: EditResult;
   readonly batch?: QueuedEditBatch<Record<string, unknown>>;
   readonly errors?: Readonly<Record<string, string>>;
+  readonly conflicts?: readonly EditorFieldConflict[];
   /** The source may hold the new record already. Check it and cancel the new feature before adding it again. */
   readonly needsReconciliation?: boolean;
   readonly error?: string;
+}
+
+export interface EditConflictCheck {
+  readonly id: string | number;
+  readonly base: Readonly<Record<string, unknown>>;
+  readonly values: Readonly<Record<string, unknown>>;
 }
 
 export interface EditAttempt {
@@ -36,6 +53,8 @@ export interface EditAttempt {
   readonly firstSentAt: string;
   /** It was sent and got no answer. */
   readonly mayBeApplied?: boolean;
+  /** Starting and edited values used to detect server-side field conflicts before an update. */
+  readonly conflictCheck?: EditConflictCheck;
   /** Apply the edit to the local context once it is saved or queued. */
   readonly commit: (result?: EditResult) => { readonly feature: QueryFeature; readonly featureId: string };
 }
@@ -44,8 +63,24 @@ export interface SubmittedEdit {
   readonly outcome: Exclude<EditorOutcome, "unchanged">;
   readonly result?: EditResult;
   readonly batch?: QueuedEditBatch<Record<string, unknown>>;
+  readonly conflicts?: readonly EditorFieldConflict[];
   readonly error?: string;
   readonly needsReconciliation?: boolean;
+}
+
+/** Return fields where both the local edit and the server changed the value differently from `base`. */
+export function detectFieldConflicts(
+  base: Readonly<Record<string, unknown>>,
+  local: Readonly<Record<string, unknown>>,
+  server: Readonly<Record<string, unknown>>,
+): readonly EditorFieldConflict[] {
+  const conflicts: EditorFieldConflict[] = [];
+  for (const field of new Set([...Object.keys(base), ...Object.keys(local)])) {
+    if (Object.is(base[field], local[field])) continue;
+    if (Object.is(server[field], base[field]) || Object.is(server[field], local[field])) continue;
+    conflicts.push({ field, base: base[field], local: local[field], server: server[field] });
+  }
+  return conflicts;
 }
 
 export const identifyAttempt = (): Pick<EditAttempt, "idempotencyKey" | "firstSentAt"> => ({
@@ -137,11 +172,23 @@ function followCreate(attempt: EditAttempt, { source, queue }: Destination) {
   return { attempt: { ...attempt, edits }, waitsForCreate };
 }
 
+async function readConflicts(attempt: EditAttempt, destination: Destination): Promise<readonly EditorFieldConflict[]> {
+  const check = attempt.conflictCheck;
+  if (!check || destination.isRetry || !destination.source.readCurrent || isOffline()) return [];
+  const current = await destination.source.readCurrent(check.id);
+  return current?.properties ? detectFieldConflicts(check.base, check.values, current.properties) : [];
+}
+
 export async function submitEdit(attempt: EditAttempt, destination: Destination): Promise<SubmittedEdit> {
   if (destination.needsReconciliation) {
     return { outcome: "unknown", error: "The edit was not sent again", needsReconciliation: true };
   }
   try {
+    const conflicts = await readConflicts(attempt, destination);
+    if (conflicts.length > 0) {
+      const names = conflicts.map((c) => c.field).join(", ");
+      return { outcome: "conflict", conflicts, error: `Server changed conflicting field(s): ${names}` };
+    }
     const followed = followCreate(attempt, destination);
     if (followed.waitsForCreate) return queueUnsent(followed.attempt, destination, "The new record is not saved yet");
     return await send(followed.attempt, destination);

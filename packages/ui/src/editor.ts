@@ -41,7 +41,10 @@ export type {
   VertexPosition,
 } from "./editor-vertex.js";
 
+export { detectFieldConflicts } from "./editor-submit.js";
 export type {
+  EditConflictCheck,
+  EditorFieldConflict,
   EditorOfflineQueueLike,
   EditorOperation,
   EditorOutcome,
@@ -230,7 +233,7 @@ export class HonuaEditorElement extends EditorBaseEl {
   /** Apply a saved or queued edit to the context and describe how it ended. */
   #settle(attempt: EditAttempt, submitted: SubmittedEdit): EditorSaveResult {
     const { operation, featureId } = attempt;
-    const { outcome, batch, result, needsReconciliation } = submitted;
+    const { outcome, batch, result, conflicts, needsReconciliation } = submitted;
     const queued = batch !== undefined;
     const ok = outcome === "saved" || outcome === "queued";
     const local = ok || queued ? attempt.commit(result) : { featureId };
@@ -240,13 +243,15 @@ export class HonuaEditorElement extends EditorBaseEl {
     const nextStep = queued ? "It is queued and will be sent again." : retry;
     const isUnknown = outcome === "unknown";
     const error = isUnknown ? `Edit outcome unknown. ${nextStep} (${submitted.error})` : submitted.error;
-    return { ok, ...local, operation, outcome, queued, result, batch, needsReconciliation, error };
+    return { ok, ...local, operation, outcome, queued, result, batch, conflicts, needsReconciliation, error };
   }
 
   #announce({ ok, error, ...detail }: EditorSaveResult): void {
     if (ok) this.#emit("honua-edit-saved", detail);
-    else
-      this.#emit("honua-edit-error", { ...detail, reason: detail.outcome === "unknown" ? "unknown" : "save", error });
+    else {
+      const reason = detail.outcome === "unknown" ? "unknown" : detail.outcome === "conflict" ? "conflict" : "save";
+      this.#emit("honua-edit-error", { ...detail, reason, error });
+    }
   }
 
   /** Why the edit cannot be sent, or nothing when it can. */
@@ -326,6 +331,7 @@ export class HonuaEditorElement extends EditorBaseEl {
       operation: "update",
       featureId,
       edits: { updates: [{ type: "Feature", id, properties, ...(geometry && { geometry }) }] },
+      conflictCheck: { id, base, values },
       ...identifyAttempt(),
       commit: () => {
         const latest = this.#cx?.getSnapshot().allFeatures.find((row) => getFeatureId(row) === featureId) ?? selected;

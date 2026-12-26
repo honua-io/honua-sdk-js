@@ -68,6 +68,10 @@
       "types": "./dist/analytics/index.d.ts",
       "default": "./dist/analytics/index.js"
     },
+    "./auth": {
+      "types": "./dist/auth/index.d.ts",
+      "default": "./dist/auth/index.js"
+    },
     "./cog": {
       "types": "./dist/cog/index.d.ts",
       "default": "./dist/cog/index.js"

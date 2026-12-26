@@ -143,3 +143,10 @@ export type {
   InteractionRule,
 } from "./interactions.js";
 export { BoundedPropertyCache, DEFAULT_CAPTURE_CACHE_CAPACITY } from "./lru.js";
+export { buildMapServiceRasterSource, buildWmtsRasterSource } from "./raster-source.js";
+export type {
+  MapLibreRasterSourceSpec,
+  MapServiceRasterOptions,
+  RasterLayerSpec,
+  WmtsRasterOptions,
+} from "./raster-source.js";
