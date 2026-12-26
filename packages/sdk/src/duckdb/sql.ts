@@ -278,11 +278,16 @@ function compileStatExpr(stat: DuckDbMetricStat, field?: string): string {
 }
 
 export const HISTOGRAM_BINS = 10;
+const MAX_BINS = 100;
 
 export function clampBinCount(bins: number | undefined, fallback: number): number {
   if (bins === undefined) return fallback;
   if (!Number.isFinite(bins) || bins < 1) throw new HonuaValidationError("DuckDB bin count must be positive");
-  return Math.min(100, Math.floor(bins));
+  const count = Math.floor(bins);
+  if (count > MAX_BINS) {
+    throw new HonuaValidationError(`DuckDB bin count ${count} exceeds maximum of ${MAX_BINS}`);
+  }
+  return count;
 }
 
 function buildHistogramSql(tableIdent: string, req: DuckDbAggregationRequest, whereClause: string): string {
@@ -366,7 +371,11 @@ export function buildPageSql(
   const whereClause = compileWhere(req, geomConfig, tableName);
   const whereSuffix = whereClause ? ` ${whereClause}` : "";
   const sortCol = req.sortBy ?? req.sortField;
-  const orderSuffix = sortCol ? ` ORDER BY ${quoteIdent(sortCol)} ${req.sortDir === "desc" ? "DESC" : "ASC"}` : "";
+  const dir = req.sortDir === "desc" ? "DESC" : "ASC";
+  const tieBreaker =
+    geomConfig?.idField && geomConfig.idField !== sortCol ? `${quoteIdent(geomConfig.idField)} ASC` : "";
+  const orderParts = [sortCol ? `${quoteIdent(sortCol)} ${dir}` : "", tieBreaker].filter(Boolean);
+  const orderSuffix = orderParts.length > 0 ? ` ORDER BY ${orderParts.join(", ")}` : "";
   const limit = sanitizeNonNegativeInt(req.limit, 100, "limit");
   const offset = sanitizeNonNegativeInt(req.offset, 0, "offset");
   const selectCols = buildSelectList(req, geomConfig);
