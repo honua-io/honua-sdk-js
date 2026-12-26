@@ -94,7 +94,7 @@ export function isCategoricalField(features: readonly QueryFeature[], field: str
   let hasStr = false;
   for (const f of features) {
     const raw = (f.properties as Record<string, unknown> | null)?.[field];
-    if (raw === null || raw === undefined || raw === "") continue;
+    if (raw === null || raw === undefined || (typeof raw === "string" && raw.trim() === "")) continue;
     if (typeof raw === "number" || (typeof raw === "string" && Number.isFinite(Number(raw)))) return false;
     if (typeof raw === "string") hasStr = true;
   }
@@ -104,7 +104,9 @@ export function isCategoricalField(features: readonly QueryFeature[], field: str
 export function extractNumericValue(feature: QueryFeature, field: string, normalizeBy?: string): number | null {
   const p = feature.properties as Record<string, unknown> | null;
   const toN = (v: unknown) => {
-    if (v === null || v === undefined || v === "") return null;
+    if (v === null || v === undefined || typeof v === "boolean" || (typeof v === "string" && v.trim() === "")) {
+      return null;
+    }
     const n = typeof v === "number" ? v : Number(v);
     return Number.isFinite(n) ? n : null;
   };
@@ -277,10 +279,11 @@ export function groupCategoriesWithOverflow(
   const { layer, scope } = tallies ?? { layer: tally(allFeatures), scope: tally(scopeFeatures) };
   const isKnown = (group: CategoryCount) => !isUnknownGroup(group);
   const listed = [...listCategories(Object.keys(explicitCategories), layer.filter(isKnown), scope.filter(isKnown))];
-  const colorMap: Record<string, string> = {};
+  const colorMap: Record<string, string> = Object.create(null);
   const givenColors = listed.slice(0, maxCats).map(([key]) => {
-    const fallback = fallbackColors?.[key];
-    return explicitCategories[key] || (fallback === otherColor ? undefined : fallback);
+    const fallback = fallbackColors && Object.hasOwn(fallbackColors, key) ? fallbackColors[key] : undefined;
+    const explicit = Object.hasOwn(explicitCategories, key) ? explicitCategories[key] : undefined;
+    return explicit || (fallback === otherColor ? undefined : fallback);
   });
   const unused = unusedColors(palette, givenColors);
   const colored = listed.map(([, group], i) => ({
