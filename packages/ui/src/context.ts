@@ -53,6 +53,8 @@ import { compileInteractions, filterOfRule, resolveEventExpression } from "./int
 import type { FedLayer } from "./layer-feed.js";
 import { BoundedPropertyCache, DEFAULT_CAPTURE_CACHE_CAPACITY } from "./lru.js";
 import { withPrimaryLayer, withoutPrimaryLayer } from "./primary-layer.js";
+
+const MAX_ALERTS = 20;
 import {
   type AlertMessage,
   type AttachSourceOptions,
@@ -846,7 +848,7 @@ export class ExplorationContext implements Disposable {
       timestamp: alert.timestamp ?? nowIso(),
       dismissible: alert.dismissible ?? true,
     };
-    this.#setAlerts([entry, ...this.#alerts.filter((item) => item.id !== id)].slice(0, 20), options);
+    this.#setAlerts([entry, ...this.#alerts.filter((item) => item.id !== id)].slice(0, MAX_ALERTS), options);
     return id;
   }
 
