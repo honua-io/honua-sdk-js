@@ -62,13 +62,8 @@ function readObjectId(raw: Record<string, unknown>, feature?: Record<string, unk
 }
 
 function readLayerId(raw: Record<string, unknown>): number {
-  const candidate = raw.layerId ?? raw.layer;
-  const parsed =
-    typeof candidate === "number"
-      ? candidate
-      : typeof candidate === "string" && candidate.trim().length > 0
-        ? Number(candidate)
-        : Number.NaN;
+  const value = raw.layerId ?? raw.layer;
+  const parsed = typeof value === "number" ? value : typeof value === "string" && value.trim() ? +value : Number.NaN;
   if (Number.isSafeInteger(parsed) && parsed >= 0) return parsed;
   throw new HonuaValidationError("Replica conflict entry is missing a valid non-negative layerId");
 }
