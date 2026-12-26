@@ -300,9 +300,18 @@ export class ExplorationContext implements Disposable {
   /** Another source can have features with the same ids, so nothing that is known of a feature stays. */
   #startSource(sourceId: string | null, data: unknown = null): void {
     this.#propertyCache.clear();
-    // A selection from a link comes before any rows.
-    if (this.#sourceId !== null || this.#allFeatures.length)
+    // A selection, base filter, or pinned filter from a link can arrive before the first source.
+    if (this.#sourceId !== null || this.#allFeatures.length) {
       this.#selectedFeature = this.#selectedFeatureId = this.#state.hoveredFeature = null;
+      this.#drawerOpen = false;
+      this.#searchText = "";
+      for (const [id, clause] of this.#filterClauses) {
+        if (id !== "base" && !clause.pinned) this.#filterClauses.delete(id);
+      }
+      this.#spatialGeometries = [];
+      this.#storedValues.clear();
+      this.#resetCategoryColors();
+    }
     this.#sourceId = sourceId;
     this.#data = data;
   }

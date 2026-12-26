@@ -1,4 +1,4 @@
-import { type HonuaSource, createHonua } from "@honua/sdk";
+import { type HonuaSource, createHonua, filter } from "@honua/sdk";
 import { ExplorationContext } from "@honua/ui";
 import { expect, it } from "vitest";
 
@@ -89,4 +89,31 @@ it("keeps the selection when the same server layer is opened again", async () =>
   context.selectFeature(context.getSnapshot().features[0]);
   await context.attachSource(await openOn("server.example", ROAD));
   expect(context.getSnapshot().selectedFeature?.properties).toEqual(ROAD.properties);
+});
+
+it("clears the drawer, interactive filters, search, and category colors on source switch", async () => {
+  const context = new ExplorationContext({ colorField: "name" });
+  await context.attachSource(await openLocal("people", rowOf({ name: "Alice" })));
+  context.selectFeature(context.getSnapshot().features[0], { openDrawer: true });
+  context.setFilter("chart", filter.eq("name", "Alice"));
+  context.setSearch("Alice");
+  context.getCategoryColor("Alice");
+  await context.attachSource(await openLocal("trees", rowOf({ species: "Koa" })));
+  const snap = context.getSnapshot();
+  expect(snap.drawerOpen).toBe(false);
+  expect(snap.selectedFeature).toBeNull();
+  expect(snap.searchText).toBe("");
+  expect(snap.filterClauses).toEqual({});
+  expect(snap.categoryColors).not.toHaveProperty("Alice");
+  expect(snap.features.map((f) => f.properties)).toEqual([{ species: "Koa" }]);
+});
+
+it("preserves base and pinned filters set before the first source attaches and across switches", async () => {
+  const context = new ExplorationContext({ baseFilter: filter.eq("kind", "public") });
+  context.setFilter("lock", filter.eq("zone", "R1"), { pinned: true });
+  await context.attachSource(await openLocal("parcels", rowOf({ kind: "public", zone: "R1" })));
+  expect(Object.keys(context.getSnapshot().filterClauses).sort()).toEqual(["base", "lock"]);
+  await context.attachSource(await openLocal("lots", rowOf({ kind: "public", zone: "R1" })));
+  expect(Object.keys(context.getSnapshot().filterClauses).sort()).toEqual(["base", "lock"]);
+  expect(context.getSnapshot().features).toHaveLength(1);
 });
