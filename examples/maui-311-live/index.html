@@ -1,0 +1,356 @@
+<!doctype html>
+<html lang="en" data-honua-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Maui Field Inspections · Honua SDK v1</title>
+    <meta
+      name="description"
+      content="Live Maui County field inspection reports read from one Honua server over OGC API Features and GeoServices REST."
+    />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230b6e8c' stroke-width='2'><rect width='24' height='24' rx='5' fill='%230b6e8c' stroke='none'/><path d='M12 5a5 5 0 0 1 5 5c0 3.7-5 9-5 9s-5-5.3-5-9a5 5 0 0 1 5-5z' stroke='white'/><circle cx='12' cy='10' r='1.8' fill='white' stroke='none'/></svg>"
+    />
+    <link rel="stylesheet" href="./styles.css" />
+    <script type="module" src="./main.ts"></script>
+  </head>
+  <body data-state="loading">
+    <honua-exploration
+      source="maui-inspections"
+      layout="canvas"
+      surface="glass"
+      theme="light"
+      color-field="status_label"
+      sync-url
+    >
+      <honua-map
+        center="-156.31,20.80"
+        zoom="9.45"
+        basemap="paper"
+        scale-unit="imperial"
+        popup-title="{name}"
+        popup-fields="status_label,category_label,reported_date,note"
+        tooltip="{name} · {status_label}"
+      >
+        <honua-basemap-switcher
+          position="bottom-left"
+          compact
+          presets="paper,daylight,dark,satellite"
+        ></honua-basemap-switcher>
+        <honua-scale-bar unit="imperial"></honua-scale-bar>
+      </honua-map>
+
+      <header slot="top" class="honua-panel topbar">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.1"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="M12 21s-6-5.2-6-10a6 6 0 1 1 12 0c0 4.8-6 10-6 10z" />
+              <circle cx="12" cy="11" r="2.2" />
+            </svg>
+          </span>
+          <h1 class="brand-title">Maui Field Inspections</h1>
+        </div>
+
+        <honua-search
+          class="topbar-search"
+          fields="name,category_label,status_label,note"
+          placeholder="Search site, type, or note…"
+        ></honua-search>
+
+        <div class="topbar-actions">
+          <honua-export
+            formats="csv,geojson,png"
+            fields="id,name,category_label,status_label,reported_date,note"
+            follow-extent
+            title="Maui field inspection reports"
+            filename="maui-inspections"
+          ></honua-export>
+          <button
+            type="button"
+            class="honua-btn topbar-toggle"
+            data-honua-toggle="left"
+            data-panel-btn="left"
+            aria-expanded="true"
+            title="Toggle data sources panel"
+          >
+            <span class="status-dot" data-overall-dot aria-hidden="true"></span>
+            <span>Sources</span>
+          </button>
+          <button
+            type="button"
+            class="honua-btn topbar-toggle"
+            data-honua-toggle="right"
+            data-panel-btn="right"
+            aria-expanded="true"
+            title="Toggle operations queue panel"
+          >
+            <span>Queue</span>
+          </button>
+          <button
+            type="button"
+            class="honua-btn icon-btn"
+            data-theme-toggle
+            aria-label="Switch to dark theme"
+            aria-pressed="false"
+            title="Switch theme"
+          >
+            <svg
+              data-theme-icon="moon"
+              width="15"
+              height="15"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+            </svg>
+            <svg
+              data-theme-icon="sun"
+              width="15"
+              height="15"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+              hidden
+            >
+              <circle cx="12" cy="12" r="5" />
+              <path
+                d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"
+              />
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <aside slot="left" class="honua-panel sources-panel" aria-label="Live data sources">
+        <div class="honua-panel-header">
+          <h2 class="honua-panel-title">Live Data Sources</h2>
+          <button
+            type="button"
+            class="honua-btn honua-btn-sm honua-btn-ghost"
+            data-refresh-btn
+            title="Re-read both live endpoints"
+          >
+            Refresh
+          </button>
+        </div>
+
+        <div class="sources-body">
+          <p class="sources-intro">
+            Reads <code>maui-inspections</code> live from
+            <a class="inline-link" data-server-link href="https://demo.honua.io" target="_blank" rel="noreferrer"
+              >demo.honua.io</a
+            >
+            through two open protocols. Timings come from each query's in-browser execution receipt.
+          </p>
+
+          <div class="verify-banner" data-verify-banner data-tone="pending" role="status" aria-live="polite">
+            <span class="status-dot" data-verify-dot aria-hidden="true"></span>
+            <span data-verify-text>Checking OGC API Features and GeoServices REST…</span>
+          </div>
+
+          <section class="door-list" aria-label="Protocol read status">
+            <div class="door-row" data-door-row="ogc">
+              <div class="door-head">
+                <a
+                  class="door-name"
+                  data-door-link="ogc"
+                  href="https://demo.honua.io/ogc/features/collections/maui-inspections/items?limit=10"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  OGC API Features
+                  <svg
+                    width="11"
+                    height="11"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M7 17L17 7M7 7h10v10" />
+                  </svg>
+                </a>
+                <span class="door-badge" data-door-badge="ogc" data-tone="pending">Reading</span>
+              </div>
+              <div class="door-metrics" data-door="ogc">Waiting for response…</div>
+            </div>
+
+            <div class="door-row" data-door-row="geoservices">
+              <div class="door-head">
+                <a
+                  class="door-name"
+                  data-door-link="geoservices"
+                  href="https://demo.honua.io/rest/services/maui-inspections/FeatureServer/12?f=json"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  GeoServices REST
+                  <svg
+                    width="11"
+                    height="11"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M7 17L17 7M7 7h10v10" />
+                  </svg>
+                </a>
+                <span class="door-badge" data-door-badge="geoservices" data-tone="pending">Reading</span>
+              </div>
+              <div class="door-metrics" data-door="geoservices">Waiting for response…</div>
+            </div>
+          </section>
+
+          <p class="data-note" data-data-note hidden></p>
+
+          <section class="classification" aria-label="Inspection status triage">
+            <h3>Status triage</h3>
+            <dl class="class-list">
+              <div class="class-item">
+                <dt><span class="swatch swatch-urgent" aria-hidden="true"></span>Urgent</dt>
+                <dd>Immediate safety or access issue</dd>
+              </div>
+              <div class="class-item">
+                <dt><span class="swatch swatch-attention" aria-hidden="true"></span>Needs attention</dt>
+                <dd>Maintenance or follow-up scheduled</dd>
+              </div>
+              <div class="class-item">
+                <dt><span class="swatch swatch-ok" aria-hidden="true"></span>OK</dt>
+                <dd>No active defect noted at inspection</dd>
+              </div>
+            </dl>
+          </section>
+
+          <p class="server-hint">
+            Server notes mark these records as synthetic demo inspections. Override host:
+            <code class="nowrap">?server=https://…</code>
+          </p>
+        </div>
+      </aside>
+
+      <aside slot="right" class="ops-rail" aria-label="Field inspection analytics and queue">
+        <div class="kpi-pair">
+          <honua-indicator
+            stat="sum"
+            field="action_needed"
+            format="number"
+            follow-extent
+            label="Action needed"
+          ></honua-indicator>
+          <honua-indicator stat="count" follow-extent label="Sites in view"></honua-indicator>
+        </div>
+
+        <honua-chart
+          group-by="status_label"
+          stat="count"
+          format="number"
+          follow-extent
+          cross-filter="true"
+          label="Reports by status"
+        ></honua-chart>
+
+        <honua-chart
+          group-by="category_label"
+          stat="count"
+          format="number"
+          follow-extent
+          cross-filter="true"
+          label="Reports by site type"
+        ></honua-chart>
+
+        <honua-legend title="Inspection status" interactive follow-extent></honua-legend>
+
+        <section class="honua-panel queue-panel" aria-label="Priority inspection queue">
+          <div class="honua-panel-header">
+            <h2 class="honua-panel-title">Priority Queue</h2>
+            <span class="queue-count" data-queue-count>0</span>
+          </div>
+          <ul class="queue-list" data-queue-list>
+            <li class="queue-empty">Loading live inspection reports…</li>
+          </ul>
+        </section>
+      </aside>
+
+      <honua-feature-inspection
+        title="{name}"
+        fields="status_label,category_label,reported_date,note,id"
+      ></honua-feature-inspection>
+    </honua-exploration>
+
+    <div class="status-overlay status-loading" data-loading-overlay role="status" aria-live="polite">
+      <div class="status-card">
+        <div class="loading-bar" aria-hidden="true"><span class="loading-bar-fill"></span></div>
+        <strong data-loading-title>Loading live inspections…</strong>
+        <p data-loading-detail>Querying OGC API Features and GeoServices REST on demo.honua.io</p>
+      </div>
+    </div>
+
+    <div class="status-overlay status-error" data-error-overlay role="alert" hidden>
+      <div class="status-card error-card">
+        <svg
+          class="error-icon"
+          width="22"
+          height="22"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <circle cx="12" cy="12" r="10" />
+          <path d="M12 8v4M12 16h.01" />
+        </svg>
+        <h2>Live inspection data could not be loaded</h2>
+        <p data-error-detail>Neither endpoint responded. Check your connection or CORS configuration and retry.</p>
+        <div class="error-actions">
+          <button type="button" class="honua-btn honua-btn-primary" data-retry-btn>Retry live read</button>
+          <a
+            class="honua-btn"
+            data-error-link
+            href="https://demo.honua.io/ogc/features/collections/maui-inspections/items?limit=10"
+            target="_blank"
+            rel="noreferrer"
+            >Open endpoint</a
+          >
+        </div>
+      </div>
+    </div>
+
+    <div class="fallback-toast" data-fallback-toast role="status" aria-live="polite" hidden>
+      <span data-fallback-text></span>
+      <button type="button" class="honua-btn honua-btn-sm" data-retry-btn>Retry</button>
+    </div>
+
+    <footer class="credit">
+      Maui County public demo inspections (synthetic records on demo.honua.io) · Served live by Honua
+    </footer>
+  </body>
+</html>
