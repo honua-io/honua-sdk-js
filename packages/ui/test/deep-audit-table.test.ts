@@ -3,7 +3,7 @@ import { expect, it, vi } from "vitest";
 import { createExplorationContext } from "../src/context.js";
 import { defineHonuaElements } from "../src/elements/register.js";
 
-function mountTable(virtual: boolean) {
+function mountTableElement() {
   defineHonuaElements();
   const ctx = createExplorationContext({
     features: [
@@ -16,11 +16,9 @@ function mountTable(virtual: boolean) {
     ],
   });
   const el = document.createElement("honua-feature-table");
-  if (virtual) el.setAttribute("virtual", "true");
   el.setAttribute("fields", "name,toString");
   el.setAttribute("sort-by", "toString");
   (el as unknown as { context: typeof ctx }).context = ctx;
-  document.body.appendChild(el);
   return {
     el,
     cleanup: () => {
@@ -30,8 +28,21 @@ function mountTable(virtual: boolean) {
   };
 }
 
+function mountTable() {
+  const mounted = mountTableElement();
+  document.body.appendChild(mounted.el);
+  return mounted;
+}
+
+function mountVirtualTable() {
+  const mounted = mountTableElement();
+  mounted.el.setAttribute("virtual", "true");
+  document.body.appendChild(mounted.el);
+  return mounted;
+}
+
 it("does not leak Object.prototype members into feature table cells or sorting", () => {
-  const { el, cleanup } = mountTable(false);
+  const { el, cleanup } = mountTable();
   try {
     const cells = Array.from(el.querySelectorAll("tbody td")).map((td) => td.textContent);
     expect(cells).toEqual(["Alpha", "—", "Beta", "—"]);
@@ -41,7 +52,7 @@ it("does not leak Object.prototype members into feature table cells or sorting",
 });
 
 it("does not leak Object.prototype members into virtual feature table cells or sorting", async () => {
-  const { el, cleanup } = mountTable(true);
+  const { el, cleanup } = mountVirtualTable();
   try {
     await vi.waitFor(() => {
       const cells = Array.from(el.querySelectorAll("tbody tr[data-row-id] td")).map((td) => td.textContent);
