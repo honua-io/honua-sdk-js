@@ -164,17 +164,41 @@
     "proj4": "^2.11.0"
   },
   "peerDependenciesMeta": {
-    "@deck.gl/aggregation-layers": { "optional": true },
-    "@deck.gl/geo-layers": { "optional": true },
-    "@deck.gl/layers": { "optional": true },
-    "@deck.gl/mapbox": { "optional": true },
-    "@duckdb/duckdb-wasm": { "optional": true },
-    "@turf/turf": { "optional": true },
-    "flatgeobuf": { "optional": true },
-    "geotiff": { "optional": true },
-    "hyparquet": { "optional": true },
-    "maplibre-gl": { "optional": true },
-    "pmtiles": { "optional": true },
-    "proj4": { "optional": true }
+    "@deck.gl/aggregation-layers": {
+      "optional": true
+    },
+    "@deck.gl/geo-layers": {
+      "optional": true
+    },
+    "@deck.gl/layers": {
+      "optional": true
+    },
+    "@deck.gl/mapbox": {
+      "optional": true
+    },
+    "@duckdb/duckdb-wasm": {
+      "optional": true
+    },
+    "@turf/turf": {
+      "optional": true
+    },
+    "flatgeobuf": {
+      "optional": true
+    },
+    "geotiff": {
+      "optional": true
+    },
+    "hyparquet": {
+      "optional": true
+    },
+    "maplibre-gl": {
+      "optional": true
+    },
+    "pmtiles": {
+      "optional": true
+    },
+    "proj4": {
+      "optional": true
+    }
   }
 }
