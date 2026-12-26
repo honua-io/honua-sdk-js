@@ -1,4 +1,5 @@
 import { HonuaValidationError } from "../errors.js";
+import { trimTrailingSlashes } from "../http.js";
 
 const DEFAULT_TILE_SIZE = 256;
 const MIN_TILE_SIZE = 64;
@@ -47,7 +48,7 @@ function assertSafeTileUrl(raw: string, label: string): string {
   if (trimmed.startsWith("/") || trimmed.startsWith("./")) return trimmed;
   let parsed: URL;
   try {
-    parsed = new URL(trimmed.replace(/\{[^}]+\}/g, "0"));
+    parsed = new URL(trimmed.replace(/\{[^{}]+\}/g, "0"));
   } catch {
     throw new HonuaValidationError(`${label} must be a valid URL`);
   }
@@ -88,7 +89,7 @@ function buildSourceSpec(
 
 /** Build a MapLibre raster source and opacity paint spec for a MapServer/ImageServer service. */
 export function buildMapServiceRasterSource(options: MapServiceRasterOptions): RasterLayerSpec {
-  const base = assertSafeTileUrl(options.url, "url").replace(/\/+$/, "");
+  const base = trimTrailingSlashes(assertSafeTileUrl(options.url, "url"));
   const tileSize = normalizeTileSize(options.tileSize);
   const mode = options.mode ?? "export";
   const format = options.format ?? "png";
