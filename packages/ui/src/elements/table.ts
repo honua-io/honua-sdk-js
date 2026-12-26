@@ -50,12 +50,16 @@ function buildTableFilterExpr(query: string, column: string, fields: readonly So
   return filter[COMPARISONS[sign as keyof typeof COMPARISONS]](column, value);
 }
 
+function ownCell(props: Record<string, unknown> | null | undefined, field: string): unknown {
+  return props && Object.hasOwn(props, field) ? props[field] : undefined;
+}
+
 function sortRows(rows: readonly QueryFeature[], field: string | null, dir: "asc" | "desc"): readonly QueryFeature[] {
   if (!field) return rows;
   const m = dir === "asc" ? 1 : -1;
   return [...rows].sort((a, b) => {
-    const av = a.properties?.[field];
-    const bv = b.properties?.[field];
+    const av = ownCell(a.properties, field);
+    const bv = ownCell(b.properties, field);
     return av === bv
       ? 0
       : av == null
@@ -268,7 +272,7 @@ export class HonuaFeatureTableElement extends HonuaBaseElement {
     const fid = getFeatureId(feat);
     const cells = cols
       .map((col) => {
-        const val = feat.properties?.[col];
+        const val = ownCell(feat.properties, col);
         return `<td class="${numeric.has(col) || typeof val === "number" ? "is-num" : ""}">${escapeHtml(formatCellValue(val, numeric.get(col)))}</td>`;
       })
       .join("");

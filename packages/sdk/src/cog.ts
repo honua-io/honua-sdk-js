@@ -105,7 +105,8 @@ export function computeRasterStats(values: RasterValueArray, options: RasterStat
   const count = values.length;
   const nodata = nodataIn(values, options.nodata);
   const nodataIsNaN = typeof nodata === "number" && Number.isNaN(nodata);
-  const binCount = Math.max(1, Math.min(256, Math.floor(options.bins ?? 16)));
+  const rawBins = options.bins ?? 16;
+  const binCount = Number.isFinite(rawBins) ? Math.max(1, Math.min(256, Math.floor(rawBins))) : 16;
 
   const validList: number[] = [];
   let min = Number.POSITIVE_INFINITY;
@@ -214,12 +215,17 @@ function parseCogTileUrl(
   if (!match) {
     throw new HonuaValidationError(`Malformed COG tile coordinates in "${rawUrl}"`);
   }
-  const tifUrl = decodeURIComponent(match[1]);
+  let tifUrl: string;
+  try {
+    tifUrl = decodeURIComponent(match[1]);
+  } catch (cause) {
+    throw new HonuaValidationError(`Malformed COG URL encoding in "${rawUrl}"`, { cause });
+  }
   const z = Number(match[2]);
   const x = Number(match[3]);
   const y = Number(match[4]);
   const maxCoord = 2 ** z;
-  if (!Number.isInteger(z) || z < 0 || x < 0 || y < 0 || x >= maxCoord || y >= maxCoord) {
+  if (!Number.isInteger(z) || z < 0 || !Number.isFinite(maxCoord) || x < 0 || y < 0 || x >= maxCoord || y >= maxCoord) {
     throw new HonuaValidationError(`Out-of-range COG tile coordinates ${z}/${x}/${y}`);
   }
   let colormap: CogColorMapName | undefined;
