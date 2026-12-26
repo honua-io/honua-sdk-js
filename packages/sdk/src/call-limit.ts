@@ -18,7 +18,7 @@ const MAX_TIMEOUT_MS = 2_147_483_647;
 export function limitCall(timeoutMs: number, caller: AbortSignal | undefined, sent: RequestContext): CallLimit {
   const controller = new AbortController();
   const hasTimer = timeoutMs > 0 && timeoutMs <= MAX_TIMEOUT_MS;
-  const endsAt = timeoutMs > 0 && Number.isFinite(timeoutMs) ? performance.now() + timeoutMs : Number.POSITIVE_INFINITY;
+  const endsAt = hasTimer ? performance.now() + timeoutMs : Number.POSITIVE_INFINITY;
   let stop!: (error: Error) => void;
   const stopped = new Promise<never>((_resolve, reject) => {
     stop = (error) => {

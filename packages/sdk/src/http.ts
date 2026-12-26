@@ -101,11 +101,6 @@ export function trimSlashes(value: string): string {
   return trimLeadingSlashes(trimTrailingSlashes(value));
 }
 
-export function sourceIdFromUrl(url: string, extension: RegExp, fallback: string): string {
-  const path = url.split(/[?#]/, 1)[0];
-  return path.split("/").pop()?.replace(extension, "") || fallback;
-}
-
 /** Header names differ only in case, so an own header must not be sent beside the one it replaces. */
 function overriding(base: Record<string, string> = {}, own: Record<string, string> = {}): Record<string, string> {
   const replaced = new Set(Object.keys(own).map((name) => name.toLowerCase()));

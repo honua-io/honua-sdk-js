@@ -23,7 +23,7 @@ import {
   storedDecimals,
   topLevelColumns,
 } from "./geoparquet-schema.js";
-import { type HttpTransport, sourceIdFromUrl } from "./http.js";
+import type { HttpTransport } from "./http.js";
 import { unionBBox } from "./list-parts.js";
 import { applyQueryInMemory, matchesEveryRow } from "./memory-query.js";
 import { loadLibrary } from "./optional-peer.js";
@@ -31,6 +31,7 @@ import { makeQueryResult } from "./protocols-result.js";
 import { requireAreaInRowUnits } from "./query/area-units.js";
 import { everyMatch, requirePageBounds } from "./query/page-bounds.js";
 import { readBytes } from "./server-reply.js";
+import { sourceIdFromUrl } from "./source-id.js";
 import { timeAsFilter } from "./time-filter.js";
 import type {
   FilterExpr,

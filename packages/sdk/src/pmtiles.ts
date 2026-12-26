@@ -1,9 +1,10 @@
 import type { BBox } from "geojson";
 import { requireRowsCrs } from "./crs.js";
 import { HonuaCapabilityNotSupportedError, HonuaValidationError } from "./errors.js";
-import { type HttpTransport, sourceIdFromUrl, withSourceAccess } from "./http.js";
+import { type HttpTransport, withSourceAccess } from "./http.js";
 import { requireWhole } from "./memory-query.js";
 import { readBytes } from "./server-reply.js";
+import { sourceIdFromUrl } from "./source-id.js";
 import type { HonuaQuery, HonuaSource, OpenOptions, SourceMetadata } from "./types.js";
 
 const PMTILES_MAGIC = "PMTiles";

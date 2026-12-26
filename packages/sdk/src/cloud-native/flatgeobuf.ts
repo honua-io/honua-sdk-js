@@ -1,13 +1,14 @@
 import { CRS84, requireRowsCrs } from "../crs.js";
 import { HonuaCapabilityNotSupportedError } from "../errors.js";
 import { computeFeaturesBBox } from "../filter.js";
-import { type HttpTransport, clientTransport, sourceIdFromUrl } from "../http.js";
+import { type HttpTransport, clientTransport } from "../http.js";
 import { applyQueryInMemory, matchesEveryRow } from "../memory-query.js";
 import { loadLibrary } from "../optional-peer.js";
 import { makeQueryResult } from "../protocols-result.js";
 import { asksInDegrees, queryBox, requireAreaInRowUnits } from "../query/area-units.js";
 import { everyMatch, requirePageBounds } from "../query/page-bounds.js";
 import { openRemoteBytes } from "../remote-bytes.js";
+import { sourceIdFromUrl } from "../source-id.js";
 import { timeAsFilter } from "../time-filter.js";
 import type { HonuaClient, HonuaQuery, HonuaSource, SourceMetadata } from "../types.js";
 import { type FlatGeobufFile, openFlatGeobufFile } from "./flatgeobuf-file.js";
