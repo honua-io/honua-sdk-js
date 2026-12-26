@@ -193,6 +193,20 @@ function wgs84BBoxToMercator(bbox: readonly [number, number, number, number]): [
   return [toX(bbox[0]), toY(bbox[1]), toX(bbox[2]), toY(bbox[3])];
 }
 
+function decodeCogTifUrl(encoded: string, rawUrl: string): string {
+  try {
+    return decodeURIComponent(encoded);
+  } catch (cause) {
+    throw new HonuaValidationError(`Malformed COG URL encoding in "${rawUrl}"`, { cause });
+  }
+}
+
+function readCogColormap(queryPart: string): CogColorMapName | undefined {
+  if (!queryPart) return undefined;
+  const cm = new URLSearchParams(queryPart).get("colormap");
+  return cm === "grayscale" || cm === "viridis" || cm === "terrain" ? cm : undefined;
+}
+
 function parseCogTileUrl(
   rawUrl: string,
   protocol: string,
@@ -210,29 +224,17 @@ function parseCogTileUrl(
   const rest = rawUrl.slice(prefix.length);
   const qIdx = rest.indexOf("?");
   const pathPart = qIdx >= 0 ? rest.slice(0, qIdx) : rest;
-  const queryPart = qIdx >= 0 ? rest.slice(qIdx + 1) : "";
   const match = /^(.+)\/(\d+)\/(\d+)\/(\d+)$/.exec(pathPart);
   if (!match) {
     throw new HonuaValidationError(`Malformed COG tile coordinates in "${rawUrl}"`);
   }
-  let tifUrl: string;
-  try {
-    tifUrl = decodeURIComponent(match[1]);
-  } catch (cause) {
-    throw new HonuaValidationError(`Malformed COG URL encoding in "${rawUrl}"`, { cause });
-  }
-  const z = Number(match[2]);
-  const x = Number(match[3]);
-  const y = Number(match[4]);
+  const tifUrl = decodeCogTifUrl(match[1], rawUrl);
+  const [z, x, y] = [Number(match[2]), Number(match[3]), Number(match[4])];
   const maxCoord = 2 ** z;
   if (!Number.isInteger(z) || z < 0 || !Number.isFinite(maxCoord) || x < 0 || y < 0 || x >= maxCoord || y >= maxCoord) {
     throw new HonuaValidationError(`Out-of-range COG tile coordinates ${z}/${x}/${y}`);
   }
-  let colormap: CogColorMapName | undefined;
-  if (queryPart) {
-    const cm = new URLSearchParams(queryPart).get("colormap");
-    if (cm === "grayscale" || cm === "viridis" || cm === "terrain") colormap = cm;
-  }
+  const colormap = readCogColormap(qIdx >= 0 ? rest.slice(qIdx + 1) : "");
   return { tifUrl, z, x, y, colormap };
 }
 
