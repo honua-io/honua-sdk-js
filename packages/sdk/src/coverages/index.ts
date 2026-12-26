@@ -4,7 +4,7 @@
  */
 
 import type { BBox } from "geojson";
-import { HonuaValidationError } from "../errors.js";
+import { HonuaError, HonuaValidationError } from "../errors.js";
 import { clientTransport, trimTrailingSlashes } from "../http.js";
 import { readData } from "../server-reply.js";
 import type { HonuaClient } from "../types.js";
@@ -41,13 +41,50 @@ function coveragePath(collectionId: string, operation: string, basePath = DEFAUL
 
 const COVERAGE_JSON = "application/prs.coverage+json, application/json";
 
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function assertObjectReply(value: unknown, url: string, label: string): Record<string, unknown> {
+  if (isPlainRecord(value)) return value;
+  throw new HonuaError(`Unexpected ${label} reply from ${url}: expected a JSON object`, {
+    code: "honua.coverage.invalid_reply",
+    url,
+  });
+}
+
+interface SubsetReplyMeta {
+  readonly contentType: string;
+  readonly body: unknown;
+  readonly url: string;
+}
+
+function validateSubsetReply(
+  format: CoverageSubsetOptions["format"],
+  { contentType, body, url }: SubsetReplyMeta,
+): Record<string, unknown> | undefined {
+  const normalizedType = contentType.toLowerCase();
+  if (format === "geotiff" || format === "png") {
+    if (normalizedType.includes("text/html") || normalizedType.includes("json")) {
+      throw new HonuaError(`Unexpected coverage ${format} reply (${contentType || "unknown"}) from ${url}`, {
+        code: "honua.coverage.invalid_reply",
+        url,
+      });
+    }
+    return isPlainRecord(body) ? body : undefined;
+  }
+  return assertObjectReply(body, url, "coverage subset");
+}
+
 /** Describe a coverage: its title, extent and links. */
 export async function getCoverageMetadata(
   client: HonuaClient,
   collectionId: string,
   { basePath, signal }: CoverageRequestOptions = {},
 ): Promise<Record<string, unknown>> {
-  return clientTransport(client).json(coveragePath(collectionId, "", basePath), { signal });
+  const path = coveragePath(collectionId, "", basePath);
+  const body = await clientTransport(client).json<unknown>(path, { signal });
+  return assertObjectReply(body, path, "coverage metadata");
 }
 
 /** Describe the bands of a coverage as a JSON schema. */
@@ -56,7 +93,9 @@ export async function getCoverageSchema(
   collectionId: string,
   { basePath, signal }: CoverageRequestOptions = {},
 ): Promise<Record<string, unknown>> {
-  return clientTransport(client).json(coveragePath(collectionId, "/schema", basePath), { signal });
+  const path = coveragePath(collectionId, "/schema", basePath);
+  const body = await clientTransport(client).json<unknown>(path, { signal });
+  return assertObjectReply(body, path, "coverage schema");
 }
 
 function serializeSubsets(subset: CoverageSubsetOptions["subset"]): string | undefined {
@@ -94,9 +133,11 @@ export async function fetchCoverageSubset(
     { headers: { Accept: accept }, signal: options.signal },
     async (response, request) => {
       const contentType = response.headers.get("content-type") ?? "";
+      const url = response.url || path;
       const { data, body } = await readData(response, request);
-      const json = body && typeof body === "object" ? { json: body as Record<string, unknown> } : {};
-      return { url: response.url || path, contentType, data, ...json };
+      const parsed = validateSubsetReply(options.format, { contentType, body, url });
+      const json = parsed ? { json: parsed } : {};
+      return { url, contentType, data, ...json };
     },
   );
 }

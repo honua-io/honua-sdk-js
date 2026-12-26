@@ -110,7 +110,13 @@ export type { LoadMode, QueryFeature } from "@honua/sdk/query";
 export type { ContextCallback } from "./context-protocol.js";
 export type { CouplingSlice } from "./elements/base.js";
 export type { CustomLayerFn } from "./elements/map.js";
-export type { HonuaElementDescriptor } from "./elements/register.js";
+export type {
+  HonuaElementAttributeMap,
+  HonuaElementAttributeName,
+  HonuaElementDescriptor,
+  HonuaElementTag,
+  HonuaElementTagNameMap,
+} from "./elements/register.js";
 export type { PartHandler } from "./paint.js";
 
 export const HONUA_UI_VERSION = "1.0.0-alpha.0"; // x-release-please-version

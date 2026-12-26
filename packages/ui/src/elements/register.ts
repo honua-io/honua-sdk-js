@@ -24,36 +24,56 @@ export interface HonuaElementDescriptor {
   readonly observedAttributes: readonly string[];
 }
 
-const ELEMENT_PAIRS: readonly (readonly [string, { readonly observedAttributes: readonly string[] }])[] = [
-  ["exploration", HonuaExplorationElement],
-  ["map", HonuaMapElement],
-  ["indicator", HonuaIndicatorElement],
-  ["chart", HonuaChartElement],
-  ["feature-table", HonuaFeatureTableElement],
-  ["feature-inspection", HonuaFeatureInspectionElement],
-  ["filter-builder", HonuaFilterBuilderElement],
-  ["layer-list", HonuaLayerListElement],
-  ["legend", HonuaLegendElement],
-  ["search", HonuaSearchElement],
-  ["export", HonuaExportElement],
-  ["alert-banner", HonuaAlertBannerElement],
-  ["time-slider", HonuaTimeSliderElement],
-  ["swipe", HonuaSwipeElement],
-  ["basemap-switcher", HonuaBasemapSwitcherElement],
-  ["story", HonuaStoryElement],
-  ["story-step", HonuaStoryStepElement],
-  ["scale-bar", HonuaScaleBarElement],
-];
+const ELEMENT_REGISTRY = {
+  exploration: HonuaExplorationElement,
+  map: HonuaMapElement,
+  indicator: HonuaIndicatorElement,
+  chart: HonuaChartElement,
+  "feature-table": HonuaFeatureTableElement,
+  "feature-inspection": HonuaFeatureInspectionElement,
+  "filter-builder": HonuaFilterBuilderElement,
+  "layer-list": HonuaLayerListElement,
+  legend: HonuaLegendElement,
+  search: HonuaSearchElement,
+  export: HonuaExportElement,
+  "alert-banner": HonuaAlertBannerElement,
+  "time-slider": HonuaTimeSliderElement,
+  swipe: HonuaSwipeElement,
+  "basemap-switcher": HonuaBasemapSwitcherElement,
+  story: HonuaStoryElement,
+  "story-step": HonuaStoryStepElement,
+  "scale-bar": HonuaScaleBarElement,
+} as const;
 
-export const HONUA_ELEMENTS: readonly HonuaElementDescriptor[] = ELEMENT_PAIRS.map(([t, ctor]) => ({
-  tag: `honua-${t}`,
-  ctor: ctor as unknown as CustomElementConstructor,
-  observedAttributes: ctor.observedAttributes,
-}));
+type ElementRegistry = typeof ELEMENT_REGISTRY;
 
-export const HONUA_ELEMENT_ATTRIBUTES: Readonly<Record<string, readonly string[]>> = Object.fromEntries(
-  HONUA_ELEMENTS.map((entry) => [entry.tag, entry.observedAttributes]),
+export type HonuaElementTagNameMap = {
+  [K in keyof ElementRegistry as `honua-${K}`]: InstanceType<ElementRegistry[K]>;
+};
+
+export type HonuaElementTag = keyof HonuaElementTagNameMap;
+
+export type HonuaElementAttributeMap = {
+  [K in keyof ElementRegistry as `honua-${K}`]: ElementRegistry[K]["observedAttributes"];
+};
+
+export type HonuaElementAttributeName<K extends HonuaElementTag> = HonuaElementAttributeMap[K][number];
+
+export const HONUA_ELEMENTS: readonly HonuaElementDescriptor[] = Object.entries(ELEMENT_REGISTRY).map(
+  ([name, ctor]) => ({
+    tag: `honua-${name}`,
+    ctor: ctor as unknown as CustomElementConstructor,
+    observedAttributes: ctor.observedAttributes,
+  }),
 );
+
+export const HONUA_ELEMENT_ATTRIBUTES = Object.fromEntries(
+  HONUA_ELEMENTS.map((entry) => [entry.tag, entry.observedAttributes]),
+) as unknown as HonuaElementAttributeMap;
+
+declare global {
+  interface HTMLElementTagNameMap extends HonuaElementTagNameMap {}
+}
 
 /**
  * Idempotently registers all `@honua/ui` custom elements.

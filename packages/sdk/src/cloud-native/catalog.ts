@@ -127,19 +127,18 @@ async function walkStacCatalog(
 
   const links = Array.isArray(doc.links) ? (doc.links as Array<{ rel?: string; href?: string }>) : [];
   for (const link of links) {
-    if (!link?.href || (link.rel !== "child" && link.rel !== "item")) continue;
+    if (!link?.href || (link.rel !== "child" && link.rel !== "item" && link.rel !== "next")) continue;
     const linked = new URL(link.href, finalUrl).href;
     if (state.visited.has(linked)) continue;
-    if (
-      ctx.depth >= state.maxDepth ||
-      state.items.length >= state.maxItems ||
-      state.visited.size >= state.maxDocuments
-    ) {
+    const isNextPage = link.rel === "next";
+    const atCap = state.items.length >= state.maxItems || state.visited.size >= state.maxDocuments;
+    if (atCap || (!isNextPage && ctx.depth >= state.maxDepth)) {
       state.leftOut.push(linked);
-      break;
+      if (atCap) break;
+      continue;
     }
     await walkStacCatalog(state, linked, {
-      depth: ctx.depth + 1,
+      depth: isNextPage ? ctx.depth : ctx.depth + 1,
       parentCollectionId: collectionId,
     });
   }
