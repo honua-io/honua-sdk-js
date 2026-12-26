@@ -55,7 +55,7 @@ const COMPILED: readonly CompiledText[] = [
     cql2: "zone IN ('R-1', 'C-2')",
     odata: "zone in ('R-1','C-2')",
   },
-  { name: "in an empty list", expr: filter.in("zone", []), sql: "1 = 0", cql2: "1 = 0", odata: "zone in ()" },
+  { name: "in an empty list", expr: filter.in("zone", []), sql: "1 = 0", cql2: "1 = 0", odata: "1 eq 0" },
   {
     name: "like a start",
     expr: filter.like("zone", "R%"),
