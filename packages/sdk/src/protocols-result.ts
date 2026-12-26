@@ -49,11 +49,12 @@ const signedArea = (ring: readonly Position[]): number =>
   }, 0);
 
 function fromRings(rings: Position[][]): Geometry {
-  const outer = rings.filter((ring) => signedArea(ring) < 0);
-  if (outer.length < 2) return { type: "Polygon", coordinates: rings };
+  const nonEmpty = rings.filter((ring) => ring.length > 0);
+  const outer = nonEmpty.filter((ring) => signedArea(ring) < 0);
+  if (outer.length < 2) return { type: "Polygon", coordinates: nonEmpty };
   const bySize = [...outer].sort((a, b) => signedArea(b) - signedArea(a));
   const parts = new Map(outer.map((ring) => [ring, [ring]]));
-  for (const hole of rings.filter((ring) => !parts.has(ring))) {
+  for (const hole of nonEmpty.filter((ring) => !parts.has(ring))) {
     const shell = bySize.find((ring) => pointInRing(hole[0], ring)) ?? outer[0];
     parts.get(shell)?.push(hole);
   }

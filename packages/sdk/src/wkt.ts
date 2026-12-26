@@ -22,5 +22,12 @@ function wktBody(geometry: Geometry): string {
   }
 }
 
+function isEmptyGeometry(geometry: Geometry): boolean {
+  return geometry.type === "GeometryCollection" ? geometry.geometries.length === 0 : geometry.coordinates.length === 0;
+}
+
 /** Well-known text in two dimensions, for filter expressions. */
-export const toWkt = (geometry: Geometry): string => `${geometry.type.toUpperCase()}${wktBody(geometry)}`;
+export const toWkt = (geometry: Geometry): string => {
+  const kind = geometry.type.toUpperCase();
+  return isEmptyGeometry(geometry) ? `${kind} EMPTY` : `${kind}${wktBody(geometry)}`;
+};

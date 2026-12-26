@@ -13,6 +13,9 @@ function requireProperty(name: string): string {
 
 function odataLiteral(value: string | number | boolean | null): string {
   if (value === null) return "null";
+  if (typeof value === "number" && !Number.isFinite(value)) {
+    throw new HonuaValidationError("Non-finite numeric literal in OData filter");
+  }
   if (typeof value === "string") return `'${value.replace(/'/g, "''")}'`;
   return String(value);
 }
@@ -59,7 +62,7 @@ export function compileODataFilter(expr: FilterExpr): string {
     case "containsText":
       return `contains(tolower(${expr.field}),tolower(${odataLiteral(expr.value)}))`;
     case "in":
-      return `${expr.field} in (${expr.values.map(odataLiteral).join(",")})`;
+      return expr.values.length ? `${expr.field} in (${expr.values.map(odataLiteral).join(",")})` : "1 eq 0";
     case "between":
       return `(${expr.field} ge ${odataLiteral(expr.min)} and ${expr.field} le ${odataLiteral(expr.max)})`;
     case "isNull":
@@ -83,6 +86,13 @@ function isGeoJsonGeometry(value: unknown): value is Geometry {
   return typeof value.type === "string" && "coordinates" in value;
 }
 
+function odataCoordinate(value: unknown): number | undefined {
+  if (typeof value === "number") return Number.isFinite(value) ? value : undefined;
+  if (typeof value !== "string" || !value.trim()) return undefined;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : undefined;
+}
+
 export function rowToFeature<P extends Record<string, unknown>>(
   row: Record<string, unknown>,
   geomField?: string,
@@ -99,9 +109,9 @@ export function rowToFeature<P extends Record<string, unknown>>(
     }
   }
   if (!foundKey && !geomField) {
-    const lng = Number(row.longitude ?? row.lng ?? row.lon);
-    const lat = Number(row.latitude ?? row.lat);
-    if (Number.isFinite(lng) && Number.isFinite(lat)) {
+    const lng = odataCoordinate(row.longitude ?? row.lng ?? row.lon);
+    const lat = odataCoordinate(row.latitude ?? row.lat);
+    if (lng !== undefined && lat !== undefined) {
       geometry = { type: "Point", coordinates: [lng, lat] };
     }
   }
