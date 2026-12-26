@@ -94,7 +94,7 @@ export function isCategoricalField(features: readonly QueryFeature[], field: str
   let hasStr = false;
   for (const f of features) {
     const raw = (f.properties as Record<string, unknown> | null)?.[field];
-    if (raw === null || raw === undefined || (typeof raw === "string" && raw.trim() === "")) continue;
+    if (raw == null || (typeof raw === "string" && !raw.trim())) continue;
     if (typeof raw === "number" || (typeof raw === "string" && Number.isFinite(Number(raw)))) return false;
     if (typeof raw === "string") hasStr = true;
   }
@@ -104,9 +104,7 @@ export function isCategoricalField(features: readonly QueryFeature[], field: str
 export function extractNumericValue(feature: QueryFeature, field: string, normalizeBy?: string): number | null {
   const p = feature.properties as Record<string, unknown> | null;
   const toN = (v: unknown) => {
-    if (v === null || v === undefined || typeof v === "boolean" || (typeof v === "string" && v.trim() === "")) {
-      return null;
-    }
+    if (v == null || typeof v === "boolean" || (typeof v === "string" && !v.trim())) return null;
     const n = typeof v === "number" ? v : Number(v);
     return Number.isFinite(n) ? n : null;
   };

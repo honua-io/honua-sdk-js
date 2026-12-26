@@ -135,14 +135,7 @@ export function aggregateMetric(features: readonly QueryFeature[], stat: Statist
   let max = Number.NEGATIVE_INFINITY;
   for (const feature of features) {
     const raw = (feature.properties as Record<string, unknown> | null)?.[field];
-    if (
-      raw === null ||
-      raw === undefined ||
-      typeof raw === "boolean" ||
-      (typeof raw === "string" && raw.trim() === "")
-    ) {
-      continue;
-    }
+    if (raw == null || typeof raw === "boolean" || (typeof raw === "string" && !raw.trim())) continue;
     const numeric = typeof raw === "number" ? raw : Number(raw);
     if (!Number.isFinite(numeric)) continue;
     sum += numeric;
