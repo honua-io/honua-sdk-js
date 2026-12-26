@@ -142,7 +142,14 @@ export class MapGlLayerManager {
       }
       if (isTerrainBasemap && !map.getLayer?.(HILLSHADE_LAYER_ID))
         map.addLayer?.(buildTerrainHillshadeLayer(DEM_SOURCE_ID), findFirstLabelLayerId(map));
-    } catch {}
+    } catch (error) {
+      this.#reportLayerError("map-terrain-source", "Terrain layer failed to load", error);
+    }
+  }
+
+  #reportLayerError(id: string, title: string, error: unknown): void {
+    const detail = error instanceof Error ? error.message : String(error);
+    this.#host.cx?.notify({ id, severity: "warning", title, detail });
   }
 
   #syncTerrainAndSky(basemap: string): void {
@@ -156,7 +163,9 @@ export class MapGlLayerManager {
         if (hasTerrain) map.setTerrain({ source: DEM_SOURCE_ID, exaggeration: factor });
         else if (this.#terrainEnabled) map.setTerrain(null);
         this.#terrainEnabled = hasTerrain;
-      } catch {}
+      } catch (error) {
+        this.#reportLayerError("map-terrain", "Terrain could not be applied", error);
+      }
     }
     if (typeof map.setSky === "function") {
       const hasSky = isTruthyAttr(host, "sky");
@@ -164,7 +173,9 @@ export class MapGlLayerManager {
         if (hasSky) map.setSky(buildSkySpec(resolveMutedBasemapPalette(basemap).dark));
         else if (this.#skyEnabled) map.setSky(undefined);
         this.#skyEnabled = hasSky;
-      } catch {}
+      } catch (error) {
+        this.#reportLayerError("map-sky", "Sky could not be applied", error);
+      }
     }
   }
 
