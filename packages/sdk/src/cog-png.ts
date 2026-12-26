@@ -141,6 +141,22 @@ interface Wgs84ResampleSpec {
 }
 
 export function blitRgbaIntoTile(src: Uint8ClampedArray, dst: TileDstRect, tileSize: number): Uint8ClampedArray {
+  if (
+    !Number.isInteger(tileSize) ||
+    tileSize <= 0 ||
+    !Number.isInteger(dst.x0) ||
+    !Number.isInteger(dst.y0) ||
+    !Number.isInteger(dst.width) ||
+    !Number.isInteger(dst.height) ||
+    dst.x0 < 0 ||
+    dst.y0 < 0 ||
+    dst.width < 0 ||
+    dst.height < 0 ||
+    dst.x0 + dst.width > tileSize ||
+    dst.y0 + dst.height > tileSize
+  ) {
+    throw new RangeError("COG tile blit destination rectangle is out of bounds");
+  }
   if (dst.x0 === 0 && dst.y0 === 0 && dst.width === tileSize && dst.height === tileSize) return src;
   const out = new Uint8ClampedArray(tileSize * tileSize * 4);
   const rowBytes = dst.width * 4;
@@ -156,7 +172,7 @@ function resampleWgs84RgbaToTile(src: Uint8ClampedArray, spec: Wgs84ResampleSpec
   const { dst, tileSize, mercBBox, latRange } = spec;
   const [minLat, maxLat] = latRange;
   const latSpan = maxLat - minLat;
-  if (latSpan <= 0) return blitRgbaIntoTile(src, dst, tileSize);
+  if (!Number.isFinite(latSpan) || latSpan <= 0) return blitRgbaIntoTile(src, dst, tileSize);
   const out = new Uint8ClampedArray(tileSize * tileSize * 4);
   const rowBytes = dst.width * 4;
   const tileH = mercBBox[3] - mercBBox[1];

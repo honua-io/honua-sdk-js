@@ -16,13 +16,13 @@ import type {
 } from "./types.js";
 
 function normalizeBBox2D(raw: readonly unknown[]): readonly [number, number, number, number] | undefined {
-  if (raw.length >= 6) {
-    return [Number(raw[0]), Number(raw[1]), Number(raw[3]), Number(raw[4])];
-  }
-  if (raw.length >= 4) {
-    return [Number(raw[0]), Number(raw[1]), Number(raw[2]), Number(raw[3])];
-  }
-  return undefined;
+  const candidate =
+    raw.length >= 6
+      ? ([Number(raw[0]), Number(raw[1]), Number(raw[3]), Number(raw[4])] as const)
+      : raw.length >= 4
+        ? ([Number(raw[0]), Number(raw[1]), Number(raw[2]), Number(raw[3])] as const)
+        : undefined;
+  return candidate?.every(Number.isFinite) ? candidate : undefined;
 }
 
 function extractNodeBBox(doc: Record<string, unknown>): BBox | undefined {
@@ -128,7 +128,12 @@ async function walkStacCatalog(
   const links = Array.isArray(doc.links) ? (doc.links as Array<{ rel?: string; href?: string }>) : [];
   for (const link of links) {
     if (!link?.href || (link.rel !== "child" && link.rel !== "item" && link.rel !== "next")) continue;
-    const linked = new URL(link.href, finalUrl).href;
+    let linked: string;
+    try {
+      linked = new URL(link.href, finalUrl).href;
+    } catch {
+      continue;
+    }
     if (state.visited.has(linked)) continue;
     const isNextPage = link.rel === "next";
     const atCap = state.items.length >= state.maxItems || state.visited.size >= state.maxDocuments;

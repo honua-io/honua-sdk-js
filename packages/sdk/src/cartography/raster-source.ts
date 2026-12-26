@@ -45,7 +45,7 @@ export interface WmtsRasterOptions {
 function assertSafeTileUrl(raw: string, label: string): string {
   const trimmed = raw.trim();
   if (!trimmed) throw new HonuaValidationError(`${label} must not be empty`);
-  if (trimmed.startsWith("/") || trimmed.startsWith("./")) return trimmed;
+  if ((trimmed.startsWith("/") && !trimmed.startsWith("//")) || trimmed.startsWith("./")) return trimmed;
   let parsed: URL;
   try {
     parsed = new URL(trimmed.replace(/\{[^{}]+\}/g, "0"));

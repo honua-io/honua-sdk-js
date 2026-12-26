@@ -64,7 +64,8 @@ function validateSubsetReply(
   { contentType, body, url }: SubsetReplyMeta,
 ): Record<string, unknown> | undefined {
   const normalizedType = contentType.toLowerCase();
-  if (format === "geotiff" || format === "png") {
+  const normalizedFormat = format?.toLowerCase();
+  if (normalizedFormat === "geotiff" || normalizedFormat === "png") {
     if (normalizedType.includes("text/html") || normalizedType.includes("json")) {
       throw new HonuaError(`Unexpected coverage ${format} reply (${contentType || "unknown"}) from ${url}`, {
         code: "honua.coverage.invalid_reply",
@@ -118,14 +119,20 @@ export async function fetchCoverageSubset(
   const sub = serializeSubsets(options.subset);
   if (sub) params.set("subset", sub);
   if (options.properties?.length) params.set("properties", options.properties.join(","));
-  if (options.scaleFactor !== undefined) params.set("scale-factor", String(options.scaleFactor));
+  if (options.scaleFactor !== undefined) {
+    if (!Number.isFinite(options.scaleFactor) || options.scaleFactor <= 0) {
+      throw new HonuaValidationError("scaleFactor must be a finite positive number");
+    }
+    params.set("scale-factor", String(options.scaleFactor));
+  }
+  const normalizedFormat = options.format?.toLowerCase();
   if (options.format) params.set("f", options.format);
   const qs = params.toString();
   const path = `${coveragePath(collectionId, "/coverage", options.basePath)}${qs ? `?${qs}` : ""}`;
   const accept =
-    options.format === "geotiff"
+    normalizedFormat === "geotiff"
       ? "image/tiff; application=geotiff"
-      : options.format === "png"
+      : normalizedFormat === "png"
         ? "image/png"
         : COVERAGE_JSON;
   return clientTransport(client).request(

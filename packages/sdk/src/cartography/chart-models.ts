@@ -80,10 +80,14 @@ export function buildNumericBinsModel(
   field: string,
   options: NumericBinsOptions,
 ): NumericBinsModel | null {
+  if (!Number.isInteger(options.binCount) || options.binCount < 1) return null;
   const vals = features.map((f) => extractNumericValue(f, field)).filter((n): n is number => n !== null);
   if (!vals.length) return null;
-  const min = Math.min(...vals);
-  const max = Math.max(...vals);
+  let [min, max] = [vals[0], vals[0]];
+  for (const v of vals) {
+    if (v < min) min = v;
+    if (v > max) max = v;
+  }
   const span = max > min ? max - min : 1;
   const step = span / options.binCount;
   const counts = new Array<number>(options.binCount).fill(0);
@@ -155,7 +159,7 @@ export function buildScatterModel(
       id: options.getId(f, i),
       x,
       y,
-      color: options.categoryColors[cat] ?? "var(--honua-accent)",
+      color: Object.hasOwn(options.categoryColors, cat) ? options.categoryColors[cat] : "var(--honua-accent)",
     });
   }
   if (!raw.length) return null;

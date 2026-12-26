@@ -57,6 +57,7 @@ function lookupPath(root: Record<string, unknown>, path: string): unknown {
   let cur: unknown = root;
   for (const part of path.split(".")) {
     if (cur === null || cur === undefined || typeof cur !== "object") return undefined;
+    if (!Object.hasOwn(cur, part)) return undefined;
     cur = (cur as Record<string, unknown>)[part];
   }
   return cur;
@@ -86,6 +87,7 @@ export function buildFilterFromRule(field: string, op: InteractionRule["op"], ra
   if (rawValue === undefined || rawValue === null || rawValue === "") return null;
   const val = rawValue as StoredValue;
   const kind = op ?? "eq";
+  if (!/^(?:eq|neq|[gl]te?|like)$/.test(kind)) return null;
   return kind === "like" ? filter.like(field, String(val)) : filter[kind](field, val as never);
 }
 
