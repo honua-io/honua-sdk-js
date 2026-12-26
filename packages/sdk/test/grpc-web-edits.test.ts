@@ -86,3 +86,48 @@ it("reports partial failures, rejects non-integer ids, and marks lost replies in
     code: "honua.edit.indeterminate",
   });
 });
+
+it("encodes bigint, float, date, bytes, json, and null attributes in gRPC-Web edits", async () => {
+  let captured: ApplyEditsRequest | undefined;
+  const fetch = async (_input: RequestInfo | URL, init?: RequestInit) => {
+    captured = fromBinary(ApplyEditsRequestSchema, decodeGrpcWebFrames(init?.body as Uint8Array).messages[0]);
+    return new Response(replyBytes({ addResults: [{ objectId: 1n, success: true }] }));
+  };
+  await using client = createHonua({ baseUrl, transport: "grpc-web", fetch });
+  const now = new Date("2026-01-02T03:04:05Z");
+  await client.layer("parcels", 0).applyEdits({
+    adds: [
+      {
+        type: "Feature",
+        geometry: null,
+        properties: { big: 9007199254740993n, f: 1.5, d: now, b: new Uint8Array([1, 2]), j: { a: 1 }, z: null },
+      },
+    ],
+  });
+  const attrs = captured!.adds[0].attributes;
+  expect(attrs.big.value).toEqual({ case: "int64Value", value: 9007199254740993n });
+  expect(attrs.f.value).toEqual({ case: "doubleValue", value: 1.5 });
+  expect(attrs.d.value).toEqual({ case: "datetimeValue", value: BigInt(now.getTime()) });
+  expect(attrs.b.value.case).toBe("bytesValue");
+  expect(attrs.j.value).toEqual({ case: "jsonValue", value: '{"a":1}' });
+  expect(attrs.z.value.case).toBe("nullValue");
+});
+
+it("handles empty batches, global response errors, and non-finite numeric attributes", async () => {
+  const fetch = async () => new Response(replyBytes({ error: { code: 409, message: "Version conflict" } }));
+  await using client = createHonua({ baseUrl, transport: "grpc-web", fetch });
+  const source = client.layer("parcels", 0);
+  expect(await source.applyEdits({})).toEqual({
+    rollbackOnFailure: true,
+    committed: true,
+    adds: [],
+    updates: [],
+    deletes: [],
+  });
+  await expect(source.applyEdits({ adds: [{ type: "Feature", geometry: null, properties: {} }] })).rejects.toThrow(
+    "Version conflict",
+  );
+  await expect(
+    source.applyEdits({ adds: [{ type: "Feature", geometry: null, properties: { x: Number.NaN } }] }),
+  ).rejects.toThrow(HonuaValidationError);
+});
