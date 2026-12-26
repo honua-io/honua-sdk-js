@@ -20,6 +20,7 @@ export default defineConfig({
       "@honua/sdk/routing": resolve(ROOT, "packages/sdk/src/routing/index.ts"),
       "@honua/sdk/deck": resolve(ROOT, "packages/sdk/src/deck/index.ts"),
       "@honua/sdk/analytics": resolve(ROOT, "packages/sdk/src/analytics/index.ts"),
+      "@honua/sdk/auth": resolve(ROOT, "packages/sdk/src/auth/index.ts"),
       "@honua/sdk/cog": resolve(ROOT, "packages/sdk/src/cog/index.ts"),
       "@honua/sdk/nl": resolve(ROOT, "packages/sdk/src/nl/index.ts"),
       "@honua/sdk/zarr": resolve(ROOT, "packages/sdk/src/zarr/index.ts"),
