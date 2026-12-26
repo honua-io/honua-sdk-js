@@ -119,54 +119,75 @@ describe("server secret redaction", () => {
   });
 });
 
+function spyAbortListeners() {
+  let added = 0;
+  let removed = 0;
+  const origAdd = AbortSignal.prototype.addEventListener;
+  const origRemove = AbortSignal.prototype.removeEventListener;
+  AbortSignal.prototype.addEventListener = function (type, listener, opts) {
+    if (type === "abort") added += 1;
+    return origAdd.call(this, type, listener, opts);
+  };
+  AbortSignal.prototype.removeEventListener = function (type, listener, opts) {
+    if (type === "abort") removed += 1;
+    return origRemove.call(this, type, listener, opts);
+  };
+  return {
+    counts: () => ({ added, removed }),
+    restore: () => {
+      AbortSignal.prototype.addEventListener = origAdd;
+      AbortSignal.prototype.removeEventListener = origRemove;
+    },
+  };
+}
+
+function installBrokenSocket() {
+  const OriginalWebSocket = globalThis.WebSocket;
+  const errorListeners = new Set<EventListener>();
+  class BrokenWebSocket extends EventTarget {
+    override addEventListener(type: string, listener: EventListenerOrEventListenerObject | null, opts?: unknown) {
+      if (type === "error" && typeof listener === "function") errorListeners.add(listener);
+      return super.addEventListener(type, listener, opts as AddEventListenerOptions);
+    }
+    close() {
+      throw new Error("socket already dead");
+    }
+  }
+  globalThis.WebSocket = BrokenWebSocket as unknown as typeof WebSocket;
+  return {
+    emitError: () => {
+      for (const listener of errorListeners) listener(new Event("error"));
+    },
+    restore: () => {
+      globalThis.WebSocket = OriginalWebSocket;
+    },
+  };
+}
+
 describe("stream socket abort listener cleanup", () => {
   it("removes the abort listener when the socket errors without firing close", async () => {
-    let added = 0;
-    let removed = 0;
-    const origSignalAdd = AbortSignal.prototype.addEventListener;
-    const origSignalRemove = AbortSignal.prototype.removeEventListener;
-    AbortSignal.prototype.addEventListener = function (type, listener, opts) {
-      if (type === "abort") added += 1;
-      return origSignalAdd.call(this, type, listener, opts);
-    };
-    AbortSignal.prototype.removeEventListener = function (type, listener, opts) {
-      if (type === "abort") removed += 1;
-      return origSignalRemove.call(this, type, listener, opts);
-    };
-    const controller = new AbortController();
-    const OriginalWebSocket = globalThis.WebSocket;
-    class BrokenWebSocket extends EventTarget {
-      close() {
-        throw new Error("socket already dead");
-      }
-    }
-    globalThis.WebSocket = BrokenWebSocket as unknown as typeof WebSocket;
-    const listeners = new Set<EventListener>();
-    const origAdd = BrokenWebSocket.prototype.addEventListener;
-    BrokenWebSocket.prototype.addEventListener = function (type, listener, opts) {
-      if (type === "error" && typeof listener === "function") listeners.add(listener);
-      return origAdd.call(this, type, listener, opts);
-    };
+    const spy = spyAbortListeners();
+    const socket = installBrokenSocket();
     try {
       const done = followStream({
         url: "wss://gis.test/stream",
         transport: { identifiesCaller: () => false } as never,
         options: { reconnect: false },
-        signal: controller.signal,
+        signal: new AbortController().signal,
         cursor: () => undefined,
         moveCursor: () => {},
         receive: () => {},
         setState: () => {},
       });
       await Promise.resolve();
-      for (const listener of listeners) listener(new Event("error"));
+      socket.emitError();
       await expect(done).rejects.toThrow("WebSocket stream error");
+      const { added, removed } = spy.counts();
       expect(added).toBeGreaterThan(0);
       expect(removed).toBeGreaterThanOrEqual(added);
     } finally {
-      globalThis.WebSocket = OriginalWebSocket;
-      AbortSignal.prototype.addEventListener = origSignalAdd;
-      AbortSignal.prototype.removeEventListener = origSignalRemove;
+      socket.restore();
+      spy.restore();
     }
   });
 });
