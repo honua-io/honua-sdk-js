@@ -24,6 +24,7 @@ import { onGlobe } from "../query/on-globe.js";
 import { requirePageBounds } from "../query/page-bounds.js";
 import type { HonuaQuery, QueryResult } from "../types.js";
 import type { GrpcContext } from "./source.js";
+export { applyGrpcEdits } from "./edits.js";
 import { spatialFilter } from "./spatial-filter.js";
 import { sendUnary } from "./unary.js";
 

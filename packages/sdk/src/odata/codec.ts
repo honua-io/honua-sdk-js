@@ -6,7 +6,7 @@ import type { FilterExpr } from "../types.js";
 const PROPERTY_PATH =
   /^(?:\$it\/)?[\p{L}\p{Nl}_][\p{L}\p{N}\p{M}\p{Pc}\p{Cf}]*(?:[/.][\p{L}\p{Nl}_][\p{L}\p{N}\p{M}\p{Pc}\p{Cf}]*)*(?:\/\$count)?$/u;
 
-function requireProperty(name: string): string {
+export function requireProperty(name: string): string {
   if (!PROPERTY_PATH.test(name)) throw new HonuaValidationError(`Invalid OData property name: "${name}"`);
   return name;
 }

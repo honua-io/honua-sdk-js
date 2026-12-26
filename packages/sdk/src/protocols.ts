@@ -4,7 +4,7 @@ import { requestedEpsg } from "./crs.js";
 import { HonuaCapabilityNotSupportedError } from "./errors.js";
 import { compileFilter } from "./filter.js";
 import { operationUrl } from "./http.js";
-import { compileODataFilter } from "./odata/codec.js";
+import { compileODataFilter, requireProperty } from "./odata/codec.js";
 import type { OgcExtensions } from "./ogc-extensions.js";
 import { boundText } from "./time-filter.js";
 import type { HonuaQuery, SourceField, SourceProtocol } from "./types.js";
@@ -57,8 +57,11 @@ function requireSupportedQuery(query: HonuaQuery, { protocol, id }: AddressConte
 /** OData writes shapes as geography literals, in longitude and latitude. */
 function odataConditions(query: HonuaQuery, geometryProperty = "Geometry"): string | undefined {
   const shapes = [query.intersects, query.bbox && bboxToGeometry(query.bbox)].filter((shape) => !!shape);
+  if (shapes.length) requireProperty(geometryProperty);
   const spatial = shapes.map((shape) => `geo.intersects(${geometryProperty},geography'SRID=4326;${toWkt(shape)}')`);
-  return [buildWhereClause(query, "odata"), ...spatial].filter(Boolean).join(" and ") || undefined;
+  const where = buildWhereClause(query, "odata");
+  const wrappedWhere = where && spatial.length ? `(${where})` : where;
+  return [wrappedWhere, ...spatial].filter(Boolean).join(" and ") || undefined;
 }
 
 type SetParam = (key: string, value: string, tag?: string) => void;

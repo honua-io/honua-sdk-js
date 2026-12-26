@@ -191,15 +191,12 @@ describe("@honua/sdk core", () => {
       geometry: { type: "Point", coordinates: [-156.4, 20.8] },
       properties: { name: "A" },
     };
-    const [odata, wfs, geoservices, grpc] = await Promise.all([
+    const [odata, wfs, geoservices] = await Promise.all([
       honua.open("https://demo.honua.io/odata/parcels"),
       honua.open("https://demo.honua.io/wfs/parcels"),
       honua.open("https://demo.honua.io/rest/services/Maui/FeatureServer/0"),
-      honua.open({ url: "https://demo.honua.io/rest/services/maui/FeatureServer/0", protocol: "grpc" }),
     ]);
-    for (const src of [odata, grpc]) {
-      await expect(src.applyEdits({ adds: [sampleAdd] })).rejects.toBeInstanceOf(HonuaCapabilityNotSupportedError);
-    }
+    await expect(odata.applyEdits({ adds: [sampleAdd] })).rejects.toBeInstanceOf(HonuaCapabilityNotSupportedError);
     expect(requests).toHaveLength(0);
     for (const src of [wfs, geoservices]) {
       const res = await src.applyEdits({ adds: [sampleAdd] });
