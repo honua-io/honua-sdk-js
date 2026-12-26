@@ -24,6 +24,16 @@ it("encodes bbox, intersects, and attribute filters together in queryODataCollec
     intersects: { type: "Point", coordinates: [-156.3, 20.8] },
   });
   expect(seen[1].searchParams.get("$filter")).toBe("geo.intersects(Geometry,geography'SRID=4326;POINT(-156.3 20.8)')");
+
+  await queryODataCollection(client, "Parcels", {
+    filter: "a eq 1 or b eq 2",
+    bbox: [0, 0, 1, 1],
+  });
+  expect(seen[2].searchParams.get("$filter")).toMatch(/^\(a eq 1 or b eq 2\) and geo\.intersects\(/);
+
+  const source = await client.open("https://srv.example/odata/Parcels", { protocol: "odata" });
+  await source.query({ where: "a eq 1 or b eq 2", bbox: [0, 0, 1, 1] });
+  expect(seen[3].searchParams.get("$filter")).toMatch(/^\(\(a eq 1 or b eq 2\)\) and geo\.intersects\(/);
 });
 
 it("rejects invalid OData geometryField names to prevent filter injection", async () => {

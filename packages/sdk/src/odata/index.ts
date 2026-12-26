@@ -59,7 +59,9 @@ function buildODataPath(collectionName: string, options: ODataQueryOptions): str
       ? options.filter
       : compileODataFilter(options.filter)
     : undefined;
-  const combined = [attrFilter, ...odataSpatialFilters(options)].filter(Boolean).join(" and ");
+  const spatial = odataSpatialFilters(options);
+  const wrappedAttr = attrFilter && spatial.length ? `(${attrFilter})` : attrFilter;
+  const combined = [wrappedAttr, ...spatial].filter(Boolean).join(" and ");
   if (combined) params.set("$filter", combined);
   if (options.select?.length) params.set("$select", options.select.join(","));
   if (options.orderBy) params.set("$orderby", options.orderBy);

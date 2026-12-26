@@ -59,7 +59,9 @@ function odataConditions(query: HonuaQuery, geometryProperty = "Geometry"): stri
   const shapes = [query.intersects, query.bbox && bboxToGeometry(query.bbox)].filter((shape) => !!shape);
   if (shapes.length) requireProperty(geometryProperty);
   const spatial = shapes.map((shape) => `geo.intersects(${geometryProperty},geography'SRID=4326;${toWkt(shape)}')`);
-  return [buildWhereClause(query, "odata"), ...spatial].filter(Boolean).join(" and ") || undefined;
+  const where = buildWhereClause(query, "odata");
+  const wrappedWhere = where && spatial.length ? `(${where})` : where;
+  return [wrappedWhere, ...spatial].filter(Boolean).join(" and ") || undefined;
 }
 
 type SetParam = (key: string, value: string, tag?: string) => void;

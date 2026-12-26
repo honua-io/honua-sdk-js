@@ -120,7 +120,7 @@ Register `honua.on("map.ready", handler)` before mounting. The client receives e
 - Use `const { capabilities } = await source.inspect()` before enabling editing. A GeoServices layer advertising only query support is read-only. OData sources reject `applyEdits` locally. Open the corresponding writable FeatureServer or gRPC-Web layer to submit edits using its object IDs. `capabilities.stream` is true only when the server says that it sends changes.
 - Honua’s `/odata/Features` requires a `LayerId` filter. Use the storage ID, for example `await source.query({ filter: filter.eq("LayerId", 37) })`. Import `filter` from `@honua/sdk`. OData `inspect()` reports adapter capabilities and an empty field list without fetching rows.
 - OData rows with `LayerId` and `ObjectId` get the composite feature ID `LayerId:ObjectId`. Preserve both columns when projecting fields. The stock geometry column is `Geometry`. Integer identifiers outside JavaScript’s safe range are preserved as strings.
-- `createHonua({ baseUrl, transport: "grpc-web" }).layer("parks", 0)` uses the binary `QueryFeatures` RPC for queries, counts, and extents. It supports filters, spatial predicates, projections, sorting, offsets, limits and an output `crs`. Time filters and edits are unsupported. Use `@honua/sdk/grpc-web` for low-level binary framing.
+- `createHonua({ baseUrl, transport: "grpc-web" }).layer("parks", 0)` uses the binary `QueryFeatures` RPC for queries, counts, and extents, and `ApplyEdits` for `applyEdits`. It supports filters, spatial predicates, projections, sorting, offsets, limits and an output `crs`. Time filters are unsupported. Use `@honua/sdk/grpc-web` for low-level binary framing.
 
 ### Sign-in details and other hosts
 
