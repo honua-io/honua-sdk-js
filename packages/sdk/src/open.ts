@@ -14,19 +14,23 @@ export function detectProtocol(url: string, override?: SourceProtocol): Exclude<
     if (PROTOCOLS.has(override)) return override;
     throw new HonuaValidationError(`Unknown protocol "${override}"`);
   }
-  const clean = url.split(/[?#]/)[0].toLowerCase();
-  if (clean.endsWith(".parquet") || clean.endsWith(".geoparquet")) return "geoparquet";
+  let raw = url.split(/[?#]/)[0];
+  while (raw.endsWith("/")) raw = raw.slice(0, -1);
+  const clean = raw.toLowerCase();
+  if (/\.(?:geo)?parquet$/.test(clean)) return "geoparquet";
   if (clean.endsWith(".fgb")) return "flatgeobuf";
   if (clean.endsWith(".pmtiles")) return "pmtiles";
-  if (clean.endsWith(".tif") || clean.endsWith(".tiff") || clean.endsWith(".cog")) return "cog";
-  if (/\/stac\b|catalog\.json$/i.test(clean)) return "stac";
-  if (clean.endsWith(".geojson") || clean.endsWith(".json")) return "geojson";
-  if (/\/odata\b/i.test(clean)) return "odata";
-  if (/\/wfs\b/i.test(clean) || /[?&]service=wfs\b/i.test(url)) return "wfs";
-  if (/\/collections\//i.test(clean)) return "ogc";
-  if (/\/featureserver\/\d+/i.test(clean) || /\/mapserver\/\d+/i.test(clean)) return "geoservices";
+  if (/\.(?:tiff?|cog)$/.test(clean)) return "cog";
+  if (/\/stac\b|catalog\.json$/.test(clean)) return "stac";
+  if (/\.(?:geo)?json$/.test(clean)) return "geojson";
+  if (/\/odata\b/.test(clean)) return "odata";
+  if (/\/wfs\b/.test(clean) || /[?&]service=wfs\b/i.test(url)) return "wfs";
+  if (/\/collections\//.test(clean)) return "ogc";
+  if (/\/(?:feature|map)server\/\d+/.test(clean)) return "geoservices";
   throw new HonuaValidationError(
-    `Cannot tell what "${clean}" is. Expected the address of a layer, a collection or a data file, or a "protocol"`,
+    /\/(?:feature|map)server$/.test(clean)
+      ? `Unknown protocol for "${raw}" (needs /<id>; ?f=json lists layers)`
+      : `Unknown protocol for "${raw}"`,
   );
 }
 

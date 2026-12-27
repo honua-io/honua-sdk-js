@@ -29,11 +29,15 @@ Create one client with `createHonua({ baseUrl, apiKey })`. `apiKey`, `token` and
 
 ```ts
 import type { HonuaClient, HonuaSource } from "@honua/sdk";
+import { sampleFields } from "@honua/sdk/query";
 
 /** Open a feature layer or an OGC API collection by its address, and check the fields that the old app used. */
 export async function openByAddress(client: HonuaClient, url: string, usedFields: readonly string[], headers?: Readonly<Record<string, string>>): Promise<HonuaSource> {
   const layer = await client.open(url, { headers });
-  const names = (await layer.inspect()).fields.map(({ name }) => name);
+  const listed = (await layer.inspect()).fields;
+  const fields = listed.length ? listed : await sampleFields(layer);
+  const names = fields.map(({ name }) => name);
+  if (!names.length) throw new Error(`${url} exposed no fields to check ${usedFields.join(", ")}`);
   const missing = usedFields.filter((name) => !names.includes(name));
   if (missing.length) throw new Error(`${url} has no field ${missing.join(", ")}. It has ${names.join(", ")}`);
   return layer;
@@ -65,7 +69,7 @@ Replace every word in capitals. For a client that signs in, leave out `endpoint`
 
 ## 4. Prove that nothing was lost
 
-Compare the old address with the new Layer before you switch. `query()` returns one page, so use counts and server totals for the comparison, and `queryAll` from `@honua/sdk/query` when you need every row.
+Compare the old address with the new Layer before you switch. `query()` returns one page, so use counts and totals for the comparison, and `queryAll` from `@honua/sdk/query` when you need every row. `createSourceAggregationProvider` asks the server for GeoServices totals and reads up to `maxSampleRows` rows on other protocols.
 
 ```ts
 import type { HonuaSource } from "@honua/sdk";

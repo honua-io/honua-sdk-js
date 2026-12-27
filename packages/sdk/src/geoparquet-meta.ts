@@ -140,7 +140,7 @@ function normalizeGeoParquetColumns(
   version: { readonly major: 1 | 2; readonly minor: number },
   schemaMap: Map<string, ParquetColumnSchema>,
 ): Record<string, GeoParquetColumnMetadata> {
-  const columns: Record<string, GeoParquetColumnMetadata> = {};
+  const columns: Record<string, GeoParquetColumnMetadata> = Object.create(null);
   for (const [colName, colValue] of Object.entries(rawColumns)) {
     if (!isPlainRecord(colValue)) parseGeoFail(`GeoParquet column "${colName}" must be an object`);
     validateGeoParquetColumn(colName, colValue, version);

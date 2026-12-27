@@ -1,7 +1,29 @@
 import { describe, expect, it } from "vitest";
 import { HONUA_THEME_CSS } from "../src/theme.js";
 
-describe("browser-eval UI CSS/layout/a11y regressions", () => {
+const FOCUS_VISIBLE_SELECTORS = [
+  ".honua-btn",
+  ".honua-input",
+  ".honua-select",
+  ".honua-basemap-trigger",
+  ".honua-basemap-tile",
+  ".honua-chart-row",
+  ".honua-hist-col",
+  ".honua-legend-btn",
+  ".honua-seg-btn",
+  ".honua-story-pill",
+  ".honua-story-step",
+  ".honua-range-in",
+  ".honua-toc-btn",
+  ".honua-toc-main",
+  ".honua-toc-group-btn",
+  ".honua-chip button",
+  ".honua-scatter-pt",
+  ".honua-table th button",
+  ".honua-table tbody tr",
+] as const;
+
+describe("browser-eval UI layout and interaction regressions", () => {
   it("uses minmax(0,1fr) at <=900px so wide maps or tables cannot overflow mobile viewports", () => {
     expect(HONUA_THEME_CSS).toContain(
       '@media (max-width:900px){honua-exploration:is([layout="grid"],[layout="split"],[layout="workbench"]){grid-template-columns:minmax(0,1fr)}',
@@ -36,34 +58,14 @@ describe("browser-eval UI CSS/layout/a11y regressions", () => {
     );
     expect(HONUA_THEME_CSS).toMatch(/\.honua-search-meta\[data-partial\]\{[^}]*max-width:none/);
   });
+});
 
+describe("browser-eval UI focus and contrast regressions", () => {
   it("applies focus-visible outlines to custom interactive controls", () => {
     const match = /:is\(([^)]+)\):focus-visible\{outline:2px solid var\(--honua-accent\)/.exec(HONUA_THEME_CSS);
     expect(match).not.toBeNull();
     const selectors = match?.[1] ?? "";
-    for (const sel of [
-      ".honua-btn",
-      ".honua-input",
-      ".honua-select",
-      ".honua-basemap-trigger",
-      ".honua-basemap-tile",
-      ".honua-chart-row",
-      ".honua-hist-col",
-      ".honua-legend-btn",
-      ".honua-seg-btn",
-      ".honua-story-pill",
-      ".honua-story-step",
-      ".honua-range-in",
-      ".honua-toc-btn",
-      ".honua-toc-main",
-      ".honua-toc-group-btn",
-      ".honua-chip button",
-      ".honua-scatter-pt",
-      ".honua-table th button",
-      ".honua-table tbody tr",
-    ]) {
-      expect(selectors).toContain(sel);
-    }
+    for (const sel of FOCUS_VISIBLE_SELECTORS) expect(selectors).toContain(sel);
   });
 
   it("preserves WCAG AA contrast by avoiding low-opacity text stacking and brightening dark danger ink", () => {
