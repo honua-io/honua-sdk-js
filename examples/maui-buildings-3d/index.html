@@ -1,0 +1,458 @@
+<!doctype html>
+<html lang="en" data-honua-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Maui Skyline Studio · Honua SDK v1</title>
+    <meta
+      name="description"
+      content="3D architectural skyline and building footprint studio for Maui County, live over OGC API Features and GeoServices REST."
+    />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231d4ed8' stroke-width='2'><rect width='24' height='24' rx='5' fill='%231d4ed8' stroke='none'/><path d='M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z' stroke='white'/><path d='M12 12l8-4.5M12 12v9M12 12L4 7.5' stroke='white'/></svg>"
+    />
+    <link rel="stylesheet" href="./styles.css" />
+    <script type="module" src="./main.ts"></script>
+  </head>
+  <body data-state="loading">
+    <honua-exploration
+      source="maui-buildings"
+      layout="canvas"
+      surface="glass"
+      theme="light"
+      color-field="height_tier"
+      sync-url
+    >
+      <honua-map
+        center="-156.688,20.940"
+        zoom="13.6"
+        pitch="52"
+        bearing="-22"
+        basemap="paper"
+        scale-unit="imperial"
+        popup-title="{building}"
+        popup-fields="height_label,floors,typology,footprint,source"
+        tooltip="{building} · {height_label}"
+      >
+        <honua-basemap-switcher
+          position="bottom-left"
+          compact
+          presets="paper,daylight,dark,satellite"
+        ></honua-basemap-switcher>
+        <honua-scale-bar unit="imperial"></honua-scale-bar>
+      </honua-map>
+
+      <!-- Floating Top Studio Command Bar (no sidebars) -->
+      <header slot="top" class="skyline-topbar">
+        <div class="skyline-brand">
+          <span class="skyline-mark" aria-hidden="true">
+            <svg
+              width="15"
+              height="15"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z" />
+              <path d="M12 12l8-4.5M12 12v9M12 12L4 7.5" />
+            </svg>
+          </span>
+          <h1 class="skyline-title">Maui Skyline</h1>
+        </div>
+
+        <div class="view-mode-group" role="group" aria-label="Map projection mode">
+          <button type="button" class="mode-btn" data-view-mode="3d" aria-pressed="true">3D</button>
+          <button type="button" class="mode-btn" data-view-mode="2d" aria-pressed="false">2D Plan</button>
+        </div>
+
+        <nav class="district-strip" aria-label="Jump to Maui architectural district">
+          <button type="button" class="district-pill" data-district-btn="kaanapali" aria-pressed="true">
+            Kāʻanapali
+          </button>
+          <button type="button" class="district-pill" data-district-btn="lahaina" aria-pressed="false">Lahaina</button>
+          <button type="button" class="district-pill" data-district-btn="wailea" aria-pressed="false">Wailea</button>
+          <button type="button" class="district-pill" data-district-btn="kihei" aria-pressed="false">Kīhei</button>
+          <button type="button" class="district-pill" data-district-btn="kahului" aria-pressed="false">Kahului</button>
+          <button type="button" class="district-pill" data-district-btn="wailuku" aria-pressed="false">Wailuku</button>
+          <button type="button" class="district-pill" data-district-btn="haleakala" aria-pressed="false">
+            Haleakalā
+          </button>
+          <button type="button" class="district-pill" data-district-btn="lanai" aria-pressed="false">Lānaʻi</button>
+        </nav>
+
+        <honua-search
+          class="skyline-search"
+          fields="building,typology,class_label,height_tier,source"
+          placeholder="Find building…"
+        ></honua-search>
+
+        <div class="skyline-controls">
+          <honua-export
+            formats="csv,geojson,png"
+            fields="id,building,render_height,num_floors,typology,class_label,footprint_sqft,height_source"
+            follow-extent
+            title="Maui County building footprints"
+            filename="maui-buildings"
+          ></honua-export>
+
+          <button
+            type="button"
+            class="honua-btn provenance-trigger"
+            data-provenance-btn
+            aria-expanded="false"
+            aria-controls="provenance-popover"
+            title="Inspect live OGC & GeoServices protocol receipts"
+          >
+            <span class="status-dot" data-overall-dot aria-hidden="true"></span>
+            <span data-provenance-label>Live</span>
+          </button>
+
+          <button
+            type="button"
+            class="honua-btn skyline-icon-btn"
+            data-theme-toggle
+            aria-label="Switch to dark theme"
+            aria-pressed="false"
+            title="Switch theme"
+          >
+            <svg
+              data-theme-icon="moon"
+              width="15"
+              height="15"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+            </svg>
+            <svg
+              data-theme-icon="sun"
+              width="15"
+              height="15"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+              hidden
+            >
+              <circle cx="12" cy="12" r="5" />
+              <path
+                d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"
+              />
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- Floating Top-Left Compact Structural HUD Card (collapsible, NOT a sidebar) -->
+      <section
+        slot="left"
+        class="structural-hud"
+        data-structural-hud
+        aria-label="Architectural height and typology controls"
+      >
+        <div class="hud-head">
+          <div class="hud-title-block">
+            <h2 class="hud-district" data-district-label>Kāʻanapali</h2>
+            <p class="hud-scope" data-scope-summary>Loading building footprints…</p>
+          </div>
+          <div class="hud-head-actions">
+            <button type="button" class="honua-btn honua-btn-sm honua-btn-ghost" data-query-extent-btn>
+              Query view
+            </button>
+            <button
+              type="button"
+              class="honua-btn honua-btn-sm honua-btn-ghost hud-collapse-btn"
+              data-hud-collapse
+              aria-expanded="true"
+              aria-label="Collapse structural lens"
+              title="Collapse structural lens"
+            >
+              <svg
+                width="13"
+                height="13"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M18 15l-6-6-6 6" />
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="hud-body" data-hud-body>
+          <div class="hud-metrics" aria-label="District structural summary">
+            <div class="metric-cell">
+              <span class="metric-label">Footprints</span>
+              <span class="metric-value" data-metric-count>—</span>
+            </div>
+            <div class="metric-cell">
+              <span class="metric-label">Peak height</span>
+              <span class="metric-value" data-metric-max-height>—</span>
+            </div>
+            <div class="metric-cell">
+              <span class="metric-label">Measured</span>
+              <span class="metric-value" data-metric-measured>—</span>
+            </div>
+          </div>
+
+          <div class="lens-head">
+            <div class="lens-tabs" role="tablist" aria-label="Color and filter dimension">
+              <button
+                type="button"
+                class="lens-tab"
+                role="tab"
+                data-color-mode="height"
+                aria-selected="true"
+              >
+                Height tiers
+              </button>
+              <button
+                type="button"
+                class="lens-tab"
+                role="tab"
+                data-color-mode="typology"
+                aria-selected="false"
+              >
+                Typology
+              </button>
+            </div>
+            <button type="button" class="lens-clear-btn" data-clear-bar-filter hidden>Clear</button>
+          </div>
+
+          <!-- Natural-order height tiers or typology direct cross-filter bars -->
+          <div class="ordinal-bars" data-ordinal-bars role="group" aria-label="Filter buildings by tier">
+            <div class="bars-empty">Loading height tiers…</div>
+          </div>
+
+          <div class="tallest-block">
+            <div class="tallest-head">
+              <h3>Tallest in view</h3>
+              <span class="tallest-count" data-tallest-count>0</span>
+            </div>
+            <ul class="tallest-list" data-tallest-list>
+              <li class="tallest-empty">Loading landmarks…</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- Collapsible Bottom Architectural Registry Drawer -->
+      <section
+        slot="bottom"
+        class="registry-drawer"
+        data-registry-drawer
+        data-expanded="false"
+        aria-label="Building registry table"
+      >
+        <div class="registry-bar">
+          <button
+            type="button"
+            class="registry-toggle"
+            data-registry-toggle
+            aria-expanded="false"
+            aria-controls="registry-table-body"
+          >
+            <svg
+              class="registry-icon"
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <rect x="3" y="3" width="18" height="18" rx="2" />
+              <path d="M3 9h18M9 21V9" />
+            </svg>
+            <span class="registry-title">Building Registry</span>
+            <span class="registry-summary" data-registry-summary>Loading…</span>
+            <svg
+              class="registry-chevron"
+              width="13"
+              height="13"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M18 15l-6-6-6 6" />
+            </svg>
+          </button>
+        </div>
+
+        <div id="registry-table-body" class="registry-body" data-registry-body hidden>
+          <honua-feature-table
+            fields="building,height,floors,typology,footprint,source"
+            sortable
+            sort-by="height"
+            sort-dir="desc"
+            follow-extent
+            zoom-on-select
+            page-size="50"
+            label="Structures in view"
+          ></honua-feature-table>
+        </div>
+      </section>
+
+      <honua-feature-inspection
+        title="{building}"
+        fields="height_label,height_tier,floors,typology,class_label,footprint,source,id"
+      ></honua-feature-inspection>
+    </honua-exploration>
+
+    <!-- Collapsible Protocol Provenance Popover (hidden by default) -->
+    <div
+      id="provenance-popover"
+      class="provenance-popover"
+      data-provenance-popover
+      role="dialog"
+      aria-label="Live protocol provenance"
+      hidden
+    >
+      <div class="provenance-head">
+        <h2>Data Provenance</h2>
+        <div class="provenance-head-actions">
+          <button type="button" class="honua-btn honua-btn-sm honua-btn-ghost" data-refresh-btn>Refresh</button>
+          <button
+            type="button"
+            class="honua-btn honua-btn-sm honua-btn-ghost"
+            data-provenance-close
+            aria-label="Close provenance panel"
+          >
+            Close
+          </button>
+        </div>
+      </div>
+
+      <p class="provenance-intro">
+        Live read of <code>maui-buildings</code> from
+        <a class="inline-link" data-server-link href="https://demo.honua.io" target="_blank" rel="noreferrer"
+          >demo.honua.io</a
+        >
+        via two open protocols. Footprint areas are computed in-browser with geodesic geometry.
+      </p>
+
+      <div class="verify-banner" data-verify-banner data-tone="pending" role="status" aria-live="polite">
+        <span class="status-dot" data-verify-dot aria-hidden="true"></span>
+        <span data-verify-text>Checking OGC API Features and GeoServices REST…</span>
+      </div>
+
+      <div class="door-list">
+        <div class="door-row" data-door-row="ogc">
+          <div class="door-head">
+            <a
+              class="door-name"
+              data-door-link="ogc"
+              href="https://demo.honua.io/ogc/features/collections/13/items?limit=10"
+              target="_blank"
+              rel="noreferrer"
+              >OGC API Features</a
+            >
+            <span class="door-badge" data-door-badge="ogc" data-tone="pending">Reading</span>
+          </div>
+          <div class="door-metrics" data-door="ogc">Waiting for response…</div>
+        </div>
+
+        <div class="door-row" data-door-row="geoservices">
+          <div class="door-head">
+            <a
+              class="door-name"
+              data-door-link="geoservices"
+              href="https://demo.honua.io/rest/services/maui-buildings/FeatureServer/13?f=json"
+              target="_blank"
+              rel="noreferrer"
+              >GeoServices REST</a
+            >
+            <span class="door-badge" data-door-badge="geoservices" data-tone="pending">Reading</span>
+          </div>
+          <div class="door-metrics" data-door="geoservices">Waiting for response…</div>
+        </div>
+      </div>
+
+      <p class="data-note" data-data-note hidden></p>
+
+      <div class="stats-section">
+        <div class="stats-head">
+          <h3>County height provenance</h3>
+          <span class="stats-total" data-county-total>Loading…</span>
+        </div>
+        <ul class="stat-bars" data-source-bars>
+          <li class="stat-empty">Querying server statistics…</li>
+        </ul>
+      </div>
+
+      <p class="server-hint">Override host: <code>?server=https://…</code></p>
+    </div>
+
+    <div class="status-overlay status-loading" data-loading-overlay role="status" aria-live="polite">
+      <div class="status-card">
+        <div class="loading-bar" aria-hidden="true"><span class="loading-bar-fill"></span></div>
+        <strong data-loading-title>Loading Kāʻanapali skyline…</strong>
+        <p data-loading-detail>Querying OGC API Features and GeoServices REST on demo.honua.io</p>
+      </div>
+    </div>
+
+    <div class="status-overlay status-error" data-error-overlay role="alert" hidden>
+      <div class="status-card error-card">
+        <svg
+          class="error-icon"
+          width="22"
+          height="22"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <circle cx="12" cy="12" r="10" />
+          <path d="M12 8v4M12 16h.01" />
+        </svg>
+        <h2>Live building footprints could not be loaded</h2>
+        <p data-error-detail>Neither endpoint responded. Check your connection or CORS configuration and retry.</p>
+        <div class="error-actions">
+          <button type="button" class="honua-btn honua-btn-primary" data-retry-btn>Retry live read</button>
+          <a
+            class="honua-btn"
+            data-error-link
+            href="https://demo.honua.io/ogc/features/collections/13/items?limit=10"
+            target="_blank"
+            rel="noreferrer"
+            >Open endpoint</a
+          >
+        </div>
+      </div>
+    </div>
+
+    <div class="fallback-toast" data-fallback-toast role="status" aria-live="polite" hidden>
+      <span data-fallback-text></span>
+      <button type="button" class="honua-btn honua-btn-sm" data-retry-btn>Retry</button>
+    </div>
+
+    <p class="credit">Maui County building footprints · Live from demo.honua.io · Geodesic area computed in browser</p>
+  </body>
+</html>
