@@ -18,13 +18,7 @@ import { fileURLToPath } from "node:url";
 const REPO_ROOT = path.resolve(fileURLToPath(new URL(".", import.meta.url)), "..");
 export const DEFAULT_SPEC_PATH = path.join(REPO_ROOT, "eval", "capability-matrix", "profiles.v1.json");
 
-const REQUIRED_PROFILE_IDS = [
-  "full-stack",
-  "ogc-readonly",
-  "grpc-only",
-  "auth-rls-scoped",
-  "cloud-native-static",
-];
+const REQUIRED_PROFILE_IDS = ["full-stack", "ogc-readonly", "grpc-only", "auth-rls-scoped", "cloud-native-static"];
 const VALID_KINDS = new Set(["docker-server", "static-cdn"]);
 const VALID_SDKS = new Set(["js", "python", "dotnet", "mobile"]);
 const IMMUTABLE_IMAGE_RE = /^ghcr\.io\/honua-io\/honua-server@sha256:[0-9a-f]{64}$/;
@@ -53,7 +47,9 @@ export function loadCapabilityMatrixSpec(specPath = DEFAULT_SPEC_PATH) {
     }
     const overlap = profile.advertisedCapabilities.filter((cap) => profile.disabledCapabilities.includes(cap));
     if (overlap.length > 0) {
-      throw new Error(`Profile "${profile.id}" lists capabilities as both advertised and disabled: ${overlap.join(", ")}`);
+      throw new Error(
+        `Profile "${profile.id}" lists capabilities as both advertised and disabled: ${overlap.join(", ")}`,
+      );
     }
     if (profile.kind === "docker-server" && !profile.healthCheck?.path) {
       throw new Error(`Docker profile "${profile.id}" must define healthCheck.path`);
@@ -105,6 +101,66 @@ export function buildDockerRunArgs({ profile, image, hostPort = 18080, container
   return { containerName: name, baseUrl: `http://127.0.0.1:${hostPort}`, args };
 }
 
+const FAILURE_CLASS_SERVER = "Class C-Server";
+const FAILURE_CLASS_SDK = "Class C-SDK";
+const FAILURE_CLASS_INFRA = "Class D-Infra";
+const DEFAULT_HOST_PORT = 18080;
+const DIGEST_HEX_LENGTH = 64;
+const HTTP_SERVER_ERROR_MIN = 500;
+
+function serverFailure(reason) {
+  return {
+    pass: false,
+    failureClass: FAILURE_CLASS_SERVER,
+    attribution: "server",
+    actionableTarget: "honua-server",
+    reason,
+  };
+}
+
+function sdkFailure(sdk, observation) {
+  let reason = observation.detail ?? "SDK failed despite server honoring the capability profile contract";
+  if (observation.sdkReturnedSilentEmpty) {
+    reason = "SDK returned silent empty data instead of emitting HonuaCapabilityNotSupportedError";
+  } else if (observation.sdkErrorCodeMismatch) {
+    const expected = observation.expectedErrorCode ?? "typed error";
+    const actual = observation.actualErrorCode ?? "none";
+    reason = `SDK error code mismatch (expected ${expected}, got ${actual})`;
+  }
+  return {
+    pass: false,
+    failureClass: FAILURE_CLASS_SDK,
+    attribution: "sdk",
+    actionableTarget: `honua-sdk-${sdk}`,
+    reason,
+  };
+}
+
+function hasSdkFailure(observation) {
+  return Boolean(
+    observation.sdkReturnedSilentEmpty ||
+      observation.sdkErrorCodeMismatch ||
+      observation.sdkThrewUnexpectedError ||
+      observation.sdkFailedSupportedOperation,
+  );
+}
+
+function serverFailureReason(observation) {
+  if (observation.serverHealthOk === false) {
+    return observation.detail ?? "Honua.Server failed readiness health check under profile env";
+  }
+  if (typeof observation.serverHttpStatus === "number" && observation.serverHttpStatus >= HTTP_SERVER_ERROR_MIN) {
+    return observation.detail ?? `Honua.Server returned HTTP ${observation.serverHttpStatus} on profile operation`;
+  }
+  if (observation.serverAllowedDisabledCapability || observation.serverCapabilityMismatch) {
+    return (
+      observation.detail ??
+      "Honua.Server violated profile capability contract (advertised or allowed a disabled capability)"
+    );
+  }
+  return null;
+}
+
 /**
  * Attribute a capability matrix probe outcome to Class C-Server, Class C-SDK,
  * Class D-Infra, or pass ("none").
@@ -114,65 +170,15 @@ export function classifyCapabilityFailure(observation) {
   if (observation.infraError || observation.dockerFailed || observation.timedOutBeforeHealth) {
     return {
       pass: false,
-      failureClass: "Class D-Infra",
+      failureClass: FAILURE_CLASS_INFRA,
       attribution: "infra",
       actionableTarget: "ci-harness",
       reason: observation.detail ?? "Infrastructure or container runtime failure before server readiness",
     };
   }
-
-  if (observation.serverHealthOk === false) {
-    return {
-      pass: false,
-      failureClass: "Class C-Server",
-      attribution: "server",
-      actionableTarget: "honua-server",
-      reason: observation.detail ?? "Honua.Server failed readiness health check under profile env",
-    };
-  }
-
-  if (typeof observation.serverHttpStatus === "number" && observation.serverHttpStatus >= 500) {
-    return {
-      pass: false,
-      failureClass: "Class C-Server",
-      attribution: "server",
-      actionableTarget: "honua-server",
-      reason: observation.detail ?? `Honua.Server returned HTTP ${observation.serverHttpStatus} on profile operation`,
-    };
-  }
-
-  if (observation.serverAllowedDisabledCapability || observation.serverCapabilityMismatch) {
-    return {
-      pass: false,
-      failureClass: "Class C-Server",
-      attribution: "server",
-      actionableTarget: "honua-server",
-      reason:
-        observation.detail ??
-        "Honua.Server violated profile capability contract (advertised or allowed a disabled capability)",
-    };
-  }
-
-  if (
-    observation.sdkReturnedSilentEmpty ||
-    observation.sdkErrorCodeMismatch ||
-    observation.sdkThrewUnexpectedError ||
-    observation.sdkFailedSupportedOperation
-  ) {
-    const reason = observation.sdkReturnedSilentEmpty
-      ? "SDK returned silent empty data instead of emitting HonuaCapabilityNotSupportedError"
-      : observation.sdkErrorCodeMismatch
-        ? `SDK error code mismatch (expected ${observation.expectedErrorCode ?? "typed error"}, got ${observation.actualErrorCode ?? "none"})`
-        : (observation.detail ?? "SDK failed despite server honoring the capability profile contract");
-    return {
-      pass: false,
-      failureClass: "Class C-SDK",
-      attribution: "sdk",
-      actionableTarget: `honua-sdk-${sdk}`,
-      reason,
-    };
-  }
-
+  const serverReason = serverFailureReason(observation);
+  if (serverReason !== null) return serverFailure(serverReason);
+  if (hasSdkFailure(observation)) return sdkFailure(sdk, observation);
   return {
     pass: true,
     failureClass: null,
@@ -211,6 +217,27 @@ export function summarizeMatrixRun({ spec, sdk, image, results, generatedAt = ne
   };
 }
 
+const VALUE_ARG_HANDLERS = {
+  "--spec": (options, value) => {
+    options.spec = path.resolve(value);
+  },
+  "--sdk": (options, value) => {
+    options.sdk = value;
+  },
+  "--profiles": (options, value) => {
+    options.profiles = value
+      .split(",")
+      .map((item) => item.trim())
+      .filter(Boolean);
+  },
+  "--image": (options, value) => {
+    options.image = value;
+  },
+  "--output": (options, value) => {
+    options.output = path.resolve(value);
+  },
+};
+
 export function parseArgs(argv) {
   const options = {
     spec: DEFAULT_SPEC_PATH,
@@ -223,39 +250,17 @@ export function parseArgs(argv) {
   };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
-    const nextValue = () => {
+    if (arg === "--allow-local-tag") {
+      options.allowLocalTag = true;
+    } else if (arg === "--dry-run") {
+      options.dryRun = true;
+    } else if (arg in VALUE_ARG_HANDLERS) {
       const value = argv[i + 1];
       if (value === undefined || value.startsWith("--")) throw new Error(`Missing value for ${arg}`);
       i += 1;
-      return value;
-    };
-    switch (arg) {
-      case "--spec":
-        options.spec = path.resolve(nextValue());
-        break;
-      case "--sdk":
-        options.sdk = nextValue();
-        break;
-      case "--profiles":
-        options.profiles = nextValue()
-          .split(",")
-          .map((item) => item.trim())
-          .filter(Boolean);
-        break;
-      case "--image":
-        options.image = nextValue();
-        break;
-      case "--allow-local-tag":
-        options.allowLocalTag = true;
-        break;
-      case "--dry-run":
-        options.dryRun = true;
-        break;
-      case "--output":
-        options.output = path.resolve(nextValue());
-        break;
-      default:
-        throw new Error(`Unknown argument: ${arg}`);
+      VALUE_ARG_HANDLERS[arg](options, value);
+    } else {
+      throw new Error(`Unknown argument: ${arg}`);
     }
   }
   return options;
@@ -276,80 +281,81 @@ async function waitForHealth(baseUrl, healthCheck) {
   return false;
 }
 
+function runDryProfile(profile, options, index) {
+  const plan =
+    profile.kind === "docker-server"
+      ? buildDockerRunArgs({
+          profile,
+          image: options.image ?? `ghcr.io/honua-io/honua-server@sha256:${"0".repeat(DIGEST_HEX_LENGTH)}`,
+          hostPort: DEFAULT_HOST_PORT + index,
+          allowLocalTag: options.allowLocalTag,
+        })
+      : { kind: "static-cdn", routes: profile.staticFixtureRoutes };
+  return {
+    profileId: profile.id,
+    kind: profile.kind,
+    plan,
+    classification: classifyCapabilityFailure({ sdk: options.sdk, serverHealthOk: true }),
+  };
+}
+
+async function runDockerProfile(profile, options, index) {
+  const docker = buildDockerRunArgs({
+    profile,
+    image: options.image,
+    hostPort: DEFAULT_HOST_PORT + index,
+    allowLocalTag: options.allowLocalTag,
+  });
+  const started = spawnSync("docker", docker.args, { encoding: "utf8" });
+  if (started.status !== 0) {
+    return {
+      profileId: profile.id,
+      kind: profile.kind,
+      classification: classifyCapabilityFailure({
+        sdk: options.sdk,
+        dockerFailed: true,
+        detail: (started.stderr || started.stdout || "docker run failed").trim().slice(0, HTTP_SERVER_ERROR_MIN),
+      }),
+    };
+  }
+  try {
+    const healthy = await waitForHealth(docker.baseUrl, profile.healthCheck);
+    return {
+      profileId: profile.id,
+      kind: profile.kind,
+      baseUrl: docker.baseUrl,
+      classification: classifyCapabilityFailure({
+        sdk: options.sdk,
+        serverHealthOk: healthy,
+        detail: healthy ? undefined : `Health check failed at ${docker.baseUrl}${profile.healthCheck.path}`,
+      }),
+    };
+  } finally {
+    spawnSync("docker", ["rm", "-f", docker.containerName], { encoding: "utf8" });
+  }
+}
+
+async function runProfile(profile, options, index) {
+  if (options.dryRun) return runDryProfile(profile, options, index);
+  if (profile.kind === "static-cdn") {
+    return {
+      profileId: profile.id,
+      kind: profile.kind,
+      routes: profile.staticFixtureRoutes,
+      classification: classifyCapabilityFailure({ sdk: options.sdk, serverHealthOk: true }),
+    };
+  }
+  return runDockerProfile(profile, options, index);
+}
+
 async function main() {
   const options = parseArgs(process.argv.slice(2));
   const spec = loadCapabilityMatrixSpec(options.spec);
   const profiles = selectProfiles(spec, options.profiles);
   const results = [];
-
   for (let index = 0; index < profiles.length; index += 1) {
-    const profile = profiles[index];
-    if (options.dryRun) {
-      const plan =
-        profile.kind === "docker-server"
-          ? buildDockerRunArgs({
-              profile,
-              image: options.image ?? `ghcr.io/honua-io/honua-server@sha256:${"0".repeat(64)}`,
-              hostPort: 18080 + index,
-              allowLocalTag: options.allowLocalTag,
-            })
-          : { kind: "static-cdn", routes: profile.staticFixtureRoutes };
-      results.push({
-        profileId: profile.id,
-        kind: profile.kind,
-        plan,
-        classification: classifyCapabilityFailure({ sdk: options.sdk, serverHealthOk: true }),
-      });
-      continue;
-    }
-
-    if (profile.kind === "static-cdn") {
-      results.push({
-        profileId: profile.id,
-        kind: profile.kind,
-        routes: profile.staticFixtureRoutes,
-        classification: classifyCapabilityFailure({ sdk: options.sdk, serverHealthOk: true }),
-      });
-      continue;
-    }
-
-    const docker = buildDockerRunArgs({
-      profile,
-      image: options.image,
-      hostPort: 18080 + index,
-      allowLocalTag: options.allowLocalTag,
-    });
-    const started = spawnSync("docker", docker.args, { encoding: "utf8" });
-    if (started.status !== 0) {
-      results.push({
-        profileId: profile.id,
-        kind: profile.kind,
-        classification: classifyCapabilityFailure({
-          sdk: options.sdk,
-          dockerFailed: true,
-          detail: (started.stderr || started.stdout || "docker run failed").trim().slice(0, 500),
-        }),
-      });
-      continue;
-    }
-
-    try {
-      const healthy = await waitForHealth(docker.baseUrl, profile.healthCheck);
-      results.push({
-        profileId: profile.id,
-        kind: profile.kind,
-        baseUrl: docker.baseUrl,
-        classification: classifyCapabilityFailure({
-          sdk: options.sdk,
-          serverHealthOk: healthy,
-          detail: healthy ? undefined : `Health check failed at ${docker.baseUrl}${profile.healthCheck.path}`,
-        }),
-      });
-    } finally {
-      spawnSync("docker", ["rm", "-f", docker.containerName], { encoding: "utf8" });
-    }
+    results.push(await runProfile(profiles[index], options, index));
   }
-
   const report = summarizeMatrixRun({ spec, sdk: options.sdk, image: options.image, results });
   if (options.output) {
     mkdirSync(path.dirname(options.output), { recursive: true });

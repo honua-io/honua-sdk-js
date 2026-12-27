@@ -77,7 +77,7 @@ test("selects profiles and constructs deterministic docker run args for HONUA_CA
   assert.throws(() => buildDockerRunArgs({ profile: staticProfile, image: VALID_DIGEST_IMAGE }), /non-docker profile/);
 });
 
-test("attributes server, SDK, and infra failures cleanly to Class C-Server vs Class C-SDK vs Class D-Infra", () => {
+function assertServerAndInfraFailures() {
   const infra = classifyCapabilityFailure({ sdk: "js", dockerFailed: true, detail: "daemon unavailable" });
   assert.equal(infra.pass, false);
   assert.equal(infra.failureClass, "Class D-Infra");
@@ -94,7 +94,9 @@ test("attributes server, SDK, and infra failures cleanly to Class C-Server vs Cl
     serverAllowedDisabledCapability: true,
   });
   assert.equal(serverLeakedCap.failureClass, "Class C-Server");
+}
 
+function assertSdkFailuresAndPass() {
   const sdkSilentEmpty = classifyCapabilityFailure({
     sdk: "js",
     serverHealthOk: true,
@@ -119,6 +121,11 @@ test("attributes server, SDK, and infra failures cleanly to Class C-Server vs Cl
   assert.equal(passing.pass, true);
   assert.equal(passing.failureClass, null);
   assert.equal(passing.attribution, "none");
+}
+
+test("attributes server, SDK, and infra failures cleanly to Class C-Server vs Class C-SDK vs Class D-Infra", () => {
+  assertServerAndInfraFailures();
+  assertSdkFailuresAndPass();
 });
 
 test("summarizes matrix runs and CLI --dry-run produces valid JSON output across all 5 profiles", () => {
