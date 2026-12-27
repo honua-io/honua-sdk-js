@@ -1,0 +1,398 @@
+<!doctype html>
+<html lang="en" data-honua-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Maui Coastal Rise Studio · Honua SDK v1</title>
+    <meta
+      name="description"
+      content="Live 3.2 ft sea-level-rise coastal inundation chartroom for Maui Nui over OGC API Features, GeoServices REST, 20 m orthoimagery, and DEM elevation."
+    />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230b7285' stroke-width='2'><rect width='24' height='24' rx='5' fill='%230b7285' stroke='none'/><path d='M3 15c2.2 0 2.8-2 5-2s2.8 2 5 2 2.8-2 5-2 2.2 1 3 1.5' stroke='white' stroke-linecap='round'/><path d='M3 10c2.2 0 2.8-2 5-2s2.8 2 5 2 2.8-2 5-2 2.2 1 3 1.5' stroke='white' stroke-linecap='round'/></svg>"
+    />
+    <link rel="stylesheet" href="./styles.css" />
+    <script type="module" src="./main.ts"></script>
+  </head>
+  <body data-state="loading">
+    <honua-exploration
+      class="coastal-shell"
+      source="maui-sea-level-rise"
+      layout="canvas"
+      surface="floating"
+      theme="light"
+      color-field="scale_tier"
+      sync-url
+    >
+      <honua-map
+        center="-156.458,20.742"
+        zoom="12.2"
+        basemap="paper"
+        scale-unit="imperial"
+        popup-title="{zone_title}"
+        popup-fields="scale_tier,footprint,perimeter,datum"
+        tooltip="{zone_title} · {footprint}"
+      >
+        <honua-basemap-switcher
+          position="bottom-left"
+          compact
+          presets="paper,daylight,dark,satellite"
+        ></honua-basemap-switcher>
+        <honua-scale-bar unit="imperial"></honua-scale-bar>
+      </honua-map>
+
+      <!-- Compact Top-Left Hydrographic Masthead Pill -->
+      <header slot="top" class="chartroom-masthead">
+        <div class="masthead-identity">
+          <span class="masthead-crest" aria-hidden="true">
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="M2 15c2.4 0 3.2-2.2 5.6-2.2S10.8 15 13.2 15s3.2-2.2 5.6-2.2c1.4 0 2.2.7 3.2 1.2" />
+              <path d="M2 9.5c2.4 0 3.2-2.2 5.6-2.2S10.8 9.5 13.2 9.5s3.2-2.2 5.6-2.2c1.4 0 2.2.7 3.2 1.2" />
+            </svg>
+          </span>
+          <div class="masthead-titles">
+            <h1 class="masthead-heading">Maui Coastal Rise</h1>
+            <span class="datum-tag">3.2 ft SLR · MHHW</span>
+          </div>
+        </div>
+
+        <div class="masthead-tools">
+          <honua-export
+            class="chartroom-export"
+            formats="csv,geojson,png"
+            fields="id,zone_title,scale_tier,area_acres,perimeter_ft,scenario_ft_32,lat,lng"
+            follow-extent
+            title="Maui Nui 3.2 ft sea-level-rise exposure"
+            filename="maui-sea-level-rise"
+          ></honua-export>
+
+          <button
+            type="button"
+            class="honua-btn provenance-trigger"
+            data-provenance-btn
+            aria-expanded="false"
+            aria-controls="provenance-popover"
+            title="Inspect live OGC & GeoServices protocol receipts"
+          >
+            <span class="status-dot" data-overall-dot aria-hidden="true"></span>
+            <span data-provenance-label>Live</span>
+          </button>
+
+          <button
+            type="button"
+            class="honua-btn icon-only-btn"
+            data-theme-toggle
+            aria-label="Switch to dark theme"
+            aria-pressed="false"
+            title="Switch theme"
+          >
+            <svg
+              data-theme-icon="moon"
+              width="15"
+              height="15"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+            </svg>
+            <svg
+              data-theme-icon="sun"
+              width="15"
+              height="15"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+              hidden
+            >
+              <circle cx="12" cy="12" r="5" />
+              <path
+                d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"
+              />
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- Detached Floating Right-Side Tide-Station Instrument Deck -->
+      <aside slot="right" class="tide-deck" aria-label="Coastal exposure telemetry and controls">
+        <div class="deck-head">
+          <div class="deck-head-copy">
+            <h2 class="deck-sector-title" data-sector-title>Kīhei–Mākena Coast</h2>
+            <p class="deck-sector-scope" data-sector-scope>Loading coastal exposure…</p>
+          </div>
+          <button type="button" class="honua-btn honua-btn-sm honua-btn-ghost" data-query-extent-btn>
+            Query view
+          </button>
+        </div>
+
+        <p class="deck-sector-note" data-sector-note>
+          Low-lying coral sandplain, Keālia wetlands, and South Kīhei Road facing 3.2 ft (0.98 m) chronic tidal rise.
+        </p>
+
+        <div class="telemetry-strip" aria-label="In-view coastal exposure totals">
+          <div class="telemetry-cell">
+            <span class="telemetry-label">Exposed Area</span>
+            <strong class="telemetry-value" data-kpi-acres>—</strong>
+          </div>
+          <div class="telemetry-cell">
+            <span class="telemetry-label">Zones</span>
+            <strong class="telemetry-value" data-kpi-zones>—</strong>
+          </div>
+          <div class="telemetry-cell">
+            <span class="telemetry-label">Largest Zone</span>
+            <strong class="telemetry-value" data-kpi-largest>—</strong>
+          </div>
+        </div>
+
+        <!-- Live 20m Satellite Orthoimagery Underlay Switch -->
+        <section class="deck-section imagery-bar" aria-label="Live coastal orthoimagery underlay">
+          <div class="section-row">
+            <div class="imagery-title-group">
+              <h3>20 m Orthoimagery</h3>
+              <span class="imagery-status" data-imagery-status>Off · Vector chart</span>
+            </div>
+            <button
+              type="button"
+              class="imagery-toggle"
+              data-imagery-toggle
+              aria-pressed="false"
+            >
+              Show imagery
+            </button>
+          </div>
+          <div class="imagery-slider-row" data-imagery-opacity-wrap hidden>
+            <label class="slider-label" for="imagery-opacity-range">Opacity</label>
+            <input
+              id="imagery-opacity-range"
+              type="range"
+              class="tide-range"
+              data-imagery-opacity
+              min="25"
+              max="95"
+              step="5"
+              value="75"
+            />
+            <span class="slider-val" data-imagery-opacity-val>75%</span>
+          </div>
+        </section>
+
+        <!-- Natural Hydrological Footprint Scale Cross-Filter Bars -->
+        <section class="deck-section" aria-label="Inundation footprint scale distribution">
+          <div class="section-row">
+            <h3>Footprint Scale</h3>
+            <button type="button" class="clear-link" data-clear-tier-filter hidden>Clear filter</button>
+          </div>
+          <div class="tier-bars" data-tier-bars role="group" aria-label="Filter exposure zones by footprint scale">
+            <div class="bars-empty">Computing geodesic areas…</div>
+          </div>
+        </section>
+
+        <!-- Live Coastal Elevation & Freeboard Probe -->
+        <section class="deck-section probe-section" aria-label="Live terrain elevation and freeboard probe">
+          <div class="section-row">
+            <h3>Elevation &amp; Freeboard</h3>
+            <span class="probe-source-tag">maui-terrain DEM</span>
+          </div>
+          <div class="probe-body" data-probe-card>
+            <p class="probe-hint" data-probe-empty>
+              Select an exposure zone or click anywhere along the shoreline to sample live ground elevation against the
+              3.2 ft SLR datum.
+            </p>
+            <div class="probe-readout" data-probe-readout hidden>
+              <div class="probe-head">
+                <strong class="probe-name" data-probe-name>—</strong>
+                <span class="probe-badge" data-probe-margin-badge>—</span>
+              </div>
+              <dl class="probe-grid">
+                <div class="probe-kv">
+                  <dt>Ground DEM</dt>
+                  <dd data-probe-elev>Querying…</dd>
+                </div>
+                <div class="probe-kv">
+                  <dt>3.2 ft Margin</dt>
+                  <dd data-probe-margin>—</dd>
+                </div>
+                <div class="probe-kv">
+                  <dt>Footprint</dt>
+                  <dd data-probe-acres>—</dd>
+                </div>
+                <div class="probe-kv">
+                  <dt>Coordinates</dt>
+                  <dd class="mono-val" data-probe-coords>—</dd>
+                </div>
+              </dl>
+            </div>
+          </div>
+        </section>
+
+        <!-- Largest Exposed Reaches Quick-Jump List -->
+        <section class="deck-section reaches-section" aria-label="Largest exposed coastal zones in view">
+          <div class="section-row">
+            <h3>Largest Exposed Reaches</h3>
+            <span class="section-count" data-reaches-count>0</span>
+          </div>
+          <ul class="reaches-list" data-reaches-list></ul>
+        </section>
+      </aside>
+
+      <!-- Floating Bottom-Center Shoreline Sector Carousel -->
+      <nav class="shoreline-ribbon" aria-label="Select Maui Nui coastal sector">
+        <button type="button" class="sector-pill" data-sector-btn="kihei" aria-pressed="true">Kīhei–Mākena</button>
+        <button type="button" class="sector-pill" data-sector-btn="west-maui" aria-pressed="false">West Maui</button>
+        <button type="button" class="sector-pill" data-sector-btn="kahului" aria-pressed="false">Kahului Bay</button>
+        <button type="button" class="sector-pill" data-sector-btn="hana" aria-pressed="false">Hāna &amp; North</button>
+        <button type="button" class="sector-pill" data-sector-btn="molokai" aria-pressed="false">Molokaʻi</button>
+        <button type="button" class="sector-pill" data-sector-btn="lanai" aria-pressed="false">Lānaʻi</button>
+      </nav>
+    </honua-exploration>
+
+    <p class="credit">Maui Nui 3.2 ft Sea Level Rise Exposure · Live from demo.honua.io</p>
+
+    <!-- Collapsed-by-default Protocol Provenance Popover -->
+    <div
+      id="provenance-popover"
+      class="provenance-popover"
+      data-provenance-popover
+      role="dialog"
+      aria-label="Live protocol provenance"
+      hidden
+    >
+      <div class="provenance-head">
+        <h2>Data Provenance</h2>
+        <div class="provenance-head-actions">
+          <button type="button" class="honua-btn honua-btn-sm honua-btn-ghost" data-refresh-btn>Refresh</button>
+          <button
+            type="button"
+            class="honua-btn honua-btn-sm honua-btn-ghost"
+            data-provenance-close
+            aria-label="Close provenance panel"
+          >
+            Close
+          </button>
+        </div>
+      </div>
+
+      <p class="provenance-intro">
+        Live read of <code>maui-sea-level-rise</code> from
+        <a class="inline-link" data-server-link href="https://demo.honua.io" target="_blank" rel="noreferrer"
+          >demo.honua.io</a
+        >
+        via two open protocols, enriched with <code>maui-imagery</code> and <code>maui-terrain/ImageServer</code>.
+      </p>
+
+      <div class="verify-banner" data-verify-banner data-tone="pending" role="status" aria-live="polite">
+        <span class="status-dot" data-verify-dot aria-hidden="true"></span>
+        <span data-verify-text>Checking OGC API Features and GeoServices REST…</span>
+      </div>
+
+      <div class="door-list">
+        <div class="door-row" data-door-row="ogc">
+          <div class="door-head">
+            <a
+              class="door-name"
+              data-door-link="ogc"
+              href="https://demo.honua.io/ogc/features/collections/5/items?limit=10"
+              target="_blank"
+              rel="noreferrer"
+              >OGC API Features</a
+            >
+            <span class="door-badge" data-door-badge="ogc" data-tone="pending">Reading</span>
+          </div>
+          <div class="door-metrics" data-door="ogc">Waiting for response…</div>
+        </div>
+
+        <div class="door-row" data-door-row="geoservices">
+          <div class="door-head">
+            <a
+              class="door-name"
+              data-door-link="geoservices"
+              href="https://demo.honua.io/rest/services/maui-sea-level-rise/FeatureServer/5?f=json"
+              target="_blank"
+              rel="noreferrer"
+              >GeoServices REST</a
+            >
+            <span class="door-badge" data-door-badge="geoservices" data-tone="pending">Reading</span>
+          </div>
+          <div class="door-metrics" data-door="geoservices">Waiting for response…</div>
+        </div>
+      </div>
+
+      <p class="data-note" data-data-note hidden></p>
+
+      <div class="stats-section">
+        <div class="stats-head">
+          <h3>County exposure layer summary</h3>
+          <span class="stats-total" data-county-total>Loading…</span>
+        </div>
+        <p class="stats-caption" data-county-detail>Querying county-wide exposure count…</p>
+      </div>
+
+      <p class="server-hint">Override host: <code>?server=https://…</code></p>
+    </div>
+
+    <div class="status-overlay status-loading" data-loading-overlay role="status" aria-live="polite">
+      <div class="status-card">
+        <div class="loading-bar" aria-hidden="true"><span class="loading-bar-fill"></span></div>
+        <strong data-loading-title>Loading Kīhei–Mākena coastal exposure…</strong>
+        <p data-loading-detail>Querying OGC API Features and GeoServices REST on demo.honua.io</p>
+      </div>
+    </div>
+
+    <div class="status-overlay status-error" data-error-overlay role="alert" hidden>
+      <div class="status-card error-card">
+        <svg
+          class="error-icon"
+          width="22"
+          height="22"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <circle cx="12" cy="12" r="10" />
+          <path d="M12 8v4M12 16h.01" />
+        </svg>
+        <h2>Live sea-level-rise exposure could not be loaded</h2>
+        <p data-error-detail>Neither endpoint responded. Check your connection or CORS configuration and retry.</p>
+        <div class="error-actions">
+          <button type="button" class="honua-btn honua-btn-primary" data-retry-btn>Retry live read</button>
+          <a
+            class="honua-btn"
+            data-error-link
+            href="https://demo.honua.io/ogc/features/collections/5/items?limit=10"
+            target="_blank"
+            rel="noreferrer"
+            >Open endpoint</a
+          >
+        </div>
+      </div>
+    </div>
+
+    <div class="fallback-toast" data-fallback-toast role="status" aria-live="polite" hidden>
+      <span data-fallback-text></span>
+      <button type="button" class="honua-btn honua-btn-sm" data-retry-btn>Retry</button>
+    </div>
+  </body>
+</html>
