@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en" data-honua-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Maui Nui Live Atlas · Honua SDK v1 Showcase</title>
+    <meta
+      name="description"
+      content="Interactive live gallery of seven Maui County geospatial apps served over OGC API Features and GeoServices REST from demo.honua.io."
+    />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239b3a22' stroke-width='2'><rect width='24' height='24' rx='5' fill='%239b3a22' stroke='none'/><polygon points='12 3 15 9 21 12 15 15 12 21 9 15 3 12 9 9' stroke='white' fill='none'/></svg>"
+    />
+    <link rel="stylesheet" href="./styles.css" />
+    <script type="module" src="./main.ts"></script>
+  </head>
+  <body>
+    <main class="showcase-shell">
+      <aside class="folio-pane" aria-label="Maui Nui live showcase directory">
+        <header class="folio-masthead">
+          <div class="brand">
+            <span class="brand-mark" aria-hidden="true">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polygon points="12 2 14.9 9.1 22 12 14.9 14.9 12 22 9.1 14.9 2 12 9.1 9.1" />
+              </svg>
+            </span>
+            <h1 class="brand-title">Maui Nui Live Atlas</h1>
+          </div>
+
+          <div class="masthead-controls">
+            <button
+              type="button"
+              class="pill-btn provenance-btn"
+              data-provenance-btn
+              aria-expanded="false"
+              aria-controls="provenance-popover"
+              title="Inspect live OGC API Features and GeoServices REST receipts"
+            >
+              <span class="status-dot" data-overall-dot data-tone="pending" aria-hidden="true"></span>
+              <span data-provenance-label>Checking…</span>
+            </button>
+
+            <button
+              type="button"
+              class="icon-btn"
+              data-theme-toggle
+              aria-label="Switch to dark theme"
+              aria-pressed="false"
+              title="Switch light or dark atlas theme"
+            >
+              <svg
+                data-theme-icon="moon"
+                width="15"
+                height="15"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+              </svg>
+              <svg
+                data-theme-icon="sun"
+                width="15"
+                height="15"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+                hidden
+              >
+                <circle cx="12" cy="12" r="5" />
+                <path
+                  d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"
+                />
+              </svg>
+            </button>
+          </div>
+        </header>
+
+        <p class="folio-lede">
+          Seven public Maui County datasets streamed live from
+          <a class="inline-link" data-server-link href="https://demo.honua.io" target="_blank" rel="noreferrer"
+            >demo.honua.io</a
+          >
+          through OGC API Features and GeoServices REST. Select an entry to preview live geometry.
+        </p>
+
+        <nav class="group-tabs" aria-label="Filter showcase apps">
+          <button type="button" class="group-tab" data-group-tab="all" aria-pressed="true">All (7)</button>
+          <button type="button" class="group-tab" data-group-tab="atlas" aria-pressed="false">Atlas &amp; 3D</button>
+          <button type="button" class="group-tab" data-group-tab="land" aria-pressed="false">Land &amp; Roads</button>
+          <button type="button" class="group-tab" data-group-tab="civic" aria-pressed="false">Civic &amp; Hazard</button>
+        </nav>
+
+        <ul class="atlas-list" data-atlas-list aria-label="Live Maui demos"></ul>
+
+        <footer class="folio-footer">
+          <span class="footer-keys"><kbd>↑</kbd><kbd>↓</kbd> browse live maps</span>
+          <span class="footer-host">Override: <code>?server=https://…</code></span>
+        </footer>
+      </aside>
+
+      <section class="stage-pane" aria-label="Live interactive Maui map preview">
+        <honua-exploration
+          class="stage-exploration"
+          source="maui-showcase-preview"
+          layout="canvas"
+          surface="editorial"
+          theme="light"
+          color-field="preview_class"
+        >
+          <honua-map
+            center="-156.69,20.934"
+            zoom="13.7"
+            pitch="54"
+            bearing="-22"
+            basemap="paper"
+            scale-unit="imperial"
+            tooltip="{preview_label} · {preview_class}"
+          >
+            <honua-basemap-switcher
+              position="top-right"
+              compact
+              presets="paper,daylight,dark,satellite"
+            ></honua-basemap-switcher>
+            <honua-scale-bar unit="imperial"></honua-scale-bar>
+          </honua-map>
+        </honua-exploration>
+
+        <div class="preview-pill" role="status" aria-live="polite">
+          <span class="status-dot" data-preview-dot data-tone="pending" aria-hidden="true"></span>
+          <strong data-preview-region>Kāʻanapali Coast</strong>
+          <span class="preview-sep" aria-hidden="true">·</span>
+          <span data-preview-detail>Streaming live preview…</span>
+        </div>
+
+        <div class="stage-notice" data-stage-notice role="status" aria-live="polite" hidden>
+          <span data-stage-notice-text></span>
+          <button type="button" class="pill-btn pill-btn-sm" data-retry-preview>Retry</button>
+        </div>
+
+        <article class="curatorial-plate" aria-label="Selected demo overview">
+          <div class="plate-head">
+            <h2 class="plate-title" data-plate-title>Maui Skyline 3D</h2>
+            <span class="plate-tech" data-plate-technique>3D Extrusion</span>
+          </div>
+          <p class="plate-story" data-plate-story></p>
+          <div class="plate-legend" data-plate-legend aria-label="Active preview legend"></div>
+          <p class="plate-telemetry" data-plate-telemetry data-tone="pending">
+            Verifying OGC API Features &amp; GeoServices REST…
+          </p>
+          <div class="plate-actions">
+            <a class="launch-btn" data-plate-launch href="../maui-buildings-3d/">Open Maui Skyline 3D</a>
+            <div class="endpoint-links">
+              <a
+                class="ghost-link"
+                data-plate-ogc
+                href="https://demo.honua.io/ogc/features/collections/maui-buildings/items?limit=10"
+                target="_blank"
+                rel="noreferrer"
+                >OGC JSON ↗</a
+              >
+              <a
+                class="ghost-link"
+                data-plate-geo
+                href="https://demo.honua.io/rest/services/maui-buildings/FeatureServer/13?f=json"
+                target="_blank"
+                rel="noreferrer"
+                >GeoServices ↗</a
+              >
+            </div>
+          </div>
+        </article>
+      </section>
+    </main>
+
+    <section
+      id="provenance-popover"
+      class="provenance-popover"
+      aria-label="Live dual-protocol verification ledger"
+      hidden
+    >
+      <div class="prov-head">
+        <div>
+          <h2 class="prov-title">Dual-Protocol Receipts</h2>
+          <p class="prov-sub">
+            Live feature counts from
+            <a class="inline-link" data-server-link href="https://demo.honua.io" target="_blank" rel="noreferrer"
+              >demo.honua.io</a
+            >
+          </p>
+        </div>
+        <div class="prov-actions">
+          <button type="button" class="pill-btn pill-btn-sm" data-refresh-probes>Re-verify</button>
+          <button type="button" class="pill-btn pill-btn-sm" data-provenance-close>Close</button>
+        </div>
+      </div>
+      <div class="prov-table-wrap">
+        <table class="prov-table">
+          <thead>
+            <tr>
+              <th>Demo</th>
+              <th class="prov-num">OGC Features</th>
+              <th class="prov-num">GeoServices</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody data-provenance-rows></tbody>
+        </table>
+      </div>
+    </section>
+  </body>
+</html>
