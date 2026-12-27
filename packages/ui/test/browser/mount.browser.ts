@@ -112,23 +112,29 @@ it("cancels a request that a newer one replaces, and never draws its reply", asy
   await mountLayer();
   await trafficSettles(opened.page, () => showArea(AREA));
   const release = Promise.withResolvers<void>();
+  const started = Promise.withResolvers<void>();
   const isEarlier = ({ searchParams }: URL) =>
     searchParams.get("where") === '"rank" = 5' && searchParams.has("geometry");
   const cancelled: URL[] = [];
   opened.page.on("requestfailed", (request) => void cancelled.push(new URL(request.url())));
-  served.intercept((route, address) =>
-    isEarlier(address)
-      ? release.promise.then(() => route.fulfill({ json: layer.answer(address) }).catch(() => {}))
-      : undefined,
-  );
-  await setFilter(byRank(5));
-  await trafficSettles(opened.page, async () => {
-    await setFilter(byRank(6));
-    await expect.poll(drawnRanks).toContain(6);
-    release.resolve();
+  served.intercept((route, address) => {
+    if (!isEarlier(address)) return undefined;
+    started.resolve();
+    return release.promise.then(() => route.fulfill({ json: layer.answer(address) }).catch(() => {}));
   });
-  expect(new Set(await drawnRanks())).toEqual(new Set([6]));
-  expect(cancelled.filter(isEarlier)).toHaveLength(1);
+  try {
+    await setFilter(byRank(5));
+    await started.promise;
+    await trafficSettles(opened.page, async () => {
+      await setFilter(byRank(6));
+      await expect.poll(drawnRanks).toContain(6);
+      await expect.poll(() => cancelled.filter(isEarlier)).toHaveLength(1);
+      release.resolve();
+    });
+    expect(new Set(await drawnRanks())).toEqual(new Set([6]));
+  } finally {
+    release.resolve();
+  }
 });
 
 it("tells the app about a failed refresh and keeps the rows it has", async () => {

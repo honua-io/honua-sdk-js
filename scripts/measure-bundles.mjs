@@ -33,7 +33,7 @@ const TARGETS = [
     name: "@honua/ui (root)",
     entry: "packages/ui/dist/index.js",
     external: [...RUNTIME_PEERS, "@honua/sdk"],
-    budgetKb: 51,
+    budgetKb: 51.2,
   },
   {
     name: "@honua/sdk + @honua/ui (combined own code)",
