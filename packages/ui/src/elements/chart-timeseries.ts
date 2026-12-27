@@ -86,9 +86,9 @@ function parseTimeValue(raw: unknown): number {
   return typeof raw === "number" ? (Number.isFinite(raw) ? raw : Number.NaN) : Date.parse(String(raw ?? ""));
 }
 
-/** A moment at which no row has a value is left out. */
+/** A moment at which no row has a valid value is left out. */
 const pointOf = (time: number, value: number | null, label?: string): TsPoint[] =>
-  value === null ? [] : [[time, value, label]];
+  value === null || !Number.isFinite(time) || !Number.isFinite(value) ? [] : [[time, value, label]];
 
 function collectLocalPoints(host: TimeseriesRenderHost): TsPoint[] {
   const rows = host.vis
@@ -168,8 +168,11 @@ function buildPlotModel(host: TimeseriesRenderHost, points: readonly TsPoint[]):
   const toX = (t: number) => +(36 + ((t - minT) / spanT) * 194).toFixed(1);
   const toY = (v: number) => +(104 - ((v - minV) / spanV) * 94).toFixed(1);
   const timeFormat = detectTimeFormat(host, points);
-  const formatTime = (t: number) =>
-    timeFormat.numeric && Math.abs(maxT) < 1e9 ? `${Math.round(t)}` : new Date(t).toISOString().slice(0, 10);
+  const formatTime = (t: number) => {
+    if (timeFormat.numeric && Math.abs(maxT) < 1e9) return `${Math.round(t)}`;
+    const d = new Date(t);
+    return Number.isFinite(d.getTime()) ? d.toISOString().slice(0, 10) : String(t);
+  };
   const [curLo, curHi, hasActive] = readActiveBounds(host, minT, maxT);
   return {
     points,
@@ -285,6 +288,7 @@ function bindSvgBrushEvents(host: TimeseriesRenderHost, model: TsPlotModel, appl
     }
   };
   const onDown = (ev: PointerEvent) => {
+    if (ev.button !== 0) return;
     startX = toPlotSvgX(svgEl, ev);
     pointerId = capturePointer(svgEl, ev);
     rectEl.setAttribute("x", String(startX));

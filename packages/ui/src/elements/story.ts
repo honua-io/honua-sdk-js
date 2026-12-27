@@ -69,7 +69,11 @@ export class HonuaStoryStepElement extends BaseHTMLElement {
   #ensureHeader(): void {
     const title = this.getAttribute("title");
     const subtitle = this.getAttribute("subtitle");
-    if (!title && !subtitle) return;
+    if (!title && !subtitle) {
+      this.#headEl?.remove();
+      this.#headEl = null;
+      return;
+    }
     if (!this.#headEl) {
       this.#headEl = document.createElement("div");
       this.#headEl.className = "honua-story-step-head";
@@ -150,7 +154,7 @@ export class HonuaStoryElement extends HonuaBaseElement {
 
   override attributeChangedCallback(name: string, oldValue: string | null, newValue: string | null): void {
     if (oldValue === newValue || !this.isConnected) return;
-    if (name === "active" && newValue !== null) {
+    if (name === "active" && newValue !== null && newValue.trim() !== "") {
       const idx = Number(newValue);
       if (Number.isFinite(idx) && Math.floor(idx) !== this.#activeIdx) this.goTo(idx);
     } else if (name === "mode") this.#watchScroll();
@@ -294,7 +298,10 @@ export class HonuaStoryElement extends HonuaBaseElement {
       if (t) ctx.selectFeature(t, { ...o, openDrawer: false });
     } else if (snap.selectedFeatureId) ctx.selectFeature(null, { ...o, openDrawer: false });
     const angles = ["zoom", "pitch", "bearing"]
-      .map((name) => [name, Number(a(name) ?? Number.NaN)] as const)
+      .map((name) => {
+        const raw = a(name);
+        return [name, raw === null || raw.trim() === "" ? Number.NaN : Number(raw)] as const;
+      })
       .filter(([, value]) => Number.isFinite(value));
     const [center, bounds] = [parseCsvNumbers(a("center")), parseCsvNumbers(a("bounds"))];
     const camera = {
