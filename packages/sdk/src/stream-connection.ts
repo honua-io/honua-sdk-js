@@ -164,22 +164,30 @@ function openSocket(target: StreamTarget): WebSocket {
   return new WebSocket(address);
 }
 
+function closeQuietly(socket: WebSocket): void {
+  try {
+    socket.close();
+  } catch {
+    // Ignore close failures while tearing down an already broken socket.
+  }
+}
+
 function listenToSocket(target: StreamTarget, listener: Listener): Promise<void> {
   const { url, signal } = target;
   return new Promise((resolve, reject) => {
     signal.throwIfAborted();
     const socket = openSocket(target);
-    // A dead connection never confirms its end.
     const disconnect = () => {
       reject(signal.reason);
-      socket.close();
+      closeQuietly(socket);
     };
     signal.addEventListener("abort", disconnect, { once: true });
     let hasFailed = false;
     const fail = (error: unknown) => {
       hasFailed = true;
+      signal.removeEventListener("abort", disconnect);
       reject(error);
-      socket.close();
+      closeQuietly(socket);
     };
     const hear = (action: () => void) => {
       if (signal.aborted || hasFailed) return;

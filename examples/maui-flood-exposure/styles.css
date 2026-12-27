@@ -1,0 +1,716 @@
+:root {
+  --demo-risk-high: #b9380c;
+  --demo-risk-mod: #0b6e8c;
+  --demo-risk-other: #64748b;
+  --demo-ok: #147a4f;
+  --demo-ok-soft: rgba(20, 122, 79, 0.11);
+  --demo-warn: #9a5708;
+  --demo-warn-soft: rgba(168, 93, 10, 0.12);
+  --demo-err: #b42318;
+  --demo-err-soft: rgba(192, 42, 42, 0.11);
+  --demo-chrome-blur: blur(16px);
+}
+
+[data-honua-theme="dark"] {
+  --demo-ok: #34d399;
+  --demo-ok-soft: rgba(52, 211, 153, 0.14);
+  --demo-warn: #f5b942;
+  --demo-warn-soft: rgba(245, 185, 66, 0.16);
+  --demo-err: #f97066;
+  --demo-err-soft: rgba(249, 112, 102, 0.16);
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: var(--honua-map-bg, #d7e1e7);
+  color: var(--honua-ink, #0f1b26);
+  font-family: var(--honua-font, "Inter", system-ui, -apple-system, sans-serif);
+  -webkit-font-smoothing: antialiased;
+  caret-color: var(--honua-accent, #0b6e8c);
+}
+
+::selection {
+  background: var(--honua-accent-soft, #e1f1f6);
+  color: var(--honua-ink, #0f1b26);
+}
+
+/* Override canvas top/side spacing slightly for balanced breathing room around Maui */
+honua-exploration[layout="canvas"] > [slot="top"].topbar {
+  left: 12px;
+  right: 12px;
+  transform: none;
+  width: auto;
+  max-width: none;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 10px 7px 12px;
+  overflow: visible;
+}
+
+honua-exploration[layout="canvas"] > [slot="left"].sources-panel {
+  top: 64px;
+  left: 12px;
+  width: 288px;
+  max-height: calc(100vh - 120px);
+}
+
+honua-exploration[layout="canvas"] > [slot="right"].exposure-rail {
+  top: 64px;
+  right: 12px;
+  width: 308px;
+  gap: 8px;
+  max-height: calc(100vh - 76px);
+  scrollbar-color: var(--honua-border-strong) transparent;
+}
+
+honua-exploration[layout="canvas"]:where(:not([data-collapsed-right])) .honua-map-hud {
+  right: 332px;
+  top: 64px;
+}
+
+honua-exploration[layout="canvas"][data-collapsed-right] .honua-map-hud {
+  top: 64px;
+  right: 12px;
+}
+
+honua-exploration[layout="canvas"]:where(:not([data-collapsed-right])) .maplibregl-ctrl-bottom-right {
+  right: 332px;
+  bottom: 10px;
+}
+
+honua-exploration[layout="canvas"][data-collapsed-right] .maplibregl-ctrl-bottom-right {
+  right: 12px;
+  bottom: 10px;
+}
+
+honua-exploration[layout="canvas"] .honua-map-status {
+  bottom: 24px;
+  left: 12px;
+}
+
+honua-exploration[layout="canvas"] .honua-map-overlay-bottom-left {
+  bottom: 58px;
+  left: 12px;
+}
+
+/* Keep right-rail panels crisp and fully visible at 1440x900 */
+.exposure-rail .honua-panel-header {
+  padding: 8px 12px;
+}
+
+.exposure-rail .honua-chart-body {
+  padding: 8px 12px;
+  gap: 5px;
+}
+
+.exposure-rail .honua-chart-row {
+  padding: 3px 8px;
+  gap: 3px;
+}
+
+.exposure-rail .honua-legend-items {
+  padding: 8px 12px;
+}
+
+.exposure-rail .honua-legend-grid {
+  gap: 6px 8px;
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+/* Top bar */
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  flex-shrink: 0;
+}
+
+.brand-mark {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  background: var(--honua-accent, #0b6e8c);
+  color: var(--honua-accent-ink, #fff);
+  flex-shrink: 0;
+}
+
+.brand-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.topbar-search {
+  flex: 1 1 240px;
+  max-width: 360px;
+  min-width: 160px;
+}
+
+.topbar-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.topbar-toggle {
+  white-space: nowrap;
+}
+
+.topbar-toggle[aria-expanded="true"] {
+  background: var(--honua-accent-soft, #e1f1f6);
+  border-color: transparent;
+  color: var(--honua-accent, #0b6e8c);
+}
+
+.icon-btn {
+  width: 30px;
+  padding: 0;
+}
+
+.status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--honua-ink-muted, #5b6e80);
+  flex-shrink: 0;
+}
+
+.status-dot[data-tone="ok"] {
+  background: var(--demo-ok);
+}
+
+.status-dot[data-tone="warn"] {
+  background: var(--demo-warn);
+}
+
+.status-dot[data-tone="error"] {
+  background: var(--demo-err);
+}
+
+.status-dot[data-tone="pending"] {
+  background: var(--honua-accent, #0b6e8c);
+  animation: pulse-dot 1.2s ease-in-out infinite;
+}
+
+@keyframes pulse-dot {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+/* Left sources panel */
+.sources-panel {
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--honua-border-strong) transparent;
+}
+
+.sources-body {
+  padding: 12px 14px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.sources-intro {
+  margin: 0;
+  color: var(--honua-ink-secondary, #3e5062);
+}
+
+.sources-intro code,
+.server-hint code {
+  font-family: var(--honua-mono, ui-monospace, Menlo, monospace);
+  font-size: 11px;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--honua-surface-subtle, #edf1f5);
+  color: var(--honua-ink, #0f1b26);
+}
+
+.inline-link {
+  color: var(--honua-accent-hover, #085972);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  font-weight: 500;
+}
+
+.inline-link:hover {
+  color: #064457;
+}
+
+.verify-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  font-size: 11.5px;
+  font-weight: 550;
+  line-height: 1.38;
+  background: var(--honua-surface-subtle, #edf1f5);
+  color: var(--honua-ink, #0f1b26);
+}
+
+.verify-banner .status-dot {
+  margin-top: 4px;
+}
+
+.verify-banner[data-tone="ok"] {
+  background: var(--demo-ok-soft);
+  color: var(--demo-ok);
+}
+
+.verify-banner[data-tone="warn"] {
+  background: var(--demo-warn-soft);
+  color: var(--demo-warn);
+}
+
+.verify-banner[data-tone="error"] {
+  background: var(--demo-err-soft);
+  color: var(--demo-err);
+}
+
+.door-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.door-row {
+  padding: 9px 10px;
+  border-radius: 8px;
+  background: var(--honua-surface-subtle, #edf1f5);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.door-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.door-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 600;
+  font-size: 12px;
+  color: var(--honua-ink, #0f1b26);
+  text-decoration: none;
+}
+
+.door-name:hover {
+  color: var(--honua-accent, #0b6e8c);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.door-badge {
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 99px;
+  background: var(--honua-surface, #fff);
+  color: var(--honua-ink-secondary, #3e5062);
+  white-space: nowrap;
+}
+
+.door-badge[data-tone="ok"] {
+  background: var(--demo-ok-soft);
+  color: var(--demo-ok);
+}
+
+.door-badge[data-tone="warn"] {
+  background: var(--demo-warn-soft);
+  color: var(--demo-warn);
+}
+
+.door-badge[data-tone="error"] {
+  background: var(--demo-err-soft);
+  color: var(--demo-err);
+}
+
+.door-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 8px;
+  font-family: var(--honua-mono, ui-monospace, Menlo, monospace);
+  font-variant-numeric: tabular-nums;
+  font-size: 10.5px;
+  color: var(--honua-ink-secondary, #3e5062);
+  white-space: nowrap;
+}
+
+.door-metrics-sub {
+  color: var(--honua-ink-secondary, #3e5062);
+}
+
+.data-note {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--honua-ink-secondary, #3e5062);
+  font-variant-numeric: tabular-nums;
+}
+
+.classification {
+  border-top: 1px solid var(--honua-border, #d5dde5);
+  padding-top: 10px;
+}
+
+.classification h3 {
+  margin: 0 0 8px;
+  font-size: 11.5px;
+  font-weight: 650;
+  color: var(--honua-ink, #0f1b26);
+}
+
+.class-list {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.class-item {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.class-item dt {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--honua-ink, #0f1b26);
+}
+
+.class-item dd {
+  margin: 0 0 0 16px;
+  font-size: 11px;
+  color: var(--honua-ink-secondary, #3e5062);
+}
+
+.swatch {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+
+.swatch-high {
+  background: var(--demo-risk-high);
+}
+
+.swatch-mod {
+  background: var(--demo-risk-mod);
+}
+
+.swatch-other {
+  background: var(--demo-risk-other);
+}
+
+.server-hint {
+  margin: 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--honua-border, #d5dde5);
+  font-size: 11px;
+  color: var(--honua-ink-secondary, #3e5062);
+}
+
+/* Right exposure rail */
+.kpi-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.kpi-pair .honua-kpi {
+  padding: 10px 12px;
+  gap: 3px;
+}
+
+.kpi-pair .honua-kpi-value {
+  font-size: 20px;
+}
+
+/* Sub-line already states the exact in-view subset; hiding the header pill avoids truncation in 2-col KPIs. */
+.kpi-pair .honua-scope-pill {
+  display: none;
+}
+
+/* Loading & Error overlays */
+.status-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  pointer-events: none;
+}
+
+.status-overlay[hidden],
+.fallback-toast[hidden],
+.data-note[hidden],
+[hidden] {
+  display: none !important;
+}
+
+.status-card {
+  pointer-events: auto;
+  width: min(360px, calc(100vw - 32px));
+  padding: 18px 20px;
+  border-radius: 12px;
+  background: var(--honua-surface, rgba(255, 255, 255, 0.92));
+  border: 1px solid var(--honua-border, #d5dde5);
+  box-shadow: var(--honua-shadow-overlay, 0 16px 40px rgba(15, 27, 38, 0.16));
+  backdrop-filter: var(--demo-chrome-blur);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  text-align: left;
+}
+
+.status-card strong,
+.status-card h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--honua-ink, #0f1b26);
+}
+
+.status-card p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.48;
+  color: var(--honua-ink-secondary, #3e5062);
+}
+
+.loading-bar {
+  height: 4px;
+  border-radius: 99px;
+  background: var(--honua-surface-subtle, #edf1f5);
+  overflow: hidden;
+  margin-bottom: 2px;
+}
+
+.loading-bar-fill {
+  display: block;
+  width: 42%;
+  height: 100%;
+  border-radius: 99px;
+  background: var(--honua-accent, #0b6e8c);
+  animation: loading-slide 1.25s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+@keyframes loading-slide {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(340%);
+  }
+}
+
+.error-card {
+  gap: 10px;
+}
+
+.error-icon {
+  color: var(--demo-err);
+}
+
+.error-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.fallback-toast {
+  position: fixed;
+  bottom: 36px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 25;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px 7px 14px;
+  border-radius: 10px;
+  background: var(--demo-warn-soft);
+  color: var(--demo-warn);
+  border: 1px solid var(--demo-warn);
+  backdrop-filter: var(--demo-chrome-blur);
+  font-size: 12px;
+  font-weight: 550;
+  max-width: calc(100vw - 24px);
+}
+
+.credit {
+  position: fixed;
+  left: 12px;
+  bottom: 4px;
+  z-index: 3;
+  font-size: 10px;
+  color: #3e5062;
+  pointer-events: none;
+  text-shadow: 0 1px 2px rgba(255, 255, 255, 0.85);
+}
+
+[data-honua-theme="dark"] .credit {
+  color: #cbd5e1;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+}
+
+/* Keyboard focus polish */
+:is(a, button, input, select):focus-visible {
+  outline: 2px solid var(--honua-accent, #0b6e8c);
+  outline-offset: 2px;
+}
+
+/* Responsive layout */
+@media (max-width: 1120px) {
+  honua-exploration[layout="canvas"] > [slot="left"].sources-panel {
+    width: 262px;
+  }
+
+  honua-exploration[layout="canvas"] > [slot="right"].exposure-rail {
+    width: 280px;
+  }
+
+  honua-exploration[layout="canvas"]:where(:not([data-collapsed-right])) .honua-map-hud,
+  honua-exploration[layout="canvas"]:where(:not([data-collapsed-right])) .maplibregl-ctrl-bottom-right {
+    right: 304px;
+  }
+}
+
+@media (max-width: 900px) {
+  honua-exploration[layout="canvas"] {
+    display: flex;
+    flex-direction: column;
+    height: auto;
+    min-height: 100vh;
+    overflow: visible;
+  }
+
+  honua-exploration[layout="canvas"] > [slot="top"].topbar {
+    order: 0;
+    position: static;
+    flex-wrap: wrap;
+    border-radius: 0;
+    border-left: 0;
+    border-right: 0;
+    border-top: 0;
+    padding: 8px 12px;
+    gap: 8px;
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .topbar-actions {
+    flex-wrap: wrap;
+    max-width: 100%;
+    gap: 5px;
+  }
+
+  .topbar-search {
+    order: 3;
+    flex: 1 1 100%;
+    max-width: none;
+    min-width: 0;
+  }
+
+  honua-exploration[layout="canvas"] > honua-map {
+    order: 1;
+    height: 48vh;
+    min-height: 300px;
+  }
+
+  honua-exploration[layout="canvas"] .maplibregl-ctrl-bottom-right,
+  honua-exploration[layout="canvas"]:where(:not([data-collapsed-right])) .maplibregl-ctrl-bottom-right {
+    right: 10px;
+    bottom: 8px;
+  }
+
+  honua-exploration[layout="canvas"] .honua-map-hud,
+  honua-exploration[layout="canvas"]:where(:not([data-collapsed-right])) .honua-map-hud {
+    top: 10px;
+    right: 10px;
+  }
+
+  honua-exploration[layout="canvas"] .honua-map-status {
+    bottom: 8px;
+    left: 10px;
+    max-width: calc(100% - 110px);
+  }
+
+  honua-exploration[layout="canvas"] .honua-map-overlay-bottom-left {
+    bottom: 44px;
+    left: 10px;
+  }
+
+  honua-exploration[layout="canvas"] > [slot="right"].exposure-rail {
+    order: 2;
+    position: static;
+    width: 100%;
+    max-width: 100%;
+    max-height: none;
+    padding: 10px 12px 4px;
+  }
+
+  honua-exploration[layout="canvas"] > [slot="left"].sources-panel {
+    order: 3;
+    position: static;
+    width: auto;
+    max-width: calc(100% - 24px);
+    max-height: none;
+    margin: 6px 12px 8px;
+  }
+
+  honua-exploration[layout="canvas"][data-collapsed-left] > [slot="left"].sources-panel,
+  honua-exploration[layout="canvas"][data-collapsed-right] > [slot="right"].exposure-rail {
+    display: none;
+  }
+
+  .credit {
+    position: static;
+    padding: 8px 12px 16px;
+    text-align: center;
+    text-shadow: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loading-bar-fill,
+  .status-dot[data-tone="pending"] {
+    animation: none;
+  }
+}

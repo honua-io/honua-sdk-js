@@ -23,4 +23,7 @@ function wktBody(geometry: Geometry): string {
 }
 
 /** Well-known text in two dimensions, for filter expressions. */
-export const toWkt = (geometry: Geometry): string => `${geometry.type.toUpperCase()}${wktBody(geometry)}`;
+export const toWkt = (geometry: Geometry): string => {
+  const empty = geometry.type === "GeometryCollection" ? !geometry.geometries.length : !geometry.coordinates.length;
+  return `${geometry.type.toUpperCase()}${empty ? " EMPTY" : wktBody(geometry)}`;
+};

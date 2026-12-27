@@ -77,7 +77,7 @@ function placeExtent(attributes: Readonly<Record<string, unknown>> = {}): BBox |
 }
 
 function toResult({ address, location, score, attributes }: Candidate): GeocodeResult | null {
-  if (!location) return null;
+  if (!location || !Number.isFinite(location.x) || !Number.isFinite(location.y)) return null;
   const bbox = placeExtent(attributes);
   const label = address ?? String(attributes?.Match_addr ?? "");
   return { label, coordinates: [location.x, location.y], score, attributes, ...(bbox && { bbox }) };
