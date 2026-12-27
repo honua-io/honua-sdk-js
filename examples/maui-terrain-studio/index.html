@@ -1,0 +1,460 @@
+<!doctype html>
+<html lang="en" data-honua-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Maui Nui Terrain &amp; Relief Studio · Honua SDK v1</title>
+    <meta
+      name="description"
+      content="Live volcanic DEM, 20 m shaded relief, dynamic sun-angle hillshade, satellite split-curtain compare, and elevation line-of-sight studio on demo.honua.io."
+    />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23176b52' stroke-width='2'><rect width='24' height='24' rx='5' fill='%23176b52' stroke='none'/><path d='M3 18l6-10 4 6 3-4 5 8H3z' stroke='white' stroke-linejoin='round'/></svg>"
+    />
+    <link rel="stylesheet" href="./styles.css" />
+    <script type="module" src="./main.ts"></script>
+  </head>
+  <body data-state="loading">
+    <honua-exploration
+      class="observatory-shell"
+      source="maui-terrain-transects"
+      layout="split"
+      surface="flat"
+      theme="light"
+    >
+      <!-- Left Slim Observatory Instrument Console (288px) -->
+      <aside class="observatory-rail" aria-label="Raster shaders, sun lighting, and terrain telemetry">
+        <header class="rail-masthead">
+          <div class="rail-brand">
+            <span class="rail-mark" aria-hidden="true">
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="M3 18l6-10 4 6 3-4 5 8H3z" />
+              </svg>
+            </span>
+            <h1 class="rail-title">Maui Terrain</h1>
+          </div>
+
+          <div class="rail-actions">
+            <button
+              type="button"
+              class="honua-btn provenance-trigger"
+              data-provenance-btn
+              aria-expanded="false"
+              aria-controls="provenance-popover"
+              title="Inspect live OGC API Maps and GeoServices ImageServer receipts"
+            >
+              <span class="status-dot" data-overall-dot aria-hidden="true"></span>
+              <span data-provenance-label>Live</span>
+            </button>
+
+            <button
+              type="button"
+              class="honua-btn icon-only-btn"
+              data-theme-toggle
+              aria-label="Switch to dark theme"
+              aria-pressed="false"
+              title="Switch theme"
+            >
+              <svg
+                data-theme-icon="moon"
+                width="15"
+                height="15"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+              </svg>
+              <svg
+                data-theme-icon="sun"
+                width="15"
+                height="15"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+                hidden
+              >
+                <circle cx="12" cy="12" r="5" />
+                <path
+                  d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"
+                />
+              </svg>
+            </button>
+          </div>
+        </header>
+
+        <!-- Live Raster Lens Switcher -->
+        <section class="rail-section" aria-label="Live server raster shaders">
+          <div class="rail-section-head">
+            <h2>Raster Lens</h2>
+            <span class="lens-res-pill" data-lens-meta>20 m Relief</span>
+          </div>
+          <div class="lens-grid" role="group" aria-label="Select live raster surface">
+            <button type="button" class="lens-card" data-lens-btn="relief" aria-pressed="true">
+              <span class="lens-name">20 m Relief</span>
+              <span class="lens-sub">maui-hillshade · OGC Maps</span>
+            </button>
+            <button type="button" class="lens-card" data-lens-btn="hypsometric" aria-pressed="false">
+              <span class="lens-name">Hypsometric DEM</span>
+              <span class="lens-sub">maui-terrain · Colormap</span>
+            </button>
+            <button type="button" class="lens-card" data-lens-btn="sunshade" aria-pressed="false">
+              <span class="lens-name">Live Sun Shade</span>
+              <span class="lens-sub">maui-terrain · Dynamic Sun</span>
+            </button>
+            <button type="button" class="lens-card" data-lens-btn="satellite" aria-pressed="false">
+              <span class="lens-name">20 m Satellite</span>
+              <span class="lens-sub">maui-imagery · 3-band RGB</span>
+            </button>
+            <button type="button" class="lens-card" data-lens-btn="aspect" aria-pressed="false">
+              <span class="lens-name">Slope Aspect</span>
+              <span class="lens-sub">maui-terrain · Orientation</span>
+            </button>
+          </div>
+
+          <div class="opacity-row">
+            <label for="raster-opacity-range">Overlay Opacity</label>
+            <input
+              id="raster-opacity-range"
+              type="range"
+              class="obs-range"
+              data-raster-opacity
+              min="30"
+              max="100"
+              step="5"
+              value="88"
+            />
+            <span class="mono-num" data-raster-opacity-val>88%</span>
+          </div>
+        </section>
+
+        <!-- Dynamic Sun Lighting Controls (visible in Live Sun Shade lens) -->
+        <section class="rail-section sun-controls" data-sun-panel hidden aria-label="Interactive solar hillshade">
+          <div class="rail-section-head">
+            <h2>Solar Illumination</h2>
+            <span class="mono-num" data-sun-readout>315° · 40° · 2.2×</span>
+          </div>
+          <div class="sun-slider-row">
+            <label for="sun-azimuth">Azimuth</label>
+            <input id="sun-azimuth" type="range" class="obs-range" data-sun-azimuth min="0" max="360" step="15" value="315" />
+            <span class="mono-num" data-sun-az-val>315°</span>
+          </div>
+          <div class="sun-slider-row">
+            <label for="sun-altitude">Altitude</label>
+            <input id="sun-altitude" type="range" class="obs-range" data-sun-altitude min="15" max="75" step="5" value="40" />
+            <span class="mono-num" data-sun-alt-val>40°</span>
+          </div>
+          <div class="sun-slider-row">
+            <label for="sun-zfactor">Relief Z</label>
+            <input id="sun-zfactor" type="range" class="obs-range" data-sun-zfactor min="1" max="4" step="0.5" value="2" />
+            <span class="mono-num" data-sun-z-val>2.0×</span>
+          </div>
+        </section>
+
+        <!-- Split-Screen Curtain Compare -->
+        <section class="rail-section compare-section" aria-label="Split curtain raster comparison">
+          <div class="rail-section-head">
+            <h2>Split Compare</h2>
+            <button type="button" class="toggle-chip" data-split-toggle aria-pressed="false">Off</button>
+          </div>
+          <p class="rail-caption" data-split-caption>
+            Compare the active terrain lens side-by-side against 20 m satellite imagery with a draggable curtain.
+          </p>
+        </section>
+
+        <!-- Multi-Raster Pixel Probe -->
+        <section class="rail-section probe-section" aria-label="Live multi-raster pixel probe">
+          <div class="rail-section-head">
+            <h2>Pixel Probe</h2>
+            <span class="mono-num" data-probe-coords>Click map</span>
+          </div>
+          <div class="probe-card" data-probe-box>
+            <div class="probe-metric">
+              <span class="probe-label">DEM Elevation</span>
+              <strong class="mono-num" data-probe-elev>—</strong>
+            </div>
+            <div class="probe-metric">
+              <span class="probe-label">20 m Relief</span>
+              <strong class="mono-num" data-probe-relief>—</strong>
+            </div>
+            <div class="probe-metric">
+              <span class="probe-label">Satellite RGB</span>
+              <span class="probe-rgb-wrap">
+                <span class="rgb-swatch" data-probe-swatch aria-hidden="true"></span>
+                <strong class="mono-num" data-probe-rgb>—</strong>
+              </span>
+            </div>
+          </div>
+        </section>
+
+        <!-- Island Hypsometric Distribution (from maui-terrain/ImageServer/histograms) -->
+        <section class="rail-section hist-section" aria-label="Maui Nui elevation distribution">
+          <div class="rail-section-head">
+            <h2>Island Hypsometry</h2>
+            <span class="mono-num" data-hist-range>0–3,047 m</span>
+          </div>
+          <div class="hist-bars" data-hist-bars>
+            <div class="hist-empty">Loading DEM histogram…</div>
+          </div>
+        </section>
+      </aside>
+
+      <!-- Right Stage: Full-Bleed Raster Map + Docked Bottom Cross-Section Profile -->
+      <div class="observatory-main">
+        <div class="map-stage" data-map-stage>
+          <honua-map
+            center="-156.235,20.718"
+            zoom="11.6"
+            basemap="paper"
+            scale-unit="metric"
+          >
+            <honua-basemap-switcher
+              position="bottom-left"
+              compact
+              presets="paper,daylight,dark,satellite"
+            ></honua-basemap-switcher>
+            <honua-scale-bar unit="metric"></honua-scale-bar>
+          </honua-map>
+
+          <!-- Floating Top Transect & Action Bar -->
+          <div class="stage-topbar">
+            <nav class="transect-strip" aria-label="Select iconic Maui Nui elevation transect">
+              <button type="button" class="transect-pill" data-transect-btn="haleakala-crater" aria-pressed="true">
+                Haleakalā Crater
+              </button>
+              <button type="button" class="transect-pill" data-transect-btn="west-maui" aria-pressed="false">
+                West Maui · ʻĪao
+              </button>
+              <button type="button" class="transect-pill" data-transect-btn="summit-drive" aria-pressed="false">
+                Sea to Summit
+              </button>
+              <button type="button" class="transect-pill" data-transect-btn="hana-cliffs" aria-pressed="false">
+                Hāna Coast
+              </button>
+              <button type="button" class="transect-pill" data-transect-btn="molokai-pali" aria-pressed="false">
+                Molokaʻi Pali
+              </button>
+              <button type="button" class="transect-pill" data-transect-btn="lanaihale" aria-pressed="false">
+                Lānaʻihale
+              </button>
+            </nav>
+
+            <div class="stage-actions">
+              <button type="button" class="stage-action-btn" data-draw-transect-btn aria-pressed="false">
+                Draw Transect
+              </button>
+              <button type="button" class="stage-action-btn" data-refresh-view-btn>Refresh View</button>
+            </div>
+          </div>
+
+          <!-- Custom 2-Click Transect Guidance Pill -->
+          <div class="draw-banner" data-draw-banner hidden role="status" aria-live="polite">
+            <span data-draw-status>Click start point on the terrain…</span>
+            <button type="button" class="clear-inline-btn" data-cancel-draw-btn>Cancel</button>
+          </div>
+
+          <!-- Draggable Split-Screen Curtain Handle (visible when Split Compare is ON) -->
+          <div class="curtain-overlay" data-curtain-overlay hidden>
+            <div class="curtain-badge curtain-badge-left" data-curtain-left-label>20 m Relief</div>
+            <div class="curtain-badge curtain-badge-right">20 m Satellite</div>
+            <div
+              class="curtain-divider"
+              data-curtain-divider
+              role="slider"
+              tabindex="0"
+              aria-label="Split curtain comparison position"
+              aria-valuemin="10"
+              aria-valuemax="90"
+              aria-valuenow="50"
+            >
+              <span class="curtain-knob" aria-hidden="true">↔</span>
+            </div>
+          </div>
+
+          <canvas id="honua-raster-composite" width="512" height="384" hidden></canvas>
+          <p class="stage-credit">Maui Nui DEM, 20 m Relief &amp; Satellite · Live from demo.honua.io</p>
+        </div>
+
+        <!-- Docked Bottom Interactive Elevation Profile & Line-of-Sight Deck -->
+        <section class="profile-dock" data-profile-dock aria-label="Interactive elevation cross-section and line of sight">
+          <div class="profile-head">
+            <div class="profile-title-group">
+              <h2 class="profile-title" data-profile-title>Haleakalā Crater · Summit to Kaupō Gap</h2>
+              <span class="profile-subtitle" data-profile-subtitle>Sampling 16 live DEM elevations…</span>
+            </div>
+
+            <div class="profile-metrics" aria-label="Transect elevation telemetry">
+              <span class="metric-chip"><span>Peak</span> <strong data-stat-peak>—</strong></span>
+              <span class="metric-chip"><span>Ascent</span> <strong data-stat-gain>—</strong></span>
+              <span class="metric-chip"><span>Max Grade</span> <strong data-stat-grade>—</strong></span>
+              <span class="metric-chip"><span>Span</span> <strong data-stat-length>—</strong></span>
+              <span class="metric-chip" data-stat-los-wrap hidden><span>Visible</span> <strong data-stat-los>—</strong></span>
+            </div>
+
+            <div class="profile-controls">
+              <button type="button" class="toggle-chip" data-los-toggle aria-pressed="false">Line of Sight</button>
+              <button type="button" class="honua-btn honua-btn-sm" data-export-csv>CSV</button>
+              <button type="button" class="honua-btn honua-btn-sm" data-export-geojson>GeoJSON</button>
+              <button
+                type="button"
+                class="honua-btn honua-btn-sm honua-btn-ghost"
+                data-dock-collapse
+                aria-expanded="true"
+                aria-label="Collapse elevation profile"
+              >
+                Hide
+              </button>
+            </div>
+          </div>
+
+          <div class="profile-body" data-profile-body>
+            <div class="profile-svg-wrap" data-profile-svg-wrap>
+              <div class="profile-placeholder">Sampling live Float32 elevations from maui-terrain…</div>
+            </div>
+            <div class="profile-hover-readout" data-hover-readout>
+              Hover across the elevation profile to inspect local grade and track position on the map.
+            </div>
+          </div>
+        </section>
+      </div>
+    </honua-exploration>
+
+    <!-- Collapsed-by-default Protocol Provenance Popover -->
+    <div
+      id="provenance-popover"
+      class="provenance-popover"
+      data-provenance-popover
+      role="dialog"
+      aria-label="Live raster protocol provenance"
+      hidden
+    >
+      <div class="provenance-head">
+        <h2>Data Provenance</h2>
+        <div class="provenance-head-actions">
+          <button type="button" class="honua-btn honua-btn-sm honua-btn-ghost" data-refresh-btn>Refresh</button>
+          <button
+            type="button"
+            class="honua-btn honua-btn-sm honua-btn-ghost"
+            data-provenance-close
+            aria-label="Close provenance panel"
+          >
+            Close
+          </button>
+        </div>
+      </div>
+
+      <p class="provenance-intro">
+        Live raster &amp; DEM reads from
+        <a class="inline-link" data-server-link href="https://demo.honua.io" target="_blank" rel="noreferrer"
+          >demo.honua.io</a
+        >
+        across <strong>OGC API Maps</strong> and <strong>GeoServices ImageServer</strong> (<code>maui-hillshade</code>,
+        <code>maui-terrain</code>, <code>maui-imagery</code>).
+      </p>
+
+      <div class="verify-banner" data-verify-banner data-tone="pending" role="status" aria-live="polite">
+        <span class="status-dot" data-verify-dot aria-hidden="true"></span>
+        <span data-verify-text>Verifying OGC API Maps and GeoServices ImageServer…</span>
+      </div>
+
+      <div class="door-list">
+        <div class="door-row" data-door-row="ogc">
+          <div class="door-head">
+            <a
+              class="door-name"
+              data-door-link="ogc"
+              href="https://demo.honua.io/ogc/maps/collections/7?f=json"
+              target="_blank"
+              rel="noreferrer"
+              >OGC API Maps</a
+            >
+            <span class="door-badge" data-door-badge="ogc" data-tone="pending">Reading</span>
+          </div>
+          <div class="door-metrics" data-door="ogc">Waiting for response…</div>
+        </div>
+
+        <div class="door-row" data-door-row="imageserver">
+          <div class="door-head">
+            <a
+              class="door-name"
+              data-door-link="imageserver"
+              href="https://demo.honua.io/rest/services/maui-terrain/ImageServer?f=json"
+              target="_blank"
+              rel="noreferrer"
+              >GeoServices ImageServer</a
+            >
+            <span class="door-badge" data-door-badge="imageserver" data-tone="pending">Reading</span>
+          </div>
+          <div class="door-metrics" data-door="imageserver">Waiting for response…</div>
+        </div>
+      </div>
+
+      <p class="data-note" data-data-note hidden></p>
+      <p class="server-hint">Override host: <code>?server=https://…</code></p>
+    </div>
+
+    <div class="status-overlay status-loading" data-loading-overlay role="status" aria-live="polite">
+      <div class="status-card">
+        <div class="loading-bar" aria-hidden="true"><span class="loading-bar-fill"></span></div>
+        <strong data-loading-title>Loading Haleakalā Crater relief…</strong>
+        <p data-loading-detail>Rendering live 20 m relief and sampling Float32 DEM elevations on demo.honua.io</p>
+      </div>
+    </div>
+
+    <div class="status-overlay status-error" data-error-overlay role="alert" hidden>
+      <div class="status-card error-card">
+        <svg
+          class="error-icon"
+          width="22"
+          height="22"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <circle cx="12" cy="12" r="10" />
+          <path d="M12 8v4M12 16h.01" />
+        </svg>
+        <h2>Live terrain &amp; imagery services could not be reached</h2>
+        <p data-error-detail>Neither OGC API Maps nor GeoServices ImageServer responded. Retry when online.</p>
+        <div class="error-actions">
+          <button type="button" class="honua-btn honua-btn-primary" data-retry-btn>Retry live read</button>
+          <a
+            class="honua-btn"
+            data-error-link
+            href="https://demo.honua.io/rest/services/maui-terrain/ImageServer?f=json"
+            target="_blank"
+            rel="noreferrer"
+            >Inspect ImageServer</a
+          >
+        </div>
+      </div>
+    </div>
+
+    <div class="fallback-toast" data-fallback-toast role="status" aria-live="polite" hidden>
+      <span data-fallback-text></span>
+      <button type="button" class="honua-btn honua-btn-sm" data-retry-btn>Retry</button>
+    </div>
+  </body>
+</html>
