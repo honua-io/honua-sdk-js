@@ -353,11 +353,11 @@ function remoteInspector(source: InspectedSource): HonuaSource<any>["inspect"] {
 }
 
 function remoteApplyEdits(
-  id: string,
-  base: string,
+  target: { id: string; base: string },
   ctx: ReturnType<typeof remoteContext>,
   deps: Pick<Parameters<typeof import("./protocols-edits.js").postEdits>[2], "options" | "transport" | "query">,
 ): HonuaSource<any>["applyEdits"] {
+  const { id, base } = target;
   return async (input, editOpts = {}) => {
     ctx.capabilities.requireEdits(input);
     const field = await ctx.readIdField(input, editOpts.signal);
@@ -398,7 +398,7 @@ export function createRemoteFeatureSource<P extends Props = Props>(
       requireCap("stream", ctx);
       return createLayerStream<P>({ id, url: base, headers: options.headers }, transport, streamOpts);
     },
-    applyEdits: remoteApplyEdits(id, base, ctx, { options, transport, query: reads.query }),
+    applyEdits: remoteApplyEdits({ id, base }, ctx, { options, transport, query: reads.query }),
   };
   return withSourceAccess(source, { transport, headers: options.headers, readIdField: ctx.readIdField });
 }
