@@ -2,7 +2,7 @@ import { type HonuaError, HonuaValidationError, isTokenRefusal } from "./errors.
 import { heightAndMeasure } from "./geometry-dimension.js";
 import type { LayerDescription } from "./layer-description.js";
 import { queryAll } from "./query/collect.js";
-import { isRefusal, untilCancelled } from "./server-description.js";
+import { isRefusal, untilCancelled } from "./request-cancel.js";
 import type { FeatureUpdate, HonuaSource } from "./types.js";
 
 interface MeasuredLayer {
