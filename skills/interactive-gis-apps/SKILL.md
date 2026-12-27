@@ -75,7 +75,7 @@ export function SelectedName({ context, nameField }: { context: ExplorationConte
 
 ## 5. Edit features
 
-Put `<honua-editor></honua-editor>` inside the `<honua-exploration>`. It edits the selected feature and sends only the changed fields.
+Put `<honua-editor></honua-editor>` inside `<honua-exploration>` (defined by `registerHonuaEditor()` from `@honua/ui/editor`, not `@honua/ui`). It edits the selected feature and sends only the changed fields.
 
 ```ts
 import type { HonuaClient, HonuaSource } from "@honua/sdk";
@@ -91,7 +91,7 @@ export async function connectEditor(editor: HonuaEditorElement, layer: HonuaSour
 }
 ```
 
-`save()` resolves to `{ outcome, error }`: `saved`, `queued` (sent by the next `flush`), `unchanged`, `failed`, or `unknown` when the reply was lost. After `unknown` save again; with `needsReconciliation` look for the record first, then call `cancelCreate()`. Never report `failed` or `unknown` as saved.
+`save()` resolves to `{ outcome, error }`: `saved`, `queued` (sent by the next `flush`), `unchanged`, `conflict` (when `readCurrent` finds concurrent edits; check `conflicts`), `failed` (call `reset()` to discard), or `unknown` when the reply was lost. After `unknown` save again; with `needsReconciliation` look for the record first, then call `cancelCreate()`. Never report `failed`, `conflict` or `unknown` as saved.
 
 ## 6. Before you finish
 
