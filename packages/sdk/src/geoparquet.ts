@@ -31,6 +31,7 @@ import { makeQueryResult } from "./protocols-result.js";
 import { requireAreaInRowUnits } from "./query/area-units.js";
 import { everyMatch, requirePageBounds } from "./query/page-bounds.js";
 import { readBytes } from "./server-reply.js";
+import { sourceIdFromUrl } from "./source-id.js";
 import { timeAsFilter } from "./time-filter.js";
 import type {
   FilterExpr,
@@ -595,13 +596,7 @@ export function createGeoParquetSource<P extends Record<string, unknown> = Recor
   transport: HttpTransport,
   options: OpenOptions = {},
 ): HonuaSource<P> {
-  const id =
-    options.id ??
-    (url
-      .split("/")
-      .pop()
-      ?.replace(/\.[^.]+$/, "") ||
-      "geoparquet");
+  const id = options.id ?? sourceIdFromUrl(url, /\.[^.]+$/, "geoparquet");
 
   let cachedHeader: LoadedHeader | undefined;
   let cachedFeatures: Feature<Geometry | null, P>[] | undefined;

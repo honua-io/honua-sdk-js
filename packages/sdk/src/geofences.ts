@@ -2,7 +2,6 @@ import type { BBox, Feature, Geometry } from "geojson";
 import { bboxToGeometry } from "./bbox-geometry.js";
 import { type HonuaEventBus, createSubscription } from "./events.js";
 import { geometryIntersects, hasGeometry } from "./filter.js";
-import { queryAll } from "./query/collect.js";
 import type {
   FeatureDelta,
   GeofenceEvent,
@@ -123,6 +122,8 @@ class ZoneWatcher<P extends Record<string, unknown>> {
     const waiting: StreamChange<P>[] = [];
     this.#waiting = waiting;
     try {
+      const { queryAll } = await import("./query/collect.js");
+      if (signal.aborted) return;
       const { features } = await queryAll(source, {}, { signal });
       this.#zones = identifyZones(features);
       // A handler can end its watch, or push a change that then waits its turn.

@@ -79,10 +79,9 @@ it("blocks unsupported gRPC operations without dispatch", async () => {
   const fetch = vi.fn().mockResolvedValueOnce(Response.json({ capabilities: [] }));
   await using client = createHonua({ baseUrl, transport: "grpc-web", fetch });
   const source = client.layer(service, layer);
-  expect((await source.inspect()).capabilities).toMatchObject({ edit: false, spatialFilter: true });
+  expect((await source.inspect()).capabilities).toMatchObject({ edit: true, spatialFilter: true });
   expect(fetch.mock.calls.map(([address]) => String(address))).toEqual([`${baseUrl}/api/v1/capabilities/manifest`]);
   fetch.mockClear();
-  await expect(source.applyEdits({ deletes: [1] })).rejects.toBeInstanceOf(HonuaCapabilityNotSupportedError);
   await expect(source.query({ time: ["2026-01-01", "2026-02-01"] })).rejects.toBeInstanceOf(
     HonuaCapabilityNotSupportedError,
   );

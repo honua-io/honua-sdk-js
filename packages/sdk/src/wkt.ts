@@ -1,10 +1,17 @@
 import type { Geometry, Position } from "geojson";
+import { HonuaValidationError } from "./errors.js";
+import { requireGeometryDepth } from "./geometry-depth.js";
 
-const pair = ([x, y]: Position): string => `${x} ${y}`;
+const pair = ([x, y]: Position): string => {
+  if (!Number.isFinite(x) || !Number.isFinite(y)) {
+    throw new HonuaValidationError("WKT position must have at least two finite coordinates");
+  }
+  return `${x} ${y}`;
+};
 const path = (positions: readonly Position[]): string => `(${positions.map(pair).join(",")})`;
 const paths = (parts: readonly Position[][]): string => `(${parts.map(path).join(",")})`;
 
-function wktBody(geometry: Geometry): string {
+function wktBody(geometry: Geometry, depth: number): string {
   switch (geometry.type) {
     case "Point":
       return path([geometry.coordinates]);
@@ -18,12 +25,15 @@ function wktBody(geometry: Geometry): string {
     case "MultiPolygon":
       return `(${geometry.coordinates.map(paths).join(",")})`;
     case "GeometryCollection":
-      return `(${geometry.geometries.map(toWkt).join(",")})`;
+      return `(${geometry.geometries.map((child) => formatWkt(child, depth + 1)).join(",")})`;
   }
 }
 
-/** Well-known text in two dimensions, for filter expressions. */
-export const toWkt = (geometry: Geometry): string => {
+function formatWkt(geometry: Geometry, depth: number): string {
+  requireGeometryDepth(depth);
   const empty = geometry.type === "GeometryCollection" ? !geometry.geometries.length : !geometry.coordinates.length;
-  return `${geometry.type.toUpperCase()}${empty ? " EMPTY" : wktBody(geometry)}`;
-};
+  return `${geometry.type.toUpperCase()}${empty ? " EMPTY" : wktBody(geometry, depth)}`;
+}
+
+/** Well-known text in two dimensions, for filter expressions. */
+export const toWkt = (geometry: Geometry): string => formatWkt(geometry, 1);

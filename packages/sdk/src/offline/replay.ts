@@ -7,7 +7,7 @@ import {
 } from "../edit-receipts.js";
 import { HonuaValidationError, isHonuaError } from "../errors.js";
 import { sourceAccess } from "../http.js";
-import { untilCancelled } from "../server-description.js";
+import { untilCancelled } from "../request-cancel.js";
 import type { EditResult, FeatureEdits, HonuaClient, HonuaSource } from "../types.js";
 import { followAssignedIds, linkCreatedFeatures } from "./assigned-ids.js";
 import { requireOwnSource } from "./owner.js";

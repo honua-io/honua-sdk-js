@@ -8,6 +8,7 @@ import { makeQueryResult } from "../protocols-result.js";
 import { asksInDegrees, queryBox, requireAreaInRowUnits } from "../query/area-units.js";
 import { everyMatch, requirePageBounds } from "../query/page-bounds.js";
 import { openRemoteBytes } from "../remote-bytes.js";
+import { sourceIdFromUrl } from "../source-id.js";
 import { timeAsFilter } from "../time-filter.js";
 import type { HonuaClient, HonuaQuery, HonuaSource, SourceMetadata } from "../types.js";
 import { type FlatGeobufFile, openFlatGeobufFile } from "./flatgeobuf-file.js";
@@ -136,13 +137,7 @@ export function createFlatGeobufSource<P extends Record<string, unknown> = Recor
   transport: HttpTransport,
   options: FlatGeobufOptions,
 ): HonuaSource<P> {
-  const id =
-    options.id ??
-    (url
-      .split("/")
-      .pop()
-      ?.replace(/\.fgb$/i, "") ||
-      "flatgeobuf");
+  const id = options.id ?? sourceIdFromUrl(url, /\.fgb$/i, "flatgeobuf");
   const source: FlatGeobufSource = { id, url, options, transport };
   const identity = { id, protocol: "flatgeobuf", url } as const;
   let inspected: SourceMetadata | undefined;
