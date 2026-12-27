@@ -93,7 +93,8 @@ const SIZED_CELLS: Readonly<Record<number, (bytes: Uint8Array) => unknown>> = {
 };
 
 function readCells(bytes: Uint8Array, columns: readonly FlatGeobufColumn[]): Record<string, unknown> {
-  const cells: Record<string, unknown> = Object.fromEntries(columns.map(({ name }) => [name, null]));
+  const cells: Record<string, unknown> = Object.create(null);
+  for (const { name } of columns) cells[name] = null;
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   for (let at = 0; at < bytes.length; ) {
     const column = columns[view.getUint16(at, true)];

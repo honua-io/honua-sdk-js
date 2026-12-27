@@ -68,7 +68,7 @@ export function createMessageReader(): (
   let previous = -1;
 
   function requireNext({ sequence }: Payload): void {
-    if (typeof sequence !== "number") return;
+    if (typeof sequence !== "number" || !Number.isFinite(sequence)) return;
     if (sequence > previous + 1 && previous >= 0)
       throw new HonuaNetworkError(`The stream lost ${sequence - previous - 1} messages`);
     previous = Math.max(previous, sequence);
@@ -83,6 +83,7 @@ export function createMessageReader(): (
     }
     if (type === "heartbeat") return "alive";
     if (type === "reset") {
+      previous = -1;
       const cursor = payload.head as string | undefined;
       return { delta: { kind: "reset", reason: String(payload.reason) }, cursor };
     }
