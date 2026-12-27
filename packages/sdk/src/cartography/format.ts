@@ -79,7 +79,9 @@ export function formatCellValue(value: unknown, field?: Pick<SourceField, "forma
 export function interpolateFeatureTemplate(template: string, feature: QueryFeature): string {
   const props = (feature.properties ?? {}) as Record<string, unknown>;
   return template.replace(/\{([A-Za-z0-9_.-]+)\}/g, (_match, key: string) =>
-    escapeHtml(key === "id" && !Object.hasOwn(props, "id") ? feature.id : (props[key] ?? "")),
+    escapeHtml(
+      key === "id" && !Object.hasOwn(props, "id") ? feature.id : Object.hasOwn(props, key) ? (props[key] ?? "") : "",
+    ),
   );
 }
 
@@ -133,7 +135,7 @@ export function aggregateMetric(features: readonly QueryFeature[], stat: Statist
   let max = Number.NEGATIVE_INFINITY;
   for (const feature of features) {
     const raw = (feature.properties as Record<string, unknown> | null)?.[field];
-    if (raw === null || raw === undefined || raw === "") continue;
+    if (raw == null || typeof raw === "boolean" || (typeof raw === "string" && !raw.trim())) continue;
     const numeric = typeof raw === "number" ? raw : Number(raw);
     if (!Number.isFinite(numeric)) continue;
     sum += numeric;

@@ -514,12 +514,30 @@ function lineWithinPolygon(
   return true;
 }
 
+function interiorPointOf(rings: readonly (readonly (readonly number[])[])[]): readonly [number, number] | null {
+  const ys = [...new Set(rings[0].map((pt) => pt[1]))].sort((a, b) => a - b);
+  if (ys.length < 2) return null;
+  const scanY = (ys[0] + ys[1]) / 2;
+  const xs: number[] = [];
+  for (const ring of rings) {
+    for (let i = 0; i + 1 < ring.length; i += 1) {
+      const [x1, y1] = ring[i];
+      const [x2, y2] = ring[i + 1];
+      if (y1 > scanY !== y2 > scanY) xs.push(x1 + ((scanY - y1) * (x2 - x1)) / (y2 - y1));
+    }
+  }
+  xs.sort((a, b) => a - b);
+  return xs.length >= 2 ? [(xs[0] + xs[1]) / 2, scanY] : null;
+}
+
 function polygonWithinPolygon(
   inner: readonly (readonly (readonly number[])[])[],
   outer: readonly (readonly (readonly number[])[])[],
 ): boolean {
   if (inner.length === 0 || outer.length === 0) return false;
   if (!lineWithinPolygon(inner[0], outer)) return false;
+  const sample = interiorPointOf(inner);
+  if (sample && outer.slice(1).some((hole) => pointStrictlyInPolygon(sample, [hole]))) return false;
   for (let h = 1; h < outer.length; h += 1) {
     const hole = outer[h];
     for (let i = 0; i < hole.length; i += 1) {

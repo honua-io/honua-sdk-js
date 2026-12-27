@@ -13,6 +13,7 @@ function requireProperty(name: string): string {
 
 function odataLiteral(value: string | number | boolean | null): string {
   if (value === null) return "null";
+  if (typeof value === "number" && !Number.isFinite(value)) throw new HonuaValidationError("Non-finite number");
   if (typeof value === "string") return `'${value.replace(/'/g, "''")}'`;
   return String(value);
 }
@@ -59,7 +60,7 @@ export function compileODataFilter(expr: FilterExpr): string {
     case "containsText":
       return `contains(tolower(${expr.field}),tolower(${odataLiteral(expr.value)}))`;
     case "in":
-      return `${expr.field} in (${expr.values.map(odataLiteral).join(",")})`;
+      return expr.values.length ? `${expr.field} in (${expr.values.map(odataLiteral).join(",")})` : "1 eq 0";
     case "between":
       return `(${expr.field} ge ${odataLiteral(expr.min)} and ${expr.field} le ${odataLiteral(expr.max)})`;
     case "isNull":
@@ -83,6 +84,11 @@ function isGeoJsonGeometry(value: unknown): value is Geometry {
   return typeof value.type === "string" && "coordinates" in value;
 }
 
+const odataCoord = (v: unknown): number | undefined => {
+  const n = typeof v === "number" ? v : typeof v === "string" && v.trim() ? Number(v) : Number.NaN;
+  return Number.isFinite(n) ? n : undefined;
+};
+
 export function rowToFeature<P extends Record<string, unknown>>(
   row: Record<string, unknown>,
   geomField?: string,
@@ -99,9 +105,9 @@ export function rowToFeature<P extends Record<string, unknown>>(
     }
   }
   if (!foundKey && !geomField) {
-    const lng = Number(row.longitude ?? row.lng ?? row.lon);
-    const lat = Number(row.latitude ?? row.lat);
-    if (Number.isFinite(lng) && Number.isFinite(lat)) {
+    const lng = odataCoord(row.longitude ?? row.lng ?? row.lon);
+    const lat = odataCoord(row.latitude ?? row.lat);
+    if (lng !== undefined && lat !== undefined) {
       geometry = { type: "Point", coordinates: [lng, lat] };
     }
   }

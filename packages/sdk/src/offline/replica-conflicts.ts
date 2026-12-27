@@ -56,13 +56,15 @@ function differingFieldNames(
 function readObjectId(raw: Record<string, unknown>, feature?: Record<string, unknown>): string | number {
   const attrs = attributesOf(feature);
   const candidate = raw.objectId ?? raw.OBJECTID ?? raw.id ?? attrs.OBJECTID ?? attrs.objectId ?? feature?.id;
-  if (typeof candidate === "string" || typeof candidate === "number") return candidate;
+  if (typeof candidate === "number" && Number.isFinite(candidate)) return candidate;
+  if (typeof candidate === "string" && candidate.trim().length > 0) return candidate;
   throw new HonuaValidationError("Replica conflict entry is missing an objectId");
 }
 
 function readLayerId(raw: Record<string, unknown>): number {
-  const value = Number(raw.layerId ?? raw.layer);
-  if (Number.isSafeInteger(value) && value >= 0) return value;
+  const value = raw.layerId ?? raw.layer;
+  const parsed = typeof value === "number" ? value : typeof value === "string" && value.trim() ? +value : Number.NaN;
+  if (Number.isSafeInteger(parsed) && parsed >= 0) return parsed;
   throw new HonuaValidationError("Replica conflict entry is missing a valid non-negative layerId");
 }
 

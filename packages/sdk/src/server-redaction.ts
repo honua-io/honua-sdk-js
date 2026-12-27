@@ -25,7 +25,7 @@ const MAX_DETAIL_DEPTH = 10;
 export const secretsIn = (headers: Readonly<Record<string, string>> = {}): readonly string[] =>
   Object.entries(headers)
     .filter(([name]) => mayHoldCredential(name))
-    .flatMap(([, value]) => [value, value.replace(/^\w+ /, "")])
+    .flatMap(([, value]) => [value, value.replace(/^\w+\s+/, "")])
     .filter((value) => value.length >= MIN_SECRET_LENGTH);
 
 /** Replace a credential where it stands alone, and not as a part of a longer word. */
