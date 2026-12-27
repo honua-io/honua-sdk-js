@@ -88,7 +88,7 @@ export abstract class HonuaBaseElement extends BaseHTMLElement {
 
   protected gn(name: string): number | null {
     const r = this.getAttribute(name);
-    if (r === null) return null;
+    if (r === null || r.trim() === "") return null;
     const n = Number(r);
     return Number.isFinite(n) ? n : null;
   }
@@ -179,6 +179,7 @@ export abstract class HonuaBaseElement extends BaseHTMLElement {
 
   disconnectedCallback(): void {
     this.onDisconnected();
+    this.#wMenu = false;
     this.#watchPage("removeEventListener");
     this.#unsub?.();
     this.#unsub = null;
