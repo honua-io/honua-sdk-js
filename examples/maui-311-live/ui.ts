@@ -1,8 +1,8 @@
 import type { HonuaExplorationElement } from "@honua/ui";
 import type { Feature, GeoJsonProperties, Geometry } from "geojson";
+import { setLoadingDetail, syncServerLinks } from "../maui-zoning-explorer/ui.js";
 import {
   type DoorId,
-  type DoorSpec,
   type EnrichedInspectionData,
   type InspectionProperties,
   type Tone,
@@ -11,6 +11,8 @@ import {
   statusColorsFor,
   statusToneKey,
 } from "./data.js";
+
+export { setLoadingDetail, syncServerLinks };
 
 export interface DoorStateUpdate {
   readonly id: DoorId;
@@ -58,28 +60,6 @@ export function setVerificationState(tone: Tone, text: string): void {
   if (banner) banner.dataset.tone = tone;
   if (label) label.textContent = text;
   if (topDot) topDot.dataset.tone = tone;
-}
-
-export function setLoadingDetail(title: string, detail: string): void {
-  const titleEl = document.querySelector<HTMLElement>("[data-loading-title]");
-  const detailEl = document.querySelector<HTMLElement>("[data-loading-detail]");
-  if (titleEl) titleEl.textContent = title;
-  if (detailEl) detailEl.textContent = detail;
-}
-
-export function syncServerLinks(server: string, doors: readonly DoorSpec[]): void {
-  const host = new URL(server).host;
-  const serverLink = document.querySelector<HTMLAnchorElement>("[data-server-link]");
-  if (serverLink) {
-    serverLink.href = server;
-    serverLink.textContent = host;
-  }
-  for (const door of doors) {
-    const link = document.querySelector<HTMLAnchorElement>(`[data-door-link="${door.id}"]`);
-    if (link) link.href = door.inspectUrl;
-  }
-  const errorLink = document.querySelector<HTMLAnchorElement>("[data-error-link]");
-  if (errorLink) errorLink.href = doors[0].inspectUrl;
 }
 
 function appendQueueMessage(listEl: HTMLUListElement, className: string, text: string): void {
