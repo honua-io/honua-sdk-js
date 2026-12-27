@@ -130,106 +130,102 @@ async function readDoorWithProgress(ctx: DoorReadContext): Promise<DoorLoadResul
   return result;
 }
 
-function reportDoorOutcome(
+function markDoorFailed(id: "ogc" | "geoservices", settled: PromiseSettledResult<DoorLoadResult>): void {
+  const reason = settled.status === "rejected" ? settled.reason : "Unreachable";
+  setDoorState({ id, badge: "Error", tone: "error", metrics: errorMessage(reason) });
+}
+
+function collectSettledDoors(
   ogcResult: PromiseSettledResult<DoorLoadResult>,
   geoResult: PromiseSettledResult<DoorLoadResult>,
-): { ogcData: DoorLoadResult | null; geoData: DoorLoadResult | null } {
-  const ogcData = ogcResult.status === "fulfilled" ? ogcResult.value : null;
-  const geoData = geoResult.status === "fulfilled" ? geoResult.value : null;
-  if (!ogcData) {
-    setDoorState({
-      id: "ogc",
-      badge: "Error",
-      tone: "error",
-      metrics: errorMessage(ogcResult.status === "rejected" ? ogcResult.reason : "Unreachable"),
-    });
-  }
-  if (!geoData) {
-    setDoorState({
-      id: "geoservices",
-      badge: "Error",
-      tone: "error",
-      metrics: errorMessage(geoResult.status === "rejected" ? geoResult.reason : "Unreachable"),
-    });
-  }
-  return { ogcData, geoData };
+): { ogc: DoorLoadResult | null; geo: DoorLoadResult | null } {
+  const ogc = ogcResult.status === "fulfilled" ? ogcResult.value : null;
+  const geo = geoResult.status === "fulfilled" ? geoResult.value : null;
+  if (!ogc) markDoorFailed("ogc", ogcResult);
+  if (!geo) markDoorFailed("geoservices", geoResult);
+  return { ogc, geo };
 }
 
-function applyFallbackVerification(chosen: DoorLoadResult, ui: LoadUiElements): "fallback" {
-  const [countPart, timingPart] = formatDoorMetrics(chosen);
-  setDoorState({ id: "geoservices", badge: "Fallback", tone: "warn", metrics: countPart, sub: timingPart });
-  setVerificationState({
-    tone: "warn",
-    text: `OGC unreachable — showing GeoServices REST (${chosen.features.length.toLocaleString()} places).`,
-    pillLabel: "Fallback",
-  });
-  if (ui.fallbackToast && ui.fallbackText) {
-    ui.fallbackText.textContent = "OGC API Features was unreachable. Showing live GeoServices REST fallback.";
-    ui.fallbackToast.hidden = false;
+function formatDualMatchCopy(ogc: DoorLoadResult, geo: DoorLoadResult) {
+  const totalAligned = ogc.totalCount === null || geo.totalCount === null || ogc.totalCount === geo.totalCount;
+  const exactMatch = ogc.features.length === geo.features.length && totalAligned;
+  if (ogc.capped) {
+    const total = (ogc.totalCount ?? ogc.features.length).toLocaleString();
+    return {
+      tone: "warn" as const,
+      pillLabel: "Check",
+      text: `Showing first ${ogc.features.length.toLocaleString()} of ${total} places.`,
+    };
   }
-  return "fallback";
+  return exactMatch
+    ? {
+        tone: "ok" as const,
+        pillLabel: "Verified",
+        text: `Verified match: ${ogc.features.length.toLocaleString()} places on both protocols.`,
+      }
+    : {
+        tone: "warn" as const,
+        pillLabel: "Check",
+        text: `Count mismatch: OGC ${ogc.features.length.toLocaleString()} vs GeoServices ${geo.features.length.toLocaleString()}.`,
+      };
 }
 
-function applyDualDoorVerification(ogcData: DoorLoadResult, geoData: DoorLoadResult): "ready" {
-  const matchTotal =
-    ogcData.totalCount === null || geoData.totalCount === null || ogcData.totalCount === geoData.totalCount;
-  const matches = ogcData.features.length === geoData.features.length && matchTotal;
-  const totalLabel = (ogcData.totalCount ?? ogcData.features.length).toLocaleString();
-  const text = ogcData.capped
-    ? `Showing first ${ogcData.features.length.toLocaleString()} of ${totalLabel} places.`
-    : matches
-      ? `Verified match: ${ogcData.features.length.toLocaleString()} places on both protocols.`
-      : `Count mismatch: OGC ${ogcData.features.length.toLocaleString()} vs GeoServices ${geoData.features.length.toLocaleString()}.`;
-  setVerificationState({
-    tone: ogcData.capped || !matches ? "warn" : "ok",
-    text,
-    pillLabel: matches && !ogcData.capped ? "Verified" : "Check",
-  });
-  return "ready";
-}
-
-function applyVerificationOutcome(
-  ogcData: DoorLoadResult | null,
-  geoData: DoorLoadResult | null,
+function publishProtocolStatus(
+  ogc: DoorLoadResult | null,
+  geo: DoorLoadResult | null,
   ui: LoadUiElements,
 ): "ready" | "fallback" {
-  if (!ogcData && geoData) return applyFallbackVerification(geoData, ui);
-  if (ogcData && geoData) return applyDualDoorVerification(ogcData, geoData);
-  const chosen = ogcData ?? geoData!;
+  if (ogc && geo) {
+    setVerificationState(formatDualMatchCopy(ogc, geo));
+    return "ready";
+  }
+  if (geo) {
+    const [metrics, sub] = formatDoorMetrics(geo);
+    setDoorState({ id: "geoservices", badge: "Fallback", tone: "warn", metrics, sub });
+    setVerificationState({
+      tone: "warn",
+      pillLabel: "Fallback",
+      text: `OGC unreachable — showing GeoServices REST (${geo.features.length.toLocaleString()} places).`,
+    });
+    if (ui.fallbackToast && ui.fallbackText) {
+      ui.fallbackText.textContent = "OGC API Features was unreachable. Showing live GeoServices REST fallback.";
+      ui.fallbackToast.hidden = false;
+    }
+    return "fallback";
+  }
+  const ogcCount = (ogc as DoorLoadResult).features.length.toLocaleString();
   setVerificationState({
     tone: "warn",
-    text: `OGC live (${chosen.features.length.toLocaleString()} places). GeoServices REST unreachable.`,
     pillLabel: "Partial",
+    text: `OGC live (${ogcCount} places). GeoServices REST unreachable.`,
   });
   return "ready";
 }
 
-function showAllFailed(
+function reasonText(result: PromiseSettledResult<DoorLoadResult>): string {
+  return result.status === "rejected" ? errorMessage(result.reason) : "Unknown error";
+}
+
+function renderOfflineState(
   ui: LoadUiElements,
   ogcResult: PromiseSettledResult<DoorLoadResult>,
   geoResult: PromiseSettledResult<DoorLoadResult>,
 ): void {
-  const ogcErr = ogcResult.status === "rejected" ? errorMessage(ogcResult.reason) : "Unknown error";
-  const geoErr = geoResult.status === "rejected" ? errorMessage(geoResult.reason) : "Unknown error";
   document.body.dataset.state = "error";
   if (ui.loadingOverlay) ui.loadingOverlay.hidden = true;
   if (ui.errorOverlay) ui.errorOverlay.hidden = false;
-  if (ui.errorDetail) ui.errorDetail.textContent = `OGC API Features: ${ogcErr}. GeoServices REST: ${geoErr}.`;
+  if (ui.errorDetail) {
+    ui.errorDetail.textContent = `OGC API Features: ${reasonText(ogcResult)}. GeoServices REST: ${reasonText(geoResult)}.`;
+  }
   setVerificationState({ tone: "error", text: "Both live endpoints failed to respond.", pillLabel: "Offline" });
 }
 
 function applyChosenFeatures(exploration: HonuaExplorationElement | null, chosen: DoorLoadResult): void {
   const enriched = enrichPlaces(chosen.features);
-  if (chosen.capped) {
-    renderCappedDataNote({
-      totalCount: chosen.totalCount,
-      loaded: enriched.features.length,
-      classCount: enriched.classCount,
-      nullGeomCount: enriched.nullGeomCount,
-    });
-  } else {
-    renderFullDataNote({ classCount: enriched.classCount, nullGeomCount: enriched.nullGeomCount });
-  }
+  const counts = { classCount: enriched.classCount, nullGeomCount: enriched.nullGeomCount };
+  if (chosen.capped)
+    renderCappedDataNote({ ...counts, totalCount: chosen.totalCount, loaded: enriched.features.length });
+  else renderFullDataNote(counts);
   resetGazetteerFilters();
   if (!hasRegisteredSource) {
     hasRegisteredSource = true;
@@ -248,15 +244,15 @@ function finishChapterLoad(
   settled: PromiseSettledResult<DoorLoadResult>[],
 ): "ready" | "fallback" | "error" {
   const [ogcResult, geoResult] = settled;
-  const { ogcData, geoData } = reportDoorOutcome(ogcResult, geoResult);
-  const chosen = ogcData ?? geoData;
-  if (!chosen) {
-    showAllFailed(ui, ogcResult, geoResult);
+  const { ogc, geo } = collectSettledDoors(ogcResult, geoResult);
+  const active = ogc ?? geo;
+  if (!active) {
+    renderOfflineState(ui, ogcResult, geoResult);
     return "error";
   }
-  const state = applyVerificationOutcome(ogcData, geoData, ui);
-  applyChosenFeatures(request.exploration, chosen);
-  return state;
+  const outcome = publishProtocolStatus(ogc, geo, ui);
+  applyChosenFeatures(request.exploration, active);
+  return outcome;
 }
 
 function releaseLoadControls(runId: number, ui: LoadUiElements): void {
