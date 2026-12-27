@@ -31,7 +31,9 @@ const DEM_SOURCE_ID = "honua-terrain-dem";
 const HILLSHADE_LAYER_ID = "honua-terrain-hillshade";
 const DRAW_SOURCE_ID = "honua-draw-src";
 const PRIMARY_SOURCE_ID = "honua-primary";
-const INTERACTIVE_PRIMARY_LAYERS = ["fill", "extrusion", "point"].map((part) => `${PRIMARY_SOURCE_ID}-${part}`);
+const INTERACTIVE_PRIMARY_LAYERS = ["fill", "extrusion", "outline", "point"].map(
+  (part) => `${PRIMARY_SOURCE_ID}-${part}`,
+);
 const DRAW_LAYER_SPECS = [
   ["fill", "fill", ["==", ["geometry-type"], "Polygon"], { "fill-color": "#0b6e8c", "fill-opacity": 0.2 }],
   [

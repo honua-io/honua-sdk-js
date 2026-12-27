@@ -166,7 +166,7 @@ function ycbcrPainter([luma, blueness, redness]: readonly RasterValueArray[], { 
 function palettePainter([band]: readonly RasterValueArray[], palette: Uint8Array, { nodata }: Painting): Painter {
   return (pixel) => {
     const start = band[pixel] * 3;
-    if (isNodataValue(band[pixel], nodata) || start >= palette.length) return;
+    if (isNodataValue(band[pixel], nodata) || start < 0 || start + 2 >= palette.length) return;
     return [palette[start], palette[start + 1], palette[start + 2]];
   };
 }

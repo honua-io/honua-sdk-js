@@ -1,5 +1,6 @@
 import type { Geometry } from "geojson";
 import { HonuaValidationError } from "../errors.js";
+import { requireGeometryDepth } from "../geometry-depth.js";
 
 type Check = (coordinates: unknown) => string | undefined;
 
@@ -56,11 +57,12 @@ const CHECKS: Readonly<Record<string, Check>> = {
   MultiPolygon: checkEach(checkPolygon),
 };
 
-function problemOf(geometry: Geometry | null | undefined): string | undefined {
+function problemOf(geometry: Geometry | null | undefined, depth = 1): string | undefined {
+  requireGeometryDepth(depth);
   if (!geometry) return `${geometry} is not a geometry`;
   if (geometry.type === "GeometryCollection") {
     if (!Array.isArray(geometry.geometries)) return "a collection has no `geometries`";
-    return geometry.geometries.map(problemOf).find(Boolean);
+    return geometry.geometries.map((child) => problemOf(child, depth + 1)).find(Boolean);
   }
   const check = Object.hasOwn(CHECKS, geometry.type) ? CHECKS[geometry.type] : undefined;
   return check ? check(geometry.coordinates) : `"${geometry.type}" is not a type of geometry`;

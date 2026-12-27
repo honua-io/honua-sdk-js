@@ -41,6 +41,10 @@ function resolveEnv(rt: VirtualTableRuntime): HostEnv | null {
   return [hostEl, el.querySelector(".honua-panel-actions"), rowH, el.getAttribute("sortable") !== "false", rt];
 }
 
+function ownCell(props: Record<string, unknown> | null | undefined, field: string): unknown {
+  return props && Object.hasOwn(props, field) ? props[field] : undefined;
+}
+
 function sortLocal(
   features: readonly QueryFeature[],
   field: string | null,
@@ -49,7 +53,7 @@ function sortLocal(
   if (!field) return features;
   const m = dir === "asc" ? 1 : -1;
   return [...features].sort((a, b) => {
-    const [av, bv] = [a.properties?.[field], b.properties?.[field]];
+    const [av, bv] = [ownCell(a.properties, field), ownCell(b.properties, field)];
     if (av === bv) return 0;
     if (av == null || bv == null) return av == null ? 1 : -1;
     return (typeof av === "number" && typeof bv === "number" ? av - bv : `${av}`.localeCompare(`${bv}`)) * m;
@@ -72,7 +76,7 @@ function renderRowHtml(row: readonly [QueryFeature, number, readonly string[]], 
   const sel = (flags & 2) !== 0 && snap.selectedFeatureId === fid;
   const cells = cols
     .map((col) => {
-      const val = feature.properties?.[col];
+      const val = ownCell(feature.properties, col);
       return `<td class="${numeric.has(col) || typeof val === "number" ? "is-num" : ""}">${escapeHtml(formatCellValue(val, numeric.get(col)))}</td>`;
     })
     .join("");

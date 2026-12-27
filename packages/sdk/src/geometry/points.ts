@@ -1,5 +1,5 @@
 import type { Geometry, Polygon, Position } from "geojson";
-import { HonuaCapabilityNotSupportedError } from "../errors.js";
+import { HonuaCapabilityNotSupportedError, HonuaValidationError } from "../errors.js";
 
 export const EARTH_RADIUS_M = 6_371_008.8;
 export const DEG_TO_RAD = Math.PI / 180;
@@ -73,6 +73,9 @@ export const aroundPole = () => new HonuaCapabilityNotSupportedError("buffer aro
  * Create a geodesic circular GeoJSON `Polygon` buffer around a `[lng, lat]` coordinate. A circle around a pole is refused.
  */
 export function bufferPoint(center: readonly number[], radiusMeters: number, steps = 48): Polygon {
+  if (![center[0], center[1], radiusMeters, steps].every(Number.isFinite)) {
+    throw new HonuaValidationError("bufferPoint arguments must be finite");
+  }
   const segments = Math.max(8, Math.floor(steps));
   const r = Math.max(0, radiusMeters);
   const metersToPole = (NORTH_POLE_LATITUDE - Math.abs(center[1])) * DEG_TO_RAD * EARTH_RADIUS_M;

@@ -35,8 +35,8 @@ export function classifyHttpStatus(status: number): FailureKind {
 }
 
 export function parseRetryAfterMs(headerValue: string | null | undefined): number | undefined {
-  if (!headerValue) return undefined;
-  const trimmed = headerValue.trim();
+  const trimmed = headerValue?.trim();
+  if (!trimmed) return undefined;
   const seconds = Number(trimmed);
   if (Number.isFinite(seconds) && seconds >= 0) {
     return Math.round(seconds * 1000);
