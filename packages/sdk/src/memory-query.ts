@@ -51,7 +51,14 @@ function compareRows(a: Row<Props>, b: Row<Props>, orderBy: NonNullable<HonuaQue
 const projectRow = <P extends Props>(row: Row<P>, { fields, includeGeometry }: HonuaQuery): Row<P> => ({
   ...row,
   geometry: includeGeometry === false ? null : row.geometry,
-  properties: fields ? (Object.fromEntries(fields.map((name) => [name, row.properties?.[name]])) as P) : row.properties,
+  properties: fields
+    ? (Object.fromEntries(
+        fields.map((name) => [
+          name,
+          row.properties && Object.hasOwn(row.properties, name) ? row.properties[name] : undefined,
+        ]),
+      ) as P)
+    : row.properties,
 });
 
 /** Answer a query from features that were all read. Without a coordinate system they can be in degrees. */

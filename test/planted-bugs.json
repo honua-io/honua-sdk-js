@@ -1952,7 +1952,7 @@
   {
     "name": "An empty point is read as a point at NaN",
     "file": "packages/sdk/src/wkb.ts",
-    "search": "position.slice(0, 2).every(Number.isNaN) ? [] : position",
+    "search": "position.slice(0, 2).every(Number.isNaN) ? [] : this.#requireFinite(position)",
     "replacement": "position",
     "test": {
       "file": "packages/sdk/test/wkb.test.ts",

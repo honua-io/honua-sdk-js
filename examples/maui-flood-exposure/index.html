@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="en" data-honua-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Maui Flood Exposure · Honua SDK v1</title>
+    <meta
+      name="description"
+      content="Live FEMA flood hazard zones for Maui County read from one Honua server over OGC API Features and GeoServices REST."
+    />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230b6e8c' stroke-width='2'><rect width='24' height='24' rx='5' fill='%230b6e8c' stroke='none'/><path d='M5 10c2-2 4-2 6 0s4 2 8 0M5 15c2-2 4-2 6 0s4 2 8 0' stroke='white' stroke-linecap='round'/></svg>"
+    />
+    <link rel="stylesheet" href="./styles.css" />
+    <script type="module" src="./main.ts"></script>
+  </head>
+  <body data-state="loading">
+    <honua-exploration
+      source="maui-flood"
+      layout="canvas"
+      surface="glass"
+      theme="light"
+      color-field="risk"
+      sync-url
+    >
+      <honua-map
+        center="-156.34,20.80"
+        zoom="9.35"
+        basemap="paper"
+        scale-unit="imperial"
+        popup-title="Flood zone {fld_zone}"
+        popup-fields="risk,sfha_label,zone_subty,static_bfe_label,acres"
+        tooltip="Zone {fld_zone} · {risk}"
+      >
+        <honua-basemap-switcher
+          position="bottom-left"
+          compact
+          presets="paper,daylight,dark,satellite"
+        ></honua-basemap-switcher>
+        <honua-scale-bar unit="imperial"></honua-scale-bar>
+      </honua-map>
+
+      <header slot="top" class="honua-panel topbar">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M2 8.5c2.5-2.5 5-2.5 7.5 0s5 2.5 7.5 0 3.5-2 5-1" />
+              <path d="M2 15.5c2.5-2.5 5-2.5 7.5 0s5 2.5 7.5 0 3.5-2 5-1" />
+            </svg>
+          </span>
+          <h1 class="brand-title">Maui Flood Exposure</h1>
+        </div>
+
+        <honua-search
+          class="topbar-search"
+          fields="fld_zone,risk,zone_subty"
+          placeholder="Search zone (AE, VE, X…)"
+        ></honua-search>
+
+        <div class="topbar-actions">
+          <honua-export
+            formats="csv,geojson,png"
+            fields="id,fld_zone,risk,sfha_label,zone_subty,static_bfe_label,acres"
+            follow-extent
+            title="Maui County flood hazard zones"
+            filename="maui-flood-exposure"
+          ></honua-export>
+          <button
+            type="button"
+            class="honua-btn topbar-toggle"
+            data-honua-toggle="left"
+            data-panel-btn="left"
+            aria-expanded="true"
+            title="Toggle data sources panel"
+          >
+            <span class="status-dot" data-overall-dot aria-hidden="true"></span>
+            <span>Sources</span>
+          </button>
+          <button
+            type="button"
+            class="honua-btn topbar-toggle"
+            data-honua-toggle="right"
+            data-panel-btn="right"
+            aria-expanded="true"
+            title="Toggle exposure analytics panel"
+          >
+            <span>Exposure</span>
+          </button>
+          <button
+            type="button"
+            class="honua-btn icon-btn"
+            data-theme-toggle
+            aria-label="Switch to dark theme"
+            aria-pressed="false"
+            title="Switch theme"
+          >
+            <svg data-theme-icon="moon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+            </svg>
+            <svg data-theme-icon="sun" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+              <circle cx="12" cy="12" r="5" />
+              <path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42" />
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <aside slot="left" class="honua-panel sources-panel" aria-label="Live data sources">
+        <div class="honua-panel-header">
+          <h2 class="honua-panel-title">Live Data Sources</h2>
+          <button type="button" class="honua-btn honua-btn-sm honua-btn-ghost" data-refresh-btn title="Re-read both live endpoints">
+            Refresh
+          </button>
+        </div>
+
+        <div class="sources-body">
+          <p class="sources-intro">
+            Reads <code>maui-flood-hazard</code> live from
+            <a class="inline-link" data-server-link href="https://demo.honua.io" target="_blank" rel="noreferrer">demo.honua.io</a>
+            through two open protocols. Timings come from each query's in-browser execution receipt.
+          </p>
+
+          <div class="verify-banner" data-verify-banner data-tone="pending" role="status" aria-live="polite">
+            <span class="status-dot" data-verify-dot aria-hidden="true"></span>
+            <span data-verify-text>Checking OGC API Features and GeoServices REST…</span>
+          </div>
+
+          <section class="door-list" aria-label="Protocol read status">
+            <div class="door-row" data-door-row="ogc">
+              <div class="door-head">
+                <a class="door-name" data-door-link="ogc" href="https://demo.honua.io/ogc/features/collections/maui-flood-hazard/items?limit=10" target="_blank" rel="noreferrer">
+                  OGC API Features
+                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M7 17L17 7M7 7h10v10" />
+                  </svg>
+                </a>
+                <span class="door-badge" data-door-badge="ogc" data-tone="pending">Reading</span>
+              </div>
+              <div class="door-metrics" data-door="ogc">Waiting for response…</div>
+            </div>
+
+            <div class="door-row" data-door-row="geoservices">
+              <div class="door-head">
+                <a class="door-name" data-door-link="geoservices" href="https://demo.honua.io/rest/services/maui-flood-hazard/FeatureServer/4?f=json" target="_blank" rel="noreferrer">
+                  GeoServices REST
+                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M7 17L17 7M7 7h10v10" />
+                  </svg>
+                </a>
+                <span class="door-badge" data-door-badge="geoservices" data-tone="pending">Reading</span>
+              </div>
+              <div class="door-metrics" data-door="geoservices">Waiting for response…</div>
+            </div>
+          </section>
+
+          <p class="data-note" data-data-note hidden></p>
+
+          <section class="classification" aria-label="FEMA risk classification">
+            <h3>Risk classification</h3>
+            <dl class="class-list">
+              <div class="class-item">
+                <dt><span class="swatch swatch-high" aria-hidden="true"></span>High risk</dt>
+                <dd>A, AE, AH, AO, V, VE (1% annual chance)</dd>
+              </div>
+              <div class="class-item">
+                <dt><span class="swatch swatch-mod" aria-hidden="true"></span>Moderate or low</dt>
+                <dd>X, B, C (0.2% chance or minimal)</dd>
+              </div>
+              <div class="class-item">
+                <dt><span class="swatch swatch-other" aria-hidden="true"></span>Other</dt>
+                <dd>Zone D and undetermined codes</dd>
+              </div>
+            </dl>
+          </section>
+
+          <p class="server-hint">
+            Point at another server: <code class="nowrap">?server=https://…</code>
+          </p>
+        </div>
+      </aside>
+
+      <aside slot="right" class="exposure-rail" aria-label="Flood exposure analytics">
+        <div class="kpi-pair">
+          <honua-indicator
+            stat="sum"
+            field="high_risk_acres"
+            format="decimal"
+            decimals="0"
+            unit="ac"
+            follow-extent
+            label="High-risk acres"
+          ></honua-indicator>
+          <honua-indicator
+            stat="count"
+            follow-extent
+            label="Zones in view"
+          ></honua-indicator>
+        </div>
+
+        <honua-chart
+          group-by="risk"
+          stat="sum"
+          value-field="acres"
+          format="number"
+          follow-extent
+          cross-filter="true"
+          label="Acres by risk"
+        ></honua-chart>
+
+        <honua-legend
+          title="Flood risk"
+          interactive
+          follow-extent
+        ></honua-legend>
+
+        <honua-chart
+          group-by="fld_zone"
+          stat="count"
+          format="number"
+          follow-extent
+          cross-filter="true"
+          label="Zones by FEMA code"
+        ></honua-chart>
+      </aside>
+
+      <honua-feature-inspection
+        title="Flood zone {fld_zone}"
+        fields="risk,sfha_label,zone_subty,static_bfe_label,acres"
+      ></honua-feature-inspection>
+    </honua-exploration>
+
+    <div class="status-overlay status-loading" data-loading-overlay role="status" aria-live="polite">
+      <div class="status-card">
+        <div class="loading-bar" aria-hidden="true"><span class="loading-bar-fill"></span></div>
+        <strong data-loading-title>Loading live flood zones…</strong>
+        <p data-loading-detail>Querying OGC API Features and GeoServices REST on demo.honua.io</p>
+      </div>
+    </div>
+
+    <div class="status-overlay status-error" data-error-overlay role="alert" hidden>
+      <div class="status-card error-card">
+        <svg class="error-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="10" />
+          <path d="M12 8v4M12 16h.01" />
+        </svg>
+        <h2>Live flood data could not be loaded</h2>
+        <p data-error-detail>Neither endpoint responded. Check your connection or CORS configuration and retry.</p>
+        <div class="error-actions">
+          <button type="button" class="honua-btn honua-btn-primary" data-retry-btn>Retry live read</button>
+          <a class="honua-btn" data-error-link href="https://demo.honua.io/ogc/features/collections/maui-flood-hazard/items?limit=1" target="_blank" rel="noreferrer">Open endpoint</a>
+        </div>
+      </div>
+    </div>
+
+    <div class="fallback-toast" data-fallback-toast role="status" aria-live="polite" hidden>
+      <span data-fallback-text></span>
+      <button type="button" class="honua-btn honua-btn-sm" data-retry-btn>Retry</button>
+    </div>
+
+    <footer class="credit">
+      FEMA Flood Insurance Rate Map data for Maui County (public domain) · Served live by Honua
+    </footer>
+  </body>
+</html>

@@ -52,7 +52,7 @@ function hasNonFiniteNumber(geometry: Geometry): boolean {
   return found;
 }
 
-describe("wkt and wkb adversarial boundaries", () => {
+describe("wkt adversarial boundaries", () => {
   it("rejects deeply nested GeometryCollection in toWkt without overflowing the stack", () => {
     expect(() => toWkt(deepCollection(100))).toThrow(HonuaValidationError);
   });
@@ -72,7 +72,9 @@ describe("wkt and wkb adversarial boundaries", () => {
       }),
     ).toThrow(HonuaValidationError);
   });
+});
 
+describe("wkb adversarial boundaries", () => {
   it("rejects truncated WKB, invalid byte orders, single-axis NaN, and oversized counts with HonuaValidationError", () => {
     expect(() => decodeWkb(new Uint8Array(0))).toThrow(HonuaValidationError);
     expect(() => decodeWkb(new Uint8Array([1, 1, 0, 0]))).toThrow(HonuaValidationError);
@@ -101,7 +103,7 @@ describe("wkt and wkb adversarial boundaries", () => {
   });
 });
 
-describe("filter and expression parser adversarial boundaries", () => {
+describe("filter parser depth and control boundaries", () => {
   it("rejects deeply nested where clauses instead of overflowing the stack", () => {
     expect(() => compileWherePredicate(`${"(".repeat(200)}a = 1${")".repeat(200)}`)).toThrow(HonuaValidationError);
     expect(() => compileWherePredicate(`${"NOT ".repeat(200)}a = 1`)).toThrow(HonuaValidationError);
@@ -124,7 +126,9 @@ describe("filter and expression parser adversarial boundaries", () => {
     expect(() => fesFilter({ op: "eq", field: "a", value: "bad\u0000value" }, undefined)).toThrow(HonuaValidationError);
     expect(() => fesFilter({ op: "eq", field: "a\u000b", value: "ok" }, undefined)).toThrow(HonuaValidationError);
   });
+});
 
+describe("where clause fuzzing", () => {
   it("handles 2,000 seeded where clauses with only expected errors", () => {
     const rng = makeRng(0x5eed0002);
     const tokens = ["a", "=", "<>", "!=", "<", ">", "(", ")", ",", "AND", "OR", "NOT", "IS", "NULL", "IN", "1", "'x'"];
@@ -141,7 +145,7 @@ describe("filter and expression parser adversarial boundaries", () => {
   });
 });
 
-describe("geometry and spatial adversarial boundaries", () => {
+describe("geometry clipping adversarial boundaries", () => {
   it("enforces nesting depth across clipGeometry, requireValidShape, spatial ops, and withoutCrossings", () => {
     const deep = deepCollection(100);
     expect(() => clipGeometry(deep, 0, "left")).toThrow(HonuaValidationError);
@@ -171,7 +175,9 @@ describe("geometry and spatial adversarial boundaries", () => {
     expect(clippedPoly === null || !hasNonFiniteNumber(clippedPoly)).toBe(true);
     expect(clipGeometry({ type: "Point", coordinates: [0, 0] }, Number.NaN, "left")).toBeNull();
   });
+});
 
+describe("spatial distance and circle adversarial boundaries", () => {
   it("skips NaN candidates in nearestPoint so a valid neighbor wins", () => {
     const candidates: Feature[] = [
       { type: "Feature", geometry: { type: "Point", coordinates: [Number.NaN, 0] }, properties: { id: "bad" } },

@@ -83,21 +83,8 @@ function between(field: string, min: FilterValue, max: FilterValue): string {
   return element("PropertyIsBetween", reference(field) + bounds);
 }
 
-function compile(expr: FilterExpr, depth = 1): Condition {
-  if (depth > MAX_FILTER_DEPTH) throw new HonuaValidationError(`Filter exceeds maximum depth of ${MAX_FILTER_DEPTH}`);
+function compileLeaf(expr: Exclude<FilterExpr, { readonly op: "and" | "or" | "not" }>): Condition {
   switch (expr.op) {
-    case "and":
-      return join(
-        "And",
-        expr.exprs.map((child) => compile(child, depth + 1)),
-      );
-    case "or":
-      return join(
-        "Or",
-        expr.exprs.map((child) => compile(child, depth + 1)),
-      );
-    case "not":
-      return negate(compile(expr.expr, depth + 1));
     case "isNull":
       return isNull(expr.field);
     case "isNotNull":
@@ -122,6 +109,22 @@ function compile(expr: FilterExpr, depth = 1): Condition {
     case "lt":
     case "lte":
       return expr.per ? refuse("a filter by a ratio") : compare(expr.op, expr.field, expr.value);
+  }
+}
+
+function compile(expr: FilterExpr, depth = 1): Condition {
+  if (depth > MAX_FILTER_DEPTH) throw new HonuaValidationError(`Filter exceeds maximum depth of ${MAX_FILTER_DEPTH}`);
+  switch (expr.op) {
+    case "and":
+    case "or":
+      return join(
+        expr.op === "and" ? "And" : "Or",
+        expr.exprs.map((child) => compile(child, depth + 1)),
+      );
+    case "not":
+      return negate(compile(expr.expr, depth + 1));
+    default:
+      return compileLeaf(expr);
   }
 }
 

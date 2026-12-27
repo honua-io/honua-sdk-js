@@ -130,13 +130,14 @@ export interface HonuaTranslator {
 /** Create a translator and `Intl`-backed formatter bound to a BCP 47 locale tag. */
 export function createTranslator(locale = "en", overrides?: HonuaMessageOverrides): HonuaTranslator {
   const cleanLocale = locale.trim() || "en";
+  const intlLocale = cleanLocale.replaceAll("_", "-");
   const catalog = resolveCatalog(cleanLocale, overrides);
   const dir: HonuaTextDirection = isRtlLocale(cleanLocale) ? "rtl" : "ltr";
   return {
     locale: cleanLocale,
     dir,
     t: (id, vars) => interpolate(catalog[id] ?? EN_MESSAGES[id], vars),
-    formatNumber: (value, options) => new Intl.NumberFormat(cleanLocale, options).format(value),
-    formatDate: (value, options) => new Intl.DateTimeFormat(cleanLocale, options).format(new Date(value)),
+    formatNumber: (value, options) => new Intl.NumberFormat(intlLocale, options).format(value),
+    formatDate: (value, options) => new Intl.DateTimeFormat(intlLocale, options).format(new Date(value)),
   };
 }

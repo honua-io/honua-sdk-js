@@ -61,7 +61,14 @@ function clipLine(line: readonly Position[], splitLng: number, side: Side): Posi
   return [...parts, part].filter((one) => one.length > 1 && isPart(one));
 }
 
-function clipAtDepth(geometry: Geometry, splitLng: number, side: Side, depth: number): Geometry | null {
+interface ClipContext {
+  readonly splitLng: number;
+  readonly side: Side;
+  readonly depth: number;
+}
+
+function clipAtDepth(geometry: Geometry, ctx: ClipContext): Geometry | null {
+  const { splitLng, side, depth } = ctx;
   requireGeometryDepth(depth);
   if (!Number.isFinite(splitLng)) return null;
   const isInside = (p: Position) => isFinitePos(p) && (side === "left" ? p[0] <= splitLng : p[0] > splitLng);
@@ -90,7 +97,8 @@ function clipAtDepth(geometry: Geometry, splitLng: number, side: Side, depth: nu
       return coordinates.length ? { type: "MultiPolygon", coordinates } : null;
     }
     case "GeometryCollection": {
-      const parts = geometry.geometries.flatMap((part) => clipAtDepth(part, splitLng, side, depth + 1) ?? []);
+      const nextCtx = { splitLng, side, depth: depth + 1 };
+      const parts = geometry.geometries.flatMap((part) => clipAtDepth(part, nextCtx) ?? []);
       return parts.length ? { type: "GeometryCollection", geometries: parts } : null;
     }
   }
@@ -98,7 +106,7 @@ function clipAtDepth(geometry: Geometry, splitLng: number, side: Side, depth: nu
 
 /** The part of a shape on one side of a longitude, or null when it has none. */
 export function clipGeometry(geometry: Geometry, splitLng: number, side: Side): Geometry | null {
-  return clipAtDepth(geometry, splitLng, side, 1);
+  return clipAtDepth(geometry, { splitLng, side, depth: 1 });
 }
 
 /** The part of every feature on one side of a longitude. */
