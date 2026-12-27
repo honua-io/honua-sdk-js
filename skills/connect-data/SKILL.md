@@ -7,7 +7,7 @@ description: Find, read, total and edit the Layers of a Honua Server with @honua
 
 ## 1. Install and find the Layer
 
-Never guess a service name, a Layer number or a field name. The second command lists the services, the third one the Layers of a service with their `id` and `name`. Leave the header out for public data.
+Never guess a service name, a Layer number or a field name (`discoverServices` and `discoverLayers` in `@honua/sdk/query` list them in code). Leave the header out for public data.
 
 ```bash
 npm install @honua/sdk
@@ -53,7 +53,7 @@ export async function sumByCategory(layer: HonuaSource, categoryField: string, n
 
 ## 4. Edit and check that it was saved
 
-A row that the server refuses does not throw: `committed` is `false` and the row has an `error`. Send only the changed properties and keep the `id` of the row. A saved `idempotencyKey` makes it safe to send the same edit again after a lost reply. The offline queue does both, and keeps edits in `localStorage` until the server confirms them.
+A row that the server refuses does not throw: check both `committed` and every row's `success` (with `rollbackOnFailure: false`, `committed` is `true` even when a row failed). Each add/update item is a GeoJSON Feature (`type: "Feature"`); send only changed properties and keep `id` on updates. A saved `idempotencyKey` makes retries safe; the offline queue stores edits in `localStorage` until confirmed.
 
 ```ts
 import type { FeatureEdits, HonuaClient, HonuaSource } from "@honua/sdk";
@@ -61,7 +61,7 @@ import { type OfflineEditQueue, createIdempotencyKey, createOfflineQueue } from 
 export async function saveEdits(layer: HonuaSource, edits: FeatureEdits, idempotencyKey = createIdempotencyKey()) {
   const result = await layer.applyEdits(edits, { idempotencyKey });
   const refused = [...result.adds, ...result.updates, ...result.deletes].find((row) => !row.success);
-  if (!result.committed) throw new Error(`Nothing was saved: ${refused?.error ?? "the server gave no reason"}`);
+  if (!result.committed || refused) throw new Error(`${result.committed ? "Saved with refused rows" : "Nothing was saved"}: ${refused?.error ?? "the server gave no reason"}`);
   return result;
 }
 /** `user` is a stable ID of the signed-in user, never a token. Create a client and a queue again for another user. */
