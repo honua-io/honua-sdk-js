@@ -23,42 +23,46 @@ const VALID_KINDS = new Set(["docker-server", "static-cdn"]);
 const VALID_SDKS = new Set(["js", "python", "dotnet", "mobile"]);
 const IMMUTABLE_IMAGE_RE = /^ghcr\.io\/honua-io\/honua-server@sha256:[0-9a-f]{64}$/;
 
+function validateProfileCapabilities(profile) {
+  if (!Array.isArray(profile.protocols) || profile.protocols.length === 0) {
+    throw new Error(`Profile "${profile.id}" must declare at least one protocol`);
+  }
+  if (!Array.isArray(profile.advertisedCapabilities)) {
+    throw new Error(`Profile "${profile.id}" missing advertisedCapabilities array`);
+  }
+  if (!Array.isArray(profile.disabledCapabilities)) {
+    throw new Error(`Profile "${profile.id}" missing disabledCapabilities array`);
+  }
+  const overlap = profile.advertisedCapabilities.filter((cap) => profile.disabledCapabilities.includes(cap));
+  if (overlap.length > 0) {
+    throw new Error(
+      `Profile "${profile.id}" lists capabilities as both advertised and disabled: ${overlap.join(", ")}`,
+    );
+  }
+}
+
+function validateCapabilityProfile(profile, seen) {
+  if (!profile.id || typeof profile.id !== "string") throw new Error("Profile missing string id");
+  if (seen.has(profile.id)) throw new Error(`Duplicate capability profile id: ${profile.id}`);
+  seen.add(profile.id);
+  if (!VALID_KINDS.has(profile.kind)) throw new Error(`Profile "${profile.id}" has invalid kind "${profile.kind}"`);
+  validateProfileCapabilities(profile);
+  if (profile.kind === "docker-server" && !profile.healthCheck?.path) {
+    throw new Error(`Docker profile "${profile.id}" must define healthCheck.path`);
+  }
+  if (profile.kind === "static-cdn" && (!Array.isArray(profile.artifacts) || profile.artifacts.length === 0)) {
+    throw new Error(`Static CDN profile "${profile.id}" must declare artifacts`);
+  }
+}
+
 export function loadCapabilityMatrixSpec(specPath = DEFAULT_SPEC_PATH) {
   const raw = JSON.parse(readFileSync(specPath, "utf8"));
   if (raw.schemaVersion !== 1) throw new Error(`Unsupported capability matrix schemaVersion: ${raw.schemaVersion}`);
   if (!Array.isArray(raw.profiles) || raw.profiles.length === 0) {
     throw new Error("Capability matrix spec must contain a non-empty profiles array");
   }
-
   const seen = new Set();
-  for (const profile of raw.profiles) {
-    if (!profile.id || typeof profile.id !== "string") throw new Error("Profile missing string id");
-    if (seen.has(profile.id)) throw new Error(`Duplicate capability profile id: ${profile.id}`);
-    seen.add(profile.id);
-    if (!VALID_KINDS.has(profile.kind)) throw new Error(`Profile "${profile.id}" has invalid kind "${profile.kind}"`);
-    if (!Array.isArray(profile.protocols) || profile.protocols.length === 0) {
-      throw new Error(`Profile "${profile.id}" must declare at least one protocol`);
-    }
-    if (!Array.isArray(profile.advertisedCapabilities)) {
-      throw new Error(`Profile "${profile.id}" missing advertisedCapabilities array`);
-    }
-    if (!Array.isArray(profile.disabledCapabilities)) {
-      throw new Error(`Profile "${profile.id}" missing disabledCapabilities array`);
-    }
-    const overlap = profile.advertisedCapabilities.filter((cap) => profile.disabledCapabilities.includes(cap));
-    if (overlap.length > 0) {
-      throw new Error(
-        `Profile "${profile.id}" lists capabilities as both advertised and disabled: ${overlap.join(", ")}`,
-      );
-    }
-    if (profile.kind === "docker-server" && !profile.healthCheck?.path) {
-      throw new Error(`Docker profile "${profile.id}" must define healthCheck.path`);
-    }
-    if (profile.kind === "static-cdn" && (!Array.isArray(profile.artifacts) || profile.artifacts.length === 0)) {
-      throw new Error(`Static CDN profile "${profile.id}" must declare artifacts`);
-    }
-  }
-
+  for (const profile of raw.profiles) validateCapabilityProfile(profile, seen);
   for (const required of REQUIRED_PROFILE_IDS) {
     if (!seen.has(required)) throw new Error(`Capability matrix spec missing required profile "${required}"`);
   }
@@ -217,26 +221,25 @@ export function summarizeMatrixRun({ spec, sdk, image, results, generatedAt = ne
   };
 }
 
-const VALUE_ARG_HANDLERS = {
-  "--spec": (options, value) => {
-    options.spec = path.resolve(value);
-  },
-  "--sdk": (options, value) => {
-    options.sdk = value;
-  },
-  "--profiles": (options, value) => {
-    options.profiles = value
+const VALUE_ARG_PARSERS = {
+  "--spec": (value) => ["spec", path.resolve(value)],
+  "--sdk": (value) => ["sdk", value],
+  "--profiles": (value) => [
+    "profiles",
+    value
       .split(",")
       .map((item) => item.trim())
-      .filter(Boolean);
-  },
-  "--image": (options, value) => {
-    options.image = value;
-  },
-  "--output": (options, value) => {
-    options.output = path.resolve(value);
-  },
+      .filter(Boolean),
+  ],
+  "--image": (value) => ["image", value],
+  "--output": (value) => ["output", path.resolve(value)],
 };
+
+function readArgValue(argv, index, flag) {
+  const value = argv[index + 1];
+  if (value === undefined || value.startsWith("--")) throw new Error(`Missing value for ${flag}`);
+  return value;
+}
 
 export function parseArgs(argv) {
   const options = {
@@ -254,11 +257,10 @@ export function parseArgs(argv) {
       options.allowLocalTag = true;
     } else if (arg === "--dry-run") {
       options.dryRun = true;
-    } else if (arg in VALUE_ARG_HANDLERS) {
-      const value = argv[i + 1];
-      if (value === undefined || value.startsWith("--")) throw new Error(`Missing value for ${arg}`);
+    } else if (arg in VALUE_ARG_PARSERS) {
+      const [key, parsed] = VALUE_ARG_PARSERS[arg](readArgValue(argv, i, arg));
       i += 1;
-      VALUE_ARG_HANDLERS[arg](options, value);
+      options[key] = parsed;
     } else {
       throw new Error(`Unknown argument: ${arg}`);
     }
