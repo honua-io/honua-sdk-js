@@ -242,6 +242,7 @@ export class MapGlController {
     const [southWest, northEast] = [bounds?.getSouthWest?.(), bounds?.getNorthEast?.()];
     if (southWest && northEast) {
       host.cx.setExtent([southWest.lng, southWest.lat, northEast.lng, northEast.lat], host.actorId, this.#view());
+      host.glBridge.uStat(host.cx.getSnapshot());
     }
   }
 
