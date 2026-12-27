@@ -101,18 +101,24 @@ function upsertRoadsSource(ml: MapLibreOverlayApi, fc: FeatureCollection): void 
   else ml.addSource?.(ROADS_SOURCE_ID, { type: "geojson", data: fc });
 }
 
-function upsertLineLayer(ml: MapLibreOverlayApi, id: string, color: unknown, width: readonly unknown[]): void {
-  if (!ml.getLayer?.(id)) {
+interface LineLayerSpec {
+  readonly id: string;
+  readonly color: unknown;
+  readonly width: readonly unknown[];
+}
+
+function upsertLineLayer(ml: MapLibreOverlayApi, spec: LineLayerSpec): void {
+  if (!ml.getLayer?.(spec.id)) {
     ml.addLayer?.({
-      id,
+      id: spec.id,
       type: "line",
       source: ROADS_SOURCE_ID,
       layout: { "line-cap": "round", "line-join": "round" },
-      paint: { "line-color": color, "line-width": width },
+      paint: { "line-color": spec.color, "line-width": spec.width },
     });
     return;
   }
-  ml.setPaintProperty?.(id, "line-color", color);
+  ml.setPaintProperty?.(spec.id, "line-color", spec.color);
 }
 
 function syncRoadsOverlay(
@@ -134,8 +140,16 @@ function syncRoadsOverlay(
     colorsFor(demo, state.theme),
     state.theme === "dark" ? "#94a3b8" : "#64748b",
   );
-  upsertLineLayer(ml, ROADS_CASING_ID, casingColor, ["interpolate", ["linear"], ["zoom"], 10, 2.8, 13, 4.8, 15, 6.8]);
-  upsertLineLayer(ml, ROADS_LINE_ID, lineExpr, ["interpolate", ["linear"], ["zoom"], 10, 1.5, 13, 2.8, 15, 4.4]);
+  upsertLineLayer(ml, {
+    id: ROADS_CASING_ID,
+    color: casingColor,
+    width: ["interpolate", ["linear"], ["zoom"], 10, 2.8, 13, 4.8, 15, 6.8],
+  });
+  upsertLineLayer(ml, {
+    id: ROADS_LINE_ID,
+    color: lineExpr,
+    width: ["interpolate", ["linear"], ["zoom"], 10, 1.5, 13, 2.8, 15, 4.4],
+  });
 }
 
 function applyMapCamera(exploration: HonuaExplorationElement, demo: DemoSpec): void {
