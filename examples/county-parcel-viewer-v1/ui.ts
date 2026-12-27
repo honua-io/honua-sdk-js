@@ -29,25 +29,31 @@ export function getLoadElements() {
   };
 }
 
-export function setDoorState(update: DoorStateUpdate): void {
-  const badgeEl = document.querySelector<HTMLElement>(`[data-door-badge="${update.id}"]`);
-  const metricsEl = document.querySelector<HTMLElement>(`[data-door="${update.id}"]`);
-  if (badgeEl) {
-    badgeEl.textContent = update.badge;
-    badgeEl.dataset.tone = update.tone;
-  }
-  if (!metricsEl) return;
-  if (!update.sub) {
-    metricsEl.textContent = update.metrics;
+function setDoorBadge(id: DoorId, badge: string, tone: Tone): void {
+  const el = document.querySelector<HTMLElement>(`[data-door-badge="${id}"]`);
+  if (!el) return;
+  el.textContent = badge;
+  el.dataset.tone = tone;
+}
+
+function setDoorMetrics(id: DoorId, primary: string, detail?: string): void {
+  const el = document.querySelector<HTMLElement>(`[data-door="${id}"]`);
+  if (!el) return;
+  if (!detail) {
+    el.textContent = primary;
     return;
   }
-  metricsEl.replaceChildren();
-  const main = document.createElement("span");
-  main.textContent = update.metrics;
-  const detail = document.createElement("span");
-  detail.className = "door-metrics-sub";
-  detail.textContent = update.sub;
-  metricsEl.append(main, detail);
+  const primarySpan = document.createElement("span");
+  primarySpan.textContent = primary;
+  const detailSpan = document.createElement("span");
+  detailSpan.className = "door-metrics-sub";
+  detailSpan.textContent = detail;
+  el.replaceChildren(primarySpan, detailSpan);
+}
+
+export function setDoorState(update: DoorStateUpdate): void {
+  setDoorBadge(update.id, update.badge, update.tone);
+  setDoorMetrics(update.id, update.metrics, update.sub);
 }
 
 export function setVerificationState(tone: Tone, text: string): void {
@@ -165,40 +171,49 @@ export function setActiveAreaButton(activeId: string | null, label: string): voi
   if (labelEl) labelEl.textContent = label;
 }
 
+const PANEL_SIDES = ["left", "right"] as const;
+
+function refreshPanelButtons(exploration: HonuaExplorationElement): void {
+  for (const side of PANEL_SIDES) {
+    const button = document.querySelector<HTMLButtonElement>(`[data-panel-btn="${side}"]`);
+    const expanded = !exploration.hasAttribute(`data-collapsed-${side}`);
+    button?.setAttribute("aria-expanded", String(expanded));
+  }
+}
+
 export function wirePanelToggleState(exploration: HonuaExplorationElement | null): void {
   if (!exploration) return;
-  const sync = () => {
-    for (const side of ["left", "right"] as const) {
-      const btn = document.querySelector<HTMLButtonElement>(`[data-panel-btn="${side}"]`);
-      if (btn) btn.setAttribute("aria-expanded", String(!exploration.hasAttribute(`data-collapsed-${side}`)));
-    }
-  };
-  sync();
-  const observer = new MutationObserver(sync);
-  observer.observe(exploration, { attributes: true, attributeFilter: ["data-collapsed-left", "data-collapsed-right"] });
+  refreshPanelButtons(exploration);
+  const observer = new MutationObserver(() => refreshPanelButtons(exploration));
+  observer.observe(exploration, {
+    attributes: true,
+    attributeFilter: PANEL_SIDES.map((side) => `data-collapsed-${side}`),
+  });
+}
+
+function updateThemeButtonVisuals(button: HTMLButtonElement, isDark: boolean): void {
+  button.setAttribute("aria-pressed", String(isDark));
+  button.setAttribute("aria-label", isDark ? "Switch to light theme" : "Switch to dark theme");
+  button.querySelector<SVGElement>('[data-theme-icon="moon"]')?.toggleAttribute("hidden", isDark);
+  button.querySelector<SVGElement>('[data-theme-icon="sun"]')?.toggleAttribute("hidden", !isDark);
+}
+
+function syncBasemapForTheme(isDark: boolean): void {
+  const mapEl = document.querySelector("honua-map");
+  const basemap = mapEl?.getAttribute("basemap");
+  if (basemap === "paper" || basemap === "daylight" || basemap === "dark") {
+    mapEl?.setAttribute("basemap", isDark ? "dark" : "paper");
+  }
 }
 
 function applyTheme(exploration: HonuaExplorationElement, btn: HTMLButtonElement, next: "light" | "dark"): void {
-  const mapEl = document.querySelector("honua-map");
-  const moonIcon = btn.querySelector<SVGElement>('[data-theme-icon="moon"]');
-  const sunIcon = btn.querySelector<SVGElement>('[data-theme-icon="sun"]');
+  const isDark = next === "dark";
   exploration.setAttribute("theme", next);
   document.documentElement.setAttribute("data-honua-theme", next);
-  const currentBasemap = mapEl?.getAttribute("basemap");
-  if (currentBasemap === "paper" || currentBasemap === "daylight" || currentBasemap === "dark") {
-    mapEl?.setAttribute("basemap", next === "dark" ? "dark" : "paper");
-  }
-  const isDark = next === "dark";
-  btn.setAttribute("aria-pressed", String(isDark));
-  btn.setAttribute("aria-label", isDark ? "Switch to light theme" : "Switch to dark theme");
-  if (moonIcon) moonIcon.toggleAttribute("hidden", isDark);
-  if (sunIcon) sunIcon.toggleAttribute("hidden", !isDark);
+  syncBasemapForTheme(isDark);
+  updateThemeButtonVisuals(btn, isDark);
   if (exploration.context.getSnapshot().allFeatures.length > 0) {
-    exploration.context.setVisualization({
-      kind: "categorical",
-      field: "size_tier",
-      categories: tierColorsFor(next),
-    });
+    exploration.context.setVisualization({ kind: "categorical", field: "size_tier", categories: tierColorsFor(next) });
   }
 }
 
