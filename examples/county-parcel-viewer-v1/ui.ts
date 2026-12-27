@@ -191,27 +191,27 @@ export function wirePanelToggleState(exploration: HonuaExplorationElement | null
   });
 }
 
-function updateThemeButtonVisuals(button: HTMLButtonElement, isDark: boolean): void {
+function updateThemeButtonVisuals(button: HTMLButtonElement, theme: "light" | "dark"): void {
+  const isDark = theme === "dark";
   button.setAttribute("aria-pressed", String(isDark));
   button.setAttribute("aria-label", isDark ? "Switch to light theme" : "Switch to dark theme");
   button.querySelector<SVGElement>('[data-theme-icon="moon"]')?.toggleAttribute("hidden", isDark);
   button.querySelector<SVGElement>('[data-theme-icon="sun"]')?.toggleAttribute("hidden", !isDark);
 }
 
-function syncBasemapForTheme(isDark: boolean): void {
+function syncBasemapForTheme(theme: "light" | "dark"): void {
   const mapEl = document.querySelector("honua-map");
   const basemap = mapEl?.getAttribute("basemap");
   if (basemap === "paper" || basemap === "daylight" || basemap === "dark") {
-    mapEl?.setAttribute("basemap", isDark ? "dark" : "paper");
+    mapEl?.setAttribute("basemap", theme === "dark" ? "dark" : "paper");
   }
 }
 
 function applyTheme(exploration: HonuaExplorationElement, btn: HTMLButtonElement, next: "light" | "dark"): void {
-  const isDark = next === "dark";
   exploration.setAttribute("theme", next);
   document.documentElement.setAttribute("data-honua-theme", next);
-  syncBasemapForTheme(isDark);
-  updateThemeButtonVisuals(btn, isDark);
+  syncBasemapForTheme(next);
+  updateThemeButtonVisuals(btn, next);
   if (exploration.context.getSnapshot().allFeatures.length > 0) {
     exploration.context.setVisualization({ kind: "categorical", field: "size_tier", categories: tierColorsFor(next) });
   }
