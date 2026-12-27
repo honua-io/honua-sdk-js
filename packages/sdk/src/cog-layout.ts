@@ -191,6 +191,7 @@ const refusalOf =
 function blankValue(nodata: number | null, { bits, format }: StoredSamples): number | null {
   if (nodata === null) return null;
   if (format === FLOAT) return Number.isNaN(nodata) ? Number.POSITIVE_INFINITY : nodata;
+  if (!Number.isFinite(nodata)) return null;
   const lowest = format === UNSIGNED ? 0 : -(2 ** (bits - 1));
   return Math.round(Math.max(lowest, Math.min(lowest + 2 ** bits - 1, nodata)));
 }
@@ -219,6 +220,7 @@ export function leftOutBlocks(image: GeoTiffImageLike, blocksPerBand: number): R
 async function readPalette(image: GeoTiffImageLike, refuse: Refuse): Promise<Uint8Array> {
   const stored = await readNumbers(image, "ColorMap");
   if (stored.length === 0) refuse("a palette without colours");
+  if (stored.length % 3 !== 0) refuse("a palette with an invalid colour map length");
   const shift = stored.some((value) => value > 255) ? 8 : 0;
   const classes = stored.length / 3;
   return Uint8Array.from(stored, (_, i) => stored[(i % 3) * classes + Math.floor(i / 3)] >> shift);

@@ -25,6 +25,8 @@ function acceptsSetting(name: string, value: unknown): boolean {
   return typeof value === "string" || (name === "palette" && isListOf(value, isColor));
 }
 
+const isSafeKey = (key: string): boolean => key !== "__proto__" && key !== "constructor" && key !== "prototype";
+
 /**
  * Read a style that did not come from the application, such as one in a shared link. Settings without a valid value,
  * among them colors that are no colors, are left out. Null when it is not a style.
@@ -32,8 +34,10 @@ function acceptsSetting(name: string, value: unknown): boolean {
 export function readSharedPreset(shared: unknown): VisualizationPreset | null {
   const { categories, ...settings } = (shared ?? {}) as Readonly<Record<string, unknown>>;
   if (typeof settings.kind !== "string" || !KINDS.test(settings.kind)) return null;
-  const accepted = Object.entries(settings).filter(([name, value]) => acceptsSetting(name, value));
-  const colors = Object.entries(categories ?? {}).filter(([, color]) => isColor(color));
+  const accepted = Object.entries(settings).filter(([name, value]) => isSafeKey(name) && acceptsSetting(name, value));
+  const colors = Object.entries(
+    typeof categories === "object" && categories && !Array.isArray(categories) ? categories : {},
+  ).filter(([key, color]) => isSafeKey(key) && isColor(color));
   return Object.fromEntries(
     colors.length ? [...accepted, ["categories", Object.fromEntries(colors)]] : accepted,
   ) as unknown as VisualizationPreset;
@@ -72,7 +76,7 @@ export function readSharedFilters(text: string): readonly SharedFilter[] | null 
       expr,
       ...(typeof label === "string" && { label }),
     }));
-    return filters.every(({ ownerId, expr }) => typeof ownerId === "string" && isFilterExpr(expr))
+    return filters.every(({ ownerId, expr }) => typeof ownerId === "string" && isSafeKey(ownerId) && isFilterExpr(expr))
       ? (filters as SharedFilter[])
       : null;
   } catch {

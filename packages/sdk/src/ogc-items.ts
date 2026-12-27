@@ -1,5 +1,5 @@
 import { requestedEpsg } from "./crs.js";
-import { HonuaCapabilityNotSupportedError } from "./errors.js";
+import { HonuaCapabilityNotSupportedError, HonuaValidationError } from "./errors.js";
 import { operationUrl } from "./http.js";
 import { type OgcExtension, SPATIAL_FUNCTIONS } from "./ogc-extensions.js";
 import { type QueryContext, buildWhereClause } from "./protocols.js";
@@ -25,7 +25,11 @@ const usesContainsText = (expr?: FilterExpr): boolean =>
   (expr.op === "containsText" ||
     ("exprs" in expr ? expr.exprs.some(usesContainsText) : "expr" in expr && usesContainsText(expr.expr)));
 
-const instant = (value: string | Date): string => (value instanceof Date ? value.toISOString() : value);
+const instant = (value: string | Date): string => {
+  if (!(value instanceof Date)) return value;
+  if (!Number.isFinite(value.getTime())) throw new HonuaValidationError("Invalid Date in time range");
+  return value.toISOString();
+};
 
 interface ItemsContext extends QueryContext {
   readonly signal?: AbortSignal;
