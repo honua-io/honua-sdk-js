@@ -1,5 +1,8 @@
 import type { HonuaSource } from "@honua/sdk";
 import type { Feature, GeoJsonProperties, Geometry } from "geojson";
+import { normalizeServerUrl } from "../county-parcel-viewer-v1/data.js";
+
+export { normalizeServerUrl };
 
 export type DoorId = "ogc" | "geoservices";
 export type StatusLabel = "Urgent" | "Needs attention" | "OK";
@@ -80,20 +83,6 @@ const DATE_FMT = new Intl.DateTimeFormat("en-US", {
 
 export function statusColorsFor(theme: string | null): Record<StatusLabel, string> {
   return theme === "dark" ? STATUS_COLORS_DARK : STATUS_COLORS_LIGHT;
-}
-
-export function normalizeServerUrl(raw: string | null): string {
-  if (!raw) return DEFAULT_SERVER;
-  const trimmed = raw.trim().replace(/\/+$/, "");
-  try {
-    const parsed = new URL(trimmed);
-    if (parsed.protocol === "https:" || parsed.protocol === "http:") {
-      return `${parsed.origin}${parsed.pathname.replace(/\/+$/, "")}`;
-    }
-  } catch {
-    // Fall back to default server if ?server= is malformed.
-  }
-  return DEFAULT_SERVER;
 }
 
 export function buildDoors(server: string): readonly DoorSpec[] {
