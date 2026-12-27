@@ -242,7 +242,7 @@ function createTallestItem(exploration: HonuaExplorationElement, feature: Featur
   return li;
 }
 
-function renderTallestList(exploration: HonuaExplorationElement, visible: Feature<Geometry | null>[]): void {
+function renderTallestList(exploration: HonuaExplorationElement, visible: readonly Feature<Geometry | null>[]): void {
   const tallestList = document.querySelector<HTMLUListElement>("[data-tallest-list]");
   const tallestCountEl = document.querySelector<HTMLElement>("[data-tallest-count]");
   if (!tallestList || !tallestCountEl) return;
@@ -255,8 +255,8 @@ function renderTallestList(exploration: HonuaExplorationElement, visible: Featur
     tallestList.replaceChildren(li);
     return;
   }
-  visible.sort(compareTallest);
-  tallestList.replaceChildren(...visible.slice(0, 4).map((feature) => createTallestItem(exploration, feature)));
+  const tallest = [...visible].sort(compareTallest).slice(0, 4);
+  tallestList.replaceChildren(...tallest.map((feature) => createTallestItem(exploration, feature)));
 }
 
 export function renderHud(exploration: HonuaExplorationElement): void {
