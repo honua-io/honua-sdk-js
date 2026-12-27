@@ -116,6 +116,33 @@ function showVerificationBanner(ogcData: DoorLoadResult | null, geoData: DoorLoa
   return false;
 }
 
+function showLoadFailure(ogcErr: string, geoErr: string): void {
+  const { loadingOverlay, errorOverlay, errorDetail } = getLoadElements();
+  document.body.dataset.state = "error";
+  if (loadingOverlay) loadingOverlay.hidden = true;
+  if (errorOverlay) errorOverlay.hidden = false;
+  if (errorDetail) errorDetail.textContent = `OGC API Features: ${ogcErr}. GeoServices REST: ${geoErr}.`;
+  setVerificationState("error", "Both live endpoints failed to respond.");
+}
+
+function mountInspectionSource(
+  features: ReturnType<typeof enrichFeatures>,
+  exploration: HonuaExplorationElement | null,
+  fallback: "fallback" | "ready",
+): void {
+  renderDataNote(features);
+  registerHonuaSource("maui-inspections", { id: LAYER, features: features.features, colorField: "status_label" });
+  exploration?.context.setVisualization({
+    kind: "categorical",
+    field: "status_label",
+    categories: statusColorsFor(exploration.getAttribute("theme")),
+  });
+  document.body.dataset.state = fallback;
+  const { loadingOverlay } = getLoadElements();
+  if (loadingOverlay) loadingOverlay.hidden = true;
+  if (exploration) renderPriorityQueue(exploration);
+}
+
 function applySettledDoors(
   settled: readonly PromiseSettledResult<DoorLoadResult>[],
   exploration: HonuaExplorationElement | null,
@@ -126,27 +153,12 @@ function applySettledDoors(
   const ogcErr = ogcData ? "" : reportDoorFailure("ogc", ogcResult);
   const geoErr = geoData ? "" : reportDoorFailure("geoservices", geoResult);
   const chosen = ogcData ?? geoData;
-  const els = getLoadElements();
   if (!chosen) {
-    document.body.dataset.state = "error";
-    if (els.loadingOverlay) els.loadingOverlay.hidden = true;
-    if (els.errorOverlay) els.errorOverlay.hidden = false;
-    if (els.errorDetail) els.errorDetail.textContent = `OGC API Features: ${ogcErr}. GeoServices REST: ${geoErr}.`;
-    setVerificationState("error", "Both live endpoints failed to respond.");
+    showLoadFailure(ogcErr, geoErr);
     return;
   }
   const isFallback = showVerificationBanner(ogcData, geoData);
-  const enriched = enrichFeatures(chosen.features);
-  renderDataNote(enriched);
-  registerHonuaSource("maui-inspections", { id: LAYER, features: enriched.features, colorField: "status_label" });
-  exploration?.context.setVisualization({
-    kind: "categorical",
-    field: "status_label",
-    categories: statusColorsFor(exploration.getAttribute("theme")),
-  });
-  document.body.dataset.state = isFallback ? "fallback" : "ready";
-  if (els.loadingOverlay) els.loadingOverlay.hidden = true;
-  if (exploration) renderPriorityQueue(exploration);
+  mountInspectionSource(enrichFeatures(chosen.features), exploration, isFallback ? "fallback" : "ready");
 }
 
 async function runLiveLoad(exploration: HonuaExplorationElement | null): Promise<void> {
