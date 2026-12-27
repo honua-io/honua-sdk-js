@@ -189,7 +189,7 @@ function createGazetteerItem(exploration: HonuaExplorationElement, feature: Feat
   return li;
 }
 
-function renderGazetteerList(exploration: HonuaExplorationElement, visible: Feature<Geometry | null>[]): void {
+function renderGazetteerList(exploration: HonuaExplorationElement, visible: readonly Feature<Geometry | null>[]): void {
   const listEl = document.querySelector<HTMLUListElement>("[data-gazetteer-list]");
   const indexCountEl = document.querySelector<HTMLElement>("[data-index-count]");
   if (!listEl || !indexCountEl) return;
@@ -202,8 +202,10 @@ function renderGazetteerList(exploration: HonuaExplorationElement, visible: Feat
     listEl.replaceChildren(li);
     return;
   }
-  visible.sort((a, b) => String(a.properties?.search_key ?? "").localeCompare(String(b.properties?.search_key ?? "")));
-  listEl.replaceChildren(...visible.slice(0, 80).map((feature) => createGazetteerItem(exploration, feature)));
+  const sorted = [...visible].sort((a, b) =>
+    String(a.properties?.search_key ?? "").localeCompare(String(b.properties?.search_key ?? "")),
+  );
+  listEl.replaceChildren(...sorted.slice(0, 80).map((feature) => createGazetteerItem(exploration, feature)));
 }
 
 export function renderGazetteer(exploration: HonuaExplorationElement): void {
