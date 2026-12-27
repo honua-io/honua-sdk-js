@@ -31,10 +31,16 @@ export async function beforeSending<T>(prepare: () => Promise<T>): Promise<T> {
   }
 }
 
+const REFUSED_KINDS = new Set(["validation", "auth", "conflict", "not_found", "capability"]);
+
 /** The server answered that it did not apply the edits, or they were never sent. */
 export const wasNotApplied = (error: unknown): boolean =>
   isHonuaError(error) &&
-  (UNSENT.has(error) || (!isLostReply(error) && (error.status ?? 0) < 500 && error.kind !== "aborted"));
+  (UNSENT.has(error) ||
+    (error.code !== INDETERMINATE_EDIT &&
+      !isLostReply(error) &&
+      error.kind !== "aborted" &&
+      (error.status !== undefined ? error.status < 500 : REFUSED_KINDS.has(error.kind))));
 
 /** A commit flag alone cannot confirm the disposition of each submitted row. */
 export function verifyReceipt(edits: FeatureEdits, result: EditResult): EditResult {
