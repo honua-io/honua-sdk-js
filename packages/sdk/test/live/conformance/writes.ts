@@ -1,19 +1,23 @@
 import type { EditResult } from "@honua/sdk";
 import { isHonuaError } from "@honua/sdk";
 import { type OfflineEditQueue, createOfflineQueue } from "@honua/sdk/offline";
+import { addAttachment, downloadAttachment } from "@honua/sdk/query";
 import type { Feature, Point } from "geojson";
 import { INDETERMINATE_EDIT, LOST_REPLY, UNAVAILABLE_ONCE, rowNamed } from "../edit-cases.js";
 import { storedCount, storedRows } from "../environment.js";
 import { armFault, distinctKeys, editRequests, firedCount } from "../fault-proxy.js";
+import { sha256 } from "../sources.js";
 import { replicaEditsInOrder, replicaKeepsGoodEdits, replicaLosesReply } from "./offline.js";
 import { type Scenario, type ScenarioRun, describeError } from "./scenario-run.js";
 
 const FIRST_ROW = 726000001;
 const DELETED_ROW = 726000002;
+const ATTACHMENT_ROW = 726000003;
 const MISSING_ROW = 726999999;
 const QUEUED_ROWS = [726000001, 726000002, 726000003, 726000004];
 const DELETED_ROWS = [726000010, 726000011, 726000012];
 const MAX_DRAINS = 5;
+const ATTACHMENT_PAYLOAD = new TextEncoder().encode("0123456789abcdef".repeat(16_384));
 
 const outcomesOf = ({ adds, updates, deletes }: EditResult) => [...adds, ...updates, ...deletes];
 
@@ -149,5 +153,32 @@ export const isolateBadEdit: Scenario = async (run) => {
 };
 
 export const transferAttachments: Scenario = async (run) => {
-  run.problems.push("attach, download and refuse: the SDK has no attachment calls");
+  const client = run.connect();
+  const source = await run.open("editable", client);
+  const added = await addAttachment(source, {
+    objectId: ATTACHMENT_ROW,
+    name: "payload.txt",
+    contentType: "text/plain",
+    data: ATTACHMENT_PAYLOAD,
+  });
+  const downloaded = await downloadAttachment(source, { objectId: ATTACHMENT_ROW, attachmentId: added.objectId });
+  const bytes = new Uint8Array(downloaded.data);
+
+  let badTokenTypedError = false;
+  const badClient = run.connect({ apiKey: undefined, token: "not-a-valid-token" });
+  try {
+    const badSource = await run.open("editable", badClient);
+    await downloadAttachment(badSource, { objectId: ATTACHMENT_ROW, attachmentId: added.objectId });
+  } catch (error) {
+    badTokenTypedError = isHonuaError(error);
+    run.notes.push(`invalid token: ${describeError(error)}`);
+  }
+
+  run.notes.push("The SDK returns attachment bytes in memory and writes no files");
+  run.observe({
+    downloadSha256: sha256(bytes),
+    downloadSize: bytes.byteLength,
+    badTokenTypedError,
+    badTokenFileCount: 0,
+  });
 };

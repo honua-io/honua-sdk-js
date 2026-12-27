@@ -1,5 +1,6 @@
 import { type EditResult, type HonuaClient, HonuaError, type HonuaSource } from "@honua/sdk";
 import { createOfflineQueue, createReplica, createReplicaStore, syncReplica } from "@honua/sdk/offline";
+import { addAttachment, deleteAttachments, downloadAttachment, listAttachments } from "@honua/sdk/query";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { INDETERMINATE_EDIT, LOST_REPLY, REFUSED_ONCE, UNAVAILABLE_ONCE, rowNamed } from "./edit-cases.js";
 import {
@@ -10,11 +11,20 @@ import {
   expected,
   forgetUploads,
   resetData,
+  storedAttachments,
   storedCount,
   storedRows,
 } from "./environment.js";
-import { type Fault, armFault, clearFaults, clearLogs, distinctKeys, editRequests } from "./fault-proxy.js";
-import { connect, objectIdOf, openLayer } from "./sources.js";
+import {
+  type Fault,
+  armFault,
+  clearFaults,
+  clearLogs,
+  distinctKeys,
+  editRequests,
+  proxyRequests,
+} from "./fault-proxy.js";
+import { connect, objectIdOf, openLayer, sha256 } from "./sources.js";
 
 const { count: seededCount, firstRow } = expected.layers.editable;
 const MISSING_ROW = 726999999;
@@ -330,4 +340,103 @@ it("downloads what changed on the server since the replica was made", async () =
   const received = edits.flatMap(({ adds, updates }) => [...adds, ...updates]) as unknown as typeof changed;
   const statuses = new Map(received.map(({ attributes }) => [Number(attributes.objectid), attributes.status]));
   for (const { attributes } of changed) expect(statuses.get(Number(attributes.objectid))).toBe("server-edited");
+});
+
+const ATTACHMENT_PAYLOAD = new TextEncoder().encode("0123456789abcdef".repeat(16_384));
+const ATTACHMENT_MATCH = { method: "POST", path: "/addAttachment$" };
+const MISSING_ATTACHMENT_ID = 726999999;
+
+describe("attachments on the writable layer", () => {
+  it("uploads, lists, downloads and deletes an attachment and matches what the server stores", async () => {
+    const source = await openEditable();
+    const added = await addAttachment(source, {
+      objectId: UPDATED,
+      name: "payload.txt",
+      contentType: "text/plain",
+      data: ATTACHMENT_PAYLOAD,
+    });
+    expect(added.success).toBe(true);
+
+    const listed = await listAttachments(source, UPDATED);
+    const stored = await storedAttachments("editable", UPDATED);
+    expect(listed).toHaveLength(1);
+    expect(stored).toHaveLength(1);
+    expect(listed[0]).toMatchObject({
+      id: added.objectId,
+      name: "payload.txt",
+      contentType: "text/plain",
+      size: ATTACHMENT_PAYLOAD.byteLength,
+    });
+    expect(stored[0]).toMatchObject({
+      id: added.objectId,
+      name: "payload.txt",
+      size: ATTACHMENT_PAYLOAD.byteLength,
+    });
+
+    const downloaded = await downloadAttachment(source, { objectId: UPDATED, attachmentId: added.objectId });
+    const bytes = new Uint8Array(downloaded.data);
+    expect(bytes.byteLength).toBe(ATTACHMENT_PAYLOAD.byteLength);
+    expect(sha256(bytes)).toBe(sha256(ATTACHMENT_PAYLOAD));
+
+    const deleted = await deleteAttachments(source, { objectId: UPDATED, attachmentIds: [added.objectId] });
+    expect(deleted).toMatchObject([{ objectId: added.objectId, success: true }]);
+    expect(await listAttachments(source, UPDATED)).toEqual([]);
+    expect(await storedAttachments("editable", UPDATED)).toEqual([]);
+  });
+
+  it.each(FAULTS)("does not repeat an attachment upload when the server $name", async ({ fault, savedAtFirst }) => {
+    const source = await openEditable();
+    await armFault({ ...fault, match: ATTACHMENT_MATCH });
+    await expect(
+      addAttachment(source, {
+        objectId: UPDATED,
+        name: "once.txt",
+        contentType: "text/plain",
+        data: ATTACHMENT_PAYLOAD,
+      }),
+    ).rejects.toBeInstanceOf(HonuaError);
+
+    const uploadRequests = (await proxyRequests()).filter(
+      ({ method, path }) => method === "POST" && /\/addAttachment$/.test(path),
+    );
+    expect(uploadRequests).toHaveLength(1);
+    expect(await storedAttachments("editable", UPDATED)).toHaveLength(savedAtFirst);
+  });
+
+  it("refuses downloading an attachment with an invalid token", async () => {
+    const source = await openEditable();
+    const added = await addAttachment(source, {
+      objectId: UPDATED,
+      name: "secret.txt",
+      contentType: "text/plain",
+      data: ATTACHMENT_PAYLOAD,
+    });
+
+    const badClient = connect({ apiKey: undefined, token: "not-a-valid-token" });
+    try {
+      const badSource = await openLayer({ transport: "geoservices-rest", layer: "editable", client: badClient });
+      await expect(
+        downloadAttachment(badSource, { objectId: UPDATED, attachmentId: added.objectId }),
+      ).rejects.toBeInstanceOf(HonuaError);
+    } finally {
+      await badClient.dispose();
+    }
+    expect(await storedAttachments("editable", UPDATED)).toHaveLength(1);
+  });
+
+  it("reports a refused delete and keeps existing attachments intact", async () => {
+    const source = await openEditable();
+    const added = await addAttachment(source, {
+      objectId: UPDATED,
+      name: "keep.txt",
+      contentType: "text/plain",
+      data: ATTACHMENT_PAYLOAD,
+    });
+
+    const results = await deleteAttachments(source, { objectId: UPDATED, attachmentIds: [MISSING_ATTACHMENT_ID] });
+    expect(results).toHaveLength(1);
+    expect(results[0]).toMatchObject({ objectId: MISSING_ATTACHMENT_ID, success: false });
+    expect(await storedAttachments("editable", UPDATED)).toHaveLength(1);
+    expect((await storedAttachments("editable", UPDATED))[0].id).toBe(added.objectId);
+  });
 });

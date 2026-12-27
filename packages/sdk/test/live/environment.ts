@@ -115,3 +115,24 @@ export async function storedSum(layer: LayerName, field: string, where = "1=1"):
 export async function storedCount(layer: LayerName, where = "1=1"): Promise<number> {
   return (await queryServer(layer, { where, returnCountOnly: "true" })).count;
 }
+
+export interface StoredAttachment {
+  readonly id: number;
+  readonly name: string;
+  readonly contentType: string;
+  readonly size: number;
+}
+
+/** Read stored attachment metadata with plain HTTP, past the SDK and the proxy. */
+export async function storedAttachments(layer: LayerName, objectId: number): Promise<readonly StoredAttachment[]> {
+  const response = await fetch(`${layerUrl(layer, environment.serverUrl)}/${objectId}/attachments?f=json`, {
+    headers: { "X-API-Key": environment.apiKey },
+  });
+  const body = (await response.json()) as {
+    readonly attachmentInfos?: readonly StoredAttachment[];
+    readonly error?: unknown;
+  };
+  if (!response.ok || body.error)
+    throw new Error(`The server attachments could not be read: ${JSON.stringify(body.error ?? body)}`);
+  return Array.isArray(body.attachmentInfos) ? body.attachmentInfos : [];
+}
