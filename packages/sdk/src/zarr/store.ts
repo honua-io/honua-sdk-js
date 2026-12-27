@@ -152,7 +152,7 @@ const hasChunk = ({ shape, chunks }: ZarrArrayMetadata, coords: readonly number[
   coords.every((at, axis) => Number.isInteger(at) && at >= 0 && at * chunks[axis] < shape[axis]);
 
 function collectV3Arrays(v3: Record<string, unknown>): Record<string, ZarrArrayMetadata> {
-  const arrays: Record<string, ZarrArrayMetadata> = {};
+  const arrays: Record<string, ZarrArrayMetadata> = Object.create(null);
   if (v3.node_type === "array") {
     arrays[""] = parseV3Array("", v3);
   } else if (v3.consolidated_metadata && typeof v3.consolidated_metadata === "object") {
@@ -177,7 +177,7 @@ async function loadV2Store(
   base: string,
   options: ZarrRequestOptions,
 ): Promise<Pick<LoadedStore, "file" | "metadata" | "arrays">> {
-  const arrays: Record<string, ZarrArrayMetadata> = {};
+  const arrays: Record<string, ZarrArrayMetadata> = Object.create(null);
   const consolidated = await fetchJsonOrNull(transport, fileUrl(base, ".zmetadata"), options);
   if (consolidated && typeof consolidated.metadata === "object" && consolidated.metadata !== null) {
     const entries = consolidated.metadata as Record<string, Record<string, unknown>>;
@@ -287,7 +287,7 @@ export async function openZarrStoreOver(
     arrays: loaded.arrays,
     async readChunk(arrayPath, coords, chunkOpts) {
       const clean = trimSlashes(arrayPath);
-      const array = loaded.arrays[clean];
+      const array = Object.hasOwn(loaded.arrays, clean) ? loaded.arrays[clean] : undefined;
       const requestOptions = { headers: options.headers, signal: chunkOpts?.signal ?? options.signal };
       try {
         const bytes = await fetchChunk(transport, base, {

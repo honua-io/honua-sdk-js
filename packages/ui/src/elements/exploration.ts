@@ -436,8 +436,7 @@ export class HonuaExplorationElement extends BaseHTMLElement {
     }
   };
 
-  #handleShareCopy(shareBtn: HTMLButtonElement): void {
-    const kind = shareBtn.dataset.honuaShare === "embed" ? "embed" : "link";
+  #dispatchShare(kind: "embed" | "link"): void {
     const url = this.getShareUrl();
     const embedHtml = this.getEmbedHtml(url);
     try {
@@ -450,22 +449,21 @@ export class HonuaExplorationElement extends BaseHTMLElement {
         detail: { kind, url, embedHtml, loadedRows: this.#context.getSnapshot().loadedRows },
       }),
     );
-    const orig = shareBtn.dataset.origLabel ?? shareBtn.textContent ?? "";
-    shareBtn.dataset.origLabel = orig;
-    shareBtn.textContent = "Copied!";
-    setTimeout(() => {
-      if (shareBtn.isConnected) {
-        shareBtn.textContent = orig;
-        delete shareBtn.dataset.origLabel;
-      }
-    }, 1400);
   }
 
   readonly #onToggleClick = (ev: Event): void => {
     const shareBtn = (ev.target as Element | null)?.closest<HTMLButtonElement>("[data-honua-share]");
     if (shareBtn) {
       ev.stopPropagation();
-      this.#handleShareCopy(shareBtn);
+      this.#dispatchShare(shareBtn.dataset.honuaShare === "embed" ? "embed" : "link");
+      const orig = shareBtn.dataset.origLabel ?? shareBtn.textContent ?? "";
+      shareBtn.dataset.origLabel = orig;
+      shareBtn.textContent = "Copied!";
+      setTimeout(() => {
+        if (!shareBtn.isConnected) return;
+        shareBtn.textContent = orig;
+        delete shareBtn.dataset.origLabel;
+      }, 1400);
       return;
     }
     const target = (ev.target as Element | null)?.closest<HTMLElement>("[data-honua-toggle]")?.dataset.honuaToggle;
