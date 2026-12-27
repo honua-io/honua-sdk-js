@@ -50,15 +50,20 @@ export function circleWithinDistance(
   if (!Number.isFinite(radiusMeters) || radiusMeters <= 0) {
     throw new HonuaValidationError("radiusMeters must be a positive finite number");
   }
+  if (!Number.isInteger(segments) || segments < 3 || segments > 4096) {
+    throw new HonuaValidationError("segments must be an integer between 3 and 4096");
+  }
   const angular = radiusMeters / EARTH_RADIUS_METERS;
   const latRad = lat * DEG_TO_RAD;
   const lonRad = lon * DEG_TO_RAD;
   const ring: Position[] = [];
-  for (let i = 0; i <= segments; i += 1) {
+  for (let i = 0; i < segments; i += 1) {
     const bearing = (i / segments) * FULL_CIRCLE_RAD;
-    const destLat = Math.asin(
-      Math.sin(latRad) * Math.cos(angular) + Math.cos(latRad) * Math.sin(angular) * Math.cos(bearing),
+    const sinLat = Math.max(
+      -1,
+      Math.min(1, Math.sin(latRad) * Math.cos(angular) + Math.cos(latRad) * Math.sin(angular) * Math.cos(bearing)),
     );
+    const destLat = Math.asin(sinLat);
     const destLon =
       lonRad +
       Math.atan2(
@@ -67,6 +72,7 @@ export function circleWithinDistance(
       );
     ring.push([destLon * RAD_TO_DEG, destLat * RAD_TO_DEG]);
   }
+  ring.push([ring[0][0], ring[0][1]]);
   return { type: "Polygon", coordinates: [ring] };
 }
 

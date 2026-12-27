@@ -9,6 +9,7 @@ import type {
   Position,
 } from "geojson";
 import { computeGeometryBBox, pointInPolygon, visitPositions } from "../filter.js";
+import { requireGeometryDepth } from "../geometry-depth.js";
 import { computeConvexHullRing, computeGeometryCentroid, haversineDistanceMeters } from "../geometry/points.js";
 import { spatialJoinLocal } from "./join.js";
 import type { NearestPointResult, PointInput, PolygonInput, SpatialFeatureInput } from "./types.js";
@@ -44,11 +45,8 @@ function ringPerimeterMeters(ring: readonly Position[]): number {
   return total;
 }
 
-/**
- * Compute spherical geodesic length in meters for a `LineString`, `MultiLineString`,
- * `Polygon` (outer + hole perimeters), `MultiPolygon`, or `GeometryCollection`.
- */
-export function lineLengthMeters(geometry: Geometry | null | undefined): number {
+function lineLengthAtDepth(geometry: Geometry | null | undefined, depth: number): number {
+  requireGeometryDepth(depth);
   if (!geometry) return 0;
   switch (geometry.type) {
     case "LineString":
@@ -63,10 +61,18 @@ export function lineLengthMeters(geometry: Geometry | null | undefined): number 
         0,
       );
     case "GeometryCollection":
-      return geometry.geometries.reduce((sum, child) => sum + lineLengthMeters(child), 0);
+      return geometry.geometries.reduce((sum, child) => sum + lineLengthAtDepth(child, depth + 1), 0);
     default:
       return 0;
   }
+}
+
+/**
+ * Compute spherical geodesic length in meters for a `LineString`, `MultiLineString`,
+ * `Polygon` (outer + hole perimeters), `MultiPolygon`, or `GeometryCollection`.
+ */
+export function lineLengthMeters(geometry: Geometry | null | undefined): number {
+  return lineLengthAtDepth(geometry, 1);
 }
 
 function collectInputPoints(input: SpatialFeatureInput): [number, number][] {
@@ -157,11 +163,8 @@ function simplifyRing(ring: readonly Position[], sqTolerance: number): Position[
   return simplified.length >= 4 ? simplified : [...ring];
 }
 
-/**
- * Simplify a GeoJSON geometry using Douglas-Peucker with tolerance in coordinate degrees.
- * Polygon rings are guaranteed to remain closed with at least 4 vertices.
- */
-export function simplifyGeometry<G extends Geometry>(geometry: G, toleranceDeg: number): G {
+function simplifyAtDepth<G extends Geometry>(geometry: G, toleranceDeg: number, depth: number): G {
+  requireGeometryDepth(depth);
   if (!Number.isFinite(toleranceDeg) || toleranceDeg <= 0) return geometry;
   const sqTol = toleranceDeg * toleranceDeg;
   switch (geometry.type) {
@@ -182,11 +185,19 @@ export function simplifyGeometry<G extends Geometry>(geometry: G, toleranceDeg: 
     case "GeometryCollection":
       return {
         type: "GeometryCollection",
-        geometries: geometry.geometries.map((child) => simplifyGeometry(child, toleranceDeg)),
+        geometries: geometry.geometries.map((child) => simplifyAtDepth(child, toleranceDeg, depth + 1)),
       } as G;
     default:
       return geometry;
   }
+}
+
+/**
+ * Simplify a GeoJSON geometry using Douglas-Peucker with tolerance in coordinate degrees.
+ * Polygon rings are guaranteed to remain closed with at least 4 vertices.
+ */
+export function simplifyGeometry<G extends Geometry>(geometry: G, toleranceDeg: number): G {
+  return simplifyAtDepth(geometry, toleranceDeg, 1);
 }
 
 function extractPointPosition(input: PointInput): Position | null {
@@ -213,13 +224,14 @@ export function nearestPoint<P extends Record<string, unknown> = Record<string, 
   candidates: readonly Feature<Geometry, P>[] | FeatureCollection<Geometry, P>,
 ): NearestPointResult<P> | null {
   const origin = extractPointPosition(target);
-  if (!origin) return null;
+  if (!origin || !Number.isFinite(origin[0]) || !Number.isFinite(origin[1])) return null;
   const list = isFeatureCollection(candidates) ? candidates.features : candidates;
   let best: NearestPointResult<P> | null = null;
   for (let i = 0; i < list.length; i += 1) {
     const pos = featurePoint(list[i]);
     if (!pos) continue;
     const distanceMeters = haversineDistanceMeters(origin, pos);
+    if (!Number.isFinite(distanceMeters)) continue;
     if (!best || distanceMeters < best.distanceMeters) {
       best = { feature: list[i], index: i, distanceMeters };
     }

@@ -1,12 +1,10 @@
 import type { FeatureCollection, Geometry } from "geojson";
 import { cellValue, cellValues } from "./cell-value.js";
 import { CRS84, declaredCrs } from "./crs.js";
-import { HonuaValidationError } from "./errors.js";
 import { computeFeaturesBBox } from "./filter.js";
 import { type HttpTransport, type SourceAccess, withSourceAccess } from "./http.js";
-import { extractFeatures, makeQueryResult } from "./protocols-result.js";
 import { createFeatureStream, createLayerStream } from "./realtime.js";
-import { isRefusal, untilCancelled } from "./server-description.js";
+import { isRefusal, untilCancelled } from "./request-cancel.js";
 import type {
   EditItemResult,
   FeatureEdits,
@@ -18,14 +16,12 @@ import type {
   SourceProtocol,
 } from "./types.js";
 
-import { parseFeatureJson } from "./feature-json.js";
 import { createGrpcSource } from "./grpc-web/source.js";
 import { inferFields } from "./infer-fields.js";
 import { layerDescription } from "./layer-description.js";
 import { layerAddress } from "./layer.js";
 import { loadOnce } from "./page-tracker.js";
-import { everyMatch } from "./query/page-bounds.js";
-import { type ReadRequest, readRequest } from "./read-request.js";
+import type { ReadRequest } from "./read-request.js";
 import type { InspectedSource } from "./remote-inspection.js";
 import { type RequestContext, isExceptionReport, readReply, readReplyText, rejectFailure } from "./server-reply.js";
 import { DEFAULT_CAPS, remoteCapabilities, requireCap } from "./source-capabilities.js";
@@ -39,31 +35,6 @@ const DEFAULT_ID_FIELD = "OBJECTID";
 const namesRows = ({ adds = [], updates = [] }: FeatureEdits): boolean =>
   updates.length > 0 || adds.some(({ id }) => id !== undefined);
 
-function resolveUpdateIds<P extends Record<string, unknown>>(
-  edits: FeatureEdits<P>,
-  field = DEFAULT_ID_FIELD,
-): FeatureEdits<P> {
-  if (!edits.updates?.length) return edits;
-  const updates = edits.updates.map((feature) => {
-    let id = feature.id;
-    for (const [key, value] of Object.entries(feature.properties ?? {})) {
-      if (key.toLowerCase() !== field.toLowerCase()) continue;
-      if (
-        (typeof value !== "string" && typeof value !== "number") ||
-        (id !== undefined && String(id) !== String(value))
-      ) {
-        throw new HonuaValidationError("Feature id disagrees with the object ID attribute");
-      }
-      id ??= value;
-    }
-    if (typeof id === "string" ? !id.trim() : !Number.isFinite(id)) {
-      throw new HonuaValidationError("Update requires feature.id or an object ID attribute");
-    }
-    return id === feature.id ? feature : { ...feature, id };
-  });
-  return { ...edits, updates };
-}
-
 type Props = Record<string, unknown>;
 
 /** A copy of a feature with its values in the form that every source returns. */
@@ -76,6 +47,7 @@ const plainFeature = <F extends { readonly id?: string | number; readonly proper
 });
 
 const loadMemoryQuery = () => import("./memory-query.js");
+const loadResults = () => import("./protocols-result.js");
 
 /** Gives a new feature the whole number after the largest one that is an id, or its digits above 2^53. */
 function createIdAllocator(store: readonly QueryFeature[]) {
@@ -119,11 +91,12 @@ function memoryEditor<P extends Props>(store: QueryFeature<P>[]): HonuaSource<P>
   const ids = createIdAllocator(store);
   return async (input, options = {}) => {
     const rollbackOnFailure = options.rollbackOnFailure ?? true;
-    const edits = resolveUpdateIds({
+    const rawEdits = {
       adds: input.adds?.map(plainFeature),
       updates: input.updates?.map(plainFeature),
       deletes: input.deletes,
-    });
+    };
+    const edits = rawEdits.updates?.length ? (await import("./edit-ids.js")).resolveUpdateIds(rawEdits) : rawEdits;
     const snapshot = rollbackOnFailure ? store.slice() : undefined;
     let failed = false;
     const fail: FailItem = (id, error) => {
@@ -178,15 +151,17 @@ function memoryReads<P extends Props>(
     async query(query = {}) {
       requireCap("query", ctx);
       const start = performance.now();
-      const { answerInMemory } = await loadMemoryQuery();
+      const [{ answerInMemory }, { makeQueryResult }] = await Promise.all([loadMemoryQuery(), loadResults()]);
       const page = answerInMemory({ id, protocol, fields, rows: store, crs }, query);
       return makeQueryResult({ sourceId: id, protocol, start, pushdown: [], crs }, page);
     },
     async count(query) {
-      return (await this.query(everyMatch(query))).features.length;
+      return (await this.query((await import("./query/page-bounds.js")).everyMatch(query))).features.length;
     },
     async extent(query) {
-      return computeFeaturesBBox((await this.query(everyMatch(query))).features);
+      return computeFeaturesBBox(
+        (await this.query((await import("./query/page-bounds.js")).everyMatch(query))).features,
+      );
     },
   };
 }
@@ -241,6 +216,7 @@ const isStaticFile = (protocol: SourceProtocol, url: string): boolean =>
 async function readFile(response: Response, request: RequestContext): Promise<Record<string, unknown>> {
   const text = await readReplyText(response, request);
   if (isExceptionReport(text)) await rejectFailure(text, request);
+  const { parseFeatureJson } = await import("./feature-json.js");
   const file = parseFeatureJson(text);
   if (file?.type !== "FeatureCollection") await rejectFailure(file, request);
   return file;
@@ -252,8 +228,11 @@ function remoteReader(base: string, transport: HttpTransport, options: RemoteOpt
   const isItems = options.protocol === "ogc" || options.protocol === "stac";
   const accept = isItems ? "application/geo+json, application/json;q=0.9" : "application/json";
   let objectIdField = options.objectIdField;
-  const getJson = async (u: string, signal?: AbortSignal, parse: (text: string) => unknown = parseFeatureJson) => {
-    const read: ReadRequest = isFile ? { url: u, options: {} } : await readRequest(u, options.protocol);
+  const getJson = async (u: string, signal?: AbortSignal, parse?: (text: string) => unknown) => {
+    const parser = parse ?? (await import("./feature-json.js")).parseFeatureJson;
+    const read: ReadRequest = isFile
+      ? { url: u, options: {} }
+      : await (await import("./read-request.js")).readRequest(u, options.protocol);
     const { payload: p, ...reply } = await transport.request(
       read.url,
       {
@@ -266,7 +245,7 @@ function remoteReader(base: string, transport: HttpTransport, options: RemoteOpt
       async (response, request) => {
         const body = isFile
           ? await readFile(response, request)
-          : await readReply<Record<string, unknown>>(response, request, parse);
+          : await readReply<Record<string, unknown>>(response, request, parser);
         const payload = read.unwrap ? await read.unwrap(body, request) : body;
         const url = read.url === u && response.url ? response.url : u;
         return { payload, url, contentCrs: response.headers.get("Content-Crs") };
@@ -344,8 +323,11 @@ function remoteReads<P extends Props>(ctx: RemoteContext): Pick<HonuaSource<P>, 
       if (protocol === "geojson") {
         const meta = { sourceId: id, protocol, start: performance.now(), pushdown: [] };
         const { payload } = await getJson(base, opts?.signal);
+        const [{ answerInMemory }, { extractFeatures, makeQueryResult }] = await Promise.all([
+          loadMemoryQuery(),
+          loadResults(),
+        ]);
         const rows = extractFeatures<P>(payload);
-        const { answerInMemory } = await loadMemoryQuery();
         const answer = answerInMemory({ id, protocol, rows, crs: declaredCrs(payload) }, query ?? {});
         return makeQueryResult({ ...meta, crs: answer.crs }, answer);
       }
@@ -370,6 +352,33 @@ function remoteInspector(source: InspectedSource): HonuaSource<any>["inspect"] {
   return async (options) => (await load())(options);
 }
 
+function remoteApplyEdits(
+  target: { id: string; base: string },
+  ctx: ReturnType<typeof remoteContext>,
+  deps: Pick<Parameters<typeof import("./protocols-edits.js").postEdits>[2], "options" | "transport" | "query">,
+): HonuaSource<any>["applyEdits"] {
+  const { id, base } = target;
+  return async (input, editOpts = {}) => {
+    ctx.capabilities.requireEdits(input);
+    const field = await ctx.readIdField(input, editOpts.signal);
+    const edits =
+      ctx.isGs && input.updates?.length ? (await import("./edit-ids.js")).resolveUpdateIds(input, field) : input;
+    const { postEdits } = await import("./protocols-edits.js");
+    return postEdits(edits, editOpts, {
+      id,
+      protocol: ctx.protocol,
+      base,
+      field,
+      options: deps.options,
+      transport: deps.transport,
+      wfsTypeName: ctx.wfsTypeName,
+      describe: ctx.describe,
+      readObjectIdField: ctx.readObjectIdField,
+      query: deps.query,
+    });
+  };
+}
+
 export function createRemoteFeatureSource<P extends Props = Props>(
   url: string,
   transport: HttpTransport,
@@ -389,24 +398,7 @@ export function createRemoteFeatureSource<P extends Props = Props>(
       requireCap("stream", ctx);
       return createLayerStream<P>({ id, url: base, headers: options.headers }, transport, streamOpts);
     },
-    async applyEdits(input, editOpts = {}) {
-      ctx.capabilities.requireEdits(input);
-      const field = await ctx.readIdField(input, editOpts.signal);
-      const edits = ctx.isGs ? resolveUpdateIds(input, field) : input;
-      const { postEdits } = await import("./protocols-edits.js");
-      return postEdits(edits, editOpts, {
-        id,
-        protocol,
-        base,
-        field,
-        options,
-        transport,
-        wfsTypeName: ctx.wfsTypeName,
-        describe: ctx.describe,
-        readObjectIdField: ctx.readObjectIdField,
-        query: reads.query,
-      });
-    },
+    applyEdits: remoteApplyEdits({ id, base }, ctx, { options, transport, query: reads.query }),
   };
   return withSourceAccess(source, { transport, headers: options.headers, readIdField: ctx.readIdField });
 }

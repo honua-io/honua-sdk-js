@@ -121,9 +121,12 @@ function isConnectionError(error: unknown): boolean {
   return isOffline() || OFFLINE_ERROR_RE.test(messageOf(error));
 }
 
+const REFUSED_KINDS = new Set(["validation", "auth", "conflict", "not_found", "capability"]);
+
 function wasRefused(error: unknown): boolean {
   if (!isHonuaError(error) || error.code === INDETERMINATE_EDIT) return false;
-  return !isConnectionError(error) && (error.status ?? 0) < 500 && error.kind !== "aborted";
+  if (isConnectionError(error) || error.kind === "aborted") return false;
+  return error.status !== undefined ? error.status < 500 : REFUSED_KINDS.has(error.kind);
 }
 
 function enqueue(attempt: EditAttempt, { source, queue }: Destination): Pick<SubmittedEdit, "batch" | "error"> {

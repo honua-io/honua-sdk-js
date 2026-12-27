@@ -1,5 +1,8 @@
+import { HonuaValidationError } from "./errors.js";
+
 /** The last moment that a date can hold, in milliseconds. */
 const LAST_MOMENT = 8.64e15;
+const MAX_CELL_DEPTH = 64;
 const isoText = (milliseconds: number): string | null =>
   Math.abs(milliseconds) <= LAST_MOMENT ? new Date(milliseconds).toISOString() : null;
 
@@ -20,14 +23,30 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
  * an instant as ISO 8601 text in UTC.
  */
 export function cellValue(value: unknown): unknown {
-  if (typeof value === "bigint") return Number.isSafeInteger(Number(value)) ? Number(value) : String(value);
-  if (value instanceof Date) return instantText(+value);
-  if (Array.isArray(value)) return value.map(cellValue);
-  return isPlainObject(value) ? cellValues(value) : value;
+  const seen = new WeakSet<object>();
+  const normalize = (item: unknown, depth: number): unknown => {
+    if (typeof item === "bigint") return Number.isSafeInteger(Number(item)) ? Number(item) : String(item);
+    if (item instanceof Date) return instantText(+item);
+    if (typeof item !== "object" || item === null) return item;
+    const isArray = Array.isArray(item);
+    if (!isArray && !isPlainObject(item)) return item;
+    if (depth >= MAX_CELL_DEPTH)
+      throw new HonuaValidationError(`Cell value exceeds maximum nesting depth of ${MAX_CELL_DEPTH}`);
+    if (seen.has(item)) throw new HonuaValidationError("Cell value contains a cyclic reference");
+    seen.add(item);
+    try {
+      return isArray
+        ? item.map((child) => normalize(child, depth + 1))
+        : Object.fromEntries(Object.entries(item).map(([name, child]) => [name, normalize(child, depth + 1)]));
+    } finally {
+      seen.delete(item);
+    }
+  };
+  return normalize(value, 0);
 }
 
 export const cellValues = (row: Record<string, unknown>): Record<string, unknown> =>
-  Object.fromEntries(Object.entries(row).map(([name, value]) => [name, cellValue(value)]));
+  cellValue(row) as Record<string, unknown>;
 
 const LONG_WHOLE_NUMBER = /^-?[1-9]\d{15,}$/;
 const DAY_OR_INSTANT = /^(\d{4}-\d\d-\d\d)(?:T(\d\d:\d\d(?::\d\d)?)(?:\.(\d{1,9}))?(Z|[+-]\d\d:?\d\d))?$/;
