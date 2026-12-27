@@ -23,6 +23,7 @@ import {
   clearLogs,
   editRequests,
   finishedProxyLog,
+  firedCount,
 } from "../fault-proxy.js";
 import { idsHash, objectIdOf, sourceAddress } from "../sources.js";
 import { type BoundingBox, type ShownSource, heldRows, sourceIsStill } from "./held-rows.js";
@@ -400,6 +401,30 @@ function sentFields(body: string | null): string[] {
     .sort();
 }
 
+async function createWithLostReply(page: Page) {
+  const { geometry, properties } = rowNamed("saved once");
+  await page
+    .locator("honua-editor")
+    .evaluate((element, row) => (element as HonuaEditorElement).startCreate(row.geometry, row.properties), {
+      geometry,
+      properties,
+    });
+  let droppedReplyCount = 0;
+  await withFault(LOST_REPLY, async () => {
+    await clickSave(page);
+    droppedReplyCount = await firedCount("drop-response");
+  });
+  await clickSave(page);
+  const isWaiting = await page
+    .locator("honua-editor")
+    .evaluate((element) => (element as HonuaEditorElement).isCreating);
+  return {
+    createdRowCount: await storedCount("editable", "name = 'saved once'"),
+    queuedCreateCount: isWaiting ? 1 : 0,
+    droppedReplyCount,
+  };
+}
+
 export const saveOnce = inPage(async (run, page) => {
   const bodies: (string | null)[] = [];
   page.on("request", (request) => {
@@ -421,22 +446,5 @@ export const saveOnce = inPage(async (run, page) => {
       savedStatus: stored.attributes.status,
     };
   });
-  await run.step("create", async () => {
-    const { geometry, properties } = rowNamed("saved once");
-    await page
-      .locator("honua-editor")
-      .evaluate((element, row) => (element as HonuaEditorElement).startCreate(row.geometry, row.properties), {
-        geometry,
-        properties,
-      });
-    await withFault(LOST_REPLY, () => clickSave(page));
-    await clickSave(page);
-    const isWaiting = await page
-      .locator("honua-editor")
-      .evaluate((element) => (element as HonuaEditorElement).isCreating);
-    return {
-      createdRowCount: await storedCount("editable", "name = 'saved once'"),
-      queuedCreateCount: isWaiting ? 1 : 0,
-    };
-  });
+  await run.step("create", () => createWithLostReply(page));
 });

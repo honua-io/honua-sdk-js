@@ -194,9 +194,13 @@ export class HonuaEditorElement extends EditorBaseEl {
   }
   /** Replace the shape. Without this call a save leaves the stored shape alone. */
   setGeometry(geometry: Geometry): void {
+    const snapshot = this.#cx?.getSnapshot();
+    if (snapshot) this.#syncSelection(snapshot);
     if (this.#draft.setGeometry(geometry)) this.#redraw();
   }
   setFieldValue(name: string, value: unknown): void {
+    const snapshot = this.#cx?.getSnapshot();
+    if (snapshot) this.#syncSelection(snapshot);
     if (!this.#draft.setField(name, value)) return;
     delete this.#errors[name];
     this.#saveError = null;
