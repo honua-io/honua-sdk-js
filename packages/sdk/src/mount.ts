@@ -11,14 +11,9 @@ import { workerAddress } from "./map-worker.js";
 import { layerInteractions } from "./mount-interactions.js";
 import { MountedRows } from "./mounted-rows.js";
 import { loadLibrary } from "./optional-peer.js";
-import {
-  MAX_QUALITATIVE_CATEGORIES,
-  buildVisualizationLayers,
-  clusterSourceOptions,
-  isVisualizationPreset,
-  resolveBasemapStyle,
-  resolvePalette,
-} from "./style.js";
+import { resolveBasemapStyle } from "./style-basemap.js";
+import { buildVisualizationLayers, isVisualizationPreset } from "./style-presets.js";
+import { MAX_QUALITATIVE_CATEGORIES, clusterSourceOptions, resolvePalette } from "./style.js";
 import type {
   FilterExpr,
   HonuaMapLike,
