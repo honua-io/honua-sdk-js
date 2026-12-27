@@ -1,7 +1,15 @@
-import type { BBox, Feature, Geometry } from "geojson";
+import type { BBox } from "geojson";
+import {
+  DEFAULT_SERVER,
+  type DoorId,
+  type DoorLoadResult,
+  type DoorSpec,
+  SERVER,
+  type Tone,
+  normalizeServerUrl,
+} from "../maui-roads-network/config.js";
 
-export type DoorId = "ogc" | "geoservices";
-export type Tone = "pending" | "ok" | "warn" | "error";
+export { DEFAULT_SERVER, type DoorId, type DoorLoadResult, type DoorSpec, SERVER, type Tone, normalizeServerUrl };
 export type ViewMode = "3d" | "2d";
 export type ColorMode = "height" | "typology";
 
@@ -44,25 +52,6 @@ export interface BuildingProperties extends Record<string, unknown> {
   footprint: string;
 }
 
-export interface DoorSpec {
-  readonly id: DoorId;
-  readonly label: string;
-  readonly url: string;
-  readonly inspectUrl: string;
-}
-
-export interface DoorLoadResult {
-  readonly id: DoorId;
-  readonly label: string;
-  readonly features: Feature<Geometry | null, Record<string, unknown>>[];
-  readonly totalCount: number | null;
-  readonly durationMs: number;
-  readonly requests: number;
-  readonly capped: boolean;
-  readonly protocol: string;
-}
-
-export const DEFAULT_SERVER = "https://demo.honua.io";
 export const LAYER_ID = "13";
 export const SERVICE_NAME = "maui-buildings";
 export const PAGE_SIZE = 1000;
@@ -195,22 +184,6 @@ export const DISTRICTS: readonly DistrictPreset[] = [
     bearing: -15,
   },
 ];
-
-export function normalizeServerUrl(raw: string | null): string {
-  if (!raw) return DEFAULT_SERVER;
-  const trimmed = raw.trim().replace(/\/+$/, "");
-  try {
-    const parsed = new URL(trimmed);
-    if (parsed.protocol === "https:" || parsed.protocol === "http:") {
-      return `${parsed.origin}${parsed.pathname.replace(/\/+$/, "")}`;
-    }
-  } catch {
-    // Ignore malformed ?server= override.
-  }
-  return DEFAULT_SERVER;
-}
-
-export const SERVER = normalizeServerUrl(new URLSearchParams(location.search).get("server"));
 
 export const DOORS: readonly DoorSpec[] = [
   {
