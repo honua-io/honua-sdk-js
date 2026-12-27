@@ -73,18 +73,29 @@ function normalizeResult(raw: Record<string, unknown> | undefined): AttachmentOp
   };
 }
 
+function sanitizeFilename(raw: string | undefined): string | undefined {
+  if (!raw) return undefined;
+  const cleaned = raw
+    .replace(/[\r\n]/g, "")
+    .replaceAll("\\", "/")
+    .split("/")
+    .pop()
+    ?.trim();
+  return !cleaned || cleaned === "." || cleaned === ".." ? undefined : cleaned;
+}
+
 function filenameFromHeader(header: string | null): string | undefined {
   if (!header) return undefined;
   const utf8 = /filename\*\s*=\s*UTF-8''([^;]+)/i.exec(header);
   if (utf8?.[1]) {
     try {
-      return decodeURIComponent(utf8[1].trim());
+      return sanitizeFilename(decodeURIComponent(utf8[1].trim()));
     } catch {
-      return utf8[1].trim();
+      return sanitizeFilename(utf8[1].trim());
     }
   }
   const plain = /filename\s*=\s*(?:"([^"]+)"|([^;\s]+))/i.exec(header);
-  return plain?.[1] ?? plain?.[2];
+  return sanitizeFilename(plain?.[1] ?? plain?.[2]);
 }
 
 function toBlob({ data, contentType }: AttachmentUpload): Blob {

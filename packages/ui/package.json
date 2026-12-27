@@ -27,7 +27,8 @@
   },
   "type": "module",
   "sideEffects": [
-    "./dist/index.js"
+    "./dist/index.js",
+    "./src/index.ts"
   ],
   "types": "./dist/index.d.ts",
   "main": "./dist/index.js",

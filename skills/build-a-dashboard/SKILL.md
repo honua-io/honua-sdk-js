@@ -35,7 +35,7 @@ Replace every word in capitals. `endpoint` and `source` load public data; for a 
 ```
 
 - Layouts: `workbench` (map and a panel that scrolls), `split`, `grid`, and `canvas` (map over the full page). Only `canvas` places panels by `slot`: `top`, `left`, `right` or `bottom`.
-- `follow-extent` on an indicator, chart or table limits it to the visible area. `stat` is `count`, `sum`, `avg`, `min` or `max`.
+- `follow-extent` on an indicator, chart or table limits it to the visible area. `stat` is `count`, `sum`, `avg`, `min` or `max`. Use `type="histogram"` with `field` (or `x-field`) and `bins` for distributions.
 - A number shows every digit and no separators until `format` says `number`, `decimal`, `compact`, `percent` or `currency`.
 
 ## 3. Connect a signed-in client and check the numbers
@@ -93,6 +93,6 @@ export const DashboardTotal = ({ context, field }: { context: ExplorationContext
 
 ## 5. Before you finish
 
-- After a failed load the map, totals, charts and table show an error, never zero. The filter, export and inspection elements do not, so keep one of the others on the page. In your own code read `snapshot.error` and show it; failures of client calls are `HonuaError`s with `kind` and `receipt`.
+- After a failed load the map, totals, charts and table show an error, never zero. The filter, export and inspection elements do not, so keep one of the others on the page. Read `snapshot.error` (in React, `useExploration()`); client errors are `HonuaError`s with `kind` and `receipt`.
 - Removing `<honua-exploration>` disposes its state. Call `await client.dispose()` for a client that you created.
 - The elements escape values. Use `escapeHtml` in your own HTML (XSS).

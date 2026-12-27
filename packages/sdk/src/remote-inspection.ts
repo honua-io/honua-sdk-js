@@ -7,7 +7,8 @@ import { inferFields } from "./infer-fields.js";
 import { layerAddress } from "./layer.js";
 import type { OgcExtensions } from "./ogc-extensions.js";
 import { mapFieldType } from "./protocols.js";
-import { collectionAddress, collectionFields, sendsChanges, untilCancelled } from "./server-description.js";
+import { untilCancelled } from "./request-cancel.js";
+import { collectionAddress, collectionFields, sendsChanges } from "./server-description.js";
 import type { remoteCapabilities } from "./source-capabilities.js";
 import type { HonuaSource, SourceField, SourceMetadata, SourceProtocol } from "./types.js";
 

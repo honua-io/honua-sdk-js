@@ -119,7 +119,7 @@ export function computeGeometryBBox(geometry: Geometry | null | undefined): BBox
   visitPositions(geometry, (pos) => {
     const x = pos[0];
     const y = pos[1];
-    if (typeof x !== "number" || typeof y !== "number") return;
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return;
     seen = true;
     if (x < minX) minX = x;
     if (y < minY) minY = y;
