@@ -216,7 +216,10 @@ export class HonuaLayerListElement extends HonuaBaseElement {
       this.#q = el.value;
       if (this.#s) this.render(this.#s);
     } else if (el.dataset.layerOpacity) {
-      const pct = Math.max(0, Math.min(100, Number(el.value)));
+      const raw = el.value.trim();
+      const parsed = raw === "" ? Number.NaN : Number(raw);
+      if (!Number.isFinite(parsed)) return;
+      const pct = Math.max(0, Math.min(100, parsed));
       if (el.nextElementSibling?.hasAttribute("data-opacity-readout"))
         el.nextElementSibling.textContent = `${Math.round(pct)}%`;
       this.cx?.setLayerOpacity(el.dataset.layerOpacity, pct / 100, this.ao);
@@ -424,6 +427,10 @@ export class HonuaSearchElement extends HonuaBaseElement {
 
   set geocoder(value: HonuaGeocoder | null) {
     this.#g = value;
+    if (!value && !this.#cl) {
+      this.#ac?.abort();
+      this.#sr([]);
+    }
     if (this.#in) this.#in.disabled = false;
     if (this.isConnected && this.cx) this.render(this.cx.getSnapshot());
   }
@@ -435,6 +442,10 @@ export class HonuaSearchElement extends HonuaBaseElement {
 
   set client(value: HonuaClient | null) {
     this.#cl = value;
+    if (!value && !this.#g) {
+      this.#ac?.abort();
+      this.#sr([]);
+    }
     if (this.#in) this.#in.disabled = false;
     if (this.isConnected && this.cx) this.render(this.cx.getSnapshot());
   }
@@ -462,10 +473,8 @@ export class HonuaSearchElement extends HonuaBaseElement {
       );
     }
     this.#ac?.abort();
-    if (!g || q.length < 2) {
-      this.#sr([]);
-      return;
-    }
+    this.#sr([]);
+    if (!g || q.length < 2) return;
     this.#ac = new AbortController();
     void this.#go(g, q, this.#ac.signal);
   }
@@ -551,6 +560,11 @@ export class HonuaSearchElement extends HonuaBaseElement {
       ((snapshot.capabilities.query || snapshot.capabilities.filter) && this.canPublish("filters")) || Boolean(g);
     this.#dom();
     if (this.#in) {
+      const ph = this.ga("placeholder") ?? "Search…";
+      if (this.#in.placeholder !== ph) {
+        this.#in.placeholder = ph;
+        this.#in.setAttribute("aria-label", ph);
+      }
       this.#in.disabled = !ok;
       if (this.#in.value !== snapshot.searchText && !g) this.#in.value = snapshot.searchText;
     }

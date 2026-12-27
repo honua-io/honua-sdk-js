@@ -1,0 +1,1204 @@
+:root {
+  --tide-accent: #0b7285;
+  --tide-accent-hover: #085a6a;
+  --tide-accent-soft: rgba(11, 114, 133, 0.13);
+  --tide-coral: #dc4a2d;
+  --tide-surface: rgba(249, 252, 253, 0.92);
+  --tide-surface-solid: #fbfefe;
+  --tide-surface-subtle: rgba(10, 34, 51, 0.055);
+  --tide-border: rgba(10, 34, 51, 0.14);
+  --tide-border-strong: rgba(10, 34, 51, 0.24);
+  --tide-ink: #0a2233;
+  --tide-ink-secondary: #325064;
+  --tide-ink-muted: #557285;
+  --tide-shadow: 0 14px 36px rgba(10, 34, 51, 0.14);
+  --tide-blur: blur(18px);
+  --demo-ok: #0d7a58;
+  --demo-ok-soft: rgba(13, 122, 88, 0.13);
+  --demo-warn: #9a5708;
+  --demo-warn-soft: rgba(154, 87, 8, 0.14);
+  --demo-err: #b42318;
+  --demo-err-soft: rgba(180, 35, 24, 0.13);
+}
+
+[data-honua-theme="dark"] {
+  --tide-accent: #22d3ee;
+  --tide-accent-hover: #67e8f9;
+  --tide-accent-soft: rgba(34, 211, 238, 0.16);
+  --tide-coral: #fb7185;
+  --tide-surface: rgba(9, 22, 33, 0.89);
+  --tide-surface-solid: #0c1d2b;
+  --tide-surface-subtle: rgba(148, 197, 224, 0.09);
+  --tide-border: rgba(148, 197, 224, 0.2);
+  --tide-border-strong: rgba(148, 197, 224, 0.34);
+  --tide-ink: #eaf4f9;
+  --tide-ink-secondary: #b5cedd;
+  --tide-ink-muted: #84a4b8;
+  --tide-shadow: 0 18px 44px rgba(0, 0, 0, 0.56);
+  --demo-ok: #34d399;
+  --demo-ok-soft: rgba(52, 211, 153, 0.15);
+  --demo-warn: #fbbf24;
+  --demo-warn-soft: rgba(251, 191, 36, 0.16);
+  --demo-err: #fb7185;
+  --demo-err-soft: rgba(251, 113, 133, 0.17);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: var(--honua-map-bg, #d5e4ec);
+  color: var(--tide-ink);
+  font-family: var(--honua-font, "Inter", system-ui, -apple-system, sans-serif);
+  -webkit-font-smoothing: antialiased;
+  caret-color: var(--tide-accent);
+}
+
+::selection {
+  background: var(--tide-accent-soft);
+  color: var(--tide-ink);
+}
+
+/* Dark-mode MapLibre attribution pill and basemap switcher */
+html[data-honua-theme="dark"] .maplibregl-ctrl-attrib {
+  background: rgba(9, 22, 33, 0.9);
+  border: 1px solid rgba(148, 197, 224, 0.26);
+  color: #c7dde9;
+}
+
+html[data-honua-theme="dark"] .maplibregl-ctrl-attrib a {
+  color: #eaf4f9;
+}
+
+html[data-honua-theme="dark"] .maplibregl-ctrl-attrib-button {
+  background-color: transparent;
+  filter: invert(0.88);
+}
+
+html[data-honua-theme="dark"] .honua-basemap-trigger {
+  background: rgba(9, 22, 33, 0.92);
+  border-color: rgba(148, 197, 224, 0.28);
+  color: #eaf4f9;
+}
+
+html[data-honua-theme="dark"] .honua-basemap-popover {
+  background: rgba(9, 22, 33, 0.96);
+  border-color: rgba(148, 197, 224, 0.28);
+}
+
+/* Full-bleed canvas shell */
+body honua-exploration.coastal-shell[layout="canvas"] {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+}
+
+/* Compact Top-Left Hydrographic Masthead Pill (NOT full-width bar) */
+body honua-exploration.coastal-shell > [slot="top"].chartroom-masthead {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  right: auto;
+  transform: none;
+  width: auto;
+  max-width: calc(100vw - 396px);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 8px 6px 10px;
+  border-radius: 12px;
+  background: var(--tide-surface);
+  border: 1px solid var(--tide-border);
+  box-shadow: var(--tide-shadow);
+  backdrop-filter: var(--tide-blur);
+  z-index: 14;
+}
+
+.masthead-identity {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  flex-shrink: 0;
+}
+
+.masthead-crest {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: var(--tide-accent);
+  color: #ffffff;
+  flex-shrink: 0;
+}
+
+[data-honua-theme="dark"] .masthead-crest {
+  color: #051520;
+}
+
+.masthead-titles {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.masthead-heading {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+
+.datum-tag {
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--tide-accent-soft);
+  color: var(--tide-accent);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.masthead-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.chartroom-export .honua-export-bar {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  gap: 4px;
+}
+
+.icon-only-btn {
+  width: 30px;
+  padding: 0;
+}
+
+.provenance-trigger {
+  gap: 6px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.provenance-trigger[aria-expanded="true"] {
+  border-color: var(--tide-accent);
+  background: var(--tide-accent-soft);
+  color: var(--tide-accent);
+}
+
+/* Status dots */
+.status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  background: var(--tide-ink-muted);
+}
+
+.status-dot[data-tone="ok"] {
+  background: var(--demo-ok);
+}
+
+.status-dot[data-tone="warn"] {
+  background: var(--demo-warn);
+}
+
+.status-dot[data-tone="error"] {
+  background: var(--demo-err);
+}
+
+.status-dot[data-tone="pending"] {
+  background: var(--tide-accent);
+  animation: tide-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes tide-pulse {
+  0%,
+  100% {
+    opacity: 0.4;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+/* Position Map HUD clearly away from right floating deck */
+body honua-exploration.coastal-shell .honua-map-hud {
+  top: 72px;
+  left: 14px;
+  right: auto;
+}
+
+body honua-exploration.coastal-shell .honua-map-status {
+  bottom: 24px;
+  left: 14px;
+  max-width: 218px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  backdrop-filter: var(--tide-blur);
+  background: var(--tide-surface);
+  border-color: var(--tide-border);
+  color: var(--tide-ink);
+}
+
+body honua-exploration.coastal-shell .honua-map-overlay-bottom-left {
+  bottom: 60px;
+  left: 14px;
+}
+
+body honua-exploration.coastal-shell .maplibregl-ctrl-bottom-right {
+  right: 380px;
+  bottom: 12px;
+}
+
+body honua-exploration.coastal-shell .honua-scale-bar {
+  right: 380px;
+  bottom: 42px;
+}
+
+/* Detached Floating Right Tide-Station Deck (NOT an attached full-height sidebar) */
+body honua-exploration.coastal-shell > [slot="right"].tide-deck {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  bottom: auto;
+  width: 352px;
+  max-height: calc(100vh - 28px);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 14px;
+  background: var(--tide-surface);
+  border: 1px solid var(--tide-border);
+  box-shadow: var(--tide-shadow);
+  backdrop-filter: var(--tide-blur);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--tide-border-strong) transparent;
+  z-index: 12;
+}
+
+.deck-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.deck-head-copy {
+  min-width: 0;
+}
+
+.deck-sector-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.deck-sector-scope {
+  margin: 3px 0 0;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--tide-ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.deck-sector-note {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.44;
+  color: var(--tide-ink-secondary);
+}
+
+/* Hydrographic Telemetry Strip (NO fake delta pills) */
+.telemetry-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.telemetry-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 8px 9px;
+  border-radius: 10px;
+  background: var(--tide-surface-subtle);
+  border: 1px solid var(--tide-border);
+}
+
+.telemetry-label {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--tide-ink-muted);
+  white-space: nowrap;
+}
+
+.telemetry-value {
+  font-size: 14.5px;
+  font-weight: 720;
+  letter-spacing: -0.02em;
+  color: var(--tide-ink);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Deck Sections */
+.deck-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--tide-border);
+}
+
+.section-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.deck-section h3 {
+  margin: 0;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--tide-ink-secondary);
+}
+
+.section-count {
+  font-size: 11.5px;
+  font-weight: 650;
+  color: var(--tide-ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.clear-link {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--tide-accent);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 650;
+  cursor: pointer;
+  padding: 0;
+}
+
+.clear-link:hover {
+  text-decoration: underline;
+}
+
+/* 20m Orthoimagery Underlay Controls */
+.imagery-title-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.imagery-status {
+  font-size: 11px;
+  color: var(--tide-ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.imagery-toggle {
+  appearance: none;
+  border: 1px solid var(--tide-border-strong);
+  background: var(--tide-surface-solid);
+  color: var(--tide-ink);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 650;
+  padding: 5px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.imagery-toggle[aria-pressed="true"] {
+  background: var(--tide-accent);
+  border-color: var(--tide-accent);
+  color: #ffffff;
+}
+
+[data-honua-theme="dark"] .imagery-toggle[aria-pressed="true"] {
+  color: #051520;
+}
+
+.imagery-slider-row {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.slider-label,
+.slider-val {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--tide-ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.tide-range {
+  width: 100%;
+  accent-color: var(--tide-accent);
+  cursor: pointer;
+}
+
+/* Footprint Scale Cross-Filter Bars */
+.tier-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.tier-bar-btn {
+  appearance: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--tide-ink);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease, opacity 120ms ease;
+}
+
+.tier-bar-btn:hover {
+  background: var(--tide-surface-subtle);
+}
+
+.tier-bar-btn[aria-pressed="true"] {
+  background: var(--tide-accent-soft);
+  border-color: var(--tide-accent);
+}
+
+.tier-bar-btn.is-dimmed {
+  opacity: 0.48;
+}
+
+.tier-bar-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+}
+
+.tier-bar-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  min-width: 0;
+}
+
+.tier-swatch {
+  width: 8px;
+  height: 8px;
+  border-radius: 3px;
+  flex-shrink: 0;
+}
+
+.tier-bar-count {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--tide-ink-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.tier-bar-track {
+  display: block;
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--tide-surface-subtle);
+  overflow: hidden;
+}
+
+.tier-bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  transition: width 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.bars-empty {
+  font-size: 12px;
+  color: var(--tide-ink-muted);
+}
+
+/* Elevation & Freeboard Probe Card */
+.probe-source-tag {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--tide-ink-muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.probe-body {
+  padding: 9px 10px;
+  border-radius: 10px;
+  background: var(--tide-surface-subtle);
+  border: 1px solid var(--tide-border);
+}
+
+.probe-hint {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.44;
+  color: var(--tide-ink-secondary);
+}
+
+.probe-readout {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.probe-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.probe-name {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--tide-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.probe-badge {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  white-space: nowrap;
+  background: var(--tide-surface-solid);
+  color: var(--tide-ink-secondary);
+}
+
+.probe-badge[data-tone="error"] {
+  background: var(--demo-err-soft);
+  color: var(--demo-err);
+}
+
+.probe-badge[data-tone="warn"] {
+  background: var(--demo-warn-soft);
+  color: var(--demo-warn);
+}
+
+.probe-badge[data-tone="ok"] {
+  background: var(--demo-ok-soft);
+  color: var(--demo-ok);
+}
+
+.probe-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 10px;
+  margin: 0;
+}
+
+.probe-kv dt {
+  font-size: 10px;
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--tide-ink-muted);
+}
+
+.probe-kv dd {
+  margin: 2px 0 0;
+  font-size: 11.5px;
+  font-weight: 650;
+  color: var(--tide-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.mono-val {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10.5px;
+}
+
+/* Largest Exposed Reaches List */
+.reaches-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.reach-item {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--tide-ink);
+  font-family: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.reach-item:hover {
+  background: var(--tide-surface-subtle);
+}
+
+.reach-item[aria-current="true"] {
+  background: var(--tide-accent-soft);
+  border-color: var(--tide-accent);
+}
+
+.reach-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.reach-name {
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.reach-metric {
+  font-size: 11.5px;
+  font-weight: 650;
+  color: var(--tide-accent);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.reaches-empty {
+  font-size: 12px;
+  color: var(--tide-ink-muted);
+  padding: 4px 0;
+}
+
+/* Floating Bottom-Center Shoreline Sector Carousel (starts cleanly past left status pill) */
+.shoreline-ribbon {
+  position: absolute;
+  left: 248px;
+  transform: none;
+  bottom: 24px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--tide-surface);
+  border: 1px solid var(--tide-border);
+  box-shadow: var(--tide-shadow);
+  backdrop-filter: var(--tide-blur);
+  z-index: 12;
+  max-width: calc(100vw - 640px);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.shoreline-ribbon::-webkit-scrollbar {
+  display: none;
+}
+
+.sector-pill {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--tide-ink-secondary);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 6px 11px;
+  border-radius: 8px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.sector-pill:hover {
+  color: var(--tide-ink);
+  background: var(--tide-surface-subtle);
+}
+
+.sector-pill[aria-pressed="true"] {
+  background: var(--tide-accent);
+  color: #ffffff;
+}
+
+[data-honua-theme="dark"] .sector-pill[aria-pressed="true"] {
+  color: #051520;
+}
+
+.credit {
+  position: fixed;
+  bottom: 4px;
+  left: 14px;
+  margin: 0;
+  font-size: 10.5px;
+  color: var(--tide-ink-muted);
+  z-index: 5;
+  pointer-events: none;
+}
+
+/* Data Provenance Popover */
+.provenance-popover {
+  position: fixed;
+  top: 64px;
+  left: 14px;
+  width: 368px;
+  max-width: calc(100vw - 28px);
+  padding: 14px 16px;
+  border-radius: 13px;
+  background: var(--tide-surface-solid);
+  border: 1px solid var(--tide-border-strong);
+  box-shadow: var(--tide-shadow);
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.provenance-popover[hidden] {
+  display: none;
+}
+
+.provenance-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.provenance-head h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.provenance-head-actions {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.provenance-intro {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--tide-ink-secondary);
+}
+
+.inline-link {
+  color: var(--tide-accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.inline-link:hover {
+  text-decoration: underline;
+}
+
+.verify-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--tide-surface-subtle);
+  color: var(--tide-ink);
+}
+
+.verify-banner[data-tone="ok"] {
+  background: var(--demo-ok-soft);
+  color: var(--demo-ok);
+}
+
+.verify-banner[data-tone="warn"] {
+  background: var(--demo-warn-soft);
+  color: var(--demo-warn);
+}
+
+.verify-banner[data-tone="error"] {
+  background: var(--demo-err-soft);
+  color: var(--demo-err);
+}
+
+.door-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.door-row {
+  padding: 9px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--tide-border);
+  background: var(--tide-surface-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.door-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.door-name {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--tide-ink);
+  text-decoration: none;
+}
+
+.door-name:hover {
+  color: var(--tide-accent);
+}
+
+.door-badge {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--tide-surface-solid);
+  color: var(--tide-ink-muted);
+}
+
+.door-badge[data-tone="ok"] {
+  background: var(--demo-ok-soft);
+  color: var(--demo-ok);
+}
+
+.door-badge[data-tone="warn"] {
+  background: var(--demo-warn-soft);
+  color: var(--demo-warn);
+}
+
+.door-badge[data-tone="error"] {
+  background: var(--demo-err-soft);
+  color: var(--demo-err);
+}
+
+.door-metrics {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+  color: var(--tide-ink-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.door-metrics-sub {
+  font-size: 11px;
+  color: var(--tide-ink-muted);
+}
+
+.data-note,
+.stats-caption,
+.server-hint {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--tide-ink-muted);
+}
+
+.stats-section {
+  padding-top: 8px;
+  border-top: 1px solid var(--tide-border);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.stats-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.stats-head h3 {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.stats-total {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--tide-accent);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Loading, Error, and Fallback Overlays */
+.status-overlay {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(6, 17, 26, 0.32);
+  backdrop-filter: blur(4px);
+  z-index: 40;
+  padding: 16px;
+}
+
+.status-overlay[hidden] {
+  display: none;
+}
+
+.status-card {
+  width: 100%;
+  max-width: 390px;
+  padding: 18px 20px;
+  border-radius: 14px;
+  background: var(--tide-surface-solid);
+  border: 1px solid var(--tide-border-strong);
+  box-shadow: var(--tide-shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.status-card h2,
+.status-card strong {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.status-card p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--tide-ink-secondary);
+}
+
+.loading-bar {
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--tide-surface-subtle);
+  overflow: hidden;
+}
+
+.loading-bar-fill {
+  display: block;
+  width: 42%;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--tide-accent);
+  animation: tide-slide 1.1s ease-in-out infinite;
+}
+
+@keyframes tide-slide {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(300%);
+  }
+}
+
+.error-icon {
+  color: var(--demo-err);
+}
+
+.error-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.fallback-toast {
+  position: fixed;
+  bottom: 76px;
+  left: 14px;
+  max-width: 420px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 11px;
+  background: var(--tide-surface-solid);
+  border: 1px solid var(--demo-warn);
+  box-shadow: var(--tide-shadow);
+  color: var(--tide-ink);
+  font-size: 12px;
+  font-weight: 560;
+  z-index: 35;
+}
+
+.fallback-toast[hidden] {
+  display: none;
+}
+
+/* Mobile Responsive Layout (390x844 verified zero-overflow) */
+@media (max-width: 960px) {
+  html,
+  body {
+    height: auto;
+    min-height: 100%;
+    overflow-x: hidden;
+  }
+
+  body honua-exploration.coastal-shell[layout="canvas"] {
+    display: flex;
+    flex-direction: column;
+    height: auto;
+    min-height: 100vh;
+    overflow: visible;
+    background: var(--tide-surface-solid);
+  }
+
+  body honua-exploration.coastal-shell > [slot="top"].chartroom-masthead {
+    position: sticky;
+    top: 0;
+    left: 0;
+    max-width: 100%;
+    width: 100%;
+    border-radius: 0;
+    border-left: 0;
+    border-right: 0;
+    border-top: 0;
+    justify-content: space-between;
+    padding: 8px 10px;
+    gap: 8px;
+    order: 1;
+  }
+
+  .datum-tag,
+  .chartroom-export {
+    display: none;
+  }
+
+  body honua-exploration.coastal-shell honua-map {
+    position: relative;
+    width: 100%;
+    height: 360px;
+    order: 2;
+    flex-shrink: 0;
+  }
+
+  body honua-exploration.coastal-shell .honua-map-hud {
+    top: 10px;
+    left: auto;
+    right: 10px;
+  }
+
+  body honua-exploration.coastal-shell .honua-map-overlay-bottom-left {
+    bottom: 48px;
+    left: 10px;
+  }
+
+  body honua-exploration.coastal-shell .honua-map-status {
+    bottom: 10px;
+    left: 10px;
+    max-width: calc(100vw - 140px);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  body honua-exploration.coastal-shell .maplibregl-ctrl-bottom-right {
+    right: 8px;
+    bottom: 8px;
+  }
+
+  body honua-exploration.coastal-shell .honua-scale-bar {
+    display: none;
+  }
+
+  .shoreline-ribbon {
+    position: static;
+    left: auto;
+    transform: none;
+    max-width: 100%;
+    width: 100%;
+    border-radius: 0;
+    border-left: 0;
+    border-right: 0;
+    box-shadow: none;
+    padding: 8px 10px;
+    order: 3;
+  }
+
+  body honua-exploration.coastal-shell > [slot="right"].tide-deck {
+    position: static;
+    width: 100%;
+    max-height: none;
+    border-radius: 0;
+    border: 0;
+    box-shadow: none;
+    padding: 14px 12px 28px;
+    order: 4;
+  }
+
+  .credit {
+    position: static;
+    padding: 0 12px 14px;
+    background: var(--tide-surface-solid);
+  }
+
+  .provenance-popover {
+    top: 56px;
+    left: 10px;
+    right: 10px;
+    width: auto;
+  }
+
+  .fallback-toast {
+    left: 10px;
+    right: 10px;
+    bottom: 14px;
+    max-width: none;
+  }
+}

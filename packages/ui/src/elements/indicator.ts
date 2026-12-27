@@ -89,7 +89,14 @@ export class HonuaIndicatorElement extends HonuaBaseElement {
     if (isRaster) {
       const rs = this.cx?.rasterStats;
       const k = rawStat.toLowerCase();
-      const val = !rs ? null : ({ min: rs.min, max: rs.max, stddev: rs.stdDev ?? 0, count: rs.count }[k] ?? rs.mean);
+      const rasterStats: Record<string, number | undefined> | null = rs
+        ? { min: rs.min, max: rs.max, stddev: rs.stdDev, count: rs.count, mean: rs.mean }
+        : null;
+      const val = !rasterStats
+        ? null
+        : Object.hasOwn(rasterStats, k)
+          ? (rasterStats[k] ?? null)
+          : (rasterStats.mean ?? null);
       formatted = val === null ? "—" : formatMetricValue(val, fmtOpts);
       subHtml = `<span>${!rs ? "No raster stats" : deltaLabel ? escapeHtml(deltaLabel) : `${formatMetricValue(rs.count, { format: "compact" })} pixels`}</span>`;
     } else {

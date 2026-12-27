@@ -1102,7 +1102,7 @@
   {
     "name": "The notice of a partial layer covers the search field",
     "file": "packages/ui/src/theme.ts",
-    "search": ".honua-search-meta[data-partial]{position:static;padding:3px 9px;background:var(--honua-surface);border-radius:var(--honua-radius-sm)}",
+    "search": ".honua-search-meta[data-partial]{position:static;padding:3px 9px;background:var(--honua-surface);border-radius:var(--honua-radius-sm);max-width:none}",
     "replacement": "",
     "test": {
       "file": "packages/ui/test/browser/dashboard-load-state.browser.ts",
