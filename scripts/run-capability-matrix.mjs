@@ -41,10 +41,8 @@ function validateProfileCapabilities(profile) {
   }
 }
 
-function validateCapabilityProfile(profile, seen) {
+function validateCapabilityProfile(profile) {
   if (!profile.id || typeof profile.id !== "string") throw new Error("Profile missing string id");
-  if (seen.has(profile.id)) throw new Error(`Duplicate capability profile id: ${profile.id}`);
-  seen.add(profile.id);
   if (!VALID_KINDS.has(profile.kind)) throw new Error(`Profile "${profile.id}" has invalid kind "${profile.kind}"`);
   validateProfileCapabilities(profile);
   if (profile.kind === "docker-server" && !profile.healthCheck?.path) {
@@ -53,6 +51,7 @@ function validateCapabilityProfile(profile, seen) {
   if (profile.kind === "static-cdn" && (!Array.isArray(profile.artifacts) || profile.artifacts.length === 0)) {
     throw new Error(`Static CDN profile "${profile.id}" must declare artifacts`);
   }
+  return profile.id;
 }
 
 export function loadCapabilityMatrixSpec(specPath = DEFAULT_SPEC_PATH) {
@@ -62,7 +61,11 @@ export function loadCapabilityMatrixSpec(specPath = DEFAULT_SPEC_PATH) {
     throw new Error("Capability matrix spec must contain a non-empty profiles array");
   }
   const seen = new Set();
-  for (const profile of raw.profiles) validateCapabilityProfile(profile, seen);
+  for (const profile of raw.profiles) {
+    const id = validateCapabilityProfile(profile);
+    if (seen.has(id)) throw new Error(`Duplicate capability profile id: ${id}`);
+    seen.add(id);
+  }
   for (const required of REQUIRED_PROFILE_IDS) {
     if (!seen.has(required)) throw new Error(`Capability matrix spec missing required profile "${required}"`);
   }
