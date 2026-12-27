@@ -6,6 +6,7 @@ import {
   setVerificationState,
   wireProvenancePopover,
 } from "../maui-roads-network/dom.js";
+import { syncServerLinks as syncProtocolLinks } from "../maui-zoning-explorer/ui.js";
 import { DOORS, SERVER } from "./config.js";
 
 export {
@@ -29,18 +30,7 @@ export interface CappedDataNoteOptions extends DataNoteOptions {
 }
 
 export function syncServerLinks(): void {
-  const host = new URL(SERVER).host;
-  const serverLink = document.querySelector<HTMLAnchorElement>("[data-server-link]");
-  if (serverLink) {
-    serverLink.href = SERVER;
-    serverLink.textContent = host;
-  }
-  for (const door of DOORS) {
-    const link = document.querySelector<HTMLAnchorElement>(`[data-door-link="${door.id}"]`);
-    if (link) link.href = door.inspectUrl;
-  }
-  const errorLink = document.querySelector<HTMLAnchorElement>("[data-error-link]");
-  if (errorLink) errorLink.href = DOORS[0].inspectUrl;
+  syncProtocolLinks(SERVER, DOORS);
 }
 
 function wireHudCollapseToggle(): void {
