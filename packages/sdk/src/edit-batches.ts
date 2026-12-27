@@ -30,7 +30,7 @@ function applyUpdates({ adds = [], updates = [] }: FeatureEdits, createOf: FindC
     const create = creates[index];
     creates[index] = {
       ...create,
-      geometry: geometry ?? create.geometry,
+      geometry: geometry !== undefined ? geometry : create.geometry,
       properties: { ...create.properties, ...properties },
     };
   }
