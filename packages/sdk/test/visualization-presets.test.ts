@@ -3,14 +3,13 @@ import type { MountedMap, VisualizationPreset } from "@honua/sdk";
 import type { Feature, Point } from "geojson";
 import { describe, expect, it, vi } from "vitest";
 import { fitPresetToRows, resolveFeatureFillColor } from "../src/cartography/color.js";
+import { buildVisualizationPreset, isVisualizationPreset } from "../src/style-presets.js";
 import {
   DEFAULT_NULL_COLOR,
   DEFAULT_OTHER_COLOR,
   HONUA_PALETTES,
-  buildVisualizationPreset,
   classifyBreaks,
   computeAreaScaledRadius,
-  isVisualizationPreset,
   resolveBasemapStyle,
   resolveMutedBasemapPalette,
   resolvePalette,
