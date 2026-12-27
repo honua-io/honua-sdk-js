@@ -95,6 +95,26 @@ function buildLineColorExpression(categories: Readonly<Record<string, string>>, 
   return expr;
 }
 
+function upsertRoadsSource(ml: MapLibreOverlayApi, fc: FeatureCollection): void {
+  const existing = ml.getSource?.(ROADS_SOURCE_ID);
+  if (existing?.setData) existing.setData(fc);
+  else ml.addSource?.(ROADS_SOURCE_ID, { type: "geojson", data: fc });
+}
+
+function upsertLineLayer(ml: MapLibreOverlayApi, id: string, color: unknown, width: readonly unknown[]): void {
+  if (!ml.getLayer?.(id)) {
+    ml.addLayer?.({
+      id,
+      type: "line",
+      source: ROADS_SOURCE_ID,
+      layout: { "line-cap": "round", "line-join": "round" },
+      paint: { "line-color": color, "line-width": width },
+    });
+    return;
+  }
+  ml.setPaintProperty?.(id, "line-color", color);
+}
+
 function syncRoadsOverlay(
   mapEl: HonuaMapElement | null,
   demo: DemoSpec,
@@ -103,47 +123,19 @@ function syncRoadsOverlay(
   const ml = mapEl?.map as MapLibreOverlayApi | null;
   if (!ml?.getSource || !ml.addSource || !ml.addLayer) return;
 
-  const isLines = demo.renderKind === "lines";
-  const fc: FeatureCollection = { type: "FeatureCollection", features: isLines ? [...features] : [] };
-  const existing = ml.getSource(ROADS_SOURCE_ID);
-  if (existing?.setData) existing.setData(fc);
-  else ml.addSource(ROADS_SOURCE_ID, { type: "geojson", data: fc });
+  const fc: FeatureCollection = {
+    type: "FeatureCollection",
+    features: demo.renderKind === "lines" ? [...features] : [],
+  };
+  upsertRoadsSource(ml, fc);
 
   const casingColor = state.theme === "dark" ? "rgba(8, 12, 18, 0.78)" : "rgba(255, 255, 255, 0.78)";
   const lineExpr = buildLineColorExpression(
     colorsFor(demo, state.theme),
     state.theme === "dark" ? "#94a3b8" : "#64748b",
   );
-
-  if (!ml.getLayer?.(ROADS_CASING_ID)) {
-    ml.addLayer({
-      id: ROADS_CASING_ID,
-      type: "line",
-      source: ROADS_SOURCE_ID,
-      layout: { "line-cap": "round", "line-join": "round" },
-      paint: {
-        "line-color": casingColor,
-        "line-width": ["interpolate", ["linear"], ["zoom"], 10, 2.8, 13, 4.8, 15, 6.8],
-      },
-    });
-  } else {
-    ml.setPaintProperty?.(ROADS_CASING_ID, "line-color", casingColor);
-  }
-
-  if (!ml.getLayer?.(ROADS_LINE_ID)) {
-    ml.addLayer({
-      id: ROADS_LINE_ID,
-      type: "line",
-      source: ROADS_SOURCE_ID,
-      layout: { "line-cap": "round", "line-join": "round" },
-      paint: {
-        "line-color": lineExpr,
-        "line-width": ["interpolate", ["linear"], ["zoom"], 10, 1.5, 13, 2.8, 15, 4.4],
-      },
-    });
-  } else {
-    ml.setPaintProperty?.(ROADS_LINE_ID, "line-color", lineExpr);
-  }
+  upsertLineLayer(ml, ROADS_CASING_ID, casingColor, ["interpolate", ["linear"], ["zoom"], 10, 2.8, 13, 4.8, 15, 6.8]);
+  upsertLineLayer(ml, ROADS_LINE_ID, lineExpr, ["interpolate", ["linear"], ["zoom"], 10, 1.5, 13, 2.8, 15, 4.4]);
 }
 
 function applyMapCamera(exploration: HonuaExplorationElement, demo: DemoSpec): void {
@@ -256,20 +248,27 @@ function wireProvenancePopover(): void {
   const closeBtn = document.querySelector<HTMLButtonElement>("[data-provenance-close]");
   if (!trigger || !popover) return;
 
-  const setOpen = (open: boolean) => {
-    popover.hidden = !open;
-    trigger.setAttribute("aria-expanded", String(open));
+  const openPopover = () => {
+    popover.hidden = false;
+    trigger.setAttribute("aria-expanded", "true");
   };
-  trigger.addEventListener("click", () => setOpen(popover.hidden));
-  closeBtn?.addEventListener("click", () => setOpen(false));
+  const closePopover = () => {
+    popover.hidden = true;
+    trigger.setAttribute("aria-expanded", "false");
+  };
+  trigger.addEventListener("click", () => {
+    if (popover.hidden) openPopover();
+    else closePopover();
+  });
+  closeBtn?.addEventListener("click", closePopover);
   document.addEventListener("click", (ev) => {
     if (popover.hidden) return;
     const target = ev.target as Node | null;
-    if (target && !popover.contains(target) && !trigger.contains(target)) setOpen(false);
+    if (target && !popover.contains(target) && !trigger.contains(target)) closePopover();
   });
   document.addEventListener("keydown", (ev) => {
     if (ev.key === "Escape" && !popover.hidden) {
-      setOpen(false);
+      closePopover();
       trigger.focus();
     }
   });
@@ -308,10 +307,10 @@ function wireNavigation(hosts: StageHosts): void {
 
 function syncServerHostLink(): void {
   const host = new URL(SERVER).host;
-  document.querySelectorAll<HTMLAnchorElement>("[data-server-link]").forEach((link) => {
+  for (const link of document.querySelectorAll<HTMLAnchorElement>("[data-server-link]")) {
     link.href = SERVER;
     link.textContent = host;
-  });
+  }
 }
 
 function boot(): void {
