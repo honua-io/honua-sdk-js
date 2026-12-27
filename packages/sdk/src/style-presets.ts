@@ -167,6 +167,22 @@ function buildDefaultVectorLayers(sourceId: string): readonly Record<string, unk
   ];
 }
 
+function resolveProportionalColor(
+  preset: Extract<VisualizationPreset, { kind: "proportional-symbol" }>,
+  clampedNorm: unknown[],
+  validCond: unknown,
+): unknown[] {
+  let activeColor: unknown = preset.color ?? "#0072b2";
+  if (preset.palette) {
+    const pal = resolvePalette(preset.palette, "blues");
+    activeColor =
+      pal.length === 1
+        ? pal[0]
+        : ["interpolate", ["linear"], clampedNorm, ...pal.flatMap((c, i) => [i / (pal.length - 1), c])];
+  }
+  return ["case", validCond, activeColor, preset.nullColor ?? DEFAULT_NULL_COLOR];
+}
+
 function buildProportionalLayers(
   sourceId: string,
   preset: Extract<VisualizationPreset, { kind: "proportional-symbol" }>,
@@ -179,15 +195,7 @@ function buildProportionalLayers(
   const { valueExpr, validCond } = buildValueExpression(preset.field, preset.normalizeBy);
   const clampedNorm: unknown[] = ["/", ["max", 0, ["min", span, ["-", ["coalesce", valueExpr, minVal], minVal]]], span];
   const sqrtR: unknown[] = ["sqrt", ["+", minArea, ["*", clampedNorm, maxRadius * maxRadius - minArea]]];
-  let activeColor: unknown = preset.color ?? "#0072b2";
-  if (preset.palette) {
-    const pal = resolvePalette(preset.palette, "blues");
-    activeColor =
-      pal.length === 1
-        ? pal[0]
-        : ["interpolate", ["linear"], clampedNorm, ...pal.flatMap((c, i) => [i / (pal.length - 1), c])];
-  }
-  const colorExpr: unknown[] = ["case", validCond, activeColor, preset.nullColor ?? DEFAULT_NULL_COLOR];
+  const colorExpr = resolveProportionalColor(preset, clampedNorm, validCond);
   return [
     makeLayer(
       { sourceId, suffix: "prop-fill", type: "fill", filter: POLYGON_FILTER },

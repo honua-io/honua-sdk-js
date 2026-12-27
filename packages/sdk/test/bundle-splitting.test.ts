@@ -53,24 +53,62 @@ function collectInitialInputs(
   return initialInputs;
 }
 
-describe("@honua/sdk bundle splitting and tree-shaking", () => {
+async function buildNarrowCartography(symbol: string, sourcefile: string): Promise<string> {
+  const out = await build({
+    bundle: true,
+    minify: true,
+    format: "esm",
+    platform: "browser",
+    write: false,
+    stdin: {
+      contents: `import { ${symbol} } from "./packages/sdk/src/cartography/index.ts";\nconsole.log(${symbol}("blues"));`,
+      resolveDir: ROOT,
+      sourcefile,
+    },
+  });
+  return out.outputFiles[0].text;
+}
+
+const ZONE_RING: Feature<Polygon> = {
+  type: "Feature",
+  id: "harbor",
+  geometry: {
+    type: "Polygon",
+    coordinates: [
+      [
+        [0, 0],
+        [10, 0],
+        [10, 10],
+        [0, 10],
+        [0, 0],
+      ],
+    ],
+  },
+  properties: {},
+};
+
+async function buildRootInitialInputs(): Promise<Set<string>> {
+  const entryAbs = resolve(ROOT, "packages/sdk/src/index.ts");
+  const entryRel = relative(ROOT, entryAbs).replaceAll("\\", "/");
+  const result = await build({
+    bundle: true,
+    minify: true,
+    splitting: true,
+    format: "esm",
+    platform: "browser",
+    absWorkingDir: ROOT,
+    outdir: ".bundle-split-test",
+    metafile: true,
+    write: false,
+    external: RUNTIME_PEERS,
+    entryPoints: [entryAbs],
+  });
+  return collectInitialInputs(result.metafile.outputs, entryRel);
+}
+
+describe("@honua/sdk bundle splitting", () => {
   it("keeps async-only SDK helpers out of @honua/sdk root initial chunks", async () => {
-    const entryAbs = resolve(ROOT, "packages/sdk/src/index.ts");
-    const entryRel = relative(ROOT, entryAbs).replaceAll("\\", "/");
-    const result = await build({
-      bundle: true,
-      minify: true,
-      splitting: true,
-      format: "esm",
-      platform: "browser",
-      absWorkingDir: ROOT,
-      outdir: ".bundle-split-test",
-      metafile: true,
-      write: false,
-      external: RUNTIME_PEERS,
-      entryPoints: [entryAbs],
-    });
-    const initialInputs = collectInitialInputs(result.metafile.outputs, entryRel);
+    const initialInputs = await buildRootInitialInputs();
     const asyncOnlyModules = [
       "packages/sdk/src/server-description.ts",
       "packages/sdk/src/protocols-result.ts",
@@ -87,23 +125,9 @@ describe("@honua/sdk bundle splitting and tree-shaking", () => {
   });
 
   it("tree-shakes basemap and preset builders out of narrow cartography imports", async () => {
-    const paletteBuild = await build({
-      bundle: true,
-      minify: true,
-      format: "esm",
-      platform: "browser",
-      write: false,
-      stdin: {
-        contents: `import { resolvePalette } from "./packages/sdk/src/cartography/index.ts";
-console.log(resolvePalette("blues"));`,
-        resolveDir: ROOT,
-        sourcefile: "palette-only.ts",
-      },
-    });
-    const paletteCode = paletteBuild.outputFiles[0].text;
+    const paletteCode = await buildNarrowCartography("resolvePalette", "palette-only.ts");
     expect(paletteCode).not.toContain("honua-paper");
     expect(paletteCode).not.toContain("fill-extrusion-height");
-
     const skyBuild = await build({
       bundle: true,
       minify: true,
@@ -111,18 +135,18 @@ console.log(resolvePalette("blues"));`,
       platform: "browser",
       write: false,
       stdin: {
-        contents: `import { buildSkySpec } from "./packages/sdk/src/cartography/index.ts";
-console.log(buildSkySpec("dark"));`,
+        contents: `import { buildSkySpec } from "./packages/sdk/src/cartography/index.ts";\nconsole.log(buildSkySpec("dark"));`,
         resolveDir: ROOT,
         sourcefile: "sky-only.ts",
       },
     });
-    const skyCode = skyBuild.outputFiles[0].text;
-    expect(skyCode).toContain("sky-color");
-    expect(skyCode).not.toContain("okabe-ito");
+    expect(skyBuild.outputFiles[0].text).toContain("sky-color");
+    expect(skyBuild.outputFiles[0].text).not.toContain("okabe-ito");
   });
+});
 
-  it("executes lazy-loaded memory query, count, extent, edit ID resolution, and dynamic geofences", async () => {
+describe("@honua/sdk lazy-loaded memory helpers", () => {
+  it("executes count, extent, and edit ID resolution", async () => {
     const honua = createHonua();
     const parcels = await honua.open<{ OBJECTID: number; zone: string }>({
       id: "parcels",
@@ -142,25 +166,11 @@ console.log(buildSkySpec("dark"));`,
     });
     expect(editResult.committed).toBe(true);
     expect((await parcels.query()).features[0].properties.zone).toBe("Res");
+  });
 
-    const zoneFeature: Feature<Polygon> = {
-      type: "Feature",
-      id: "harbor",
-      geometry: {
-        type: "Polygon",
-        coordinates: [
-          [
-            [0, 0],
-            [10, 0],
-            [10, 10],
-            [0, 10],
-            [0, 0],
-          ],
-        ],
-      },
-      properties: {},
-    };
-    const zones = await honua.open({ id: "zones", features: [zoneFeature] });
+  it("executes dynamic geofences", async () => {
+    const honua = createHonua();
+    const zones = await honua.open({ id: "zones", features: [ZONE_RING] });
     const fleet = await honua.open({ id: "fleet", features: [] });
     const stream = fleet.stream();
     const events: string[] = [];

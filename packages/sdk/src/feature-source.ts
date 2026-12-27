@@ -352,6 +352,33 @@ function remoteInspector(source: InspectedSource): HonuaSource<any>["inspect"] {
   return async (options) => (await load())(options);
 }
 
+function remoteApplyEdits(
+  id: string,
+  base: string,
+  ctx: ReturnType<typeof remoteContext>,
+  deps: Pick<Parameters<typeof import("./protocols-edits.js").postEdits>[2], "options" | "transport" | "query">,
+): HonuaSource<any>["applyEdits"] {
+  return async (input, editOpts = {}) => {
+    ctx.capabilities.requireEdits(input);
+    const field = await ctx.readIdField(input, editOpts.signal);
+    const edits =
+      ctx.isGs && input.updates?.length ? (await import("./edit-ids.js")).resolveUpdateIds(input, field) : input;
+    const { postEdits } = await import("./protocols-edits.js");
+    return postEdits(edits, editOpts, {
+      id,
+      protocol: ctx.protocol,
+      base,
+      field,
+      options: deps.options,
+      transport: deps.transport,
+      wfsTypeName: ctx.wfsTypeName,
+      describe: ctx.describe,
+      readObjectIdField: ctx.readObjectIdField,
+      query: deps.query,
+    });
+  };
+}
+
 export function createRemoteFeatureSource<P extends Props = Props>(
   url: string,
   transport: HttpTransport,
@@ -371,25 +398,7 @@ export function createRemoteFeatureSource<P extends Props = Props>(
       requireCap("stream", ctx);
       return createLayerStream<P>({ id, url: base, headers: options.headers }, transport, streamOpts);
     },
-    async applyEdits(input, editOpts = {}) {
-      ctx.capabilities.requireEdits(input);
-      const field = await ctx.readIdField(input, editOpts.signal);
-      const edits =
-        ctx.isGs && input.updates?.length ? (await import("./edit-ids.js")).resolveUpdateIds(input, field) : input;
-      const { postEdits } = await import("./protocols-edits.js");
-      return postEdits(edits, editOpts, {
-        id,
-        protocol,
-        base,
-        field,
-        options,
-        transport,
-        wfsTypeName: ctx.wfsTypeName,
-        describe: ctx.describe,
-        readObjectIdField: ctx.readObjectIdField,
-        query: reads.query,
-      });
-    },
+    applyEdits: remoteApplyEdits(id, base, ctx, { options, transport, query: reads.query }),
   };
   return withSourceAccess(source, { transport, headers: options.headers, readIdField: ctx.readIdField });
 }

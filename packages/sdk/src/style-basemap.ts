@@ -30,56 +30,56 @@ function buildSatelliteBasemapStyle(): Record<string, unknown> {
   };
 }
 
+function paperLayer(
+  meta: readonly [id: string, type: string, sl: string],
+  paint: Record<string, unknown>,
+  extra?: Record<string, unknown>,
+): Record<string, unknown> {
+  return { id: `paper-${meta[0]}`, type: meta[1], source: "openmaptiles", "source-layer": meta[2], ...extra, paint };
+}
+
+function buildPaperBasemapLayers(): readonly Record<string, unknown>[] {
+  return [
+    { id: "paper-bg", type: "background", paint: { "background-color": "#f3efe6" } },
+    paperLayer(["park", "fill", "park"], { "fill-color": "#eae4d6", "fill-opacity": 0.6 }),
+    paperLayer(["water", "fill", "water"], { "fill-color": "#dde4e7" }),
+    paperLayer(["waterway", "line", "waterway"], { "line-color": "#cfd8dc", "line-width": 0.8 }),
+    paperLayer(
+      ["roads-minor", "line", "transportation"],
+      { "line-color": "#ded8ca", "line-width": ["interpolate", ["linear"], ["zoom"], 10, 0.4, 15, 1.2] },
+      { filter: ["!in", "class", "motorway", "trunk", "primary", "rail"] },
+    ),
+    paperLayer(
+      ["roads-major", "line", "transportation"],
+      { "line-color": "#cfc7b6", "line-width": ["interpolate", ["linear"], ["zoom"], 5, 0.5, 12, 1.4, 16, 2.4] },
+      { filter: ["in", "class", "motorway", "trunk", "primary"] },
+    ),
+    paperLayer(
+      ["boundary", "line", "boundary"],
+      { "line-color": "#bfb6a4", "line-width": 0.9, "line-dasharray": [3, 2] },
+      { filter: ["in", "admin_level", 2, 4] },
+    ),
+    paperLayer(
+      ["place-labels", "symbol", "place"],
+      { "text-color": "#2b261f", "text-halo-color": "#f3efe6", "text-halo-width": 1.4 },
+      {
+        layout: {
+          "text-field": ["coalesce", ["get", "name:en"], ["get", "name"]],
+          "text-font": ["Noto Sans Regular"],
+          "text-size": ["interpolate", ["linear"], ["zoom"], 4, 10, 12, 13],
+        },
+      },
+    ),
+  ];
+}
+
 function buildPaperBasemapStyle(): Record<string, unknown> {
-  const L = (
-    meta: readonly [id: string, type: string, sl: string],
-    paint: Record<string, unknown>,
-    extra?: Record<string, unknown>,
-  ) => ({
-    id: `paper-${meta[0]}`,
-    type: meta[1],
-    source: "openmaptiles",
-    "source-layer": meta[2],
-    ...extra,
-    paint,
-  });
   return {
     version: 8,
     name: "honua-paper",
     glyphs: GLYPHS,
     sources: { openmaptiles: { type: "vector", url: `${OFM}planet` } },
-    layers: [
-      { id: "paper-bg", type: "background", paint: { "background-color": "#f3efe6" } },
-      L(["park", "fill", "park"], { "fill-color": "#eae4d6", "fill-opacity": 0.6 }),
-      L(["water", "fill", "water"], { "fill-color": "#dde4e7" }),
-      L(["waterway", "line", "waterway"], { "line-color": "#cfd8dc", "line-width": 0.8 }),
-      L(
-        ["roads-minor", "line", "transportation"],
-        { "line-color": "#ded8ca", "line-width": ["interpolate", ["linear"], ["zoom"], 10, 0.4, 15, 1.2] },
-        { filter: ["!in", "class", "motorway", "trunk", "primary", "rail"] },
-      ),
-      L(
-        ["roads-major", "line", "transportation"],
-        { "line-color": "#cfc7b6", "line-width": ["interpolate", ["linear"], ["zoom"], 5, 0.5, 12, 1.4, 16, 2.4] },
-        { filter: ["in", "class", "motorway", "trunk", "primary"] },
-      ),
-      L(
-        ["boundary", "line", "boundary"],
-        { "line-color": "#bfb6a4", "line-width": 0.9, "line-dasharray": [3, 2] },
-        { filter: ["in", "admin_level", 2, 4] },
-      ),
-      L(
-        ["place-labels", "symbol", "place"],
-        { "text-color": "#2b261f", "text-halo-color": "#f3efe6", "text-halo-width": 1.4 },
-        {
-          layout: {
-            "text-field": ["coalesce", ["get", "name:en"], ["get", "name"]],
-            "text-font": ["Noto Sans Regular"],
-            "text-size": ["interpolate", ["linear"], ["zoom"], 4, 10, 12, 13],
-          },
-        },
-      ),
-    ],
+    layers: buildPaperBasemapLayers(),
   };
 }
 

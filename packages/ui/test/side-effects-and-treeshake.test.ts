@@ -36,7 +36,9 @@ registerHonuaSource("parcels", { id: "parcels", features: [] });`,
     expect(code).toContain("feature-table");
     expect(code).toContain("exploration");
   });
+});
 
+describe("layer-list compatibility checkboxes", () => {
   it("gives hidden layer-list compatibility checkboxes an explicit aria-label", () => {
     const html = renderTocBodyHtml(
       [
