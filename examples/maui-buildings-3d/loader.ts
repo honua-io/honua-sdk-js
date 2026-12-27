@@ -139,22 +139,33 @@ function unwrapDoor(id: "ogc" | "geoservices", result: PromiseSettledResult<Door
   return null;
 }
 
-function describeSkylineVerification(
-  ogc: DoorLoadResult | null,
-  geo: DoorLoadResult | null,
-): {
+interface SkylineVerdict {
   readonly mode: "ready" | "fallback";
   readonly tone: "ok" | "warn";
   readonly pillLabel: string;
   readonly text: string;
-} {
+}
+
+function compareDualSkyline(primary: DoorLoadResult, geo: DoorLoadResult): SkylineVerdict {
+  if (primary.capped) {
+    const total = (primary.totalCount ?? primary.features.length).toLocaleString();
+    const text = `Showing first ${primary.features.length.toLocaleString()} of ${total} footprints.`;
+    return { mode: "ready", tone: "warn", pillLabel: "Check", text };
+  }
+  const countsMatch = primary.features.length === geo.features.length;
+  const totalsMatch = primary.totalCount === null || geo.totalCount === null || primary.totalCount === geo.totalCount;
+  if (countsMatch && totalsMatch) {
+    const text = `Verified match: ${primary.features.length.toLocaleString()} footprints on both protocols.`;
+    return { mode: "ready", tone: "ok", pillLabel: "Verified", text };
+  }
+  const text = `Count mismatch: OGC ${primary.features.length.toLocaleString()} vs GeoServices ${geo.features.length.toLocaleString()}.`;
+  return { mode: "ready", tone: "warn", pillLabel: "Check", text };
+}
+
+function describeSkylineVerification(ogc: DoorLoadResult | null, geo: DoorLoadResult | null): SkylineVerdict {
   if (!ogc && geo) {
-    return {
-      mode: "fallback",
-      tone: "warn",
-      pillLabel: "Fallback",
-      text: `OGC unreachable — showing GeoServices REST (${geo.features.length.toLocaleString()} footprints).`,
-    };
+    const text = `OGC unreachable — showing GeoServices REST (${geo.features.length.toLocaleString()} footprints).`;
+    return { mode: "fallback", tone: "warn", pillLabel: "Fallback", text };
   }
   if (!geo) {
     const count = (ogc as DoorLoadResult).features.length.toLocaleString();
@@ -165,31 +176,7 @@ function describeSkylineVerification(
       text: `OGC live (${count} footprints). GeoServices REST unreachable.`,
     };
   }
-  const primary = ogc as DoorLoadResult;
-  if (primary.capped) {
-    const total = (primary.totalCount ?? primary.features.length).toLocaleString();
-    return {
-      mode: "ready",
-      tone: "warn",
-      pillLabel: "Check",
-      text: `Showing first ${primary.features.length.toLocaleString()} of ${total} footprints.`,
-    };
-  }
-  const countsMatch = primary.features.length === geo.features.length;
-  const totalsMatch = primary.totalCount === null || geo.totalCount === null || primary.totalCount === geo.totalCount;
-  return countsMatch && totalsMatch
-    ? {
-        mode: "ready",
-        tone: "ok",
-        pillLabel: "Verified",
-        text: `Verified match: ${primary.features.length.toLocaleString()} footprints on both protocols.`,
-      }
-    : {
-        mode: "ready",
-        tone: "warn",
-        pillLabel: "Check",
-        text: `Count mismatch: OGC ${primary.features.length.toLocaleString()} vs GeoServices ${geo.features.length.toLocaleString()}.`,
-      };
+  return compareDualSkyline(ogc as DoorLoadResult, geo);
 }
 
 function applySkylineOutcome(
