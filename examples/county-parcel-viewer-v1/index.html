@@ -1,0 +1,385 @@
+<!doctype html>
+<html lang="en" data-honua-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Maui County Parcel Viewer · Honua SDK v1</title>
+    <meta
+      name="description"
+      content="County-scale Maui TMK parcel explorer reading live bounding-box pages over OGC API Features and GeoServices REST from Honua."
+    />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230b6e8c' stroke-width='2'><rect width='24' height='24' rx='5' fill='%230b6e8c' stroke='none'/><path d='M5 6h7v6H5zM12 6h7v12h-7zM5 12h7v6H5z' stroke='white' stroke-linejoin='round'/></svg>"
+    />
+    <link rel="stylesheet" href="./styles.css" />
+    <script type="module" src="./main.ts"></script>
+  </head>
+  <body data-state="loading">
+    <honua-exploration
+      source="maui-parcels"
+      layout="canvas"
+      surface="glass"
+      theme="light"
+      color-field="size_tier"
+      sync-url
+    >
+      <honua-map
+        center="-156.472,20.8845"
+        zoom="14.2"
+        basemap="paper"
+        scale-unit="imperial"
+        popup-title="TMK {tmk_label}"
+        popup-fields="size_tier,gisacres_label,taxacres_label,geodesic_label,acre_diff_label,zone_label"
+        tooltip="TMK {tmk_label} · {gisacres_label}"
+      >
+        <honua-basemap-switcher
+          position="bottom-left"
+          compact
+          presets="paper,daylight,dark,satellite"
+        ></honua-basemap-switcher>
+        <honua-scale-bar unit="imperial"></honua-scale-bar>
+      </honua-map>
+
+      <header slot="top" class="honua-panel topbar">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <rect x="3" y="4" width="9" height="8" rx="1" />
+              <rect x="12" y="4" width="9" height="16" rx="1" />
+              <rect x="3" y="12" width="9" height="8" rx="1" />
+            </svg>
+          </span>
+          <h1 class="brand-title">Maui Parcel Viewer</h1>
+        </div>
+
+        <honua-search
+          class="topbar-search"
+          fields="tmk_txt,tmk_label,size_tier,zone_label"
+          placeholder="Search TMK (e.g. 237001022)…"
+        ></honua-search>
+
+        <div class="topbar-actions">
+          <honua-export
+            formats="csv,geojson,png"
+            fields="id,tmk_txt,tmk_label,zone,size_tier,gisacres,taxacres,geodesic_acres,acre_diff_label"
+            follow-extent
+            title="Maui County parcels"
+            filename="maui-parcels"
+          ></honua-export>
+          <button
+            type="button"
+            class="honua-btn topbar-toggle"
+            data-honua-toggle="left"
+            data-panel-btn="left"
+            aria-expanded="true"
+            title="Toggle sources and area panel"
+          >
+            <span class="status-dot" data-overall-dot aria-hidden="true"></span>
+            <span>Sources</span>
+          </button>
+          <button
+            type="button"
+            class="honua-btn topbar-toggle"
+            data-honua-toggle="right"
+            data-panel-btn="right"
+            aria-expanded="true"
+            title="Toggle parcel analytics panel"
+          >
+            <span>Parcels</span>
+          </button>
+          <button
+            type="button"
+            class="honua-btn icon-btn"
+            data-theme-toggle
+            aria-label="Switch to dark theme"
+            aria-pressed="false"
+            title="Switch theme"
+          >
+            <svg
+              data-theme-icon="moon"
+              width="15"
+              height="15"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+            </svg>
+            <svg
+              data-theme-icon="sun"
+              width="15"
+              height="15"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+              hidden
+            >
+              <circle cx="12" cy="12" r="5" />
+              <path
+                d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"
+              />
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <aside slot="left" class="honua-panel sources-panel" aria-label="Area selector and live sources">
+        <div class="honua-panel-header">
+          <h2 class="honua-panel-title">Area &amp; Live Sources</h2>
+          <button
+            type="button"
+            class="honua-btn honua-btn-sm honua-btn-ghost"
+            data-refresh-btn
+            title="Re-read active area from both endpoints"
+          >
+            Refresh
+          </button>
+        </div>
+
+        <div class="sources-body">
+          <section class="area-section" aria-label="Study area presets">
+            <div class="section-head">
+              <h3>Study area</h3>
+              <span class="area-active-label" data-area-label>Kahului Core</span>
+            </div>
+            <div class="area-pills" role="group" aria-label="Choose Maui town">
+              <button type="button" class="area-pill" data-area-btn="kahului" aria-pressed="true">Kahului</button>
+              <button type="button" class="area-pill" data-area-btn="wailuku" aria-pressed="false">Wailuku</button>
+              <button type="button" class="area-pill" data-area-btn="lahaina" aria-pressed="false">Lahaina</button>
+              <button type="button" class="area-pill" data-area-btn="paia" aria-pressed="false">Paia</button>
+              <button type="button" class="area-pill" data-area-btn="kihei" aria-pressed="false">Kihei</button>
+              <button type="button" class="area-pill" data-area-btn="hana" aria-pressed="false">Hana</button>
+            </div>
+            <button type="button" class="honua-btn honua-btn-sm query-area-btn" data-query-extent-btn>
+              Query visible map area
+            </button>
+          </section>
+
+          <p class="sources-intro">
+            Reads <code>maui-parcels</code> by bbox from
+            <a class="inline-link" data-server-link href="https://demo.honua.io" target="_blank" rel="noreferrer"
+              >demo.honua.io</a
+            >
+            over both protocols, capped at 3,000 parcels per read.
+          </p>
+
+          <div class="verify-banner" data-verify-banner data-tone="pending" role="status" aria-live="polite">
+            <span class="status-dot" data-verify-dot aria-hidden="true"></span>
+            <span data-verify-text>Checking OGC API Features and GeoServices REST…</span>
+          </div>
+
+          <section class="door-list" aria-label="Protocol read status">
+            <div class="door-row" data-door-row="ogc">
+              <div class="door-head">
+                <a
+                  class="door-name"
+                  data-door-link="ogc"
+                  href="https://demo.honua.io/ogc/features/collections/maui-parcels/items?limit=10"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  OGC API Features
+                  <svg
+                    width="11"
+                    height="11"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M7 17L17 7M7 7h10v10" />
+                  </svg>
+                </a>
+                <span class="door-badge" data-door-badge="ogc" data-tone="pending">Reading</span>
+              </div>
+              <div class="door-metrics" data-door="ogc">Waiting for response…</div>
+            </div>
+
+            <div class="door-row" data-door-row="geoservices">
+              <div class="door-head">
+                <a
+                  class="door-name"
+                  data-door-link="geoservices"
+                  href="https://demo.honua.io/rest/services/maui-parcels/FeatureServer/1?f=json"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  GeoServices REST
+                  <svg
+                    width="11"
+                    height="11"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M7 17L17 7M7 7h10v10" />
+                  </svg>
+                </a>
+                <span class="door-badge" data-door-badge="geoservices" data-tone="pending">Reading</span>
+              </div>
+              <div class="door-metrics" data-door="geoservices">Waiting for response…</div>
+            </div>
+          </section>
+
+          <p class="data-note" data-data-note hidden></p>
+
+          <section class="county-summary" aria-label="County-wide TMK zone totals">
+            <div class="section-head">
+              <h3>County-wide zones</h3>
+              <span class="county-total" data-county-total>—</span>
+            </div>
+            <ul class="zone-bars" data-zone-bars>
+              <li class="zone-empty">Querying server statistics…</li>
+            </ul>
+          </section>
+
+          <p class="server-hint">Override host: <code class="nowrap">?server=https://…</code></p>
+        </div>
+      </aside>
+
+      <aside slot="right" class="parcel-rail" aria-label="Parcel analytics">
+        <div class="kpi-pair">
+          <honua-indicator stat="count" follow-extent label="Parcels in view"></honua-indicator>
+          <honua-indicator
+            stat="sum"
+            field="gisacres"
+            format="decimal"
+            decimals="1"
+            unit="ac"
+            follow-extent
+            label="GIS acres"
+          ></honua-indicator>
+        </div>
+
+        <honua-chart
+          group-by="size_tier"
+          stat="count"
+          format="number"
+          follow-extent
+          cross-filter="true"
+          label="Parcels by size"
+        ></honua-chart>
+
+        <honua-chart
+          group-by="size_tier"
+          stat="sum"
+          value-field="gisacres"
+          format="number"
+          follow-extent
+          cross-filter="true"
+          label="GIS acres by size"
+        ></honua-chart>
+
+        <honua-legend title="Parcel size (GIS acres)" interactive follow-extent></honua-legend>
+
+        <section class="honua-panel selected-card" data-selected-card hidden aria-label="Selected parcel record">
+          <div class="selected-meta">
+            <span class="selected-tmk" data-selected-tmk></span>
+            <span class="selected-detail" data-selected-detail></span>
+          </div>
+          <a
+            class="honua-btn honua-btn-sm honua-btn-primary"
+            data-selected-link
+            href="https://demo.honua.io"
+            target="_blank"
+            rel="noreferrer"
+            hidden
+          >
+            qPublic
+            <svg
+              width="11"
+              height="11"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M7 17L17 7M7 7h10v10" />
+            </svg>
+          </a>
+        </section>
+      </aside>
+
+      <honua-feature-inspection
+        title="TMK {tmk_label}"
+        fields="size_tier,gisacres_label,taxacres_label,geodesic_label,acre_diff_label,zone_label,tmk_txt,id"
+      ></honua-feature-inspection>
+    </honua-exploration>
+
+    <div class="status-overlay status-loading" data-loading-overlay role="status" aria-live="polite">
+      <div class="status-card">
+        <div class="loading-bar" aria-hidden="true"><span class="loading-bar-fill"></span></div>
+        <strong data-loading-title>Loading live parcels…</strong>
+        <p data-loading-detail>Querying OGC API Features and GeoServices REST on demo.honua.io</p>
+      </div>
+    </div>
+
+    <div class="status-overlay status-error" data-error-overlay role="alert" hidden>
+      <div class="status-card error-card">
+        <svg
+          class="error-icon"
+          width="22"
+          height="22"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <circle cx="12" cy="12" r="10" />
+          <path d="M12 8v4M12 16h.01" />
+        </svg>
+        <h2>Live parcel data could not be loaded</h2>
+        <p data-error-detail>Neither endpoint responded. Check your connection or CORS configuration and retry.</p>
+        <div class="error-actions">
+          <button type="button" class="honua-btn honua-btn-primary" data-retry-btn>Retry live read</button>
+          <a
+            class="honua-btn"
+            data-error-link
+            href="https://demo.honua.io/ogc/features/collections/maui-parcels/items?limit=10"
+            target="_blank"
+            rel="noreferrer"
+            >Open endpoint</a
+          >
+        </div>
+      </div>
+    </div>
+
+    <div class="fallback-toast" data-fallback-toast role="status" aria-live="polite" hidden>
+      <span data-fallback-text></span>
+      <button type="button" class="honua-btn honua-btn-sm" data-retry-btn>Retry</button>
+    </div>
+
+    <footer class="credit">Maui County Tax Map Key parcels · Served live by Honua</footer>
+  </body>
+</html>
