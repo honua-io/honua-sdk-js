@@ -4,7 +4,8 @@ import { parseGeoParquetMetadata } from "@honua/sdk/cloud-native";
 import { HonuaOfflineStorageError, createOfflineQueue } from "@honua/sdk/offline";
 import type { Feature, Point } from "geojson";
 import { describe, expect, it, vi } from "vitest";
-import { buildVisualizationPreset, classifyBreaks } from "../src/style.js";
+import { buildVisualizationPreset } from "../src/style-presets.js";
+import { classifyBreaks } from "../src/style.js";
 import { webStorage } from "./support/web-storage.js";
 
 describe("Round 6A SDK subpaths, STAC discovery & diverging breaks", () => {

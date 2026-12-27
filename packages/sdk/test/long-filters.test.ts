@@ -150,7 +150,7 @@ describe("an OData service", () => {
     await source.query({ bbox: [170, 0, -170, 5] });
     const filters = requests.map(({ url }) => new URL(url).searchParams.get("$filter"));
     expect(filters[0]).toBe(
-      "Kind eq 'road' and geo.intersects(Geometry,geography'SRID=4326;POLYGON((1 2,3 2,3 4,1 4,1 2))')",
+      "(Kind eq 'road') and geo.intersects(Geometry,geography'SRID=4326;POLYGON((1 2,3 2,3 4,1 4,1 2))')",
     );
     expect(filters[1]).toContain("MULTIPOLYGON(((170 0,180 0,180 5,170 5,170 0)),((-180 0,-170 0,");
   });

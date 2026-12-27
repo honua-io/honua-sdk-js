@@ -117,9 +117,9 @@ export function quadbinToBBox(cell: string | bigint): readonly [number, number, 
 function readDatumField(datum: unknown, field: string): unknown {
   if (!datum || typeof datum !== "object") return undefined;
   const rec = datum as Record<string, unknown>;
-  if (field in rec) return rec[field];
+  if (Object.hasOwn(rec, field)) return rec[field];
   const props = rec.properties;
-  if (props && typeof props === "object" && field in (props as Record<string, unknown>)) {
+  if (props && typeof props === "object" && Object.hasOwn(props, field)) {
     return (props as Record<string, unknown>)[field];
   }
   return undefined;
@@ -127,7 +127,8 @@ function readDatumField(datum: unknown, field: string): unknown {
 
 /** A number, or null for a missing one. */
 function readNumber(raw: unknown): number | null {
-  const isMissing = raw === null || raw === undefined || (typeof raw === "string" && !raw.trim());
+  const isMissing =
+    raw === null || raw === undefined || typeof raw === "boolean" || (typeof raw === "string" && !raw.trim());
   const number = isMissing ? Number.NaN : Number(raw);
   return Number.isFinite(number) ? number : null;
 }

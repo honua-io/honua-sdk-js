@@ -4,23 +4,26 @@
  */
 
 export {
+  DEFAULT_TERRAIN_DEM_URL,
+  buildSkySpec,
+  buildTerrainDemSource,
+  buildTerrainHillshadeLayer,
+  resolveBasemapStyle,
+} from "../style-basemap.js";
+export type { ResolveBasemapOptions } from "../style-basemap.js";
+export { buildVisualizationPreset } from "../style-presets.js";
+export {
   DEFAULT_CATEGORICAL_PALETTE,
   DEFAULT_CHOROPLETH_PALETTE,
   DEFAULT_HEATMAP_PALETTE,
   DEFAULT_NULL_COLOR,
   DEFAULT_NULL_COLOR_DARK,
   DEFAULT_OTHER_COLOR,
-  DEFAULT_TERRAIN_DEM_URL,
   HONUA_PALETTES,
   MAX_QUALITATIVE_CATEGORIES,
   MUTED_BASEMAP_PALETTES,
-  buildSkySpec,
-  buildTerrainDemSource,
-  buildTerrainHillshadeLayer,
-  buildVisualizationPreset,
   classifyBreaks,
   computeAreaScaledRadius,
-  resolveBasemapStyle,
   resolveMutedBasemapPalette,
   resolvePalette,
   resolveThreeStops,
@@ -28,7 +31,7 @@ export {
   clusterSourceOptions,
   unusedColors,
 } from "../style.js";
-export type { HonuaPaletteName, MutedBasemapPalette, ResolveBasemapOptions } from "../style.js";
+export type { HonuaPaletteName, MutedBasemapPalette } from "../style.js";
 export { DRAWN_ID, drawnIdOf } from "../drawn-feature.js";
 export { workerAddress } from "../map-worker.js";
 export {

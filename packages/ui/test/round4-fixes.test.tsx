@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { createHonua } from "@honua/sdk";
 import type { VisualizationPreset } from "@honua/sdk";
+import { buildVisualizationPreset } from "@honua/sdk/cartography";
 import {
   type HonuaExplorationElement,
   type HonuaMapElement,
@@ -14,7 +15,6 @@ import type { Feature, Polygon } from "geojson";
 import { act, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { buildVisualizationPreset } from "../../sdk/src/style.js";
 
 const POLY = (lng: number, lat: number, d = 0.01): Polygon => ({
   type: "Polygon",

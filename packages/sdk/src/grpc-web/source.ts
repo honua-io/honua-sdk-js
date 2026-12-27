@@ -1,4 +1,4 @@
-import { HonuaCapabilityNotSupportedError, HonuaValidationError } from "../errors.js";
+import { HonuaValidationError } from "../errors.js";
 import type { HttpTransport } from "../http.js";
 import { layerDescription } from "../layer-description.js";
 import { layerAddress } from "../layer.js";
@@ -61,13 +61,14 @@ export function createGrpcSource<P extends Record<string, unknown>>(
         url,
         crs: "OGC:CRS84",
         fields: [],
-        capabilities: { ...DEFAULT_CAPS, edit: false, stream },
+        capabilities: { ...DEFAULT_CAPS, edit: true, stream },
       };
     },
     ...grpcReads<P>(ctx),
     stream: (opts) => createLayerStream<P>({ id, url, headers: options.headers }, transport, opts),
-    async applyEdits() {
-      throw new HonuaCapabilityNotSupportedError("edit", protocol, id);
+    async applyEdits(edits, opts = {}) {
+      const { applyGrpcEdits } = await import("./query.js");
+      return applyGrpcEdits<P>(edits, opts, ctx);
     },
   };
 }

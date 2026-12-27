@@ -45,10 +45,13 @@ interface GroupStyle {
 /** Largest first, each with its share of the total. */
 export function describeGroups(groups: readonly GroupSummary[], style: GroupStyle): ChartGroupDatum[] {
   const sorted = [...groups].sort(largestFirst);
-  const total = sorted.reduce((sum, { value }) => sum + Math.max(0, value ?? 0), 0);
+  const total = sorted.reduce(
+    (sum, { value }) => sum + (typeof value === "number" && Number.isFinite(value) ? Math.max(0, value) : 0),
+    0,
+  );
   return sorted.map((group, index) => ({
     ...group,
-    share: total > 0 ? (group.value ?? 0) / total : 0,
+    share: total > 0 && typeof group.value === "number" && Number.isFinite(group.value) ? group.value / total : 0,
     color: isUnknownGroup(group) ? UNKNOWN_COLOR : style.colorOf(`${group.storedValues[0]}`, index),
     active: choosesStoredValues(style.activeFilter, style.field, group.storedValues),
   }));

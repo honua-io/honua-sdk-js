@@ -1,5 +1,6 @@
 import type { Feature, Geometry, MultiPolygon, Polygon, Position } from "geojson";
 import { segmentsIntersect } from "../filter.js";
+import { requireGeometryDepth } from "../geometry-depth.js";
 
 interface Segment {
   readonly index: number;
@@ -79,14 +80,18 @@ function partsOf(rings: Position[][], join: JoinPolygons): Geometry[] {
   ];
 }
 
-const isTangled = (geometry: Geometry): boolean => {
-  if (geometry.type === "GeometryCollection") return geometry.geometries.some(isTangled);
+const isTangled = (geometry: Geometry, depth = 1): boolean => {
+  requireGeometryDepth(depth);
+  if (geometry.type === "GeometryCollection") return geometry.geometries.some((child) => isTangled(child, depth + 1));
   if (geometry.type === "Polygon") return geometry.coordinates.some(meetsItself);
   return geometry.type === "MultiPolygon" && geometry.coordinates.some((rings) => rings.some(meetsItself));
 };
 
-function membersOf(geometry: Geometry, join: JoinPolygons): Geometry[] {
-  if (geometry.type === "GeometryCollection") return geometry.geometries.flatMap((member) => membersOf(member, join));
+function membersOf(geometry: Geometry, join: JoinPolygons, depth = 1): Geometry[] {
+  requireGeometryDepth(depth);
+  if (geometry.type === "GeometryCollection") {
+    return geometry.geometries.flatMap((member) => membersOf(member, join, depth + 1));
+  }
   if (geometry.type === "Polygon") return partsOf(geometry.coordinates, join);
   if (geometry.type === "MultiPolygon") return geometry.coordinates.flatMap((rings) => partsOf(rings, join));
   return [geometry];

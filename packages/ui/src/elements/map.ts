@@ -733,8 +733,9 @@ export class HonuaMapElement extends HonuaBaseElement {
       return;
     }
     const lbl = (id: string) => escapeHtml(snapshot.layers.find((l) => l.id === id)?.label ?? id);
+    const pos = Number.isFinite(sw.position) ? Math.max(0, Math.min(100, sw.position)) : 50;
     this.#swEl.hidden = false;
-    this.#swEl.innerHTML = `<div class="honua-swipe-divider" style="left:${sw.position}%"><span class="honua-swipe-badge honua-swipe-badge-before">${lbl(sw.beforeLayerId)}</span><span class="honua-swipe-handle" aria-hidden="true">↔</span><span class="honua-swipe-badge honua-swipe-badge-after">${lbl(sw.afterLayerId)}</span></div>`;
+    this.#swEl.innerHTML = `<div class="honua-swipe-divider" style="left:${pos}%"><span class="honua-swipe-badge honua-swipe-badge-before">${lbl(sw.beforeLayerId)}</span><span class="honua-swipe-handle" aria-hidden="true">↔</span><span class="honua-swipe-badge honua-swipe-badge-after">${lbl(sw.afterLayerId)}</span></div>`;
   }
 
   async #lSolo(ctx: ReturnType<typeof createExplorationContext>, sourceName: string): Promise<void> {

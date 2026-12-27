@@ -19,6 +19,8 @@ const GET_RAD = ["get", "__honuaRadius"];
 const caseGhost = (a: unknown, b: unknown) => ["case", IS_GHOST, a, b];
 const caseSel = (a: unknown, b: unknown) => ["case", IS_SEL, a, b];
 const caseGhostSel = (g: unknown, s: unknown, n: unknown) => ["case", IS_GHOST, g, IS_SEL, s, n];
+const selStroke = (t: MapTheme) => (t === "dark" ? "#fff" : "#0b1117");
+const ghostStroke = (t: MapTheme) => (t === "dark" ? "#475569" : "#94a3b8");
 
 export function findFirstLabelLayerId(map: {
   getStyle?: () => { layers?: readonly Record<string, unknown>[] } | undefined;
@@ -26,30 +28,20 @@ export function findFirstLabelLayerId(map: {
   const layers = map.getStyle?.()?.layers;
   if (!Array.isArray(layers)) return undefined;
   let afterIdx = -1;
-  for (let i = 0; i < layers.length; i += 1) {
-    const l = layers[i];
-    if (!l || typeof l.id !== "string" || l.id.startsWith("honua-")) continue;
-    const sl = typeof l["source-layer"] === "string" ? l["source-layer"] : "";
+  layers.forEach((l, i) => {
     if (
-      l.type === "fill-extrusion" ||
-      ((l.type === "fill" || l.type === "line") && /building/i.test(`${l.id} ${sl}`))
+      typeof l?.id === "string" &&
+      !l.id.startsWith("honua-") &&
+      (l.type === "fill-extrusion" ||
+        ((l.type === "fill" || l.type === "line") && /building/i.test(`${l.id} ${l["source-layer"] ?? ""}`)))
     ) {
       afterIdx = i;
     }
-  }
-  for (let i = afterIdx + 1; i < layers.length; i += 1) {
-    const x = layers[i];
-    if (
-      x &&
-      typeof x.id === "string" &&
-      x.type === "symbol" &&
-      x.layout &&
-      "text-field" in (x.layout as Record<string, unknown>)
-    ) {
-      return x.id;
-    }
-  }
-  return undefined;
+  });
+  return layers
+    .slice(afterIdx + 1)
+    .find((x) => typeof x?.id === "string" && x.type === "symbol" && x.layout && "text-field" in (x.layout as object))
+    ?.id as string | undefined;
 }
 
 function buildClusterSpecs(
@@ -151,7 +143,7 @@ function buildExtrusionSpecs(
     ),
     makeLayer(
       { sourceId, suffix: "selected-halo", type: "line", filter: ["all", POLYGON_FILTER, IS_SEL] },
-      { "line-color": theme === "dark" ? "#fff" : "#0b1117", "line-width": 3 },
+      { "line-color": selStroke(theme), "line-width": 3 },
     ),
   ];
 }
@@ -163,7 +155,7 @@ function buildPolygonLineSpecs(
 ): Record<string, unknown>[] {
   const isDark = theme === "dark";
   const isProp = viz?.kind === "proportional-symbol";
-  const ghostCol = isDark ? "#475569" : "#94a3b8";
+  const ghostCol = ghostStroke(theme);
   const baseOp = viz && "opacity" in viz && viz.opacity !== undefined ? viz.opacity : isProp ? 0.36 : 0.76;
   return [
     makeLayer(
@@ -177,9 +169,18 @@ function buildPolygonLineSpecs(
     makeLayer(
       { sourceId, suffix: "outline", type: "line", filter: LINE_FILTER },
       {
-        "line-color": caseGhostSel(ghostCol, isDark ? "#fff" : "#0b1117", isDark ? "#1e293b" : "#fff"),
+        "line-color": [
+          "case",
+          IS_GHOST,
+          ghostCol,
+          IS_SEL,
+          selStroke(theme),
+          POLYGON_FILTER,
+          isDark ? "#1e293b" : "#fff",
+          GET_COL,
+        ],
         "line-opacity": caseGhost(0.32, 0.92),
-        "line-width": zoomLinear(caseGhostSel(0.4, 2, 0.55), caseGhostSel(0.8, 3.2, 1.2), caseGhostSel(1.2, 4.2, 2.2)),
+        "line-width": zoomLinear(caseGhostSel(0.4, 2, 0.8), caseGhostSel(0.8, 3.2, 1.6), caseGhostSel(1.2, 4.2, 2.6)),
       },
     ),
   ];
@@ -212,7 +213,7 @@ function buildPointSpecs(
 ): Record<string, unknown>[] {
   const isDark = theme === "dark";
   const isProp = viz?.kind === "proportional-symbol";
-  const ghostCol = isDark ? "#475569" : "#94a3b8";
+  const ghostCol = ghostStroke(theme);
   const pR = (m: number, g: number, s: number) =>
     m === 1 ? caseGhostSel(g, ["+", GET_RAD, s], GET_RAD) : ["*", caseGhostSel(g, ["+", GET_RAD, s], GET_RAD), m];
   return [

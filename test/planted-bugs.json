@@ -1102,7 +1102,7 @@
   {
     "name": "The notice of a partial layer covers the search field",
     "file": "packages/ui/src/theme.ts",
-    "search": ".honua-search-meta[data-partial]{position:static;padding:3px 9px;background:var(--honua-surface);border-radius:var(--honua-radius-sm)}",
+    "search": ".honua-search-meta[data-partial]{position:static;padding:3px 9px;background:var(--honua-surface);border-radius:var(--honua-radius-sm);max-width:none}",
     "replacement": "",
     "test": {
       "file": "packages/ui/test/browser/dashboard-load-state.browser.ts",
@@ -1952,7 +1952,7 @@
   {
     "name": "An empty point is read as a point at NaN",
     "file": "packages/sdk/src/wkb.ts",
-    "search": "position.slice(0, 2).every(Number.isNaN) ? [] : position",
+    "search": "position.slice(0, 2).every(Number.isNaN) ? [] : this.#requireFinite(position)",
     "replacement": "position",
     "test": {
       "file": "packages/sdk/test/wkb.test.ts",
@@ -2572,8 +2572,8 @@
   {
     "name": "A call never runs out of time",
     "file": "packages/sdk/src/call-limit.ts",
-    "search": "const timer = timeoutMs > 0 ?",
-    "replacement": "const timer = timeoutMs < 0 ?",
+    "search": "const timer = hasTimer ?",
+    "replacement": "const timer = false ?",
     "test": {
       "file": "packages/sdk/test/http-reliability.test.ts",
       "name": "ends at the timeout when the server does not answer, 300 ms late"
@@ -3352,8 +3352,8 @@
   {
     "name": "A batch that was never sent counts as possibly applied",
     "file": "packages/sdk/src/edit-receipts.ts",
-    "search": "(UNSENT.has(error) || (!isLostReply(error)",
-    "replacement": "((!isLostReply(error)",
+    "search": "(UNSENT.has(error) ||",
+    "replacement": "(false ||",
     "test": {
       "file": "packages/sdk/test/shape-heights.test.ts",
       "name": "does not count a batch as sent when the read of the stored shapes failed"
