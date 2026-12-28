@@ -35,7 +35,6 @@
     "playwright.first-map.config.mjs",
     "release-please-config.json",
     "release/",
-    "samples/",
     "schemas/",
     "scripts/",
     "skills/",
@@ -53,7 +52,5 @@
     "vitest.pr-fast.config.ts"
   ],
   "gate_inputs": {},
-  "gate_input_directories": {
-    "samples/dist/": "Committed sample bundle and consumer-fixture projection directory."
-  }
+  "gate_input_directories": {}
 }
