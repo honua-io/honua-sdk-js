@@ -141,7 +141,7 @@ jobs:
       - name: Start Honua Server with its data
         id: server
         timeout-minutes: 5
-        uses: honua-io/honua-server/.github/actions/sdk-conformance@a6e049c28b978ab91c6df1aed060f62ea16103d4
+        uses: honua-io/honua-server/.github/actions/sdk-conformance@58e31a49b2ca328a167037c7324662a748b40517
 
       # The source of the server image that the step above starts.
       - name: Get the server's list of endpoints
@@ -198,7 +198,7 @@ jobs:
       contents: read
     steps:
       - name: Require a recent green nightly run
-        uses: honua-io/honua-server/.github/actions/sdk-conformance/nightly-gate@a6e049c28b978ab91c6df1aed060f62ea16103d4
+        uses: honua-io/honua-server/.github/actions/sdk-conformance/nightly-gate@58e31a49b2ca328a167037c7324662a748b40517
         with:
           workflow: conformance.yml
 
