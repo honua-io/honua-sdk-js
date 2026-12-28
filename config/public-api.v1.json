@@ -375,7 +375,11 @@
     "createGeocoder": "5c4ec3e1034de8ae11ed5f5fac9ffd2fd82ff62ba8798655054fcc77dcab0fa1"
   },
   "@honua/sdk/routing": {
-    "HonuaRouter": "92da50f52e71cf24b33e65c85761c6c3a9f3f3f369730b38563f34f0dbfcbf9f",
+    "HonuaRouter": "af1304ce712b29027d69be8d19a25eca87af1d5257dfa0972cf81d2498f5cba3",
+    "RouteDirection": "5e4c788fda10261687b134b4aa8e3648905f5da4aa3cfe945910ee74c4a75fdf",
+    "RouteRequest": "d454893b0f6d48f1de80bb216dc5a42fdc5449f43befd518c75068e551949f58",
+    "RouteResult": "76476d3c252072c9ced24f65dc7102495da58179267af77d688c795774ca7524",
+    "RouteStop": "58bee20441f5caaf1f6dd80db722d4ec3f0fb58990490375ae47eb3209c30583",
     "TravelArea": "b9d5e93e13504b10add421185d62f3fefb3e7b27abd40b95656e9c3e43123a98",
     "TravelAreas": "e0d8ae29ca5d06305625df7b88f5e2073ce186a3bd5edb40300e0a2905e04f24",
     "TravelAreasRequest": "741f7443c2a0022964e620e356afc7eb91a3c6c1ed77e37e9c79a409e5c12471",
