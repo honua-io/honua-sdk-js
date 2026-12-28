@@ -115,7 +115,7 @@ it("route passes other server failures through", async () => {
   await expect(routeFrom(fetch)).rejects.toBeInstanceOf(HonuaHttpError);
 });
 
-it("returns the route the server computed and accepts tuple or object stops", async () => {
+it("returns the route the server computed for object stops", async () => {
   const served: routing.RouteResult = {
     solved: true,
     travelMode: "driving",
@@ -148,7 +148,9 @@ it("returns the route the server computed and accepts tuple or object stops", as
       travelMode: "driving",
     },
   ]);
+});
 
+it("normalizes tuple stops to longitude and latitude", async () => {
   const tupleSent: unknown[] = [];
   await routeFrom(
     async (_url, init) => {
